@@ -21,6 +21,10 @@ import { useTweaksStore } from "../stores/tweaksStore";
 import { useEngagementStore } from "../stores/engagementStore";
 import { isMac } from "../utils/platform";
 import Logo from "@/kit/Logo.vue";
+/* The AI debug log's list (Settings › AI assistant › Debug log). Loaded with
+   the top bar, not on first open: an async list renders nothing the first
+   time, so its popover was measured empty and placed off to the right. */
+import AiDebugList from "../components/ai/AiDebugList.vue";
 
 const ui = useUiStore();
 const tweaks = useTweaksStore();
@@ -32,8 +36,6 @@ const aiChat = useAiChat();
 const aiRequests = computed(() => activeAiRequests.value.length);
 const chatBusy = computed(() => aiChat.loading.value && !aiChat.open.value);
 const { ready: aiReady } = useAiConfig();
-/** The AI debug log's list (Settings › AI assistant › Debug log). */
-const AiDebugList = defineAsyncComponent(() => import("../components/ai/AiDebugList.vue"));
 const AiDebugView = defineAsyncComponent(() => import("../components/ai/AiDebugView.vue"));
 const debugOpen = ref(false);
 /** The record open in the View window (it outlives the list's popover). */

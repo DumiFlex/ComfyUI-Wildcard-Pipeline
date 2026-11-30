@@ -149,7 +149,10 @@ watch(() => aiDebugSent.value.length, () => {
 
 <style scoped>
 .wp-ai-debug {
+  /* Never wider than the popover's box (420px less its padding), or the
+     panel scrolls sideways. */
   width: min(440px, calc(100vw - 40px));
+  max-width: 100%;
   max-height: min(70vh, 640px);
   display: flex;
   flex-direction: column;
