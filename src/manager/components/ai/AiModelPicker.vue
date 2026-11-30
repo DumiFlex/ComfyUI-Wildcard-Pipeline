@@ -154,7 +154,7 @@ async function pickThinking(v: string): Promise<void> {
           <span :key="model" class="wp-ai-picker__name wp-enter-pop">{{ model || "No model" }}</span>
           <span class="wp-ai-picker__sep" aria-hidden="true">·</span>
           <span :key="thinking" class="wp-ai-picker__level wp-enter-pop" :data-kind="level?.kind" data-test="ai-chat-thinking">
-            <LevelMark :kind="level?.kind" :strength="level?.strength" :glow="level?.glow" :size="15" />
+            <LevelMark :kind="level?.kind" :strength="level?.strength" :active="!busy" :size="16" />
             {{ level?.short }}
           </span>
           <i class="pi pi-chevron-down wp-ai-picker__caret" aria-hidden="true" />

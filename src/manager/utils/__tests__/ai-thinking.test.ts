@@ -47,13 +47,12 @@ describe("thinkingLevels", () => {
       ["Auto", "auto", 0], ["Off", "off", 0], ["On", "level", 0.5]]);
   });
 
-  it("grades eight levels from Min to Max, Extra high and Max glowing", () => {
+  it("grades eight levels from Min to Max", () => {
     const inkling = info({ shown: ["auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"] });
     const got = thinkingLevels(inkling, "max");
     expect(got.map((l) => l.short)).toEqual(["Auto", "Off", "Min", "Low", "Med", "High", "XHigh", "Max"]);
     expect(got.filter((l) => l.kind === "level").map((l) => Math.round(l.strength * 100)))
       .toEqual([0, 20, 40, 60, 80, 100]);
-    expect(got.filter((l) => l.glow).map((l) => l.value)).toEqual(["xhigh", "max"]);
   });
 
   it("keeps a saved level this model doesn't have, and says what it sends", () => {

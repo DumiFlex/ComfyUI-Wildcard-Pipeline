@@ -68,12 +68,11 @@ export interface ThinkingLevel {
   hint: string;
   kind: "auto" | "off" | "level";
   strength: number;
-  glow: boolean;
 }
 
 /** The chat picker's level strip for this model: the same choices as
  *  `thinkingChoices`, each graded 0..1 among the levels that think, with a
- *  glow on Extra high and Max and a line on what it means. */
+ *  line on what it means. */
 export function thinkingLevels(info: AiThinkingInfo | null, current: AiThinking): ThinkingLevel[] {
   const list = thinkingChoices(info, current);
   const graded = list.filter((o) => o.value !== "auto" && o.value !== "off");
@@ -88,7 +87,7 @@ export function thinkingLevels(info: AiThinkingInfo | null, current: AiThinking)
       label: shown ? labelOf(o.value, true) : o.label,
       short: say.short,
       hint: shown ? say.hint : `Not one of this model's levels: ${sendsLabel(info, o.value)}.`,
-      kind, strength, glow: o.value === "xhigh" || o.value === "max",
+      kind, strength,
     };
   });
 }
