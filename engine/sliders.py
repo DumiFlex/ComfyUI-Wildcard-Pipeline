@@ -138,9 +138,6 @@ class ZoneWords:
     zones: list[Zone] = field(default_factory=list)
     otherwise: str = ""
     otherwise_negative: str = ""
-    #: The variable's own negative; the zone's (or Elsewhere's) is added to
-    #: it at ``{neg}``, else after it, as a word's is to a slider's.
-    negative: str = ""
     internal: bool = False
 
 
@@ -271,7 +268,6 @@ def _zone_words(pad: Any) -> ZoneWords | None:
         zones=zones,
         otherwise=_str(pad.get("zone_else")),
         otherwise_negative=_str(pad.get("zone_else_negative")),
-        negative=_str(pad.get("zone_negative")),
         internal=pad.get("zone_internal") is True,
     )
 
@@ -310,7 +306,7 @@ def zone_row(cfg: Config, axes: list[Slider]) -> Slider | None:
         decimals=0,
         mode="text",
         text=zone.word if zone else zw.otherwise,
-        negative=add_negative(zw.negative, zone.negative if zone else zw.otherwise_negative),
+        negative=zone.negative if zone else zw.otherwise_negative,
         internal=zw.internal,
     )
 
