@@ -259,7 +259,7 @@ function applyWindow(next: SeedRow): void {
 
     <!-- Clean view: rows under their labels, no grips. -->
     <template v-if="!editMode">
-      <div v-for="(g, gi) in groups" :key="g.label?.id ?? `top-${gi}`" class="wp-sd__group">
+      <div v-for="(g, gi) in groups" :key="g.label?.id ?? `top-${gi}`" class="wp-sd__group" :class="{ 'is-labelled': !!g.label }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined">
         <div
           v-if="g.label"
           class="wp-sd__label"
@@ -421,6 +421,12 @@ function applyWindow(next: SeedRow): void {
 .wp-sd__frame { width: 96px; }
 .wp-sd__spacer { flex: 1; }
 .wp-sd__group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-sd__group.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sd__label {
   display: flex;
   align-items: center;

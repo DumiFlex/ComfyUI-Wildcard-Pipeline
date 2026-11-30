@@ -596,6 +596,8 @@ function foldedOuts(g: ToggleGroup): string | undefined {
       <div
         v-if="!editMode"
         class="wp-tg__group-box"
+        :class="{ 'is-labelled': !!g.label }"
+        :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined"
         :data-wp-part="`group:${groupKey(g, gi)}`"
         :data-wp-part-label="g.label ? `${g.label.name || 'Group'} (whole group)` : 'Toggles outside a group'"
       >
@@ -836,6 +838,12 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 .wp-tg--edit .wp-tg__label { min-height: 38px; }
 .wp-tg__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-tg-group, var(--wp-border)); }
 .wp-tg__group-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-tg__group-box.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 /* Grid layout: each tile is as wide as what it shows (name, var, control),
  * tiles wrap to the node's width, never resize it, and the tiles in a line
  * grow to fill it, so nothing is cut short or stretched to two columns. */
