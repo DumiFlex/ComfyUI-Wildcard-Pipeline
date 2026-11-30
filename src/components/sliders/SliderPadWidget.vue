@@ -45,6 +45,7 @@ import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
 import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
 import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
 import { ZONE_AXES, hasZoneDot, newPadZone, padZones, withZones, zoneHas, zoneSpan, zoneSummary } from "../../extension/pad-zones";
+import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
   fineStepOf,
   fmtSlider,
@@ -115,6 +116,10 @@ const SHAPES = [
   { value: "0.6667", label: "Tall", hint: "2:3, taller than wide" },
   { value: "fit", label: "Auto", hint: "Follows the two ranges: 0–1024 across and 0–1344 up is a 3:4 pad" },
 ];
+const SIZE_SET_CHOICES = SIZE_SETS.map((s) => ({ value: s.id as string, label: s.label, hint: s.hint }));
+/** Size style: the ratio lines of the picked sets, and their sizes when marked. */
+const sizeGuides = computed(() => guidesFor(sizeSetsOf(pad.value.sizes)));
+const sizePoints = computed(() => (pad.value.marks ? pointsFor(sizeSetsOf(pad.value.sizes)) : undefined));
 const SIZES = [
   { value: "s", label: "S", hint: "A small pad" },
   { value: "m", label: "M", hint: "A medium pad" },
@@ -560,6 +565,8 @@ function applyWindow(next: SliderRow): void {
         :x-dots="xDots"
         :y-dots="yDots"
         :snap-dots="!!pad.snap_dots"
+        :guides="style === 'size' ? sizeGuides : undefined"
+        :points="style === 'size' ? sizePoints : undefined"
         :x-bands="xBands"
         :y-bands="yBands"
         :x-label="ax.name"
@@ -726,6 +733,23 @@ function applyWindow(next: SliderRow): void {
         <WpSegmented :model-value="shape" :options="SHAPES" size="sm" aria-label="Pad shape" test-prefix="pad-shape" :disabled="style === 'stick'" @update:model-value="setShape" />
         <WpSegmented :model-value="pad.size ?? 'l'" :options="SIZES" size="sm" aria-label="Pad size" test-prefix="pad-size" @update:model-value="(v: string) => setPad({ size: v === 'l' ? undefined : (v as 's' | 'm') })" />
       </div>
+      <div v-if="style === 'size'" class="wp-pad__looks-row">
+        <span class="wp-pad__lbl">Sizes</span>
+        <Combobox
+          class="wp-pad__sizes"
+          :model-value="pad.sizes ?? ['common']"
+          multiple
+          :options="SIZE_SET_CHOICES"
+          size="sm"
+          aria-label="Which sizes draw their ratio lines"
+          data-test="pad-sizes"
+          @update:model-value="(v: string[] | string | null) => setPad({ sizes: Array.isArray(v) && v.length && !(v.length === 1 && v[0] === 'common') ? v : undefined })"
+        />
+        <span v-tooltip="'A bigger dot on each of these sizes the axes reach; a drag near one lands on it exactly'" v-toggle-row class="wp-pad__check">
+          <Checkbox :model-value="!!pad.marks" size="sm" aria-label="Mark common sizes" data-test="pad-marks" @update:model-value="(v: boolean) => setPad({ marks: v ? true : undefined })" />
+          <span aria-hidden="true">Mark common sizes</span>
+        </span>
+      </div>
       <div v-if="!special" class="wp-pad__looks-row">
         <label v-tooltip="'Dots per side. Empty (Auto) puts one on every step, 0 hides them'" class="wp-pad__grid">
           <span>Dots</span>
@@ -789,14 +813,6 @@ function applyWindow(next: SliderRow): void {
 </template>
 
 <style scoped>
-/* The kit draws the cross lines 1px wide: on a canvas scaled under 1 a
-   1px stroke drops out at some positions and not others (Dumi's video at
-   66%). 1.5px always keeps at least one device pixel, as the kit's own axis
-   stroke does. Move to the kit with its next release. */
-.wp-pad :deep(.wp-xypad__line--v) { border-left-width: 1.5px; margin-left: -0.75px; }
-.wp-pad :deep(.wp-xypad__line--h) { border-bottom-width: 1.5px; margin-bottom: -0.75px; }
-.wp-pad :deep(.wp-xypad__band--x + .wp-xypad__band--x) { border-left-width: 1.5px; }
-.wp-pad :deep(.wp-xypad__band--y + .wp-xypad__band--y) { border-bottom-width: 1.5px; }
 .wp-pad {
   display: flex;
   flex-direction: column;
@@ -906,4 +922,5 @@ function applyWindow(next: SliderRow): void {
 .wp-tgr__ctlicon.is-active { opacity: 1; }
 .wp-tgr__ctlicon.is-active.is-bypass { color: var(--wp-violet); }
 .wp-tgr__ctlicon.is-active.is-mute { color: var(--wp-amber, var(--wp-warn)); }
+.wp-pad__sizes { flex: 1 1 180px; min-width: 0; max-width: 320px; }
 </style>

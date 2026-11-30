@@ -14,6 +14,7 @@
  * every higher `out` drops by one; a new pin takes the next free slot.
  */
 import { stepDots } from "@/kit/xy-pad";
+import { SIZE_SET_IDS } from "./pad-sizes";
 
 /** Number outputs the node declares. Never lower it (saved links). */
 export const MAX_OUTPUTS = 16;
@@ -148,6 +149,11 @@ export interface PadLooks {
   /** Dots per side. Absent: one per step (spread on steps past 16);
    *  0: none; N: up to N per side, on steps. */
   grid?: number;
+  /** Size style: which picture-size sets draw their ratio lines (absent:
+   *  Common; `pad-sizes.ts`). */
+  sizes?: string[];
+  /** Size style: mark the sets' sizes with a bigger dot a drag lands on. */
+  marks?: true;
   /** The point lands on a dot. */
   snap_dots?: true;
   /** The pad's width: s / m; absent fills the node. */
@@ -444,6 +450,11 @@ function parsePad(raw: unknown): PadLooks | undefined {
   if (o.no_tint === true) pad.no_tint = true;
   if (typeof o.grid === "number" && Number.isInteger(o.grid) && o.grid >= 0 && o.grid <= PAD_DOTS_MAX) pad.grid = o.grid;
   if (o.snap_dots === true) pad.snap_dots = true;
+  if (Array.isArray(o.sizes)) {
+    const sizes = [...new Set(o.sizes.filter((v): v is string => typeof v === "string" && SIZE_SET_IDS.has(v)))];
+    if (sizes.length) pad.sizes = sizes;
+  }
+  if (o.marks === true) pad.marks = true;
   if (o.size === "s" || o.size === "m") pad.size = o.size;
   if (o.light === true) pad.light = true;
   const zones = parseZones(o.zones);
