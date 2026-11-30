@@ -252,4 +252,46 @@ describe("SliderPadWidget, 3D", () => {
     expect(document.body.querySelector('[data-test="sl-pin"]')).toBeNull();
     w.unmount();
   });
+
+  it("adds a zone, edits it and tints the pad where it is", async () => {
+    const w = mount(SliderPadWidget, { props: { modelValue: cfg, editRequest: 0, canvasGroups: ["Upscale"] } });
+    expect(w.find('[data-test="pad-zones"]').exists()).toBe(false);
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-zone-add"]').trigger("click");
+    let next = last(w);
+    const z = next?.pad?.zones?.[0];
+    expect(z).toMatchObject({ name: "Zone 1", mode: "bypass", x: { from: 1280 }, y: { from: 0.5 } });
+    await w.setProps({ modelValue: next });
+    await w.find(`[data-test="pad-zone-mode-${z?.id}-mute"]`).trigger("click");
+    next = last(w);
+    expect(next?.pad?.zones?.[0]?.mode).toBe("mute");
+    await w.setProps({ modelValue: next });
+    // The zone line carries its dot's place; the pad draws its box.
+    expect(w.find(`[data-test="pad-zone-${z?.id}"]`).attributes("data-wp-socket")).toBe(`ctl_${z?.id}`);
+    const box = w.find(`[data-test="pad-zone-box-${z?.id}"]`);
+    expect(box.attributes("data-mode")).toBe("mute");
+    // Width 1024 is left of 1280: the point is outside.
+    expect(box.attributes("data-on")).toBeUndefined();
+    await w.find(`[data-test="pad-zone-remove-${z?.id}"]`).trigger("click");
+    expect(last(w)?.pad).toBeUndefined();
+    w.unmount();
+  });
+
+  it("shows a zone the point is in, with its icon", async () => {
+    const zone = { id: "0000000a", name: "Wide", mode: "bypass" as const, x: { from: 1000 } };
+    const w = mount(SliderPadWidget, {
+      props: {
+        modelValue: { ...cfg, pad: { zones: [zone] } },
+        controls: { "0000000a": { control: "bypass", active: true, hint: "Bypasses now: Upscale" } },
+        focusSpots: { "0000000a": [{ key: "n:2", label: "Upscale", kind: "node", count: 1 }] },
+      },
+    });
+    const line = w.find('[data-test="pad-zone-0000000a"]');
+    expect(line.attributes("data-on")).toBeDefined();
+    expect(line.text()).toContain("Width from 1000");
+    expect(line.text()).toContain("Bypassing");
+    await w.find('[data-test="tg-ctl-show-0000000a"]').trigger("click");
+    expect(w.emitted("focus-target")?.[0]).toEqual(["0000000a", "n:2"]);
+    w.unmount();
+  });
 });

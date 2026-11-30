@@ -288,7 +288,7 @@ interface PromptEntry { class_type?: string; inputs?: Record<string, unknown> }
 
 /** Nodes whose `ctl_*` inputs are control links (WP Toggles, and WP
  *  Slider's levels, `slider-control.ts`). */
-const CTL_NODE_TYPES = new Set(["WP_Toggles", "WP_Slider"]);
+const CTL_NODE_TYPES = new Set(["WP_Toggles", "WP_Slider", "WP_Slider2D", "WP_Slider3D"]);
 
 /** Drop control links from an API prompt (`graphToPrompt().output`). */
 export function stripControlInputs(output: Record<string, PromptEntry | undefined> | null | undefined): void {
