@@ -72,10 +72,10 @@ const tip = computed(() => {
 });
 const fmt = (v: number): string => fmtSlider({ value: v, decimals: props.s.decimals });
 const broken = computed(() => props.s.max <= props.s.min);
-/** The wire dot of its levels sits level with the row (not in the edit
- *  view's list, which is another copy of the row). */
-// A fader's dot sits on the strip's list (SlidersWidget), not on its column.
-const socket = computed(() => (!props.editable && variant.value !== "fader" && hasSliderDot(props.s) ? ctlInputName(props.s.id) : undefined));
+/** The wire dot of its levels sits level with the row, in the edit view's
+ *  list too (only one of the two lists is on the node at a time). A fader's
+ *  dot sits on the strip's list (SlidersWidget), not on its column. */
+const socket = computed(() => (variant.value !== "fader" && hasSliderDot(props.s) ? ctlInputName(props.s.id) : undefined));
 const variant = computed(() => {
   if (props.s.style === "bar") return "bar";
   return props.s.style === "fader" && !props.flat ? "fader" : "line";

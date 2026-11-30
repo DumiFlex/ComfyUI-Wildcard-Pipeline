@@ -154,6 +154,14 @@ export interface PadLooks {
   size?: "s" | "m";
   /** Mute / bypass by where the point is (`extension/pad-zones.ts`). */
   zones?: PadZone[];
+  /** Zone words on: the variable that holds the word of the zone the point
+   *  is in (`padRunConfig`). Absent: zones write nothing. */
+  zone_var?: string;
+  /** The zone variable's word (and negative) while the point is in no zone. */
+  zone_else?: string;
+  zone_else_negative?: string;
+  /** The zone variable stays out of the Assembler (rules only). */
+  zone_internal?: true;
 }
 
 /** One axis's part of a zone: from..to, inclusive; an open end reaches the
@@ -176,7 +184,11 @@ export const MAX_PAD_ZONES = 8;
 export interface PadZone {
   id: string;
   name: string;
-  mode: "mute" | "bypass";
+  /** `run`: words only, drives no node and has no dot. */
+  mode: "run" | "mute" | "bypass";
+  /** With zone words on: what the zone variable holds inside the zone. */
+  word?: string;
+  negative?: string;
   x?: PadZoneRange;
   y?: PadZoneRange;
   z?: PadZoneRange;
@@ -433,6 +445,15 @@ function parsePad(raw: unknown): PadLooks | undefined {
   if (o.light === true) pad.light = true;
   const zones = parseZones(o.zones);
   if (zones.length) pad.zones = zones;
+  const zoneVar = str(o.zone_var);
+  if (zoneVar) {
+    pad.zone_var = zoneVar;
+    const otherwise = str(o.zone_else);
+    if (otherwise) pad.zone_else = otherwise;
+    const otherNeg = str(o.zone_else_negative);
+    if (otherNeg) pad.zone_else_negative = otherNeg;
+    if (o.zone_internal === true) pad.zone_internal = true;
+  }
   return pad;
 }
 
@@ -459,8 +480,12 @@ function parseZones(raw: unknown): PadZone[] {
     const zone: PadZone = {
       id,
       name: typeof o.name === "string" && o.name.trim() ? o.name.trim() : `Zone ${out.length + 1}`,
-      mode: o.mode === "mute" ? "mute" : "bypass",
+      mode: o.mode === "mute" ? "mute" : o.mode === "run" ? "run" : "bypass",
     };
+    const word = str(o.word);
+    if (word) zone.word = word;
+    const negative = str(o.negative);
+    if (negative) zone.negative = negative;
     for (const a of ["x", "y", "z"] as const) {
       const r = parseZoneRange(o[a]);
       if (r) zone[a] = r;
@@ -593,6 +618,52 @@ export function padAxes(cfg: SlidersConfig, dims: 2 | 3): SliderRow[] {
   return sliderRows(cfg).slice(0, dims);
 }
 
+/** Id of the zone variable's row in a pad's run config. */
+export const ZONE_ROW_ID = "zonevar0";
+
+/** The first zone the point is in (0-based), or -1 (`zone_index`). Each
+ *  axis a zone names must be in its range, read rounded as written. */
+export function zoneIndex(zones: readonly PadZone[], axes: readonly SliderRow[]): number {
+  const keys = ["x", "y", "z"] as const;
+  return zones.findIndex((z) => axes.every((s, i) => {
+    const r = z[keys[i] ?? "x"];
+    if (!r || i > 2) return true;
+    const v = sliderNumber(s);
+    return (r.from === undefined || v >= r.from) && (r.to === undefined || v <= r.to);
+  }));
+}
+
+/** The zone variable as a text row (word + negative of the zone the point
+ *  is in, its number the zone's place, 0 elsewhere), or undefined while
+ *  zone words are off. Mirrors `engine/sliders.py:zone_row`. */
+export function zoneRow(cfg: SlidersConfig, axes: readonly SliderRow[]): SliderRow | undefined {
+  const pad = cfg.pad;
+  if (!pad?.zone_var) return undefined;
+  const zones = pad.zones ?? [];
+  const i = zoneIndex(zones, axes);
+  const z = i >= 0 ? zones[i] : undefined;
+  const row: SliderRow = {
+    id: ZONE_ROW_ID, kind: "slider", name: "Zone", var: pad.zone_var,
+    value: i + 1, min: 0, max: Math.max(1, zones.length), step: 1, decimals: 0,
+    mode: "text", text: z ? (z.word ?? "") : (pad.zone_else ?? ""), pin: false, out: 0, style: "row",
+  };
+  const neg = z ? z.negative : pad.zone_else_negative;
+  if (neg) row.negative = neg;
+  if (pad.zone_internal) row.internal = true;
+  return row;
+}
+
+/** What WP Slider 2D / 3D runs (`axes_and_phrase` in the engine): the axes,
+ *  the zone variable's row when zone words are on, then the template. */
+export function padRunConfig(cfg: SlidersConfig, dims: 2 | 3): SlidersConfig {
+  const axes = padAxes(cfg, dims);
+  const zone = zoneRow(cfg, axes);
+  const phrase = padPhrase(cfg, dims);
+  const out: SlidersConfig = { version: 1, rows: [...axes, ...(zone ? [zone] : []), ...(phrase ? [phrase] : [])] };
+  if (cfg.pad) out.pad = cfg.pad;
+  return out;
+}
+
 /** The pad's template row (text mode, after the axes), if any. */
 export function padPhrase(cfg: SlidersConfig, dims: 2 | 3 = 3): SliderRow | undefined {
   return sliderRows(cfg).slice(dims).find((s) => s.mode === "text");
@@ -613,7 +684,7 @@ export function newPadPhrase(cfg: SlidersConfig, dims: 2 | 3): SliderRow {
 export function phrasePreview(cfg: SlidersConfig, dims: 2 | 3 = 3): string {
   const p = padPhrase(cfg, dims);
   if (!p?.text) return "";
-  const vals = resolveSliders({ version: 1, rows: padAxes(cfg, dims) });
+  const vals = resolveSliders({ version: 1, rows: padRunConfig(cfg, dims).rows.filter((r) => r !== p) });
   return p.text.replace(/\$([a-zA-Z][a-zA-Z0-9_]*)/g, (m, name: string) => vals[name] ?? m);
 }
 
@@ -1135,12 +1206,17 @@ export function isSliderNode(type: string | undefined): boolean {
 }
 
 interface SlidersNodeLike {
+  type?: string;
   widgets?: { name: string; value?: unknown }[];
 }
 
 /** The node's config, read off its widget (graph walkers). */
 export function nodeSlidersConfig(node: SlidersNodeLike): SlidersConfig {
-  return parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? "");
+  const cfg = parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? "");
+  // A pad runs its axes, zone variable and template (`axes_and_phrase`).
+  if (node.type === SLIDER_2D_NODE) return padRunConfig(cfg, 2);
+  if (node.type === SLIDER_3D_NODE) return padRunConfig(cfg, 3);
+  return cfg;
 }
 
 /** What the node writes, for the static chain preview. */

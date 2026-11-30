@@ -38,7 +38,7 @@ describe("pad zones", () => {
       rows: [],
       pad: { zones: [
         { id: "0000000a", name: " Portrait ", mode: "mute", x: { from: 900, to: 512 }, y: { nope: 1 }, groups: ["G", "G", " "], hide_dot: true },
-        { id: "bad", mode: "run" },
+        { id: "bad", mode: "nope", word: " calm ", negative: "" },
         "junk",
       ] },
     });
@@ -123,6 +123,28 @@ describe("pad zones", () => {
     expect(a.mode).toBe(2);
     applySliderControl(node, withZones(base(600, 600), [right, top]));
     expect(a.mode).toBe(0);
+  });
+
+  it("parses zone words and keeps them through padConfig", () => {
+    const c = parseSlidersConfig({ rows: [], pad: { zone_var: " pad_zone ", zone_else: " flat ", zone_internal: true, zones: [{ id: "0000000a", mode: "run", word: " calm " }] } });
+    expect(c.pad).toMatchObject({ zone_var: "pad_zone", zone_else: "flat", zone_internal: true });
+    expect(c.pad?.zones?.[0]).toMatchObject({ mode: "run", word: "calm" });
+    // Words off: the extra keys go.
+    expect(parseSlidersConfig({ rows: [], pad: { zone_else: "flat" } }).pad).toEqual({});
+  });
+
+  it("a words-only zone has no dot and drives nothing", () => {
+    const g = makeGraph();
+    const node = g.add(1, { type: "WP_Slider2D" });
+    const words: PadZone = { ...portrait, mode: "run", word: "portrait" };
+    const c = withZones(base(600, 1500), [words]);
+    expect(wantedSliderCtlInputs(c)).toEqual([]);
+    expect(sliderWiring(node, c).size).toBe(0);
+  });
+
+  it("starts a new zone as words only when zone words are on", () => {
+    const c = base(600, 1500);
+    expect(newPadZone({ ...c, pad: { ...c.pad, zone_var: "pad_zone" } }, 2).mode).toBe("run");
   });
 
   it("strips zone dots from the prompt for the pad nodes", () => {

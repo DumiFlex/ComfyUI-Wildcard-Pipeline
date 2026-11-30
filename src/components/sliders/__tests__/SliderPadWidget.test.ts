@@ -277,6 +277,27 @@ describe("SliderPadWidget, 3D", () => {
     w.unmount();
   });
 
+  it("turns zone words on and shows what the zone variable holds", async () => {
+    const zone = { id: "0000000a", name: "Wide", mode: "run" as const, x: { from: 1000 } };
+    const start = { ...cfg, pad: { zones: [zone] } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start, editRequest: 0 } });
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-zone-words"] input, [data-test="pad-zone-words"]').trigger("click");
+    let next = last(w);
+    expect(next?.pad?.zone_var).toBe("pad_zone");
+    await w.setProps({ modelValue: next });
+    const word = w.find('[data-test="pad-zone-word-0000000a"] input, [data-test="pad-zone-word-0000000a"]');
+    await word.setValue("wide shot");
+    await word.trigger("change");
+    next = last(w);
+    expect(next?.pad?.zones?.[0]?.word).toBe("wide shot");
+    // Out of edit: the variable line says the word of the zone the point is in.
+    await w.setProps({ modelValue: next, editRequest: 2 });
+    expect(w.find('[data-test="pad-zone-var"]').text()).toContain("$pad_zone");
+    expect(w.find('[data-test="pad-zone-var"]').text()).toContain("wide shot");
+    w.unmount();
+  });
+
   it("shows a zone the point is in, with its icon", async () => {
     const zone = { id: "0000000a", name: "Wide", mode: "bypass" as const, x: { from: 1000 } };
     const w = mount(SliderPadWidget, {

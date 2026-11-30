@@ -91,9 +91,10 @@ export function zoneUnit(z: PadZone, axes: readonly SliderRow[]): ControlUnit {
     dot: hasZoneDot(z),
     dotMode: mode,
     groupModes: [{ groups: z.groups ?? [], mode }],
-    drives: true,
+    // A Run zone only writes its word.
+    drives: z.mode !== "run",
     now: inside ? z.mode : "run",
-    gives: z.mode,
+    gives: z.mode === "mute" ? "mute" : "bypass",
     allGroups: [...(z.groups ?? [])],
   };
 }

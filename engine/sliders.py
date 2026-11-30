@@ -46,6 +46,15 @@ A pinned slider (``pin``) also has a number output; ``out`` is its output
 slot (1-based, slot 0 is the context). The output is an INT when
 ``decimals`` is 0, else a FLOAT.
 
+WP Slider 2D / 3D zones (``pad.zones``): boxes on the pad, each a range per
+axis (``{"from", "to"}``, inclusive, an open end reaches the axis's end).
+Their mute / bypass is frontend only. With ``pad.zone_var`` set, a zone's
+``word`` (and ``negative``) also goes into that variable while the point is
+in it: the first zone in order wins, else ``pad.zone_else``. The pad's run
+config carries it as a text row between the axes and the template
+(:func:`axes_and_phrase`), whose number is the zone's place (1-based, 0
+elsewhere), so the template can read ``$pad_zone``.
+
 Mirrored in TS at ``src/extension/sliders.ts`` via the shared
 ``tests/fixtures/sliders-corpus.json``. Keep the two in step.
 """
@@ -115,8 +124,27 @@ class Slider:
 
 
 @dataclass
+class Zone:
+    word: str = ""
+    negative: str = ""
+    #: Axis (``x`` / ``y`` / ``z``) → ``(from, to)``, ``None`` for an open end.
+    ranges: dict[str, tuple[float | None, float | None]] = field(default_factory=dict)
+
+
+@dataclass
+class ZoneWords:
+    """What a pad's zones write (``pad.zone_var`` and friends)."""
+    var: str
+    zones: list[Zone] = field(default_factory=list)
+    otherwise: str = ""
+    otherwise_negative: str = ""
+    internal: bool = False
+
+
+@dataclass
 class Config:
     sliders: list[Slider] = field(default_factory=list)
+    zone_words: ZoneWords | None = None
 
 
 def _str(v: Any) -> str:
@@ -195,7 +223,92 @@ def parse_config(raw: Any) -> Config:
             internal=row.get("internal") is True,
             out_type=out_type if out_type in ("int", "float") else "",
         ))
-    return Config(sliders=sliders)
+    return Config(sliders=sliders, zone_words=_zone_words(data.get("pad")))
+
+
+#: Most zones a pad keeps (``MAX_PAD_ZONES`` in TS).
+MAX_PAD_ZONES = 8
+ZONE_AXES = ("x", "y", "z")
+
+
+def _end(v: Any) -> float | None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return float(v)
+
+
+def _zone_words(pad: Any) -> ZoneWords | None:
+    if not isinstance(pad, dict):
+        return None
+    var = _str(pad.get("zone_var"))
+    if not var:
+        return None
+    zones: list[Zone] = []
+    raw = pad.get("zones")
+    for z in raw if isinstance(raw, list) else []:
+        if len(zones) >= MAX_PAD_ZONES:
+            break
+        if not isinstance(z, dict):
+            continue
+        ranges: dict[str, tuple[float | None, float | None]] = {}
+        for a in ZONE_AXES:
+            r = z.get(a)
+            if not isinstance(r, dict):
+                continue
+            lo, hi = _end(r.get("from")), _end(r.get("to"))
+            if lo is not None and hi is not None and lo > hi:
+                lo, hi = hi, lo
+            if lo is not None or hi is not None:
+                ranges[a] = (lo, hi)
+        zones.append(Zone(
+            word=_str(z.get("word")), negative=_str(z.get("negative")), ranges=ranges,
+        ))
+    return ZoneWords(
+        var=var,
+        zones=zones,
+        otherwise=_str(pad.get("zone_else")),
+        otherwise_negative=_str(pad.get("zone_else_negative")),
+        internal=pad.get("zone_internal") is True,
+    )
+
+
+def zone_index(zw: ZoneWords, axes: list[Slider]) -> int:
+    """The first zone the point is in (0-based), or -1. Each axis the zone
+    names must be in its range; the values are read rounded, as written."""
+    vals = [number(s) for s in axes]
+    for i, z in enumerate(zw.zones):
+        inside = True
+        for a, v in zip(ZONE_AXES, vals, strict=False):
+            lo, hi = z.ranges.get(a, (None, None))
+            if (lo is not None and v < lo) or (hi is not None and v > hi):
+                inside = False
+                break
+        if inside:
+            return i
+    return -1
+
+
+def zone_row(cfg: Config, axes: list[Slider]) -> Slider | None:
+    """The pad's zone variable as a text row (see the module doc)."""
+    zw = cfg.zone_words
+    if zw is None:
+        return None
+    i = zone_index(zw, axes)
+    zone = zw.zones[i] if i >= 0 else None
+    return Slider(
+        id="zonevar0",
+        name="Zone",
+        var=zw.var,
+        value=float(i + 1),
+        min=0.0,
+        max=float(max(1, len(zw.zones))),
+        step=1.0,
+        decimals=0,
+        mode="text",
+        text=zone.word if zone else zw.otherwise,
+        negative=zone.negative if zone else zw.otherwise_negative,
+        internal=zw.internal,
+    )
 
 
 def fmt(s: Slider) -> str:
@@ -268,11 +381,13 @@ def resolve(cfg: Config) -> dict[str, str]:
 
 
 def axes_and_phrase(cfg: Config, axes: int) -> Config:
-    """WP Slider 2D / 3D: the first ``axes`` rows, plus the first later row
-    in ``text`` mode (the pad's template, ``padConfig`` in TS)."""
+    """WP Slider 2D / 3D: the first ``axes`` rows, the zone variable's row
+    when the pad writes one, then the first later row in ``text`` mode (the
+    pad's template; ``padRunConfig`` in TS)."""
     head = cfg.sliders[:axes]
     phrase = next((s for s in cfg.sliders[axes:] if s.mode == "text"), None)
-    return Config(sliders=[*head, *([phrase] if phrase else [])])
+    zone = zone_row(cfg, head)
+    return Config(sliders=[*head, *([zone] if zone else []), *([phrase] if phrase else [])])
 
 
 def nums(cfg: Config) -> dict[str, str]:

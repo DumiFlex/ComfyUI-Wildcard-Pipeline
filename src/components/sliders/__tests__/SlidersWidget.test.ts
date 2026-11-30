@@ -117,6 +117,21 @@ describe("SliderRow styles", () => {
     expect(strip.find("[data-wp-socket].wp-slr__row").exists()).toBe(false);
     w.unmount();
   });
+
+  it("keeps each level dot on its own row while the edit view is open", async () => {
+    const cfg: SlidersConfig = {
+      version: 1,
+      rows: [
+        slider({ id: "a", levels: [{ upto: 0.5, mode: "run" }, { mode: "mute" }] }),
+        slider({ id: "b", style: "fader", levels: [{ upto: 0.5, mode: "run" }, { mode: "bypass" }] }),
+      ],
+    };
+    const w = mount(SlidersWidget, { props: { modelValue: cfg, editRequest: 0 } });
+    await w.setProps({ editRequest: 1 });
+    expect(w.find('[data-test="sl-row-a"]').attributes("data-wp-socket")).toBe("ctl_a");
+    expect(w.find('[data-test="sl-row-b"]').attributes("data-wp-socket")).toBe("ctl_b");
+    w.unmount();
+  });
 });
 
 describe("SlidersWidget", () => {
