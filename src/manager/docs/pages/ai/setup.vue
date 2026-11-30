@@ -121,6 +121,20 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
           for that model until you change Thinking.
         </p>
         <p>
+          <b>Thinking levels by hand.</b> When the list is wrong for a model (a llama.cpp fork whose
+          template takes an effort the server doesn't report), open <b>Thinking levels</b> under
+          Thinking and set them yourself, as DeepSeek Harness does: each row is a level (Off, On,
+          Minimal to Max) and the JSON object of request fields it adds, such as
+          <code>{"reasoning_effort": "low"}</code> or
+          <code>{"chat_template_kwargs": {"enable_thinking": false}}</code>. Only Off may send
+          nothing, and fields that belong to the request itself (model, messages, tools,
+          max_tokens …) are refused. <b>Fill from</b> starts from what the model takes now or from
+          a preset (effort field, template effort, template switch, OpenRouter). The levels are
+          saved for that model and replace the detected ones; <b>Use the detected levels</b> goes
+          back. Only for servers that take plain request fields (LM Studio, llama.cpp, OpenRouter,
+          other OpenAI-compatible ones), not Claude, Ollama or OpenAI itself.
+        </p>
+        <p>
           <b>Draft with AI panels.</b> The panels in the editors (Add, Remove, Rewrite, Retag and
           Weights on a wildcard, and the rule, text, description and organize panels) write short,
           checked answers, so with Thinking on Auto a local model answers them without thinking.

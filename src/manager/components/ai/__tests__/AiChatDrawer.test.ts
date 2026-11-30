@@ -233,6 +233,10 @@ describe("AiChatDrawer", () => {
       type: "wildcard", name: "Weather", category_id: "c9",
     });
     expect(cards[0].attributes("data-status")).toBe("applied");
+    // An applied card folds to its title line; its fold button shows it again.
+    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(false);
+    await cards[0].get('[data-test="ai-chat-fold"]').trigger("click");
+    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(true);
 
     await cards[1].get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();

@@ -155,6 +155,12 @@ DEFAULTS: dict[str, Any] = {
     # for that much reasoning. Fitted to what the model takes before it is
     # sent (`wp_api/_ai_thinking.py`).
     "thinking": "auto",
+    # Thinking levels set by hand for a model whose levels the server
+    # doesn't report right (Settings › AI assistant › Thinking levels):
+    # each `{level, send}`, where `send` is the request fields that level
+    # adds (`{"reasoning_effort": "low"}`, `{"chat_template_kwargs":
+    # {"enable_thinking": false}}`). Empty: the detected levels.
+    "thinking_levels": [],
     # Permissions (Settings › AI assistant › Permissions). No tool can read
     # or change these.
     "allow_delete": False,
@@ -197,8 +203,8 @@ SAMPLING: dict[str, tuple[float, float, bool]] = {
 TOOL_FORMATS = ("auto", "native", "json")
 #: Settings that follow the provider and model (see the module docstring).
 #: `RESET_ON_NEW_MODEL` start at "auto" for a model with nothing saved.
-MODEL_FIELDS = ("thinking", "model_size", "context_max", "context_auto", "tool_format",
-                "sampling", "choose_first", "lean_prompt")
+MODEL_FIELDS = ("thinking", "thinking_levels", "model_size", "context_max", "context_auto",
+                "tool_format", "sampling", "choose_first", "lean_prompt")
 RESET_ON_NEW_MODEL = ("thinking", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
@@ -209,6 +215,71 @@ MODELS_KEPT = 40
 #: setting to the model.
 THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
 THINKING = ("auto", "off", "on", *THINKING_LEVELS)
+#: Most hand-set thinking levels per model, and the largest `send`.
+MAX_HAND_LEVELS = 8
+MAX_SEND_CHARS = 600
+#: Request fields a hand-set level may not set: they belong to the request
+#: itself, not to its thinking.
+_SEND_RESERVED = frozenset({
+    "model", "messages", "input", "prompt", "tools", "tool_choice", "functions",
+    "stream", "stream_options", "max_tokens", "max_completion_tokens", "max_output_tokens",
+    "response_format", "text", "n", "store", "system", "instructions", "metadata",
+})
+
+
+def thinking_levels(raw: Any, *, strict: bool = False) -> list[dict[str, Any]]:
+    """Hand-set thinking levels, checked: at most `MAX_HAND_LEVELS` rows of
+    `{level, send}`, each level once (off, on or a `THINKING_LEVELS` one),
+    `send` a JSON object of request fields (none of `_SEND_RESERVED`), at
+    most `MAX_SEND_CHARS` long; "off" alone may send nothing. `strict`
+    raises on a bad row instead of dropping it."""
+    out: list[dict[str, Any]] = []
+
+    def bad(msg: str) -> None:
+        if strict:
+            raise ConfigError(msg)
+
+    if raw in (None, ""):
+        return out
+    if not isinstance(raw, list):
+        bad("thinking_levels must be a list")
+        return out
+    for row in raw:
+        if not isinstance(row, dict):
+            bad("each thinking level needs a level and what it sends")
+            continue
+        level, send = row.get("level"), row.get("send", {})
+        if level not in ("off", "on", *THINKING_LEVELS):
+            bad("a thinking level must be off, on, minimal, low, medium, high, xhigh or max")
+            continue
+        if any(x["level"] == level for x in out):
+            bad(f"the level {level} is listed twice")
+            continue
+        if send is None:
+            send = {}
+        if not isinstance(send, dict):
+            bad(f"what {level} sends must be a JSON object")
+            continue
+        clash = sorted(k for k in send if not isinstance(k, str) or k in _SEND_RESERVED
+                       or not k or len(k) > 64)
+        if clash:
+            bad(f"{level} can't set {', '.join(map(str, clash))}: that is the request's own field")
+            continue
+        try:
+            text = json.dumps(send, sort_keys=True)
+        except (TypeError, ValueError):
+            bad(f"what {level} sends isn't plain JSON")
+            continue
+        if len(text) > MAX_SEND_CHARS:
+            bad(f"what {level} sends is longer than {MAX_SEND_CHARS} characters")
+            continue
+        if not send and level != "off":
+            bad(f"{level} needs something to send (only off may send nothing)")
+            continue
+        out.append({"level": level, "send": json.loads(text)})
+        if len(out) >= MAX_HAND_LEVELS:
+            break
+    return out
 
 #: Web search engines the user can bring (Settings › AI assistant › Web
 #: search). Off by default. SearXNG runs at the user's own address; the
@@ -340,6 +411,9 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
             sampling[name] = got
     return {
         "thinking": pick("thinking", THINKING),
+        "thinking_levels": thinking_levels(
+            src["thinking_levels"] if "thinking_levels" in src
+            else fallback.get("thinking_levels")),
         "model_size": pick("model_size", MODEL_SIZES),
         "context_max": context_max,
         "context_auto": context_auto,
@@ -527,6 +601,7 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "model_size": slot["model_size"],
         "tool_format": slot["tool_format"],
         "thinking": slot["thinking"],
+        "thinking_levels": copy.deepcopy(slot["thinking_levels"]),
         "allow_delete": cfg["allow_delete"],
         "auto_apply": cfg["auto_apply"],
         "danbooru_lookup": cfg["danbooru_lookup"],
@@ -872,6 +947,8 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             if patch["thinking"] not in THINKING:
                 raise ConfigError("thinking must be auto, off, on, low, medium, high, xhigh or max")
             slot["thinking"] = patch["thinking"]
+        if "thinking_levels" in patch:
+            slot["thinking_levels"] = thinking_levels(patch["thinking_levels"], strict=True)
         if any(k in patch for k in MODEL_FIELDS):
             _remember_model(slot)
         if "api_key" in patch:

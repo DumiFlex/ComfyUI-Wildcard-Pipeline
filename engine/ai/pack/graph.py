@@ -103,6 +103,8 @@ NARROWING = ("exclude", "only", "boost", "reduce", "agree", "accepts")
 #: source carrying two values would fire two allow-list rows at once and
 #: leave the target nothing (the 84/100 fallback rate of 2026-10-19).
 _ROLLED_SOURCE = ("derive", "append", "accepts", "agree", "only")
+#: An axis kind set by hand (Pack builder › axis chip); absent = from the rules.
+AXIS_KINDS = ("accepts", "classify")
 _WEIGHTED = {"boost": 3.0, "reduce": 0.3}
 SHOW = ("prompt", "internal")
 _AXIS_NAME = re.compile(r"^[a-z][a-z0-9_]{0,31}$")
@@ -240,7 +242,10 @@ def _slots(raw: Any, warnings: list[str], taken_vars: set[str]) -> list[dict[str
             if not values:
                 continue
             used_values |= set(values)
-            axes.append({"name": aname, "values": values})
+            axis: dict[str, Any] = {"name": aname, "values": values}
+            if a.get("kind") in AXIS_KINDS:
+                axis["kind"] = a["kind"]
+            axes.append(axis)
             if len(axes) >= MAX_AXES:
                 break
         count = s.get("count")
@@ -1143,6 +1148,7 @@ def compile_graph(raw: Any) -> dict[str, Any]:
                            {i["var"] for i in inputs}, warnings, bad_refs, aliases)
     _onto_lists(slots, relations, warnings)
     _list_slots(slots, relations, raw.get("template"), warnings)
+    _hand_kind_clashes(slots, relations, warnings)
     template = _template(raw.get("template"), slots, fixed, relations, inputs, warnings,
                          aliases)
     _story_holds(slots, parse_run(raw.get("run")), warnings)
@@ -1886,13 +1892,34 @@ def axis_kinds(graph: dict[str, Any], slot: dict[str, Any]) -> dict[str, str]:
     """Each axis of ``slot`` as ``classify`` (an option IS one or more of
     its values) or ``accepts`` (one value per option, rolled, readable as
     ``$var.AXIS``: what a derivation keys on, or what the slot OFFERS a
-    partner in an ``accepts`` relation)."""
+    partner in an ``accepts`` relation). A kind the user set by hand
+    (``axis["kind"]``) wins over what the rules make it."""
     kinds = {a["name"]: "classify" for a in slot["axes"]}
     for r in graph["relations"]:
         if r["from"]["slot"] == slot["name"] and r["kind"] in _ROLLED_SOURCE \
                 and r["from"]["axis"] in kinds:
             kinds[r["from"]["axis"]] = "accepts"
+    for a in slot["axes"]:
+        if a.get("kind") in AXIS_KINDS:
+            kinds[a["name"]] = a["kind"]
     return kinds
+
+
+def _hand_kind_clashes(slots: list[dict[str, Any]], relations: list[dict[str, Any]],
+                       warnings: list[str]) -> None:
+    """Warn when an axis set to Classify by hand is read by a rule that
+    needs one rolled value from it (an option carrying two values fires
+    two rows at once, or the rule never fires)."""
+    for s in slots:
+        for a in s["axes"]:
+            if a.get("kind") != "classify":
+                continue
+            r = next((r for r in relations if r["from"]["slot"] == s["name"]
+                      and r["from"]["axis"] == a["name"] and r["kind"] in _ROLLED_SOURCE), None)
+            if r:
+                warnings.append(f"{s['name']}: you set {a['name']} to Classify, but a "
+                                f"{r['kind']} rule reads one value of it, so that rule may "
+                                "not fire or may fire twice")
 
 
 def inbound(graph: dict[str, Any], slot: dict[str, Any]) -> list[dict[str, Any]]:

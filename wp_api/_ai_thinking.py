@@ -243,12 +243,56 @@ async def _ask_server(cfg: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+#: Providers whose thinking goes out as plain request fields
+#: (`_ai_chat._thinking_fields`), so levels set by hand apply there.
+#: Claude, Ollama and OpenAI itself have their own thinking parameters.
+HAND_PROVIDERS = ("openrouter", "lmstudio", "llamacpp", "custom")
+
+
+def hand_rows(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """The levels set by hand for this model, where they apply."""
+    if cfg.get("provider") not in HAND_PROVIDERS:
+        return []
+    return list(cfg.get("thinking_levels") or [])
+
+
+def from_hand(levels: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The levels the user set by hand for this model (Settings ›
+    Thinking levels), as `choices` gives them: on/off alone is a switch,
+    any level makes a levels model. None when none are set."""
+    names = [x["level"] for x in levels or []]
+    if not names:
+        return None
+    graded = [n for n in names if n in LEVELS]
+    if graded:
+        return _info("levels", graded, can_off="off" in names, source="hand")
+    if "on" in names:
+        return _info("switch", can_off="off" in names, source="hand")
+    return _info("none", source="hand")
+
+
+def hand_send(cfg: dict[str, Any], level: str) -> dict[str, Any] | None:
+    """What a hand-set level sends, or None when this model has no
+    hand-set levels (the detected way applies)."""
+    rows = hand_rows(cfg)
+    if not rows:
+        return None
+    row = next((x for x in rows if x["level"] == level), None)
+    if row is None and level == "on":
+        row = next((x for x in rows if x["level"] in LEVELS), None)
+    return dict(row["send"]) if row else {}
+
+
 async def choices(cfg: dict[str, Any], fresh: bool = False) -> dict[str, Any]:
     """What the model takes, asked once per 10 minutes per server + model,
     or now when `fresh` (Settings and the chat header ask fresh, so a model
-    reloaded with other options shows them at once)."""
+    reloaded with other options shows them at once). Levels set by hand
+    win over what the server says."""
     if not cfg.get("model"):
         return UNKNOWN
+    hand = from_hand(hand_rows(cfg))
+    if hand is not None:
+        return hand
     key = (str(cfg.get("api")), str(cfg.get("base_url") or ""), str(cfg.get("model")))
     hit = None if fresh else _cache.get(key)
     if hit and time.monotonic() - hit[0] < _TTL_S:
@@ -360,12 +404,33 @@ async def describe(cfg: dict[str, Any], fresh: bool = False) -> dict[str, Any]:
     if spent:
         sends = {c: fit("off", info) for c in sends}
     return {**info, "shown": shown, "sends": sends, "refused": gone, "thought_out": spent,
-            "note": _note(info, gone, spent)}
+            "note": _note(info, gone, spent), "fields": _fields(cfg, info, sends),
+            "hand": cfg.get("provider") in HAND_PROVIDERS}
+
+
+def _fields(cfg: dict[str, Any], info: dict[str, Any],
+            sends: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """The request fields each choice adds on an OpenAI-style server, for
+    Settings › Thinking levels to show and start from. Empty elsewhere."""
+    if cfg.get("provider") not in HAND_PROVIDERS:
+        return {}
+    from wp_api import _ai_chat  # imports this module
+    out: dict[str, dict[str, Any]] = {}
+    for c, v in sends.items():
+        if v == "auto":
+            continue
+        out[c] = _ai_chat._thinking_fields({
+            **cfg, "thinking": v,
+            "thinking_kind": None if info["kind"] == "unknown" else info["kind"],
+            "thinking_default": info["default"]})
+    return out
 
 
 def _note(info: dict[str, Any], gone: list[str], spent: bool = False) -> str:
     kind = info["kind"]
-    if kind == "none":
+    if info.get("source") == "hand":
+        line = "Levels you set by hand, under Thinking levels."
+    elif kind == "none":
         line = "This model has no thinking setting, so the model decides."
     elif kind == "switch":
         line = "This model only has thinking on or off."

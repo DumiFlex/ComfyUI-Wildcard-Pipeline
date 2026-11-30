@@ -143,6 +143,26 @@ describe("AiTestCard", () => {
   });
 });
 
+describe("AiTestCard compact", () => {
+  const tall: TestCard = {
+    ...CARD,
+    vars: [{ name: "colour", distinct: 6, tops: ["red", "blue", "green", "teal", "pink", "gold"].map((v) => ({ v, pct: 16 })) }],
+  };
+
+  it("shows three values per variable, more on demand, and folds to one line", async () => {
+    const w = mount(AiTestCard, { props: { card: tall } });
+    expect(w.findAll(".wp-ai-test__bar-row")).toHaveLength(3);
+    await w.get('[data-test="ai-test-var-more"]').trigger("click");
+    expect(w.findAll(".wp-ai-test__bar-row")).toHaveLength(6);
+    await w.get('[data-test="ai-test-fold"]').trigger("click");
+    expect(w.find('[data-test="ai-test-var"]').exists()).toBe(false);
+    expect(w.get('[data-test="ai-test-summary"]').text()).toBe("1 variable · 1 with options never picked · 1 warning");
+    expect(w.find('[data-test="ai-test-open"]').exists()).toBe(true);
+    const full = mount(AiTestCard, { props: { card: tall, full: true } });
+    expect(full.findAll(".wp-ai-test__bar-row")).toHaveLength(6);
+  });
+});
+
 describe("AiTestCard with a lot in it", () => {
   const many: TestCard = {
     ...CARD,
