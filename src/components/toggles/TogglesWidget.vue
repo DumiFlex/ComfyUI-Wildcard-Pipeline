@@ -596,6 +596,8 @@ function foldedOuts(g: ToggleGroup): string | undefined {
       <div
         v-if="!editMode"
         class="wp-tg__group-box"
+        :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }"
+        :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined"
         :data-wp-part="`group:${groupKey(g, gi)}`"
         :data-wp-part-label="g.label ? `${g.label.name || 'Group'} (whole group)` : 'Toggles outside a group'"
       >
@@ -703,6 +705,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
           <div
             v-if="item.kind === 'label'"
             class="wp-tg__label"
+            :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
             :data-wp-socket="foldedSockets(groupOfLabel(item))"
@@ -834,8 +837,19 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 .wp-tg :deep(.wp-sortable__grip) { align-self: flex-start; height: 38px; min-height: 38px; }
 .wp-tg--edit :deep(.wp-tgr__row.wp-tgr__row) { min-height: 38px; }
 .wp-tg--edit .wp-tg__label { min-height: 38px; }
-.wp-tg__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-tg-group, var(--wp-border)); }
+/* A grouped row wears its group's panel colour (no side bar), like the view. */
+.wp-tg__member.is-grouped {
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--wp-tg-group) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-tg__group-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-tg__group-box.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 /* Grid layout: each tile is as wide as what it shows (name, var, control),
  * tiles wrap to the node's width, never resize it, and the tiles in a line
  * grow to fill it, so nothing is cut short or stretched to two columns. */
@@ -882,6 +896,8 @@ function foldedOuts(g: ToggleGroup): string | undefined {
   border-radius: min(4px, var(--wp-radius-cap, 999px));
   padding: 0 6px 0 8px;
 }
+/* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
+.wp-tg__label.is-open, .wp-tg__group-box.is-open > .wp-tg__label { box-shadow: none; }
 .wp-tg__label-text, .wp-tg__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-tg__label-name {
   flex: 0 1 auto;

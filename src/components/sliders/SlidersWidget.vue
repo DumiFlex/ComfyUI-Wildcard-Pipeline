@@ -249,7 +249,7 @@ function rowProps(s: SliderRow) {
     </div>
 
     <template v-if="!editMode">
-      <div v-for="g in groups" :key="groupKey(g)" class="wp-sl__group-box" :data-wp-part="`group:${groupKey(g)}`">
+      <div v-for="g in groups" :key="groupKey(g)" class="wp-sl__group-box" :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined" :data-wp-part="`group:${groupKey(g)}`">
         <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-test="`sl-label-${g.label.id}`">
           <WpIconButton
             variant="bare"
@@ -329,6 +329,7 @@ function rowProps(s: SliderRow) {
           <div
             v-if="item.kind === 'label'"
             class="wp-sl__label"
+            :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
             :data-test="`sl-label-${item.id}`"
@@ -426,10 +427,21 @@ function rowProps(s: SliderRow) {
 .wp-sl__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .wp-sl__cap { font-size: 10.5px; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-sl__group-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-sl__group-box.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sl :deep(.wp-sortable__row) { background: transparent; align-items: flex-start; }
 .wp-sl :deep(.wp-sortable__grip) { align-self: flex-start; height: 34px; min-height: 34px; }
 .wp-sl__member { flex: 1; min-width: 0; }
-.wp-sl__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-sl-group, var(--wp-border)); }
+/* A grouped row wears its group's panel colour (no side bar), like the view. */
+.wp-sl__member.is-grouped {
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--wp-sl-group) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sl__label {
   display: flex; align-items: center; gap: 6px; min-height: 30px; min-width: 0;
   /* A solid band in the label's colour, so a group reads at a glance. */
@@ -438,6 +450,8 @@ function rowProps(s: SliderRow) {
   border-radius: min(4px, var(--wp-radius-cap, 999px));
   padding: 0 6px 0 8px;
 }
+/* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
+.wp-sl__label.is-open, .wp-sl__group-box.is-open > .wp-sl__label { box-shadow: none; }
 .wp-sl__label-text, .wp-sl__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sl--edit .wp-sl__label { min-height: 34px; }
 .wp-sl__label-icon { font-size: 11px; }
