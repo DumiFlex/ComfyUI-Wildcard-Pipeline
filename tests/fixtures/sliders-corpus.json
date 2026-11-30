@@ -977,7 +977,7 @@
    ]
   },
   {
-   "name": "pad zone words: the variable's own negative takes the zone's at {neg}",
+   "name": "pad zone words: the zone's negative is the variable's",
    "dims": 2,
    "config": {
     "version": 1,
@@ -1047,8 +1047,7 @@
       }
      ],
      "zone_var": "pad_zone",
-     "zone_else": "landscape",
-     "zone_negative": "blurry, {neg}, lowres"
+     "zone_else": "landscape"
     }
    },
    "values": {
@@ -1068,7 +1067,7 @@
     1344
    ],
    "negatives": {
-    "pad_zone": "blurry, wide shot, lowres"
+    "pad_zone": "wide shot"
    }
   }
  ]
