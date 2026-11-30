@@ -422,6 +422,20 @@ def _loaded_from(items: Any, key: str = "id") -> list[str] | None:
     return sorted(set(out)) if said else None
 
 
+def _status_list(data: Any) -> list[str] | None:
+    """A launcher's own summary, when it gives one: `loaded_model_ids`
+    (the models in memory), or `backend_available: false` (nothing is
+    running, so nothing is loaded, whatever the entries say)."""
+    if not isinstance(data, dict):
+        return None
+    ids = data.get("loaded_model_ids")
+    if isinstance(ids, list):
+        return sorted({i for i in ids if isinstance(i, str) and i})
+    if data.get("backend_available") is False:
+        return []
+    return None
+
+
 async def loaded_models(cfg: dict[str, Any]) -> list[str] | None:
     """The models a local server has in memory now, for the model list's
     green dot; None when it can't say (cloud providers, older servers).
@@ -446,8 +460,10 @@ async def loaded_models(cfg: dict[str, Any]) -> list[str] | None:
             data = await _request(c, "GET", path, timeout=_LIST_TIMEOUT)
         except AIError:
             continue
-        items = data.get("data") if isinstance(data, dict) else data
-        found = _loaded_from(items if isinstance(items, list) else None)
+        found = _status_list(data)
+        if found is None:
+            items = data.get("data") if isinstance(data, dict) else data
+            found = _loaded_from(items if isinstance(items, list) else None)
         if found is not None:
             return found
     return None

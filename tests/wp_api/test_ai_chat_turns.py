@@ -213,3 +213,18 @@ async def test_test_connection_doesnt_ask_again_when_the_server_refused(monkeypa
     monkeypatch.setattr(_ai_client, "complete_json", answer)
     out = await _ai_client.probe({"model": "m", "api": "openai"})
     assert len(calls) == 1 and not out["ok"] and "thinks_anyway" not in out
+
+
+async def test_a_launcher_with_its_backend_down_has_nothing_loaded(status_server):
+    status_server.routes["/v1/model-status"] = {
+        "object": "model_status", "backend_available": False, "loaded_model_ids": None,
+        "data": [{"id": "qwen", "loaded": None}, {"id": "nemotron", "loaded": None}]}
+    status_server.routes["/v1/models"] = {"data": [{"id": "qwen"}, {"id": "nemotron"}]}
+    assert await _ai_client.loaded_models({**_cfg(status_server), "local": True}) == []
+
+
+async def test_a_launchers_loaded_ids_win_over_its_entries(status_server):
+    status_server.routes["/v1/model-status"] = {
+        "backend_available": True, "loaded_model_ids": ["qwen"],
+        "data": [{"id": "qwen", "loaded": None}, {"id": "nemotron", "loaded": None}]}
+    assert await _ai_client.loaded_models({**_cfg(status_server), "local": True}) == ["qwen"]

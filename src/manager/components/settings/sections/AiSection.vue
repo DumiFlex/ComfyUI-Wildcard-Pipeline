@@ -23,12 +23,13 @@ import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
 import LibraryNoteGroup from "../LibraryNoteGroup.vue";
 import { api } from "../../../api/client";
-import type { AiConfigPatch, AiEmbedApi, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
+import type { AiConfigPatch, AiEmbedApi, AiThinkingHandLevel, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
 import { useAiConfig } from "../../../composables/useAiConfig";
 import { SUGGESTIONS_SOURCE_NOTE, suggestionsFor } from "../ai-models";
 import { CHAT_DETAILS, useUiStore, type ChatDetail } from "../../../stores/uiStore";
 import { isThinking, thinkingChoices } from "../../../utils/ai-thinking";
 import { useAiThinking } from "../../../composables/useAiThinking";
+import ThinkingLevels from "../ThinkingLevels.vue";
 import { useAiDone } from "../../../composables/useAiDone";
 
 const ui = useUiStore();
@@ -376,7 +377,10 @@ const toolFormatOptions: SelectOption[] = [
   { value: "native", label: "Native tool calls" },
   { value: "json", label: "JSON steps" },
 ];
-const { info: thinkingInfo } = useAiThinking();
+const { info: thinkingInfo, refresh: refreshThinking } = useAiThinking();
+async function saveThinkingLevels(levels: AiThinkingHandLevel[]): Promise<void> {
+  if (await patch({ thinking_levels: levels })) await refreshThinking();
+}
 const thinkingOptions = computed<SelectOption[]>(() =>
   thinkingChoices(thinkingInfo.value, config.value?.thinking ?? "auto").map(({ value, label }) => ({
     value, label: value === "auto" ? `${label} (recommended)` : label,
@@ -1000,6 +1004,13 @@ const off = computed(() => !config.value?.enabled);
               <p v-if="thinkingInfo?.note" class="wp-ai-set__think-note" data-test="ai-thinking-note">
                 {{ thinkingInfo.note }}
               </p>
+              <ThinkingLevels
+                v-if="thinkingInfo?.hand"
+                class="wp-ai-set__think-levels"
+                :levels="config.thinking_levels ?? []"
+                :info="thinkingInfo"
+                @save="saveThinkingLevels"
+              />
             </template>
           </SettingRow>
 
@@ -1684,6 +1695,8 @@ const off = computed(() => !config.value?.enabled);
   color: var(--wp-accent-300, var(--wp-text-muted));
 }
 .wp-content[data-lt~="520"] .wp-ai-set__think-note { grid-column: 1; grid-row: auto; }
+.wp-ai-set__think-levels { grid-column: 2; grid-row: 4; margin-top: 6px; }
+.wp-content[data-lt~="520"] .wp-ai-set__think-levels { grid-column: 1; grid-row: auto; }
 .wp-ai-set__prefix {
   margin: 0;
   padding: var(--wp-space-4) var(--wp-space-6);

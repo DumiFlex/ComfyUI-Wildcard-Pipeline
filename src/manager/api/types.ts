@@ -928,6 +928,9 @@ export interface AiConfig {
   /** "off" asks the server to skip a thinking model's reasoning; a level
    *  asks for that much of it. */
   thinking: AiThinking;
+  /** Thinking levels set by hand for this model, each with the request
+   *  fields it adds (Settings › Thinking levels). Empty: the detected ones. */
+  thinking_levels?: AiThinkingHandLevel[] | undefined;
   /** Meaning search: the embedding model ("" = off). */
   embed_model: string;
   /** Where the embedding model runs ("" = the server address). */
@@ -1003,6 +1006,12 @@ export type AiThinking = "auto" | "off" | "on" | "minimal" | "low" | "medium" | 
 /** A reasoning level, least to most. */
 export type AiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
+/** One thinking level set by hand: what it adds to each request. */
+export interface AiThinkingHandLevel {
+  level: "off" | "on" | AiThinkingLevel;
+  send: Record<string, unknown>;
+}
+
 /** What the chosen model takes for Thinking (`POST /wp/api/ai/thinking`). */
 export interface AiThinkingInfo {
   /** "levels": the efforts in `options`; "switch": only off and on; "none":
@@ -1022,6 +1031,10 @@ export interface AiThinkingInfo {
   /** It spent a whole reply thinking, so it answers with thinking off. */
   thought_out: boolean;
   note: string;
+  /** The request fields each choice adds (OpenAI-style servers only). */
+  fields?: Partial<Record<AiThinking, Record<string, unknown>>> | undefined;
+  /** Levels can be set by hand for this provider. */
+  hand?: boolean | undefined;
 }
 
 export interface AiConfigPatch {
@@ -1035,6 +1048,7 @@ export interface AiConfigPatch {
   model_size?: "auto" | AiModelSize;
   tool_format?: AiToolFormat;
   thinking?: AiThinking;
+  thinking_levels?: AiThinkingHandLevel[];
   embed_model?: string;
   embed_base_url?: string;
   embed_api?: AiEmbedApi;
@@ -1935,6 +1949,8 @@ export interface AiPackAxis {
   name: string;
   /** Tags (lowercase words). */
   values: string[];
+  /** Set by hand: how the code reads the axis. Absent = from the rules. */
+  kind?: "accepts" | "classify" | undefined;
 }
 
 /** One choice the image makes: one wildcard, one variable. */

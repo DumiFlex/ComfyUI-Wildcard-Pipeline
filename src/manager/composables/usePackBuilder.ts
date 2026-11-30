@@ -780,6 +780,25 @@ function editGraph(change: (g: AiPackGraph) => AiPackGraph,
   editDraft({ ...p, graph: change(p.graph), ...(locks ? { locks } : {}) });
 }
 
+/** The slot as the model planned it (before your hand edits), when the
+ *  plan it came from has it. */
+function plannedSlot(v: string): AiPackSlot | null {
+  return convo.result.value?.plan.graph?.slots.find((s) => s.var === v) ?? null;
+}
+
+/** Whether you changed slot `v` by hand since the model planned it. */
+function slotEdited(v: string): boolean {
+  const was = plannedSlot(v);
+  const now = draft.value?.graph?.slots.find((s) => s.var === v);
+  return !!was && !!now && JSON.stringify(was) !== JSON.stringify(now);
+}
+
+/** Put slot `v` back as the model planned it. */
+function resetSlot(v: string): void {
+  const was = plannedSlot(v);
+  if (was) editSlot(v, { ...was });
+}
+
 function editSlot(v: string, set: Partial<AiPackSlot>): void {
   const renamed = set.var !== undefined && set.var !== v ? set.var : "";
   const g0 = draft.value?.graph;
@@ -1680,7 +1699,7 @@ export function usePackBuilder() {
     installed, error, builtCount, summary, askPlan, refinePlan, canRefine, awaitingSearch, removeItem, build,
     rebuild, fixAll, fixAllCount, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
     reviewPlan, fixFindings, unfixed, stuck, notice, settings, decisions, picks, questions, answeredCount, choose,
-    setOther, decideFor, decideAll, pickFor, reopenDecision, changeAssumption, editItem, slotOf, relationsOf, editGraph, editSlot, editRelation, removeRelation, addRelation, addSlot, editTemplate, locked, changes, dropped, reopened, resendImages,
+    setOther, decideFor, decideAll, pickFor, reopenDecision, changeAssumption, editItem, slotOf, relationsOf, editGraph, editSlot, slotEdited, resetSlot, editRelation, removeRelation, addRelation, addSlot, editTemplate, locked, changes, dropped, reopened, resendImages,
     addItem, editPlan, applyFinding, dismissFinding, selected, toggleSelected, changeItem,
     changing, research, allowResearch, skipResearch, searching, webResults, images, target,
     web, useFound, skipFound,

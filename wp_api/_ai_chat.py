@@ -1226,6 +1226,9 @@ def _no_thinking(cfg: dict[str, Any]) -> dict[str, Any]:
     reasoning: OpenRouter's `reasoning` switch, LM Studio's
     `reasoning_effort`, the chat template switch llama.cpp and vLLM pass to
     Qwen-style templates. OpenAI's own reasoning models can't turn it off."""
+    hand = _ai_thinking.hand_send(cfg, "off")
+    if hand is not None:
+        return hand
     if cfg.get("provider") == "openai":
         return {}
     if client.is_openrouter(str(cfg.get("base_url") or "")):
@@ -1255,6 +1258,9 @@ def _thinking_fields(cfg: dict[str, Any]) -> dict[str, Any]:
         return {}
     if level == "off":
         return _no_thinking(cfg)
+    hand = _ai_thinking.hand_send(cfg, level)
+    if hand is not None:
+        return hand
     if client.is_openrouter(str(cfg.get("base_url") or "")):
         return {"reasoning": {"enabled": True} if level == "on" else {"effort": level}}
     if cfg.get("provider") == "openai":
@@ -1701,7 +1707,8 @@ async def _step_openai(cfg: dict[str, Any], system: str, log: list[dict[str, Any
         body["temperature"] = temperature
         body["max_tokens"] = max_tokens
         body.update(client.sampling_fields(cfg))
-    body.update(_thinking_fields(cfg))
+    think_sent = _thinking_fields(cfg)
+    body.update(think_sent)
     if cfg.get("local"):
         ttl = int(cfg.get("unload_after_s", 60))
         if ttl > 0:
@@ -1716,9 +1723,9 @@ async def _step_openai(cfg: dict[str, Any], system: str, log: list[dict[str, Any
         # A server or model that won't take the thinking switch (a model that
         # must reason, a template without enable_thinking): ask again as is.
         if not (cfg.get("thinking", "auto") != "auto" and 400 <= (e.upstream or 0) < 500
-                and any(k in body for k in _THINK_KEYS)):
+                and any(k in body for k in (*_THINK_KEYS, *think_sent))):
             raise
-        for k in _THINK_KEYS:
+        for k in (*_THINK_KEYS, *think_sent):
             body.pop(k, None)
         data = await _post(cfg, "/chat/completions", body, kind="openai", emit=emit,
                            show=fmt == "native")

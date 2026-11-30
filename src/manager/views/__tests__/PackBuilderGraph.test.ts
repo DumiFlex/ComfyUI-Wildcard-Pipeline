@@ -1,4 +1,5 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import Select from "@/kit/Select.vue";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -53,6 +54,13 @@ const GRAPH: AiPackGraph = {
   ],
   template: { lead: "1girl", order: ["title", "race", "weapon"], tail: "", negative: "lowres" },
 };
+
+/** The kind picker of the first axis row. */
+function kindPicker(w: VueWrapper) {
+  const got = w.findAllComponents(Select).find((c) => c.attributes("data-test") === "pack-axis-kind");
+  if (!got) throw new Error("no axis kind picker");
+  return got;
+}
 
 function plan(): AiPackPlanResult {
   const p: AiPackPlan = {
@@ -120,6 +128,34 @@ describe("PackBuilder on a graph plan", () => {
     const sent = calls[calls.length - 1][0].plan;
     expect(sent.graph?.slots.length).toBe(1);
     expect(pb.draft.value?.warnings).toEqual(["compiled again"]);
+  });
+
+  it("removes an axis you added and puts a slot back as planned", async () => {
+    const { w, pb } = await start();
+    await w.findAll("[data-test='pack-item-open']")[0].trigger("click");
+    expect(w.find("[data-test='pack-slot-reset']").exists()).toBe(false);
+    // The title rule reads Race's kind, so it is one rolled value: accepts.
+    expect(w.find("[data-test='pack-axis-kind']").text()).toContain("Auto (accepts)");
+    expect(w.find("[data-test='pack-axis-clash']").exists()).toBe(false);
+    // Set by hand: Classify clashes with the rule reading it, and Auto takes it off.
+    kindPicker(w).vm.$emit("update:model-value", "classify");
+    await flushPromises();
+    expect(pb.draft.value?.graph?.slots[0].axes[0].kind).toBe("classify");
+    expect(w.find("[data-test='pack-axis-clash']").text()).toContain("reads one value of kind");
+    kindPicker(w).vm.$emit("update:model-value", "");
+    await flushPromises();
+    expect(pb.draft.value?.graph?.slots[0].axes[0]).not.toHaveProperty("kind");
+    await w.find("[data-test='pack-axis-add']").trigger("click");
+    expect(pb.draft.value?.graph?.slots[0].axes.map((a) => a.name)).toEqual(["kind", "axis_2"]);
+    const remove = w.findAll("[data-test='pack-axis-remove']");
+    await remove[remove.length - 1].trigger("click");
+    expect(pb.draft.value?.graph?.slots[0].axes.map((a) => a.name)).toEqual(["kind"]);
+    pb.editSlot("race", { sometimes_none: 20, hold: true });
+    await flushPromises();
+    expect(pb.slotEdited("race")).toBe(true);
+    await w.find("[data-test='pack-slot-reset']").trigger("click");
+    expect(pb.draft.value?.graph?.slots[0]).toMatchObject({ sometimes_none: 0, hold: false });
+    expect(pb.slotEdited("race")).toBe(false);
   });
 
   it("holds a slot from a finding's patch, keeps the run on the graph and marks sweep axes", async () => {

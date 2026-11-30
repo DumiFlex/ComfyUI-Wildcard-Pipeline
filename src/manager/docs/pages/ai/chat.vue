@@ -77,6 +77,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
           { term: 'Magnifier', desc: 'Opens the whole card in a larger window.' },
+          { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
       <p>
@@ -240,7 +241,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Usage and time', desc: 'Under each answer: the tokens it used (hover for what was read, how much came from the cache, what was written and how many model calls) and when it finished.' },
           { term: 'Chats', desc: 'Your saved chats, newest first, with search. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
           { term: 'New chat', desc: 'Starts over with an empty box.' },
-          { term: 'Model menu', desc: 'The model name in the header: switch models from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while.' },
+          { term: 'Model menu', desc: 'The model name in the header: switch models from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while. A launcher that says its backend is down counts as nothing loaded. When the server says nothing, no dot shows.' },
           { term: 'Width', desc: 'Drag the chat\'s left edge (or focus it and use the arrow keys). Double-click to reset.' },
           { term: 'Context bar', desc: 'How much of the model\'s memory the chat uses. Past three quarters, older messages are summarised into a short note; Compact does it now.' },
         ]"
@@ -333,7 +334,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           are linked from the start. Several changes to one item come as one <b>Change</b> card
           with one Apply and one Undo. Deletes, links and library-wide changes stay single cards. A
           card shows its first lines with "+N more"; the magnifier shows all of it. Grey notes only
-          tell you something and have no button.
+          tell you something and have no button. A test run card shows three variables with their
+          top three values each; "N more values" opens the rest of a variable, and its arrow folds
+          the run to one line (how many variables, never-picked lists and warnings).
         </p>
         <p>
           <b>Keeping it honest.</b> The assistant tests module changes before it answers, so the

@@ -717,6 +717,13 @@ function fixFor(p: AiChatProposal, w: string): AiCardFix | undefined {
   return p.fixes?.find((f) => f.warning === w);
 }
 
+/** A card the user folded, or one that is done with (applied, dismissed,
+ *  replaced) and not unfolded: only its title line and buttons show. */
+function cardFolded(entry: { status: Record<string, string | undefined> }, i: number, p: AiChatProposal): boolean {
+  const done = ["applied", "dismissed", "replaced"].includes(entry.status[p.pid] ?? "");
+  return done !== expanded.value.has(`${key(i, p)}:fold`);
+}
+
 function toggle(i: number, p: AiChatProposal, part = ""): void {
   const k = part ? `${key(i, p)}:${part}` : key(i, p);
   const next = new Set(expanded.value);
@@ -1159,7 +1166,18 @@ onMounted(() => {
                   data-test="ai-chat-zoom"
                   @click="zoom = { i, pid: p.pid }"
                 />
+                <Button
+                  v-if="!groupFor(entry, p)"
+                  variant="ghost"
+                  size="sm"
+                  :icon="cardFolded(entry, i, p) ? 'pi-chevron-down' : 'pi-chevron-up'"
+                  :aria-label="cardFolded(entry, i, p) ? 'Show the card' : 'Fold the card'"
+                  :aria-expanded="!cardFolded(entry, i, p)"
+                  data-test="ai-chat-fold"
+                  @click="toggle(i, p, 'fold')"
+                />
               </div>
+              <template v-if="groupFor(entry, p) || !cardFolded(entry, i, p)">
               <dl v-if="cardMeta(p)" class="wp-ai-chat__meta" data-test="ai-chat-card-meta">
                 <template v-if="cardMeta(p)!.variable">
                   <dt>Variable</dt><dd><code>${{ cardMeta(p)!.variable }}</code></dd>
@@ -1268,6 +1286,7 @@ onMounted(() => {
                   <Button variant="outline" size="sm" icon="pi-wrench" class="wp-ai-chat__fix" data-test="ai-chat-fix-all" @click="chat.fixAll(entry, p)">Fix all {{ p.fixes!.length }}</Button>
                 </li>
               </ul>
+              </template>
               <Banner v-if="entry.errors[p.pid]" tone="danger" size="sm" class="wp-ai-chat__error">{{ entry.errors[p.pid] }}</Banner>
               <div v-if="groupFor(entry, p)" class="wp-ai-chat__actions">
                 <Button

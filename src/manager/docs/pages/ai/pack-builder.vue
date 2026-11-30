@@ -186,6 +186,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             stays as you set it.</li>
           <li>The code asks its own questions when the graph has an open fork, marked "applied by
             the code": <b>Story or single</b> and <b>Sweep axes</b>. Their answers apply at once.</li>
+          <li>Editing a slot by hand: each axis row has an <b>×</b> to remove it, and <b>Undo my
+            changes here</b> puts the whole slot back as the model planned it. The picker beside an
+            axis name says how the code reads it: <b>Accepts</b> rolls one value per pick (what an
+            only, agree, accepts, derive or append rule needs), <b>Classify</b> lets an option be
+            several values. <b>Auto</b> follows the rules; pick one to set it by hand. A Classify
+            axis a rule reads one value from gets a warning, since an option with two values could
+            fire both rows or none.</li>
+          <li>Variables your canvas sets at run time (a WP Slider, Toggles, Context Injector, Loop or
+            Model Info output) are never made into a wildcard or asked for as an input; the plan
+            notes "Left out … sets it at run time".</li>
           <li>"Change with AI" on an item changes just that slot, value, rule or the template. An
             image added after the plan is read on its own. <b>Fix all with AI</b> sends each finding
             about one item as a change to that item.</li>

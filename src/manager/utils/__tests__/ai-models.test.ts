@@ -8,8 +8,8 @@ describe("modelState", () => {
   it("marks an unloaded local model grey", () => {
     expect(modelState("inkling", true, ["qwen"]).dot).toBe("var(--wp-text-dim)");
   });
-  it("keeps the old marks when the server doesn't say", () => {
-    expect(modelState("qwen", true, null)).toEqual({ dot: "var(--wp-success)" });
+  it("claims nothing for a local server that doesn't say", () => {
+    expect(modelState("qwen", true, null)).toEqual({});
     expect(modelState("claude", false, null)).toEqual({ dot: "var(--wp-warn)" });
   });
 });

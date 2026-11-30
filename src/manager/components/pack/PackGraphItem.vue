@@ -13,7 +13,7 @@ import { computed } from "vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import Select from "@/kit/Select.vue";
 import type { SelectOption } from "@/kit/select-types";
-import type { AiPackItem, AiPackRelation, AiPackRelationKind, AiPackSlot } from "../../api/types";
+import type { AiPackAxis, AiPackItem, AiPackRelation, AiPackRelationKind, AiPackSlot } from "../../api/types";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 
 const props = defineProps<{ item: AiPackItem }>();
@@ -64,6 +64,66 @@ function setAxisValues(n: number, raw: string): void {
   if (!slot.value) return;
   const axes = slot.value.axes.map((a, i) => (i === n ? { ...a, values: words(raw) } : a));
   setSlot({ axes: axes.filter((a) => a.values.length) });
+}
+
+/** Relation kinds that read their source axis as one rolled value (engine
+ *  `graph._ROLLED_SOURCE`): such an axis is "accepts", any other "classify". */
+const ROLLED = new Set(["derive", "append", "accepts", "agree", "only"]);
+const KIND_WORDS: Record<string, string> = {
+  derive: "a derive rule", append: "an append rule", accepts: "an accepts rule",
+  agree: "an agrees-with rule", only: "an only rule",
+};
+
+type AxisKind = "accepts" | "classify";
+
+/** How the rules make the code read axis `name` of this slot (engine
+ *  `graph.axis_kinds` before a hand-set kind), the rule that does it, and why. */
+function ruleKind(name: string): { kind: AxisKind; rule: string; why: string } {
+  const s = slot.value;
+  const r = s ? graph.value?.relations.find((x) => x.from.slot === s.name && x.from.axis === name && ROLLED.has(x.kind)) : undefined;
+  return r
+    ? { kind: "accepts", rule: KIND_WORDS[r.kind] ?? "a rule", why: `Accepts: one value is rolled per pick ($${s?.var ?? ""}.${name}), because ${KIND_WORDS[r.kind] ?? "a rule"} reads it.` }
+    : { kind: "classify", rule: "", why: "Classify: each option is one or more of these values. It becomes Accepts when an only, agree, accepts, derive or append rule reads it." };
+}
+
+function kindOptions(name: string): SelectOption[] {
+  return [
+    { value: "", label: `Auto (${ruleKind(name).kind})` },
+    { value: "accepts", label: "Accepts" },
+    { value: "classify", label: "Classify" },
+  ];
+}
+
+/** Why the axis reads the way it does, for the kind picker's tooltip. */
+function kindWhy(a: { name: string; kind?: AxisKind | undefined }): string {
+  if (!a.kind) return `${ruleKind(a.name).why} Pick Accepts or Classify to set it by hand.`;
+  return a.kind === "accepts"
+    ? "Accepts, set by hand: each option carries one value of this axis, rolled per pick."
+    : "Classify, set by hand: each option is one or more of these values.";
+}
+
+/** A hand-set Classify that a rule reads one rolled value from. */
+function kindClash(a: { name: string; kind?: AxisKind | undefined }): string {
+  const r = ruleKind(a.name);
+  if (a.kind !== "classify" || r.kind !== "accepts") return "";
+  const rule = (r.rule[0] ?? "").toUpperCase() + r.rule.slice(1);
+  return `${rule} reads one value of ${a.name}: as Classify, an option with two values may fire both rows or none.`;
+}
+
+function setAxisKind(n: number, kind: string): void {
+  if (!slot.value) return;
+  const axes = slot.value.axes.map((a, i): AiPackAxis => {
+    if (i !== n) return a;
+    const rest: AiPackAxis = { name: a.name, values: a.values };
+    if (kind === "accepts" || kind === "classify") rest.kind = kind;
+    return rest;
+  });
+  setSlot({ axes });
+}
+
+function removeAxis(n: number): void {
+  if (!slot.value) return;
+  setSlot({ axes: slot.value.axes.filter((_a, i) => i !== n) });
 }
 
 function addAxis(): void {
@@ -166,9 +226,23 @@ function move(v: string, by: number): void {
         <span class="wp-pack-graph__label">Axes (what rules key on; every option gets a value of each)</span>
         <div v-for="(a, n) in slot.axes" :key="n" class="wp-pack-graph__axis">
           <Input size="sm" class="wp-pack-graph__axis-name" :model-value="a.name" :disabled="busy" aria-label="Axis name" data-test="pack-axis-name" @change="setAxisName(n, text($event))" />
+          <Select size="sm" class="wp-pack-graph__axis-kind" :model-value="a.kind ?? ''" :options="kindOptions(a.name)" :filterable="false" :disabled="busy" :title="kindWhy(a)" aria-label="How the axis is read" data-test="pack-axis-kind" @update:model-value="(v) => setAxisKind(n, String(v))" />
           <Input size="sm" :model-value="a.values.join(', ')" :disabled="busy" aria-label="Axis values" data-test="pack-axis-values" @change="setAxisValues(n, text($event))" />
+          <Button variant="ghost" size="sm" icon="pi-times" :disabled="busy" aria-label="Remove this axis" data-test="pack-axis-remove" @click="removeAxis(n)" />
+          <p v-if="kindClash(a)" class="wp-pack-graph__axis-clash" data-test="pack-axis-clash">{{ kindClash(a) }}</p>
         </div>
         <Button variant="link" size="sm" class="wp-pack-graph__add" :disabled="busy" data-test="pack-axis-add" @click="addAxis">Add an axis</Button>
+        <Button
+          v-if="pb.slotEdited(slot.var)"
+          variant="link"
+          size="sm"
+          icon="pi-undo"
+          class="wp-pack-graph__add"
+          :disabled="busy"
+          hint="Put this item's use and axes back as the AI planned them"
+          data-test="pack-slot-reset"
+          @click="pb.resetSlot(slot.var)"
+        >Undo my changes here</Button>
       </div>
     </template>
 
@@ -243,9 +317,11 @@ function move(v: string, by: number): void {
 .wp-pack-graph__field input { width: 100%; }
 .wp-pack-graph__check { display: flex; gap: 6px; align-items: center; font-size: 12.5px; padding-bottom: 4px; }
 .wp-pack-graph__axes { display: flex; flex-direction: column; gap: 4px; }
-.wp-pack-graph__axis { display: flex; gap: 6px; }
+.wp-pack-graph__axis { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wp-pack-graph__axis-kind { flex: 0 0 130px; }
+.wp-pack-graph__axis-clash { flex-basis: 100%; margin: 0; font-size: 12px; color: var(--wp-warn); }
 .wp-pack-graph__axis-name { flex: 0 0 120px; }
-.wp-pack-graph__axis input:last-child { flex: 1; min-width: 0; }
+.wp-pack-graph__axis > :nth-child(3) { flex: 1; min-width: 0; }
 .wp-pack-graph__rel { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 0; border-top: 1px solid var(--wp-border); }
 .wp-pack-graph__rel > * { min-width: 90px; }
 .wp-pack-graph__rel-kind { min-width: 130px; }
