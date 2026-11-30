@@ -179,15 +179,17 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             them.</li>
           <li>What the run and settings need is wired by the code, not asked of the model: the
             story beat derivation from <code>$iteration</code>, sweep axes, holds, and the per-model
-            quality rule. "Wired by the code" above the plan lists what it did. Those rules can't be
+            quality rule. <b>How this plan was made</b> on the plan lists what it did, grouped by
+            what each change was for ("Matched to your request", "Image model"). Those rules can't be
             changed with AI; change the run or the setting instead.</li>
           <li>Settings land on the plan without an AI call: Options per wildcard caps every slot,
             Style and Rating replace the planner's, One bundle folds the sections. <b>Runs as</b>
             stays as you set it.</li>
           <li>The code asks its own questions when the graph has an open fork, marked "applied by
             the code": <b>Story or single</b> and <b>Sweep axes</b>. Their answers apply at once.</li>
-          <li>Editing a slot by hand: each axis row has an <b>×</b> to remove it, and <b>Undo my
-            changes here</b> puts the whole slot back as the model planned it. The picker beside an
+          <li>Editing a slot by hand: each axis row has an <b>×</b> to remove it. Once you change a
+            slot, a note at its top says so, and <b>Put back as planned</b> there puts the whole slot
+            back as the model planned it. The picker beside an
             axis name says how the code reads it: <b>Accepts</b> rolls one value per pick (what an
             only, agree, accepts, derive or append rule needs), <b>Classify</b> lets an option be
             several values. <b>Auto</b> follows the rules; pick one to set it by hand. A Classify
@@ -265,8 +267,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>A meter under the request shows how much context the last plan request took; every
             update sends the whole conversation again. A thinking model that spends its whole
             output reasoning is asked once more with thinking off, and the plan, item and Draft with
-            AI calls stay that way for that model. The plan and each item have a folded
-            <b>Thinking</b>, so you can see whether the model misread the request.</li>
+            AI calls stay that way for that model.</li>
+          <li>While a plan is made or updated, a panel under the working line lists each step as it
+            happens ("Writing the plan", "Another draft to compare (2 of 3)", "Checking the
+            plan") and shows the model's reasoning as it arrives. It follows the chat's <b>Show
+            thinking</b> and <b>Type out replies</b> settings.</li>
+          <li>Once it lands, <b>How this plan was made</b> on the plan keeps the steps with their
+            times, each model call (what it was for, seconds, tokens, whether it ran out of room)
+            with its reasoning folded, the drafts and their scores when it wrote more than one, and
+            the code's changes. Each item still has a folded <b>Thinking</b>, so you can see whether
+            the model misread the request.</li>
           <li>Pack builder suggestions use your tag list and LoRA files when their autocomplete is
             on; tags your list doesn't have get a note, never an error.</li>
         </ul>

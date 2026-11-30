@@ -26,6 +26,7 @@ import type {
   AiPackGraph, AiPackLocks, AiPackRelation, AiPackSlot,
   AiPackBuilt, AiPackCheck, AiPackDecision, AiPackFinding, AiPackInstallResult, AiPackItem,
   AiPackItemResult, AiPackKind, AiPackPatch, AiPackPlan, AiPackPlanResult, AiPackQuestion,
+  AiPackStreamEvent, AiPackTrace,
   AiPackRecommended, AiPackSettings,
 } from "../api/types";
 import { pendingResearch, useAiConversation } from "./useAiConversation";
@@ -301,6 +302,33 @@ let itemCtl: { ctl: AbortController; why: "" | "skip" | "timeout" } | null = nul
 let sendPrevious: AiPackPlan | undefined;
 let recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
+/** What the model is doing on the running Plan / Refine / change request,
+ *  streamed in (`X-WP-Stream`): the steps so far, its reasoning, its phase. */
+export interface PackActivity {
+  steps: Array<{ label: string; at: number }>;
+  thought: string;
+  phase: Extract<AiPackStreamEvent, { type: "status" }>["phase"];
+  tokens: number;
+  calls: number;
+}
+const activity = shallowRef<PackActivity | null>(null);
+/** The newest round's trace: the plan's, or a later change's. */
+const latestTrace = ref<AiPackTrace | null>(null);
+
+function startActivity(): (event: AiPackStreamEvent) => void {
+  const mine: PackActivity = { steps: [], thought: "", phase: "starting", tokens: 0, calls: 0 };
+  activity.value = mine;
+  let now = mine;
+  return (event) => {
+    // A newer request took over the panel: this one's events are stale.
+    if (activity.value !== now) return;
+    if (event.type === "step") now = { ...now, steps: [...now.steps, { label: event.label, at: event.at }] };
+    else if (event.type === "thinking") now = { ...now, thought: event.v };
+    else now = { ...now, phase: event.phase, tokens: event.tokens, calls: event.calls };
+    activity.value = now;
+  };
+}
+
 const convo = useAiConversation<AiPackPlanResult, null>({
   capture: () => null,
   send: ({ instruction, history }, signal) => {
@@ -323,7 +351,7 @@ const convo = useAiConversation<AiPackPlanResult, null>({
       ...(followUp && webResults.value.length ? { web: webResults.value } : {}),
       ...(searched.value.length ? { searched: searched.value } : {}),
       ...(target.value ? { bundle_id: target.value.id } : {}),
-    }, signal);
+    }, signal, startActivity());
   },
   note: (res) => {
     const v = views.get(res);
@@ -394,6 +422,7 @@ function viewFor(res: AiPackPlanResult): PlanView {
 }
 
 watch(() => convo.result.value, (res) => {
+  latestTrace.value = res?.trace ?? null;
   view.value = res ? viewFor(res) : null;
   picks.value = {};
   selected.value = new Set();
@@ -1208,7 +1237,8 @@ async function changeItem(key: string, instruction: string): Promise<boolean> {
   try {
     const res = await api.ai.packChange(withTarget({
       plan: p, ...(key ? { key } : {}), instruction: text, request: convo.asked.value[0] ?? "",
-    }));
+    }), undefined, startActivity());
+    if (res.trace) latestTrace.value = res.trace;
     const fresh = new Map(res.plan.items.map((i) => [i.key, i]));
     // Removed items keep their place; new items go where the server put them.
     const items: AiPackItem[] = [];
@@ -1703,7 +1733,7 @@ export function usePackBuilder() {
     addItem, editPlan, applyFinding, dismissFinding, selected, toggleSelected, changeItem,
     changing, research, allowResearch, skipResearch, searching, webResults, images, target,
     web, useFound, skipFound,
-    extendBundle, skipCurrent, skipItem, dismissNote, dismissedNotes, planThinking,
+    extendBundle, skipCurrent, skipItem, dismissNote, dismissedNotes, planThinking, activity, latestTrace,
     suggested, recommended, recommendedChanges, loadRecommended, takeRecommended,
     settingUp, onPage,
   };

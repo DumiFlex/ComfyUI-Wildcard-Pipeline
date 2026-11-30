@@ -3782,9 +3782,18 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     locks = parse_locks(raw.get("locks") if sent_back else
                         previous.get("locks") if previous else None)
     applied: list[str] = []
+    groups: dict[str, list[str]] = {}
+    asked = kw.get("request") or ""
+
+    def said(group: str, lines: list[str]) -> list[str]:
+        """``lines`` filed under ``group`` too, for "How this plan was made"."""
+        if lines:
+            groups.setdefault(group, []).extend(lines)
+        return lines
+
     if not sent_back and previous is not None and isinstance(previous.get("graph"), dict) \
             and isinstance(graph, dict) and not _compiled(graph):
-        applied += apply_locks(graph, previous["graph"], locks)
+        applied += said("Kept your edits", apply_locks(graph, previous["graph"], locks))
     graph = compile_graph(graph)
     if isinstance(raw, dict) and isinstance(raw.get("graph"), dict) \
             and isinstance(raw.get("run"), dict):
@@ -3796,17 +3805,17 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         # re-decided by the model's next answer.
         graph["run"] = parse_run(kw["previous"]["run"], graph["run"])
     else:
-        applied += loop_run(graph, kw.get("request") or "", kw.get("decisions"))
-    applied += apply_settings(graph, kw.get("settings"))
-    applied += code_beat(graph)
-    applied += apply_picks(graph, kw.get("request") or "", locks["slots"])
-    applied += drop_multi_pick_rules(graph)
-    applied += apply_request_slots(graph, kw.get("request") or "")
+        applied += said("How it runs", loop_run(graph, asked, kw.get("decisions")))
+    applied += said("Your settings", apply_settings(graph, kw.get("settings")))
+    applied += said("How it runs", code_beat(graph))
+    applied += said("Matched to your request", apply_picks(graph, asked, locks["slots"]))
+    applied += said("Rules", drop_multi_pick_rules(graph))
+    applied += said("Matched to your request", apply_request_slots(graph, asked))
     from engine.ai.pack.request_needs import apply_request_needs
-    applied += apply_request_needs(graph, kw.get("request") or "")
-    applied += drop_model_slots(graph)
-    applied += drop_writing_slots(graph, locks["slots"])
-    applied += trim_model(graph, kw.get("request") or "")
+    applied += said("Matched to your request", apply_request_needs(graph, asked))
+    applied += said("Image model", drop_model_slots(graph))
+    applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
+    applied += said("Image model", trim_model(graph, asked))
     if model_quality(graph, kw.get("settings")):
         own = [f["name"] for f in graph["fixed"] if f["var"] == QUALITY_VAR]
         if own:
@@ -3816,8 +3825,8 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
             graph["quality_words"] = next(f["text"] for f in graph["fixed"]
                                           if f["var"] == QUALITY_VAR)
             graph["fixed"] = [f for f in graph["fixed"] if f["var"] != QUALITY_VAR]
-            applied.append(", ".join(own) + ": the per-model-family rule writes $quality, so "
-                           "the fixed value went")
+            applied += said("Image model", [", ".join(own) + ": the per-model-family rule "
+                                            "writes $quality, so the fixed value went"])
     if parse_run(graph["run"])["mode"] == "single":
         # A hold only means something over a Loop: in single images it
         # just makes every prompt the same.
@@ -3825,14 +3834,17 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         for s in graph["slots"]:
             s["hold"] = False
         if held:
-            applied.append("Single images: nothing held (" + ", ".join(held) + " vary)")
+            applied += said("How it runs",
+                            ["Single images: nothing held (" + ", ".join(held) + " vary)"])
     lead, gone = unasked_lead(graph["template"]["lead"], kw.get("request") or "")
     if gone:
         graph["template"]["lead"] = lead
-        applied.append("Took \"" + ", ".join(gone) + "\" out of the lead: the request names "
-                       "no person")
-    applied += apply_library(graph, kw.get("library"), kw.get("settings"))
-    applied += show_unread(graph)
+        applied += said("Matched to your request",
+                        ["Took \"" + ", ".join(gone) + "\" out of the lead: the request "
+                         "names no person"])
+    applied += said("Your settings",
+                    apply_library(graph, kw.get("library"), kw.get("settings")))
+    applied += said("Slots tidied", show_unread(graph))
     _story_holds(graph["slots"], parse_run(graph["run"]), graph["warnings"])
     if graph["anchor"] not in {s["var"] for s in graph["slots"]}:
         # The code took the anchor's slot out (a Quality slot now fixed
@@ -3842,6 +3854,7 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     plan["graph"] = {k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
     plan["locks"] = locks
     plan["applied"] = applied
+    plan["applied_groups"] = [{"group": g, "lines": ls} for g, ls in groups.items()]
     plan["questions"] = [*plan["questions"],
                          *code_questions(graph, kw.get("request") or "", plan["decisions"])]
     plan["warnings"] = [*graph["warnings"],
