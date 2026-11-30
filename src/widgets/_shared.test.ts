@@ -185,6 +185,48 @@ describe("createDomWidgetHost — fillHost under the Vue renderer", () => {
   });
 });
 
+describe("createDomWidgetHost — content height under Nodes 2.0", () => {
+  // computeSize() counts slot rows that Nodes 2.0 draws inside the widget,
+  // so a content-height node came out a slot block too tall (WP Slider's
+  // empty space). The host reads what it needs from the DOM instead.
+  afterEach(() => {
+    const lg = (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph;
+    if (lg) delete lg.vueNodesMode;
+    document.body.innerHTML = "";
+  });
+
+  it("shrinks the node by what the host is stretched past its content", () => {
+    (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph = { vueNodesMode: true };
+    const widgets: Record<string, unknown>[] = [];
+    const sizes: number[][] = [];
+    const node = {
+      id: "51",
+      size: [700, 610] as number[],
+      widgets,
+      computeSize: () => [364, 608],
+      setSize(s: number[]) { sizes.push([...s]); node.size = [...s]; },
+      addDOMWidget(name: string, type: string, el: HTMLElement, opts?: Record<string, unknown>) {
+        const w = { element: el, options: opts, name, type };
+        widgets.push(w);
+        return w;
+      },
+    };
+    const nodeEl = document.createElement("div");
+    nodeEl.setAttribute("data-node-id", "51");
+    document.body.appendChild(nodeEl);
+    const host = createDomWidgetHost(node as never, "w", { render: () => null } as never, {
+      sizing: { height: "content" },
+    });
+    nodeEl.appendChild(host.widget.element);
+    Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 548 });
+    Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 434 });
+    host.requestRelayout();
+    // 610 - (548 - 434) = 496, on the 10 px grid upward.
+    expect(sizes.at(-1)?.[1]).toBe(500);
+    host.unmount();
+  });
+});
+
 describe("createDomWidgetHost — Nodes 2.0 slot kept across a graph reload", () => {
   // Nodes 2.0's WidgetDOM slot attaches `widget.element` once, on mount. A
   // reload that keeps node ids (undo / redo) builds new widgets but keeps the
