@@ -696,25 +696,32 @@ describe("AiChatDrawer", () => {
     });
   });
 
+  /** The chip's model rows (its panel is in the page, not in the drawer). */
+  function modelRows(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-test="ai-picker-model"]')];
+  }
+  const rowName = (r: HTMLElement): string => r.querySelector(".wp-ai-picker__model-name")?.textContent?.trim() ?? "";
+
   it("switches the model from the header, and says the next answer reads the chat again", async () => {
     const { w } = await mountIt();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const rows = [...document.querySelectorAll<HTMLElement>("[role='option']")];
+    const rows = modelRows();
     // Embedding models can't chat, so they aren't offered.
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["m", "big-27b"]);
+    expect(rows.map(rowName)).toEqual(["m", "big-27b"]);
     // Before any message, switching says nothing.
-    rows[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    rows[1].click();
     await flushPromises();
     expect(api.ai.saveConfig).toHaveBeenCalledWith({ model: "big-27b" });
     expect(w.find('[data-test="ai-chat-model-note"]').exists()).toBe(false);
     await w.get('[data-test="ai-chat-input"]').setValue("hi");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
-    await flushPromises();
-    [...document.querySelectorAll<HTMLElement>("[role='option']")][0]
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (!modelRows().length) {
+      await w.get('[data-test="ai-chat-model"]').trigger("click");
+      await flushPromises();
+    }
+    modelRows()[0].click();
     await flushPromises();
     expect(w.get('[data-test="ai-chat-model-note"]').text()).toContain("reads this chat again");
     w.unmount();
@@ -729,14 +736,9 @@ describe("AiChatDrawer", () => {
     } as unknown as AiConfig);
     await useAiConfig().save({ provider: "anthropic", model: "claude-sonnet-5-5" });
     await flushPromises();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const lists = document.querySelectorAll("[role='listbox']");
-    const rows = [...lists[lists.length - 1].querySelectorAll<HTMLElement>("[role='option']")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
-    // Pick one, which closes the list for the tests after this one.
-    rows[0].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    await flushPromises();
+    expect(modelRows().map(rowName)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
     w.unmount();
   });
 
@@ -815,13 +817,16 @@ describe("AiChatDrawer", () => {
 
   it("changes thinking from the header", async () => {
     const { w } = await mountIt();
-    await w.get('[data-test="ai-chat-thinking"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const rows = [...document.querySelectorAll<HTMLElement>("[role='option']")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["Auto", "Off", "Low", "Medium", "High"]);
-    rows[4].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    const cells = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(cells.map((c) => c.querySelector(".wp-level-strip__name")?.textContent?.trim()))
+      .toEqual(["Auto", "Off", "Low", "Med", "High"]);
+    document.querySelector<HTMLElement>('[data-test="ai-think-high"]')?.click();
     await flushPromises();
     expect(api.ai.saveConfig).toHaveBeenCalledWith({ thinking: "high" });
+    // The chip shows the level's short name.
+    expect(w.get('[data-test="ai-chat-thinking"]').text()).toContain("High");
     w.unmount();
   });
 
