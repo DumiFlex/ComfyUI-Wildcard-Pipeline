@@ -24,12 +24,13 @@ import WpIconButton from "@/kit/WpIconButton.vue";
 import ColorField from "@/kit/ColorField.vue";
 import IconPicker from "@/kit/IconPicker.vue";
 import SortableList from "@/kit/SortableList.vue";
-import type { ControlState, FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
 import SliderRowView from "./SliderRow.vue";
 import {
   MAX_OUTPUTS,
   dropSliderRow,
   groupsOf,
+  hasSliderDot,
   sliderRuns,
   newSlider,
   newSliderLabel,
@@ -274,6 +275,17 @@ function rowProps(s: SliderRow) {
             />
             <!-- Faders side by side; their output dots line up on the list at the right. -->
             <div v-else class="wp-sl__faders" data-test="sl-faders">
+              <!-- Each fader's level dot gets its own line, as the outputs do:
+                   faders share one height, so their dots would sit on one spot. -->
+              <div v-if="run.faders.some(hasSliderDot)" class="wp-sl__fader-ins">
+                <span
+                  v-for="f in run.faders.filter(hasSliderDot)"
+                  :key="f.id"
+                  class="wp-sl__fader-in"
+                  :data-wp-socket="ctlInputName(f.id)"
+                  :data-test="`sl-fader-in-${f.id}`"
+                >{{ f.name }}</span>
+              </div>
               <div class="wp-sl__fader-cols">
                 <SliderRowView
                   v-for="f in run.faders"
@@ -418,7 +430,15 @@ function rowProps(s: SliderRow) {
 .wp-sl :deep(.wp-sortable__grip) { align-self: flex-start; height: 34px; min-height: 34px; }
 .wp-sl__member { flex: 1; min-width: 0; }
 .wp-sl__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-sl-group, var(--wp-border)); }
-.wp-sl__label { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 2px; min-width: 0; }
+.wp-sl__label {
+  display: flex; align-items: center; gap: 6px; min-height: 30px; min-width: 0;
+  /* A solid band in the label's colour, so a group reads at a glance. */
+  background: color-mix(in srgb, currentColor 24%, var(--wp-bg-1, var(--wp-bg2)));
+  box-shadow: inset 3px 0 0 currentColor;
+  border-radius: min(4px, var(--wp-radius-cap, 999px));
+  padding: 0 6px 0 8px;
+}
+.wp-sl__label-text, .wp-sl__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sl--edit .wp-sl__label { min-height: 34px; }
 .wp-sl__label-icon { font-size: 11px; }
 .wp-sl__label-text { font: 600 11px var(--wp-font-sans, sans-serif); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -428,7 +448,10 @@ function rowProps(s: SliderRow) {
 .wp-sl__faders { display: flex; align-items: stretch; gap: 6px; min-width: 0; padding: 2px 0; background: var(--wp-bg2, var(--wp-bg-1)); border-radius: min(4px, var(--wp-radius-cap, 999px)); }
 .wp-sl__fader-cols { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px 4px; flex: 1; min-width: 0; }
 .wp-sl__fader-outs { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-right: 8px; max-width: 40%; }
+.wp-sl__fader-ins { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-left: 8px; max-width: 30%; }
+.wp-sl__fader-in,
 .wp-sl__fader-out { font-size: 10.5px; line-height: 18px; text-align: right; color: var(--wp-text-muted, var(--wp-text2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-sl__fader-in { text-align: left; }
 .wp-sl__ghost { padding: 4px; font-size: 10.5px; font-style: italic; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-sl__adds { display: flex; gap: 6px; }
 .wp-sl__adds > :first-child { flex: 1; }

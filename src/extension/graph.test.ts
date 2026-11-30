@@ -5,6 +5,7 @@ import {
   collectLocalResolvedForModule,
   collectUpstreamInjectorNegatives,
   collectUpstreamProducers,
+  collectDownstreamContextNodes,
   collectUpstreamRenderableVariables,
   collectUpstreamResolved,
   readToggleBools,
@@ -276,6 +277,17 @@ describe("collectUpstreamProducers", () => {
       character: "modern clothing",
       plain: null,
     });
+  });
+
+  it("a context wired into a level dot (ctl_*) is driven, not read", () => {
+    const up = ctxWriting(1, "Pad", "x");
+    up.outputs = [{ name: "context", links: [100], type: "PIPELINE_CONTEXT" }];
+    const pov = ctxWriting(2, "Other", "unused");
+    pov.inputs = [{ name: "upstream", link: null }, { name: "ctl_s1", link: 100 }];
+    const g = chain([up, pov], { 100: { origin_id: 1, target_id: 2 } });
+    for (const l of Object.values(g.links)) if (l) l.target_slot = 1;
+    expect(collectUpstreamProducers(g, pov)).toEqual({});
+    expect(collectDownstreamContextNodes(g, up)).toEqual([]);
   });
 
   it("collectUpstreamInjectorNegatives: slider rows add up word negatives, earlier rows and $name.neg", () => {

@@ -101,7 +101,7 @@ describe("SliderRow styles", () => {
       version: 1,
       rows: [
         slider({ id: "a", style: "fader", pin: true, out: 1 }),
-        slider({ id: "b", style: "fader" }),
+        slider({ id: "b", style: "fader", levels: [{ upto: 0.5, mode: "run" }, { mode: "bypass" }] }),
         slider({ id: "c", style: "row" }),
       ],
     };
@@ -110,6 +110,11 @@ describe("SliderRow styles", () => {
     expect(strip.findAll(".wp-slr")).toHaveLength(2);
     expect(w.find('[data-test="sl-fader-out-a"]').attributes("data-wp-out")).toBe("value_1");
     expect(w.find('[data-test="sl-fader-out-b"]').exists()).toBe(false);
+    // Each level dot on its own line: faders share a height, so a dot on the
+    // fader itself would sit on its neighbours'.
+    expect(w.find('[data-test="sl-fader-in-b"]').attributes("data-wp-socket")).toBe("ctl_b");
+    expect(w.find('[data-test="sl-fader-in-a"]').exists()).toBe(false);
+    expect(strip.find("[data-wp-socket].wp-slr__row").exists()).toBe(false);
     w.unmount();
   });
 });

@@ -638,8 +638,9 @@ function applyWindow(next: SliderRow): void {
  * a tall shape on a wide node isn't shrunk by a height cap. */
 .wp-pad__box[data-size="l"] > .wp-xypad { width: 100%; max-height: none; }
 .wp-pad__box > .wp-pad__z { flex: none; }
-.wp-pad__box > * { max-height: 420px; }
-.wp-pad__box > .wp-tri { max-width: 320px; }
+/* A height cap on the orbit's two panes or the triangle only let them spill
+ * over the controls under them on a wide node: their width sizes them. */
+.wp-pad__box > :not(.wp-orbit, .wp-tri) { max-height: 420px; }
 .wp-pad__box[data-size="s"] > * { max-width: 160px; }
 .wp-pad__box[data-size="m"] > * { max-width: 260px; }
 .wp-pad__looks { display: flex; flex-direction: column; gap: 6px; }

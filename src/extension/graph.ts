@@ -422,12 +422,20 @@ function resolveThroughBoundaries(
  * stepping through subgraph boundaries. Returns the node WITH its containing
  * graph since the chain can leave the starting subgraph.
  */
+/** A WP Toggles / WP Slider control input (`ctl_<row id>`, toggle-control.ts). */
+function isControlInput(name: string | undefined): boolean {
+  return !!name && name.startsWith("ctl_");
+}
+
 function pipelineUpstreamOf(
   node: LiteNodeLike,
   graph: LiteGraphLike,
   parents: Map<string, SubgraphParent>,
 ): { graph: LiteGraphLike; node: LiteNodeLike } | null {
   for (const slot of node.inputs ?? []) {
+    // A Toggles / Slider level dot takes any wire: the node wired into it is
+    // driven (muted / bypassed), not read, even when its context output fed it.
+    if (isControlInput(slot.name)) continue;
     const linkId = inputLinkId(slot);
     if (linkId == null) continue;
     const link = graph.links[linkId];
@@ -2695,6 +2703,8 @@ function downstreamStep(
   }
   const target = graph.getNodeById(link.target_id);
   if (!target) return null;
+  // Into a level dot: the target is driven by this node, not fed by it.
+  if (isControlInput(target.inputs?.[link.target_slot]?.name)) return null;
   if (isSubgraphNode(target)) {
     // Step into subgraph — find SubgraphInputNode slot matching the input
     // slot's name and follow its first inner link.
