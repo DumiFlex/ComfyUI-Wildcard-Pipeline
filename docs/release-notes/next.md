@@ -41,6 +41,7 @@
 
 ### Fixes
 
+- **The AI debug log opens under its button the first time too.** It opened off to the right and cut off until the second click, and it scrolled sideways for no reason; both are gone.
 - **The AI chat shows its tool calls and thinking again by default.** Recommended settings had Show thinking off; it is now on, and Settings recommends it.
 - **Models with a "minimal" thinking level** (Inkling) get it in the Thinking picker, and Test connection no longer fails on a model that thinks even with thinking off: it asks once more with room and says so.
 - **A reply that repeats the note before it** no longer shows twice while it is typed out.
