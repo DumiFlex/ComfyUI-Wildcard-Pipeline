@@ -426,9 +426,14 @@ function applyWindow(next: SeedRow): void {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 0 2px;
   min-width: 0;
+  /* A solid band in the label's colour, so a group reads at a glance. */
+  background: color-mix(in srgb, currentColor 24%, var(--wp-bg-1, var(--wp-bg2)));
+  box-shadow: inset 3px 0 0 currentColor;
+  border-radius: min(4px, var(--wp-radius-cap, 999px));
+  padding: 0 6px 0 8px;
 }
+.wp-sd__label-text, .wp-sd__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sd--edit .wp-sd__label { min-height: 38px; }
 .wp-sd__label-icon { font-size: 11px; }
 .wp-sd__frame.is-loop { box-shadow: 0 0 0 1px color-mix(in srgb, var(--wp-accent) 55%, transparent); border-radius: min(4px, var(--wp-radius-cap, 999px)); }

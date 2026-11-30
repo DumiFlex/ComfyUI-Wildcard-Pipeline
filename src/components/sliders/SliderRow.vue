@@ -74,7 +74,8 @@ const fmt = (v: number): string => fmtSlider({ value: v, decimals: props.s.decim
 const broken = computed(() => props.s.max <= props.s.min);
 /** The wire dot of its levels sits level with the row (not in the edit
  *  view's list, which is another copy of the row). */
-const socket = computed(() => (!props.editable && hasSliderDot(props.s) ? ctlInputName(props.s.id) : undefined));
+// A fader's dot sits on the strip's list (SlidersWidget), not on its column.
+const socket = computed(() => (!props.editable && variant.value !== "fader" && hasSliderDot(props.s) ? ctlInputName(props.s.id) : undefined));
 const variant = computed(() => {
   if (props.s.style === "bar") return "bar";
   return props.s.style === "fader" && !props.flat ? "fader" : "line";
@@ -237,6 +238,9 @@ function internalHint(): string {
 .wp-slr__in-var { font: 10.5px var(--wp-font-mono, monospace); overflow: hidden; text-overflow: ellipsis; }
 .wp-slr__row.has-text-color .wp-slr__in-var { color: var(--wp-sl-text); }
 .wp-slr--bar .wp-slr__row { padding-left: 4px; }
+/* The bar's label layer lets the pointer through to the bar; the name takes
+   it back so its hover tip shows (a press on it still drags the bar). */
+.wp-slr--bar .wp-slr__in-head { pointer-events: auto; }
 /* A fader: one upright column, no row box (the strip draws it). */
 .wp-slr--fader .wp-slr__row { flex-direction: column; min-height: 0; padding: 4px 2px; background: transparent; }
 .wp-slr--fader .wp-slr__ctl { --wp-slider-len: 104px; justify-content: center; }
