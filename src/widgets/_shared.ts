@@ -700,9 +700,10 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       const userControlsHeight = lastAutoSetHeight === 0
         ? heightOwnedAtLoad(sizing.height, cur[1], min[1])
         : !options.autoHeight && Math.abs(cur[1] - lastAutoSetHeight) > 1;
+      const minH = vueContentHeight(cur[1]) ?? min[1];
       const rawTargetH = userControlsHeight
-        ? Math.max(cur[1], min[1])
-        : min[1];
+        ? Math.max(cur[1], minH)
+        : minH;
       // Width axis: always preserve user drag (current behavior).
       // Before our first resize, a node wider than its floor was sized by
       // hand (a saved workflow restores sizes before we measure).
@@ -902,6 +903,26 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   let relayouting = false;
   let lastAutoSetWidth = 0;
   let lastAutoSetHeight = 0;
+  /** Under Nodes 2.0, LiteGraph's computeSize() still counts a row per
+   *  input / output slot above the widget, but row-outputs and field
+   *  sockets take those rows out of the flow, so a content-height node came
+   *  out one slot block too tall (the empty space under WP Slider). For a
+   *  node whose one widget is this host, read the height it needs from the
+   *  DOM instead: its size now, less what the host is stretched past its
+   *  content (or plus what the content overflows). Null: use computeSize. */
+  function vueContentHeight(cur: number): number | null {
+    if (sizing.height !== "content" || !isVueNodes() || !host.isConnected) return null;
+    const widgets = (mount as { widgets?: unknown[] }).widgets;
+    if (!Array.isArray(widgets) || widgets.length !== 1) return null;
+    const hostH = host.offsetHeight;
+    const innerH = inner.offsetHeight;
+    if (!(hostH > 0) || !(innerH > 0)) return null;
+    const cs = getComputedStyle(host);
+    const px = (v: string): number => Number.parseFloat(v) || 0;
+    const chrome = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+    const need = Math.max(innerH + chrome, minHeight);
+    return Math.ceil((cur - (hostH - need)) / NODE_SIZE_GRID) * NODE_SIZE_GRID;
+  }
   function requestRelayout(): void {
     if (relayouting || options.ownSize) return;
     relayouting = true;
@@ -939,9 +960,10 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
           ? heightOwnedAtLoad(sizing.height, cur[1], min[1])
           : Math.abs(cur[1] - lastAutoSetHeight) > 1;
       }
+      const minH = vueContentHeight(cur[1]) ?? min[1];
       const rawTargetH = userControlsHeight
-        ? Math.max(cur[1], min[1])
-        : min[1];
+        ? Math.max(cur[1], minH)
+        : minH;
       const targetW = snapToGrid(rawTargetW);
       const targetH = snapToGrid(rawTargetH);
       if (Math.abs(cur[0] - targetW) < 1 && Math.abs(cur[1] - targetH) < 1) return;
