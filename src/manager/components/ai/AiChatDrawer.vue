@@ -35,9 +35,8 @@ import Checkbox from "@/kit/Checkbox.vue";
 import Chip from "@/kit/Chip.vue";
 import Drawer from "@/kit/Drawer.vue";
 import ListRow from "@/kit/ListRow.vue";
-import Select, { type SelectOption } from "@/kit/Select.vue";
-import { api } from "../../api/client";
 import AiMessage from "./AiMessage.vue";
+import AiModelPicker from "./AiModelPicker.vue";
 import AiAsk from "./AiAsk.vue";
 import { copyText } from "@/kit/clipboard";
 import { plainText } from "../../utils/chat-markdown";
@@ -55,7 +54,6 @@ import { useSmoothText } from "../../composables/useSmoothText";
 import ChatCompletions from "./ChatCompletions.vue";
 import ChatInputMarks from "./ChatInputMarks.vue";
 import { fullTime, shortTime, spentLabel, spentTitle, tookLabel } from "../../utils/chat-took";
-import { modelState } from "../../utils/ai-models";
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
@@ -63,9 +61,6 @@ import { useBundleStore } from "../../stores/bundleStore";
 import type { AiPhase } from "../../api/ai-progress";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
 import { clearPointer, EDIT_ROUTES } from "../../composables/useAiActions";
-import { useAiConfig } from "../../composables/useAiConfig";
-import { isThinking, thinkingChoices } from "../../utils/ai-thinking";
-import { useAiThinking } from "../../composables/useAiThinking";
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
@@ -93,7 +88,6 @@ async function openTest(card: TestCard): Promise<void> {
   const out = await chat.openTest(card);
   if (out.startsWith("couldn't")) testError.value = `Couldn't open it: ${out.slice(10)}`;
 }
-const { config, save: saveConfig } = useAiConfig();
 const route = useRoute();
 const router = useRouter();
 const scroller = ref<HTMLElement | null>(null);
@@ -158,70 +152,8 @@ function deleteCount(p: AiChatProposal): number {
 }
 const size = useAiChatWidth();
 
-const modelLabel = computed(() => config.value?.model ?? "");
-const isLocal = computed(() => {
-  const c = config.value;
-  return c ? c.local ?? c.presets[c.provider].local : true;
-});
-
-/* ── Model picker ── */
-
-/** Names that look like embedding models: they can't chat. */
-const EMBED_NAME = /embed|bge|minilm|e5-|gte-|nomic|arctic/i;
-const models = ref<string[]>([]);
-/** The models the server has in memory now (null: it doesn't say). */
-const loaded = ref<string[] | null>(null);
 /** A line under the header after the model changed (or failed to). */
 const modelNote = ref("");
-const modelOptions = computed<SelectOption[]>(() => {
-  const names = models.value.filter((m) => !EMBED_NAME.test(m));
-  const cur = modelLabel.value;
-  if (cur && !names.includes(cur)) names.unshift(cur);
-  return names.map((m) => ({ value: m, label: m, ...modelState(m, isLocal.value, loaded.value) }));
-});
-
-let modelsSeq = 0;
-async function loadModels(): Promise<void> {
-  const seq = ++modelsSeq;
-  try {
-    const got = await api.ai.models();
-    if (seq === modelsSeq) {
-      models.value = got.models;
-      loaded.value = got.loaded ?? null;
-    }
-  } catch {
-    if (seq === modelsSeq) {
-      models.value = []; // the picker still shows the current model
-      loaded.value = null;
-    }
-  }
-}
-// Another provider or server (Settings › AI assistant): its own models, not
-// the last one's. Cleared at once so the old list never shows meanwhile.
-watch(() => [config.value?.provider, config.value?.base_url], (now, old) => {
-  // The first load of the settings is not a change (mounting fetched them).
-  if (old[0] === undefined || (now[0] === old[0] && now[1] === old[1])) return;
-  models.value = [];
-  loaded.value = null;
-  void loadModels();
-});
-// Loading a model takes a while: what is in memory is asked again after
-// each answer, so the dot follows the server.
-watch(() => chat.loading.value, (busy, was) => { if (was && !busy && isLocal.value) void loadModels(); });
-
-async function pickModel(v: string | number | null): Promise<void> {
-  if (typeof v !== "string" || !v || v === modelLabel.value || chat.loading.value) return;
-  try {
-    await saveConfig({ model: v });
-    void chat.checkVision();
-    // The provider's cache holds this chat for the old model only.
-    modelNote.value = chat.started.value
-      ? `Now using ${v}. Its next answer reads this chat again from the start, so it may take longer. Start a new chat if it struggles.`
-      : "";
-  } catch (err) {
-    modelNote.value = `Couldn't switch the model: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
 
 watch(() => chat.entries.value.length, () => { modelNote.value = ""; });
 
@@ -236,29 +168,6 @@ function goneNames(entry: ChatAssistantEntry): string[] {
 /* ── What the chat shows (Settings › AI assistant › Chat) ── */
 
 const ui = useUiStore();
-
-/* ── Thinking picker (the same setting as Settings › AI › Thinking) ── */
-
-const thinking = computed(() => config.value?.thinking ?? "auto");
-const { info: thinkingInfo, refresh: refreshThinking } = useAiThinking();
-const thinkingOptions = computed<SelectOption[]>(() =>
-  thinkingChoices(thinkingInfo.value, thinking.value, true));
-const thinkingTitle = computed(() => [
-  "Thinking: how much a thinking model reasons before it answers (also in Settings › AI assistant)",
-  thinkingInfo.value?.note ?? "",
-].filter(Boolean).join("\n"));
-// A turn can teach the server something about the model (a refused level,
-// a reply spent thinking): show it once the turn ends.
-watch(() => chat.loading.value, (busy, was) => { if (was && !busy) void refreshThinking(); });
-async function pickThinking(v: string | number | null): Promise<void> {
-  if (!isThinking(v) || v === thinking.value || chat.loading.value) return;
-  try {
-    await saveConfig({ thinking: v });
-    modelNote.value = "";
-  } catch (err) {
-    modelNote.value = `Couldn't change thinking: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
 
 /* ── Stored chats ── */
 
@@ -823,7 +732,6 @@ function onDrawerOpen(open: boolean): void {
 const root = ref<HTMLElement | null>(null);
 onMounted(() => {
   root.value?.closest(".wp-drawer")?.setAttribute("aria-label", "AI assistant");
-  void loadModels();
   void chat.checkVision();
   scrollDown(true);
   void nextTick(() => box.value?.focus());
@@ -871,37 +779,13 @@ onMounted(() => {
       />
       <header class="wp-ai-chat__head">
         <span class="wp-ai-chat__title"><i class="pi pi-microchip-ai" aria-hidden="true" /> Assistant</span>
-        <span
+        <AiModelPicker
           class="wp-ai-chat__model"
-          :data-local="isLocal ? 'true' : 'false'"
-          :title="`${modelLabel} · ${isLocal ? 'runs on your machine' : 'sent to a cloud provider'}`"
-          data-test="ai-chat-model"
-        >
-          <Select
-            :model-value="modelLabel"
-            :options="modelOptions"
-            size="sm"
-            :disabled="chat.loading.value"
-            :aria-label="`Model: ${modelLabel}`"
-            @update:model-value="pickModel"
-          />
-        </span>
-        <span
-          class="wp-ai-chat__think"
-          :title="thinkingTitle"
-          data-test="ai-chat-thinking"
-        >
-          <i class="pi pi-lightbulb" aria-hidden="true" />
-          <Select
-            :model-value="thinking"
-            :options="thinkingOptions"
-            :filterable="false"
-            size="sm"
-            :disabled="chat.loading.value"
-            aria-label="Thinking"
-            @update:model-value="pickThinking"
-          />
-        </span>
+          :busy="chat.loading.value"
+          :started="chat.started.value"
+          @note="(t: string) => (modelNote = t)"
+          @model="() => void chat.checkVision()"
+        />
         <span class="wp-ai-chat__spacer" />
         <span class="wp-ai-chat__break" aria-hidden="true" />
         <Button
@@ -1533,25 +1417,19 @@ onMounted(() => {
   padding: 10px 12px; border-bottom: 1px solid var(--wp-border);
 }
 /* One row when it all fits. Narrower, two planned rows instead of a loose
-   wrap: the title and the buttons on top, the model and thinking pickers
-   sharing the second row (the model takes what is left). */
+   wrap: the title and the buttons on top, the model and thinking chip
+   on the second row. */
 .wp-ai-chat__break { display: none; }
 .wp-ai-chat__title { font-weight: 600; color: var(--wp-accent-text); display: inline-flex; gap: 6px; align-items: center; }
 /* The picker keeps room to read and click; on a narrow drawer the buttons
    drop their words first. */
-.wp-ai-chat__model { min-width: 150px; flex: 1 1 160px; max-width: 260px; }
+.wp-ai-chat__model { min-width: 0; flex: 0 1 auto; max-width: 320px; }
 @container wp-ai-chat (max-width: 440px) {
   .wp-ai-chat__btn-label { display: none; }
 }
-.wp-ai-chat__model :deep(.wp-select) { width: 100%; }
-.wp-ai-chat__model :deep(button) { font-family: var(--wp-font-mono, monospace); font-size: 11px; }
-.wp-ai-chat__think { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--wp-text-muted); }
-.wp-ai-chat__think :deep(.wp-select) { width: 92px; }
-.wp-ai-chat__think :deep(button) { font-size: 11px; }
 @container wp-ai-chat (max-width: 599px) {
   .wp-ai-chat__break { display: block; order: 9; flex: 0 0 100%; height: 0; }
-  .wp-ai-chat__model { order: 10; flex: 1 1 0; max-width: none; min-width: 0; }
-  .wp-ai-chat__think { order: 11; }
+  .wp-ai-chat__model { order: 10; max-width: 100%; }
 }
 .wp-ai-chat__model-note { margin: 6px 12px; }
 .wp-ai-chat__spacer { flex: 1; }
