@@ -152,6 +152,37 @@ export interface PadLooks {
   snap_dots?: true;
   /** The pad's width: s / m; absent fills the node. */
   size?: "s" | "m";
+  /** Mute / bypass by where the point is (`extension/pad-zones.ts`). */
+  zones?: PadZone[];
+}
+
+/** One axis's part of a zone: from..to, inclusive; an open end reaches the
+ *  axis's own end. */
+export interface PadZoneRange {
+  from?: number;
+  to?: number;
+}
+
+/** Most zones a pad keeps. */
+export const MAX_PAD_ZONES = 8;
+
+/**
+ * A part of the pad that mutes or bypasses other nodes while the point is in
+ * it: every axis it names must be in range (an axis it leaves out is
+ * any value). The nodes wired into its dot (`ctl_<id>`) and its canvas
+ * `groups` take `mode` inside and run outside. Frontend only, like a WP
+ * Slider level; the run never sees it.
+ */
+export interface PadZone {
+  id: string;
+  name: string;
+  mode: "mute" | "bypass";
+  x?: PadZoneRange;
+  y?: PadZoneRange;
+  z?: PadZoneRange;
+  groups?: string[];
+  /** Groups only: no dot in front. */
+  hide_dot?: true;
 }
 
 export interface SlidersConfig {
@@ -400,7 +431,46 @@ function parsePad(raw: unknown): PadLooks | undefined {
   if (o.snap_dots === true) pad.snap_dots = true;
   if (o.size === "s" || o.size === "m") pad.size = o.size;
   if (o.light === true) pad.light = true;
+  const zones = parseZones(o.zones);
+  if (zones.length) pad.zones = zones;
   return pad;
+}
+
+function parseZoneRange(raw: unknown): PadZoneRange | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const r: PadZoneRange = {};
+  if (typeof o.from === "number" && Number.isFinite(o.from)) r.from = o.from;
+  if (typeof o.to === "number" && Number.isFinite(o.to)) r.to = o.to;
+  if (r.from !== undefined && r.to !== undefined && r.from > r.to) [r.from, r.to] = [r.to, r.from];
+  return r.from === undefined && r.to === undefined ? undefined : r;
+}
+
+function parseZones(raw: unknown): PadZone[] {
+  const out: PadZone[] = [];
+  const seen = new Set<string>();
+  for (const z of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_PAD_ZONES) break;
+    if (!z || typeof z !== "object" || Array.isArray(z)) continue;
+    const o = z as Record<string, unknown>;
+    let id = typeof o.id === "string" && /^[0-9a-f]{8}$/.test(o.id) ? o.id : newSliderId();
+    while (seen.has(id)) id = newSliderId();
+    seen.add(id);
+    const zone: PadZone = {
+      id,
+      name: typeof o.name === "string" && o.name.trim() ? o.name.trim() : `Zone ${out.length + 1}`,
+      mode: o.mode === "mute" ? "mute" : "bypass",
+    };
+    for (const a of ["x", "y", "z"] as const) {
+      const r = parseZoneRange(o[a]);
+      if (r) zone[a] = r;
+    }
+    const groups = Array.isArray(o.groups) ? [...new Set(o.groups.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean))] : [];
+    if (groups.length) zone.groups = groups;
+    if (o.hide_dot === true && groups.length) zone.hide_dot = true;
+    out.push(zone);
+  }
+  return out;
 }
 
 /** The pad's width over height: its own, or (with `fit`) the two ranges'. */

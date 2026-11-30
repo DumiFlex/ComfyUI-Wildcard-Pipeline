@@ -18,10 +18,18 @@
  * strip: a pencil per axis, the pad's style (Pad / Size / Stick / Map),
  * shape (or Auto from the ranges), width, looks, dots (Auto = one per step)
  * with Snap to dots, and Swap.
+ *
+ * Zones (`pad.zones`, `extension/pad-zones.ts`): parts of the pad that mute
+ * or bypass other nodes while the point is in them. Each has a dot at the
+ * node's left (`ctl_<id>`, placed beside its line by `data-wp-socket`) and
+ * optional canvas groups; the pad tints them amber (mute) or violet
+ * (bypass). The glue (`widgets/slider-pad.ts`) does the muting.
  */
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
 import Checkbox from "@/kit/Checkbox.vue";
+import Combobox from "@/kit/Combobox.vue";
+import Input from "@/kit/Input.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
 import WpNumber from "@/kit/WpNumber.vue";
 import OrbitPad from "@/kit/OrbitPad.vue";
@@ -33,6 +41,10 @@ import { stepDots } from "@/kit/xy-pad";
 import { vTooltip } from "@/kit/tooltip";
 import { vToggleRow } from "@/kit/toggle-row";
 import { varColorClass } from "../shared/var-color";
+import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
+import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { MAX_PAD_ZONES, type PadZone, type PadZoneRange } from "../../extension/sliders";
+import { ZONE_AXES, hasZoneDot, newPadZone, padZones, withZones, zoneHas, zoneSpan, zoneSummary } from "../../extension/pad-zones";
 import {
   fineStepOf,
   fmtSlider,
@@ -75,10 +87,16 @@ const props = withDefaults(
     upstreamVars?: string[];
     varProducers?: Map<string, VarProducerLike> | undefined;
     nodeTitle?: string;
+    /** Zone id → its mute / bypass icon state (absent: drives nothing yet). */
+    controls?: Record<string, ControlState>;
+    /** Zone id → the places its icon can glide the canvas to. */
+    focusSpots?: Record<string, FocusSpotView[]>;
+    /** Canvas group titles a zone can mute or bypass. */
+    canvasGroups?: string[];
   }>(),
-  { dims: 2, nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "" },
+  { dims: 2, nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [] },
 );
-const emit = defineEmits<{ "update:modelValue": [next: SlidersConfig] }>();
+const emit = defineEmits<{ "update:modelValue": [next: SlidersConfig]; "focus-target": [zoneId: string, key: string] }>();
 
 const STYLES = [
   { value: "pad", label: "Pad", icon: "pi-stop", hint: "The plain pad" },
@@ -253,6 +271,66 @@ const fmtAxis = (v: number, axis: "x" | "y"): string => {
   const s = axis === "x" ? ax.value : ay.value;
   return s ? fmtSlider({ value: v, decimals: s.decimals }) : String(v);
 };
+
+/* ── zones (mute / bypass by where the point is) ──────────────────────── */
+
+const zones = computed(() => padZones(props.modelValue));
+const ZONE_MODES = [
+  { value: "mute", label: "Mute", hint: "Inside the zone, what it drives is muted (skipped, and what needs it too)" },
+  { value: "bypass", label: "Bypass", hint: "Inside the zone, what it drives is bypassed (its inputs pass through)" },
+];
+/** The zones the point is in now. */
+const zonesIn = computed(() => new Set(zones.value.filter((z) => zoneHas(z, axes.value)).map((z) => z.id)));
+/** The zones as boxes on the X / Y pad, in % of the pad (bottom-left 0). */
+const zoneBoxes = computed(() => {
+  const sx = ax.value;
+  const sy = ay.value;
+  if (!sx || !sy) return [];
+  const fit = (s: SliderRow): SliderRow => ({ ...s, max: s.max > s.min ? s.max : s.min + 1 });
+  return zones.value.flatMap((z) => {
+    const h = zoneSpan(z.x, fit(sx));
+    const v = zoneSpan(z.y, fit(sy));
+    if (!h || !v) return [];
+    return [{ z, left: h[0], width: h[1] - h[0], bottom: v[0], height: v[1] - v[0] }];
+  });
+});
+const zoneGroupChoices = computed(() => {
+  const titles = new Set(props.canvasGroups);
+  for (const z of zones.value) for (const g of z.groups ?? []) titles.add(g);
+  return [...titles].map((g) => ({ value: g, label: g }));
+});
+function setZones(list: PadZone[]): void {
+  emit("update:modelValue", withZones(props.modelValue, list));
+}
+function addZone(): void {
+  if (zones.value.length >= MAX_PAD_ZONES) return;
+  setZones([...zones.value, newPadZone(props.modelValue, props.dims)]);
+}
+function patchZone(id: string, p: Partial<PadZone>): void {
+  setZones(zones.value.map((z) => {
+    if (z.id !== id) return z;
+    const next: Record<string, unknown> = { ...z, ...p };
+    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
+    if (!(next.groups as string[] | undefined)?.length) delete next.hide_dot;
+    return next as unknown as PadZone;
+  }));
+}
+function setZoneEnd(z: PadZone, axis: (typeof ZONE_AXES)[number], end: "from" | "to", v: number | null): void {
+  const r: PadZoneRange = { ...(z[axis] ?? {}) };
+  if (v === null) delete r[end];
+  else r[end] = v;
+  patchZone(z.id, { [axis]: r.from === undefined && r.to === undefined ? undefined : r });
+}
+function removeZone(id: string): void {
+  setZones(zones.value.filter((z) => z.id !== id));
+}
+function zoneTip(z: PadZone): string {
+  const where = zoneSummary(z, axes.value);
+  const what = z.mode === "mute" ? "Mutes" : "Bypasses";
+  const groups = z.groups?.length ? ` and the group${z.groups.length === 1 ? "" : "s"} ${z.groups.join(", ")}` : "";
+  const targets = [hasZoneDot(z) ? "what is wired into its dot" : "", groups.trim()].filter(Boolean).join(" and ");
+  return `${z.name}: ${where}\n${what} ${targets} while the point is inside`;
+}
 
 /* ── edit strip + windows ─────────────────────────────────────────────── */
 
@@ -475,7 +553,17 @@ function applyWindow(next: SliderRow): void {
         size="sm"
         data-test="pad"
         @update:model-value="setValues"
-      />
+      >
+        <span
+          v-for="b in zoneBoxes"
+          :key="b.z.id"
+          class="wp-pad__zone-box"
+          :data-mode="b.z.mode"
+          :data-on="zonesIn.has(b.z.id) || undefined"
+          :style="{ left: `${b.left}%`, width: `${b.width}%`, bottom: `${b.bottom}%`, height: `${b.height}%` }"
+          :data-test="`pad-zone-box-${b.z.id}`"
+        ><span class="wp-pad__zone-name">{{ b.z.name }}</span></span>
+      </XYPad>
       <Slider
         v-if="az"
         class="wp-pad__z"
@@ -491,6 +579,76 @@ function applyWindow(next: SliderRow): void {
         data-test="pad-z"
         @update:model-value="setZ"
       ><template #label>{{ az.name }}</template></Slider>
+    </div>
+    <div v-if="zones.length || editMode" class="wp-pad__zones" data-test="pad-zones">
+      <div
+        v-for="z in zones"
+        :key="z.id"
+        class="wp-pad__zone"
+        :class="{ 'is-editing': editMode }"
+        :data-mode="z.mode"
+        :data-on="zonesIn.has(z.id) || undefined"
+        :data-wp-socket="hasZoneDot(z) ? ctlInputName(z.id) : undefined"
+        :data-test="`pad-zone-${z.id}`"
+      >
+        <template v-if="!editMode">
+          <span class="wp-pad__zone-swatch" aria-hidden="true" />
+          <span v-tooltip="zoneTip(z)" class="wp-pad__zone-label">
+            <b>{{ z.name }}</b>
+            <span class="wp-pad__zone-where">{{ zoneSummary(z, axes) }}</span>
+          </span>
+          <span class="wp-pad__zone-mode">{{ zonesIn.has(z.id) ? (z.mode === "mute" ? "Muting" : "Bypassing") : (z.mode === "mute" ? "Mute" : "Bypass") }}</span>
+          <ToggleCtlButton v-if="controls[z.id]" :state="controls[z.id]" :spots="focusSpots[z.id] ?? []" :toggle-id="z.id" @show="(k: string) => emit('focus-target', z.id, k)" />
+        </template>
+        <template v-else>
+          <div class="wp-pad__zone-line">
+            <span class="wp-pad__zone-swatch" aria-hidden="true" />
+            <Input class="wp-pad__zone-input" size="sm" :model-value="z.name" spellcheck="false" aria-label="Zone name" :data-test="`pad-zone-name-${z.id}`" @keydown.stop @change="patchZone(z.id, { name: ($event.target as HTMLInputElement).value.trim() || z.name })" />
+            <WpSegmented :model-value="z.mode" :options="ZONE_MODES" size="sm" aria-label="What the zone does" :test-prefix="`pad-zone-mode-${z.id}`" @update:model-value="(v: string) => patchZone(z.id, { mode: v === 'mute' ? 'mute' : 'bypass' })" />
+            <WpIconButton icon="pi-times" tone="danger" :label="`Remove ${z.name}`" :data-test="`pad-zone-remove-${z.id}`" @click="removeZone(z.id)" />
+          </div>
+          <div class="wp-pad__zone-line">
+            <span v-for="(s, i) in axes" :key="s.id" class="wp-pad__zone-range" :data-test="`pad-zone-${z.id}-${ZONE_AXES[i]}`">
+              <span v-tooltip="`${s.name}: from and to (inclusive). Empty is the axis's own end`" class="wp-pad__tag">{{ TAGS[i] }}</span>
+              <WpNumber class="wp-pad__zone-num" :model-value="z[ZONE_AXES[i] ?? 'x']?.from ?? null" nullable :placeholder="fmtSlider({ value: s.min, decimals: s.decimals })" :step="s.step" size="sm" :aria-label="`${s.name} from`" @update:model-value="(v: number | null) => setZoneEnd(z, ZONE_AXES[i] ?? 'x', 'from', v)" />
+              <span class="wp-pad__zone-dash" aria-hidden="true">–</span>
+              <WpNumber class="wp-pad__zone-num" :model-value="z[ZONE_AXES[i] ?? 'x']?.to ?? null" nullable :placeholder="fmtSlider({ value: s.max, decimals: s.decimals })" :step="s.step" size="sm" :aria-label="`${s.name} to`" @update:model-value="(v: number | null) => setZoneEnd(z, ZONE_AXES[i] ?? 'x', 'to', v)" />
+            </span>
+          </div>
+          <div class="wp-pad__zone-line">
+            <Combobox
+              class="wp-pad__zone-groups"
+              :model-value="z.groups ?? []"
+              multiple
+              :options="zoneGroupChoices"
+              placeholder="No groups"
+              size="sm"
+              aria-label="Canvas groups for this zone"
+              :data-test="`pad-zone-groups-${z.id}`"
+              @update:model-value="(v: string[] | string | null) => patchZone(z.id, { groups: Array.isArray(v) && v.length ? v : undefined })"
+            />
+            <span
+              v-if="z.groups?.length"
+              v-tooltip="z.hide_dot ? 'Only the zone\'s canvas groups are muted or bypassed' : 'Untick for a zone that drives only its canvas groups; a wire in the dot is dropped'"
+              v-toggle-row
+              class="wp-pad__check"
+            >
+              <Checkbox :model-value="!z.hide_dot" size="sm" aria-label="Wire dot" :data-test="`pad-zone-dot-${z.id}`" @update:model-value="(v: boolean) => patchZone(z.id, { hide_dot: v ? undefined : true })" />
+              <span aria-hidden="true">Wire dot</span>
+            </span>
+          </div>
+        </template>
+      </div>
+      <Button
+        v-if="editMode && zones.length < MAX_PAD_ZONES"
+        size="sm"
+        variant="add"
+        icon="pi-plus"
+        block
+        hint="A part of the pad that mutes or bypasses other nodes while the point is in it: wire them into its dot at the left, or pick canvas groups"
+        data-test="pad-zone-add"
+        @click="addZone"
+      >Zone</Button>
     </div>
     <div v-if="editMode" class="wp-pad__looks" data-test="pad-looks">
       <div class="wp-pad__looks-row">
@@ -651,4 +809,43 @@ function applyWindow(next: SliderRow): void {
 .wp-pad__grid { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--wp-text-muted, var(--wp-text2)); }
 .wp-pad__grid { flex: none; }
 .wp-pad__grid-num { width: 72px; flex: none; }
+/* Zones: amber mutes, violet bypasses; the one the point is in is stronger. */
+.wp-pad__zone-box, .wp-pad__zone { --_zone: var(--wp-violet); }
+.wp-pad__zone-box[data-mode="mute"], .wp-pad__zone[data-mode="mute"] { --_zone: var(--wp-amber, var(--wp-warn)); }
+.wp-pad__zone-box {
+  position: absolute; box-sizing: border-box;
+  background: color-mix(in srgb, var(--_zone) 10%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--_zone) 55%, transparent);
+}
+.wp-pad__zone-box[data-on] { background: color-mix(in srgb, var(--_zone) 20%, transparent); border-style: solid; border-color: var(--_zone); }
+.wp-pad__zone-name {
+  position: absolute; top: 2px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 9.5px; line-height: 12px; font-weight: 600; color: color-mix(in srgb, var(--_zone) 75%, var(--wp-text));
+}
+.wp-pad__zones { display: flex; flex-direction: column; gap: 4px; }
+.wp-pad__zone {
+  display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 2px 6px; box-sizing: border-box;
+  background: var(--wp-bg2, var(--wp-bg-1)); border-radius: min(4px, var(--wp-radius-cap, 999px));
+  box-shadow: inset 3px 0 0 color-mix(in srgb, var(--_zone) 45%, transparent);
+}
+.wp-pad__zone[data-on] { box-shadow: inset 3px 0 0 var(--_zone); background: color-mix(in srgb, var(--_zone) 12%, var(--wp-bg2, var(--wp-bg-1))); }
+.wp-pad__zone.is-editing { flex-direction: column; align-items: stretch; gap: 4px; padding: 4px 6px 4px 9px; }
+.wp-pad__zone-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.wp-pad__zone-swatch { flex: none; width: 8px; height: 8px; border-radius: min(2px, var(--wp-radius-cap, 999px)); background: var(--_zone); opacity: 0.6; }
+.wp-pad__zone[data-on] .wp-pad__zone-swatch { opacity: 1; }
+.wp-pad__zone-label { display: flex; align-items: baseline; gap: 6px; flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.wp-pad__zone-label b { font-weight: 600; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; }
+.wp-pad__zone-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; color: var(--wp-text-muted, var(--wp-text2)); }
+.wp-pad__zone-mode { flex: none; font-size: 10.5px; color: var(--wp-text-dim, var(--wp-text3)); }
+.wp-pad__zone[data-on] .wp-pad__zone-mode { color: var(--_zone); font-weight: 600; }
+.wp-pad__zone-input { flex: 1 1 100px; min-width: 80px; }
+.wp-pad__zone-range { display: inline-flex; align-items: center; gap: 4px; }
+.wp-pad__zone-num { width: 80px; flex: none; }
+.wp-pad__zone-dash { color: var(--wp-text-dim, var(--wp-text3)); }
+.wp-pad__zone-groups { flex: 1 1 160px; min-width: 120px; }
+/* The zone's mute / bypass icon (ToggleCtlButton), coloured like WP Toggles'. */
+.wp-tgr__ctlicon { flex: none; font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); opacity: 0.7; }
+.wp-tgr__ctlicon.is-active { opacity: 1; }
+.wp-tgr__ctlicon.is-active.is-bypass { color: var(--wp-violet); }
+.wp-tgr__ctlicon.is-active.is-mute { color: var(--wp-amber, var(--wp-warn)); }
 </style>
