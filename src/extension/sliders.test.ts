@@ -20,6 +20,7 @@ import {
   padAxes,
   matchAxis,
   padConfig,
+  padRunConfig,
   withPadStyle,
   padPhrase,
   padRatio,
@@ -51,7 +52,8 @@ import {
 describe("sliders corpus (shared with engine/sliders.py)", () => {
   for (const c of corpus.cases) {
     it(c.name, () => {
-      const cfg = parseSlidersConfig(JSON.stringify(c.config));
+      const parsed = parseSlidersConfig(JSON.stringify(c.config));
+      const cfg = "dims" in c && (c.dims === 2 || c.dims === 3) ? padRunConfig(parsed, c.dims) : parsed;
       expect(resolveSliders(cfg)).toEqual(c.values);
       expect(sliderNums(cfg)).toEqual(c.nums);
       expect(ownSliderNegatives(cfg)).toEqual("negatives" in c ? c.negatives : {});

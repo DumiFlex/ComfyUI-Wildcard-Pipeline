@@ -20,6 +20,7 @@ Three numbers set together. The pad styles are an XY pad with a Z fader beside i
 - **Look and Words**: Edit strip, Orbit. Look draws a camera or a light (an amber sun). Camera or Light puts that word set on all three axes: X the side (front, front-left … back), Y the height (eye level, high angle …; for a light low, high or overhead), Z the shot (close-up … wide shot; for a light soft, diffused or hard), and the template that joins them. It replaces the axes' ranges and words.
 - **Shape, size, dots and looks**: Edit strip, pad styles. The same as WP Slider 2D: shape, S/M/L, dots and Snap to dots, Show words, Colours, Area and Lines, and + Template. Swap swaps X and Y.
 - **Zones (mute and bypass)**: Edit strip. The same as WP Slider 2D's zones, with a Z range too: a zone needs X, Y and Z in its ranges. The pad tints the X and Y part; Orbit and Mix show the zones only as lines under the pad.
+- **Zone words**: The same as WP Slider 2D's zone words: the zone the point is in (X, Y and Z) writes its word into `$pad_zone`.
 - **context (out)** `context`: The Context with the three axis variables (and the template) added, and the numbers $name.num reads.
 - **x / y / z (out)** `any`: Each axis's number, named after the axis: an INT or a FLOAT (by default an INT when the axis writes 0 decimals, else a FLOAT; the axis window can pick either).
 

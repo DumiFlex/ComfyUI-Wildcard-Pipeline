@@ -9,7 +9,7 @@ import {
   fmtSlider,
   newSliderId,
   padAxes,
-  sliderNumber,
+  zoneIndex,
   type PadAxis,
   type PadZone,
   type PadZoneRange,
@@ -25,23 +25,15 @@ export function padZones(cfg: SlidersConfig): PadZone[] {
 }
 
 /** The zone has a wire dot in front (it isn't groups-only). */
-export function hasZoneDot(z: Pick<PadZone, "hide_dot">): boolean {
-  return !z.hide_dot;
-}
-
-function inRange(v: number, r: PadZoneRange | undefined): boolean {
-  if (!r) return true;
-  return (r.from === undefined || v >= r.from) && (r.to === undefined || v <= r.to);
+export function hasZoneDot(z: Pick<PadZone, "hide_dot" | "mode">): boolean {
+  return !z.hide_dot && z.mode !== "run";
 }
 
 /** Whether the point is in the zone: every axis the pad has and the zone
  *  names is in range. A zone that names none of the pad's axes covers the
  *  whole pad. */
 export function zoneHas(z: PadZone, axes: readonly SliderRow[]): boolean {
-  return axes.every((s, i) => {
-    const a = ZONE_AXES[i];
-    return !a || inRange(sliderNumber(s), z[a]);
-  });
+  return zoneIndex([z], axes) === 0;
 }
 
 /** A zone's range on one axis as % of the axis (0 at min), for drawing:
@@ -80,7 +72,8 @@ export function newPadZone(cfg: SlidersConfig, dims: 2 | 3): PadZone {
   const ids = new Set([...zones.map((z) => z.id), ...cfg.rows.map((r) => r.id)]);
   let id = newSliderId();
   while (ids.has(id)) id = newSliderId();
-  const zone: PadZone = { id, name: `Zone ${n}`, mode: "bypass" };
+  // With zone words on, a new zone starts as words only.
+  const zone: PadZone = { id, name: `Zone ${n}`, mode: cfg.pad?.zone_var ? "run" : "bypass" };
   for (const [i, s] of padAxes(cfg, dims).slice(0, 2).entries()) {
     const mid = Number((s.min + (s.max - s.min) / 2).toFixed(s.decimals));
     zone[ZONE_AXES[i] ?? "x"] = { from: mid };

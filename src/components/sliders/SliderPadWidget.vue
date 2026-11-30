@@ -43,7 +43,7 @@ import { vToggleRow } from "@/kit/toggle-row";
 import { varColorClass } from "../shared/var-color";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
 import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
-import { MAX_PAD_ZONES, type PadZone, type PadZoneRange } from "../../extension/sliders";
+import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
 import { ZONE_AXES, hasZoneDot, newPadZone, padZones, withZones, zoneHas, zoneSpan, zoneSummary } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
@@ -281,6 +281,7 @@ const fmtAxis = (v: number, axis: "x" | "y"): string => {
 
 const zones = computed(() => padZones(props.modelValue));
 const ZONE_MODES = [
+  { value: "run", label: "Words", hint: "Only writes its word into the zone variable; drives no node" },
   { value: "mute", label: "Mute", hint: "Inside the zone, what it drives is muted (skipped, and what needs it too)" },
   { value: "bypass", label: "Bypass", hint: "Inside the zone, what it drives is bypassed (its inputs pass through)" },
 ];
@@ -329,8 +330,24 @@ function setZoneEnd(z: PadZone, axis: (typeof ZONE_AXES)[number], end: "from" | 
 function removeZone(id: string): void {
   setZones(zones.value.filter((z) => z.id !== id));
 }
+/** Zone words: the pad variable holding the word of the zone the point is
+ *  in (`zoneRow`), and what it holds now. */
+const zoneVar = computed(() => pad.value.zone_var);
+const zoneNow = computed(() => zoneRow(props.modelValue, axes.value));
+function setZoneWords(on: boolean): void {
+  if (on) setPad({ zone_var: uniqueVar("pad_zone", props.modelValue) });
+  else setPad({ zone_var: undefined, zone_else: undefined, zone_else_negative: undefined, zone_negative: undefined, zone_internal: undefined });
+}
+function renameZoneVar(raw: string): void {
+  const v = raw.trim().replace(/^[$]/, "");
+  if (VAR_RE.test(v)) setPad({ zone_var: v });
+}
+function zoneModeOf(v: string): PadZone["mode"] {
+  return v === "mute" ? "mute" : v === "run" ? "run" : "bypass";
+}
 function zoneTip(z: PadZone): string {
   const where = zoneSummary(z, axes.value);
+  if (z.mode === "run") return `${z.name}: ${where}\nWrites ${z.word ? `"${z.word}"` : "nothing"} into $${zoneVar.value ?? "pad_zone"} while the point is inside`;
   const what = z.mode === "mute" ? "Mutes" : "Bypasses";
   const groups = z.groups?.length ? ` and the group${z.groups.length === 1 ? "" : "s"} ${z.groups.join(", ")}` : "";
   const targets = [hasZoneDot(z) ? "what is wired into its dot" : "", groups.trim()].filter(Boolean).join(" and ");
@@ -588,6 +605,27 @@ function applyWindow(next: SliderRow): void {
       ><template #label>{{ az.name }}</template></Slider>
     </div>
     <div v-if="zones.length || editMode" class="wp-pad__zones" data-test="pad-zones">
+      <div v-if="zoneVar && zoneNow" v-tooltip="editMode ? undefined : `$${zoneVar}: the word of the first zone the point is in`" class="wp-pad__phrase wp-pad__zonevar" :data-wp-vars="zoneVar" data-test="pad-zone-var">
+        <template v-if="!editMode">
+          <span :class="varColorClass(zoneVar)">${{ zoneVar }}</span>
+          <span class="wp-pad__phrase-text" :class="{ 'is-dim': !zoneNow.text }">{{ zoneNow.text || "(empty)" }}</span>
+        </template>
+        <template v-else>
+          <Input class="wp-pad__zone-varname" size="sm" :model-value="`$${zoneVar}`" spellcheck="false" aria-label="Zone variable" data-test="pad-zone-var-name" @keydown.stop @change="renameZoneVar(($event.target as HTMLInputElement).value)" />
+          <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else ?? ''" placeholder="Elsewhere" spellcheck="false" aria-label="Word while the point is in no zone" data-test="pad-zone-else" @keydown.stop @change="setPad({ zone_else: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_negative ?? ''" placeholder="Negative" spellcheck="false" aria-label="The zone variable's own negative; a zone's negative is added at {neg}, else after it" data-test="pad-zone-neg" @keydown.stop @change="setPad({ zone_negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else_negative ?? ''" placeholder="Elsewhere negative" spellcheck="false" aria-label="Negative while the point is in no zone" data-test="pad-zone-else-neg" @keydown.stop @change="setPad({ zone_else_negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          <WpIconButton
+            icon="pi-globe"
+            tone="accent"
+            :pressed="!!pad.zone_internal"
+            :label="pad.zone_internal ? 'Unmark internal' : 'Mark internal'"
+            :hint="pad.zone_internal ? `Internal: $${zoneVar} is for rules and the template only. Click to show it in the Assembler` : `$${zoneVar} shows in the Assembler. Mark internal to keep it for rules and the template`"
+            data-test="pad-zone-internal"
+            @click="setPad({ zone_internal: pad.zone_internal ? undefined : true })"
+          />
+        </template>
+      </div>
       <div
         v-for="z in zones"
         :key="z.id"
@@ -604,14 +642,15 @@ function applyWindow(next: SliderRow): void {
             <b>{{ z.name }}</b>
             <span class="wp-pad__zone-where">{{ zoneSummary(z, axes) }}</span>
           </span>
-          <span class="wp-pad__zone-mode">{{ zonesIn.has(z.id) ? (z.mode === "mute" ? "Muting" : "Bypassing") : (z.mode === "mute" ? "Mute" : "Bypass") }}</span>
+          <span v-if="zoneVar && z.word" class="wp-pad__zone-word">{{ z.word }}</span>
+          <span v-if="z.mode !== 'run'" class="wp-pad__zone-mode">{{ zonesIn.has(z.id) ? (z.mode === "mute" ? "Muting" : "Bypassing") : (z.mode === "mute" ? "Mute" : "Bypass") }}</span>
           <ToggleCtlButton v-if="controls[z.id]" :state="controls[z.id]" :spots="focusSpots[z.id] ?? []" :toggle-id="z.id" @show="(k: string) => emit('focus-target', z.id, k)" />
         </template>
         <template v-else>
           <div class="wp-pad__zone-line">
             <span class="wp-pad__zone-swatch" aria-hidden="true" />
             <Input class="wp-pad__zone-input" size="sm" :model-value="z.name" spellcheck="false" aria-label="Zone name" :data-test="`pad-zone-name-${z.id}`" @keydown.stop @change="patchZone(z.id, { name: ($event.target as HTMLInputElement).value.trim() || z.name })" />
-            <WpSegmented :model-value="z.mode" :options="ZONE_MODES" size="sm" aria-label="What the zone does" :test-prefix="`pad-zone-mode-${z.id}`" @update:model-value="(v: string) => patchZone(z.id, { mode: v === 'mute' ? 'mute' : 'bypass' })" />
+            <WpSegmented :model-value="z.mode" :options="ZONE_MODES" size="sm" aria-label="What the zone does" :test-prefix="`pad-zone-mode-${z.id}`" @update:model-value="(v: string) => patchZone(z.id, { mode: zoneModeOf(v) })" />
             <WpIconButton icon="pi-times" tone="danger" :label="`Remove ${z.name}`" :data-test="`pad-zone-remove-${z.id}`" @click="removeZone(z.id)" />
           </div>
           <div class="wp-pad__zone-line">
@@ -622,7 +661,11 @@ function applyWindow(next: SliderRow): void {
               <WpNumber class="wp-pad__zone-num" :model-value="z[ZONE_AXES[i] ?? 'x']?.to ?? null" nullable :placeholder="fmtSlider({ value: s.max, decimals: s.decimals })" :step="s.step" size="sm" :aria-label="`${s.name} to`" @update:model-value="(v: number | null) => setZoneEnd(z, ZONE_AXES[i] ?? 'x', 'to', v)" />
             </span>
           </div>
-          <div class="wp-pad__zone-line">
+          <div v-if="zoneVar" class="wp-pad__zone-line">
+            <Input class="wp-pad__zone-input" size="sm" :model-value="z.word ?? ''" placeholder="Word" spellcheck="false" :aria-label="`Word for ${z.name}`" :data-test="`pad-zone-word-${z.id}`" @keydown.stop @change="patchZone(z.id, { word: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+            <Input class="wp-pad__zone-input" size="sm" :model-value="z.negative ?? ''" placeholder="Negative" spellcheck="false" :aria-label="`Negative for ${z.name}`" :data-test="`pad-zone-neg-${z.id}`" @keydown.stop @change="patchZone(z.id, { negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          </div>
+          <div v-if="z.mode !== 'run'" class="wp-pad__zone-line">
             <Combobox
               class="wp-pad__zone-groups"
               :model-value="z.groups ?? []"
@@ -646,6 +689,15 @@ function applyWindow(next: SliderRow): void {
           </div>
         </template>
       </div>
+      <span
+        v-if="editMode"
+        v-tooltip="'Each zone gets a word (and a negative); one pad variable holds the word of the first zone the point is in, for the template or the Assembler'"
+        v-toggle-row
+        class="wp-pad__check"
+      >
+        <Checkbox :model-value="!!zoneVar" size="sm" aria-label="Zone words" data-test="pad-zone-words" @update:model-value="setZoneWords" />
+        <span aria-hidden="true">Zone words</span>
+      </span>
       <Button
         v-if="editMode && zones.length < MAX_PAD_ZONES"
         size="sm"
@@ -828,6 +880,7 @@ function applyWindow(next: SliderRow): void {
 /* Zones: amber mutes, violet bypasses; the one the point is in is stronger. */
 .wp-pad__zone-box, .wp-pad__zone { --_zone: var(--wp-violet); }
 .wp-pad__zone-box[data-mode="mute"], .wp-pad__zone[data-mode="mute"] { --_zone: var(--wp-amber, var(--wp-warn)); }
+.wp-pad__zone-box[data-mode="run"], .wp-pad__zone[data-mode="run"] { --_zone: var(--wp-teal, var(--wp-accent)); }
 .wp-pad__zone-box {
   position: absolute; box-sizing: border-box;
   background: color-mix(in srgb, var(--_zone) 10%, transparent);
@@ -859,6 +912,11 @@ function applyWindow(next: SliderRow): void {
 .wp-pad__zone-num { width: 80px; flex: none; }
 .wp-pad__zone-dash { color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-pad__zone-groups { flex: 1 1 160px; min-width: 120px; }
+.wp-pad__zone-word { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--wp-text); }
+.wp-pad__zone[data-on] .wp-pad__zone-word { font-weight: 600; }
+.wp-pad__zonevar { flex-wrap: wrap; }
+.wp-pad__zonevar .is-dim { font-style: italic; color: var(--wp-text-dim, var(--wp-text3)); }
+.wp-pad__zone-varname { flex: 0 1 140px; min-width: 90px; }
 /* The zone's mute / bypass icon (ToggleCtlButton), coloured like WP Toggles'. */
 .wp-tgr__ctlicon { flex: none; font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); opacity: 0.7; }
 .wp-tgr__ctlicon.is-active { opacity: 1; }
