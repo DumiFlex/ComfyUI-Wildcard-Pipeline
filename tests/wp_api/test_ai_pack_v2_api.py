@@ -517,3 +517,31 @@ async def test_a_decision_answer_is_not_a_request_gap(wp_client, fake_llm):
     gaps = [f for f in body["review"] if f["type"] == "request_gap"]
     assert not [g for g in gaps if {"woman", "generic", "city"} & set(g["refs"])], gaps
     assert body["plan"]["request_gaps"] == ["heroes"]  # the request, not the answers
+
+
+async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake_llm):
+    import json
+
+    from tests.engine.ai.test_ai_pack_graph import GRAPH
+    _on(fake_llm)
+    fake_llm.overrides["pack_graph"] = GRAPH
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "fantasy heroes", "settings": {"planner": "graph", "drafts": "three"}},
+        headers={"X-WP-Progress": "pack-stream-1", "X-WP-Stream": "1"})
+    assert resp.status == 200
+    events = [json.loads(line) for line in (await resp.text()).splitlines() if line]
+    steps = [e["label"] for e in events if e["type"] == "step"]
+    assert steps[0] == "Writing the plan"
+    assert "Another draft to compare (3 of 3)" in steps and steps[-1] == "Checking the plan"
+    assert events[-1]["type"] == "done"
+    out = events[-1]["result"]
+    trace = out["trace"]
+    assert [s["label"] for s in trace["steps"]] == steps
+    # Each draft, and the repair call each one needed for its missing parts.
+    fors = [c["for"] for c in trace["calls"]]
+    assert fors[0] == "Writing the plan" and "Another draft to compare (2 of 3)" in fors
+    assert len(fors) == 6
+    assert sum(d["kept"] for d in trace["drafts"]) == 1
+    groups = out["plan"]["applied_groups"]
+    assert all(g["lines"] for g in groups)
+    assert sum(len(g["lines"]) for g in groups) <= len(out["plan"]["applied"])

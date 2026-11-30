@@ -130,6 +130,37 @@ describe("PackBuilder on a graph plan", () => {
     expect(pb.draft.value?.warnings).toEqual(["compiled again"]);
   });
 
+  it("shows the model's steps while it plans, then how the plan was made", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: PackBuilder }] });
+    const w = mount(PackBuilder, { global: { plugins: [router], stubs: { Teleport: true } } });
+    await flushPromises();
+    const pb = usePackBuilder();
+    let finish: (r: AiPackPlanResult) => void = () => undefined;
+    vi.mocked(api.ai.packPlan).mockImplementation((_body, _signal, onEvent) => new Promise((resolve) => {
+      onEvent?.({ type: "step", label: "Writing the plan", at: 0 });
+      onEvent?.({ type: "thinking", v: "Race decides the title." });
+      finish = resolve;
+    }));
+    pb.convo.instruction.value = "fantasy heroes";
+    await flushPromises();
+    await w.find("[data-test='pack-next']").trigger("click");
+    await flushPromises();
+    await w.find("[data-test='pack-plan']").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-test='pack-activity']").text()).toContain("Writing the plan");
+    expect(w.find("[data-test='pack-activity-thinking']").text()).toContain("Race decides");
+    const res = plan();
+    res.trace = { seconds: 30, steps: [{ label: "Writing the plan", at: 0, seconds: 29 }], calls: [{ for: "Writing the plan", seconds: 29, finish: "stop" }] };
+    res.plan.applied = ["Picks per run: Race 1"];
+    res.plan.applied_groups = [{ group: "Matched to your request", lines: ["Picks per run: Race 1"] }];
+    finish(res);
+    await flushPromises();
+    expect(w.find("[data-test='pack-activity']").exists()).toBe(false);
+    expect(w.find("[data-test='pack-trace']").text()).toContain("1 model call · 30s · 1 code change");
+    // The grouped changes stand in for the flat "Wired by the code" line.
+    expect(w.find("[data-test='pack-applied']").exists()).toBe(false);
+  });
+
   it("removes an axis you added and puts a slot back as planned", async () => {
     const { w, pb } = await start();
     await w.findAll("[data-test='pack-item-open']")[0].trigger("click");

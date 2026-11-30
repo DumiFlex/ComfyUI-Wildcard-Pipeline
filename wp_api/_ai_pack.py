@@ -30,6 +30,7 @@ from engine.importer import commit_import
 from wp_api import (
     _ai_client,
     _ai_lang,
+    _ai_progress,
     _ai_search,
     _ai_vocab,
 )
@@ -138,6 +139,7 @@ async def _repair_refs(cfg: dict[str, Any], plan: dict[str, Any], **kw: Any) -> 
     """One repair call for the relations a graph plan dropped, on an enum
     of what the graph declares; a failed call keeps the plan as it is."""
     g = {**plan["graph"], "bad_refs": plan["bad_refs"]}
+    _ai_progress.step("Fixing rules that name parts the plan doesn't have")
     try:
         fix = await _ai_client.complete_json(
             cfg, system=ai_pack.GRAPH_SYSTEM, user=ai_pack.refs_prompt(g),
@@ -236,6 +238,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         follow += "\n\n" + ai_pack.locks_note(previous)
     answer: Any = None
     plan: Any = None  # set by the loop, which returns when it can't
+    drafts_seen: list[dict[str, Any]] = []
     retry = ""
     # The user's own words. A decision's answer is not one of them: picked
     # from the planner's own choices, it reads "a woman", "Generic big city"
@@ -253,6 +256,10 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         return ai_lang.for_content(raw_asked, english, answer)
 
     for attempt in range(2):
+        _ai_progress.step(
+            ("Updating the plan" if turns else "Writing the plan") if not attempt
+            else "Asking again: the plan ran out of room" if retry == ai_pack.CUT_OFF_NOTE
+            else "Asking again: the first answer couldn't be used")
         try:
             answer = await _ask(
                 cfg, first=first, turns=turns, instruction=follow, extra=retry,
@@ -307,7 +314,8 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         # The images went once: the other drafts read what the first took
         # from them instead of reading the images again.
         seen = ai_pack.images_seen(plan) if images else ""
-        for t in temps:
+        for n, t in enumerate(temps):
+            _ai_progress.step(f"Another draft to compare ({n + 2} of {len(temps) + 1})")
             try:
                 a = await _ask(cfg, first=first, turns=turns, instruction=follow, extra=seen,
                                system=ai_pack.GRAPH_SYSTEM, schema=ai_pack.GRAPH_SCHEMA,
@@ -325,7 +333,10 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                 drafts.append((a, p))
             except (_ai_client.AIError, ai_pack.PlanError):
                 continue
+        _ai_progress.step("Picking the draft that fits your request best")
         best, scores = ai_pack.pick_draft([p for _, p in drafts], asked, library)
+        drafts_seen = [{"score": sc["score"], "reasons": sc["reasons"], "title": sc["title"],
+                        "kept": i == best} for i, sc in enumerate(scores)]
         answer, plan = drafts[best]
         line = ai_pack.draft_line(best, scores)
         if line:
@@ -339,12 +350,16 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     if isinstance(answer, dict):
         answer.pop(_ai_client.CUT_OFF, None)  # never replayed to the model
     thought = _ai_client.last_thinking()
+    _ai_progress.step("Checking the plan")
+    review = ai_pack.review_plan(plan, library, request=asked)
+    context = await _plan_context(cfg, first, turns, follow, answer, len(images), graph=graph)
+    trace = _ai_progress.trace()
+    if trace is not None and drafts_seen:
+        trace["drafts"] = drafts_seen
     return json_ok({"plan": plan, "model": cfg["model"], "answer": answer,
                     **({"thinking": thought} if thought else {}),
-                    "review": ai_pack.review_plan(plan, library, request=asked),
-                    "web": web_on,
-                    "context": await _plan_context(cfg, first, turns, follow, answer,
-                                                   len(images), graph=graph)})
+                    **({"trace": trace} if trace is not None else {}),
+                    "review": review, "web": web_on, "context": context})
 
 
 async def _plan_context(cfg: dict[str, Any], first: str, turns: list[dict[str, Any]],
@@ -446,6 +461,8 @@ async def post_pack_change(request: web.Request) -> web.Response:
     if key and key not in {i["key"] for i in plan["items"]}:
         return json_error("no such item in the plan", status=400)
     asked = _got if isinstance(_got := body.get("request"), str) else ""
+    name = next((i["name"] for i in plan["items"] if i["key"] == key), "")
+    _ai_progress.step(f"Rewriting {name}" if name else "Adding to the plan")
     try:
         if isinstance(plan.get("graph"), dict):
             # A graph plan: one part on its own schema, merged by the code.
@@ -473,8 +490,13 @@ async def post_pack_change(request: web.Request) -> web.Response:
     except ai_pack.PlanError as e:
         return json_error(f"the model's change couldn't be used ({e}). Try again.",
                           status=502)
-    return json_ok({"plan": new, "answer": answer, "model": cfg["model"],
-                    "review": ai_pack.review_plan(new, library, request=asked)})
+    _ai_progress.step("Checking the plan")
+    review = ai_pack.review_plan(new, library, request=asked)
+    thought = _ai_client.last_thinking()
+    trace = _ai_progress.trace()
+    return json_ok({"plan": new, "answer": answer, "model": cfg["model"], "review": review,
+                    **({"thinking": thought} if thought else {}),
+                    **({"trace": trace} if trace is not None else {})})
 
 
 async def post_pack_images(request: web.Request) -> web.Response:

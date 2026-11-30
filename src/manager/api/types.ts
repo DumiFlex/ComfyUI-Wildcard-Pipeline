@@ -2135,6 +2135,9 @@ export interface AiPackPlan {
   /** What the code did on this compile (settings applied, hand edits
    *  kept), one line each. */
   applied?: string[];
+  /** The same lines filed by what they did ("Matched to your request",
+   *  "Image model"), for How this plan was made. */
+  applied_groups?: Array<{ group: string; lines: string[] }>;
   /** Request words the graph says nowhere (graph plans), and the ones a refine was already asked about and left unplaced: the review asks once, then only notes them. */
   request_gaps?: string[];
   gaps_tried?: string[];
@@ -2222,7 +2225,39 @@ export interface AiPackPlanResult {
   context?: Pick<AiChatContext, "used" | "window" | "estimated" | "about">;
   /** What the model thought while planning, when its server sends it. */
   thinking?: string;
+  /** How the plan was made (`_ai_progress.trace`), when it was watched. */
+  trace?: AiPackTrace;
 }
+
+/** One model call behind a plan: what it was for and how it went. */
+export interface AiPackTraceCall {
+  /** The step it ran in ("Writing the plan", "Another draft to compare (2 of 3)"). */
+  for: string;
+  seconds: number;
+  /** "stop", "length", "stopped" (it raised), "stopped early" … or "". */
+  finish: string;
+  tokens_in?: number;
+  tokens_out?: number;
+  /** No count from the server: about this many, from the text's length. */
+  tokens_out_about?: number;
+  thought_about?: number;
+  /** The tail of its reasoning. */
+  reasoning?: string;
+}
+
+export interface AiPackTrace {
+  seconds: number;
+  steps: Array<{ label: string; at: number; seconds: number }>;
+  calls: AiPackTraceCall[];
+  /** Best of several drafts: each one's score, and the one kept. */
+  drafts?: Array<{ score: number; reasons: string[]; title: string; kept: boolean }>;
+}
+
+/** What a streamed pack request (`X-WP-Stream`) sends while it works. */
+export type AiPackStreamEvent =
+  | { type: "step"; label: string; at: number }
+  | { type: "thinking"; v: string }
+  | { type: "status"; phase: "starting" | "reading" | "thinking" | "writing" | "done"; tokens: number; calls: number; seconds: number; done: boolean };
 
 export interface AiPackReview {
   findings: AiPackFinding[];
@@ -2236,6 +2271,8 @@ export interface AiPackChangeResult {
   plan: AiPackPlan;
   review: AiPackFinding[];
   model: string;
+  thinking?: string;
+  trace?: AiPackTrace;
 }
 
 /** Built items by plan key. A template's payload is

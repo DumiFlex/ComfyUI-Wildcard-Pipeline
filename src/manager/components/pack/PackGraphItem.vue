@@ -8,6 +8,7 @@
  */
 import Input from "@/kit/Input.vue";
 import WpNumber from "@/kit/WpNumber.vue";
+import Banner from "@/kit/Banner.vue";
 import Button from "@/kit/Button.vue";
 import { computed } from "vue";
 import Checkbox from "@/kit/Checkbox.vue";
@@ -200,6 +201,12 @@ function move(v: string, by: number): void {
 <template>
   <div v-if="graph" class="wp-pack-graph" data-test="pack-graph-item">
     <template v-if="slot">
+      <Banner v-if="pb.slotEdited(slot.var)" tone="accent" size="sm" icon="pi-pencil" note animate class="wp-pack-graph__edited" data-test="pack-slot-edited">
+        You changed how this item is used. Its rules and the plan check go by your version.
+        <template #actions>
+          <Button size="sm" variant="secondary" icon="pi-undo" :disabled="busy" hint="Put this item's use and axes back as the AI planned them" data-test="pack-slot-reset" @click="pb.resetSlot(slot.var)">Put back as planned</Button>
+        </template>
+      </Banner>
       <div class="wp-pack-graph__grid">
         <label class="wp-pack-graph__field">
           <span>Shown</span>
@@ -232,17 +239,6 @@ function move(v: string, by: number): void {
           <p v-if="kindClash(a)" class="wp-pack-graph__axis-clash" data-test="pack-axis-clash">{{ kindClash(a) }}</p>
         </div>
         <Button variant="link" size="sm" class="wp-pack-graph__add" :disabled="busy" data-test="pack-axis-add" @click="addAxis">Add an axis</Button>
-        <Button
-          v-if="pb.slotEdited(slot.var)"
-          variant="link"
-          size="sm"
-          icon="pi-undo"
-          class="wp-pack-graph__add"
-          :disabled="busy"
-          hint="Put this item's use and axes back as the AI planned them"
-          data-test="pack-slot-reset"
-          @click="pb.resetSlot(slot.var)"
-        >Undo my changes here</Button>
       </div>
     </template>
 

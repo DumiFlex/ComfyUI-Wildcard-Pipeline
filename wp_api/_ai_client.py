@@ -681,8 +681,10 @@ async def _answer(cfg: dict[str, Any], path: str, body: dict[str, Any], kind: st
         return await _request(cfg, "POST", path, timeout=_COMPLETE_TIMEOUT, body=body)
     from wp_api import _ai_chat  # imports this module
     _ai_progress.call_started()
-    return await _ai_chat._post(cfg, path, body, kind=kind, emit=_ai_progress.on_event,
+    data = await _ai_chat._post(cfg, path, body, kind=kind, emit=_ai_progress.on_event,
                                 show=True, meter=meter or _meter(0))
+    _ai_progress.call_finished(data)
+    return data
 
 
 def _early(data: Any) -> bool:
