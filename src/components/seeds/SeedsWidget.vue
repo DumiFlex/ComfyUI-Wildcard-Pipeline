@@ -259,7 +259,7 @@ function applyWindow(next: SeedRow): void {
 
     <!-- Clean view: rows under their labels, no grips. -->
     <template v-if="!editMode">
-      <div v-for="(g, gi) in groups" :key="g.label?.id ?? `top-${gi}`" class="wp-sd__group">
+      <div v-for="(g, gi) in groups" :key="g.label?.id ?? `top-${gi}`" class="wp-sd__group" :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined">
         <div
           v-if="g.label"
           class="wp-sd__label"
@@ -313,6 +313,7 @@ function applyWindow(next: SeedRow): void {
           <div
             v-if="item.kind === 'label'"
             class="wp-sd__label"
+            :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
             :data-test="`seeds-label-${item.id}`"
@@ -421,6 +422,12 @@ function applyWindow(next: SeedRow): void {
 .wp-sd__frame { width: 96px; }
 .wp-sd__spacer { flex: 1; }
 .wp-sd__group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-sd__group.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sd__label {
   display: flex;
   align-items: center;
@@ -433,6 +440,8 @@ function applyWindow(next: SeedRow): void {
   border-radius: min(4px, var(--wp-radius-cap, 999px));
   padding: 0 6px 0 8px;
 }
+/* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
+.wp-sd__label.is-open, .wp-sd__group.is-open > .wp-sd__label { box-shadow: none; }
 .wp-sd__label-text, .wp-sd__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sd--edit .wp-sd__label { min-height: 38px; }
 .wp-sd__label-icon { font-size: 11px; }
@@ -448,7 +457,12 @@ function applyWindow(next: SeedRow): void {
 .wp-sd__rule { flex: 1; height: 1px; background: currentColor; opacity: 0.25; }
 .wp-sd__count { font: 10.5px var(--wp-font-mono, monospace); color: var(--wp-text-dim, var(--wp-text3)); white-space: nowrap; }
 .wp-sd__member { display: flex; flex: 1; min-width: 0; }
-.wp-sd__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-sd-group, var(--wp-border)); }
+/* A grouped row wears its group's panel colour (no side bar), like the view. */
+.wp-sd__member.is-grouped {
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--wp-sd-group) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sd :deep(.wp-sortable__row) { background: transparent; align-items: flex-start; }
 .wp-sd :deep(.wp-sortable__grip) { align-self: flex-start; height: 38px; min-height: 38px; }
 .wp-sd__ghost {
