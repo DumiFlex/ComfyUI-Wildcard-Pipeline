@@ -331,7 +331,7 @@ const zoneVar = computed(() => pad.value.zone_var);
 const zoneNow = computed(() => zoneRow(props.modelValue, axes.value));
 function setZoneWords(on: boolean): void {
   if (on) setPad({ zone_var: uniqueVar("pad_zone", props.modelValue) });
-  else setPad({ zone_var: undefined, zone_else: undefined, zone_else_negative: undefined, zone_internal: undefined });
+  else setPad({ zone_var: undefined, zone_else: undefined, zone_else_negative: undefined, zone_negative: undefined, zone_internal: undefined });
 }
 function renameZoneVar(raw: string): void {
   const v = raw.trim().replace(/^[$]/, "");
@@ -606,6 +606,8 @@ function applyWindow(next: SliderRow): void {
         <template v-else>
           <Input class="wp-pad__zone-varname" size="sm" :model-value="`$${zoneVar}`" spellcheck="false" aria-label="Zone variable" data-test="pad-zone-var-name" @keydown.stop @change="renameZoneVar(($event.target as HTMLInputElement).value)" />
           <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else ?? ''" placeholder="Elsewhere" spellcheck="false" aria-label="Word while the point is in no zone" data-test="pad-zone-else" @keydown.stop @change="setPad({ zone_else: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_negative ?? ''" placeholder="Negative" spellcheck="false" aria-label="The zone variable's own negative; a zone's negative is added at {neg}, else after it" data-test="pad-zone-neg" @keydown.stop @change="setPad({ zone_negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
+          <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else_negative ?? ''" placeholder="Elsewhere negative" spellcheck="false" aria-label="Negative while the point is in no zone" data-test="pad-zone-else-neg" @keydown.stop @change="setPad({ zone_else_negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
           <WpIconButton
             icon="pi-globe"
             tone="accent"
@@ -896,6 +898,7 @@ function applyWindow(next: SliderRow): void {
 .wp-pad__zone-groups { flex: 1 1 160px; min-width: 120px; }
 .wp-pad__zone-word { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--wp-text); }
 .wp-pad__zone[data-on] .wp-pad__zone-word { font-weight: 600; }
+.wp-pad__zonevar { flex-wrap: wrap; }
 .wp-pad__zonevar .is-dim { font-style: italic; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-pad__zone-varname { flex: 0 1 140px; min-width: 90px; }
 /* The zone's mute / bypass icon (ToggleCtlButton), coloured like WP Toggles'. */

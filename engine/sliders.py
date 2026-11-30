@@ -138,6 +138,9 @@ class ZoneWords:
     zones: list[Zone] = field(default_factory=list)
     otherwise: str = ""
     otherwise_negative: str = ""
+    #: The variable's own negative; the zone's (or Elsewhere's) is added to
+    #: it at ``{neg}``, else after it, as a word's is to a slider's.
+    negative: str = ""
     internal: bool = False
 
 
@@ -268,6 +271,7 @@ def _zone_words(pad: Any) -> ZoneWords | None:
         zones=zones,
         otherwise=_str(pad.get("zone_else")),
         otherwise_negative=_str(pad.get("zone_else_negative")),
+        negative=_str(pad.get("zone_negative")),
         internal=pad.get("zone_internal") is True,
     )
 
@@ -306,7 +310,7 @@ def zone_row(cfg: Config, axes: list[Slider]) -> Slider | None:
         decimals=0,
         mode="text",
         text=zone.word if zone else zw.otherwise,
-        negative=zone.negative if zone else zw.otherwise_negative,
+        negative=add_negative(zw.negative, zone.negative if zone else zw.otherwise_negative),
         internal=zw.internal,
     )
 
@@ -407,10 +411,16 @@ def own_negative(s: Slider) -> str:
     if s.mode == "words":
         w = word_for(s)
         word = w.negative.strip() if w is not None else ""
-    if NEG_SLOT in s.negative:
-        return _tidy(s.negative.replace(NEG_SLOT, word))
-    own = s.negative.strip()
-    return _tidy(f"{own}, {word}" if own and word else own or word)
+    return add_negative(s.negative, word)
+
+
+def add_negative(own: str, extra: str) -> str:
+    """``extra`` set into ``own`` at ``{neg}``, else added after it."""
+    extra = extra.strip()
+    if NEG_SLOT in own:
+        return _tidy(own.replace(NEG_SLOT, extra))
+    own = own.strip()
+    return _tidy(f"{own}, {extra}" if own and extra else own or extra)
 
 
 def own_negatives(cfg: Config) -> dict[str, str]:

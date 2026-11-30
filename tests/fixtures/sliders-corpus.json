@@ -975,6 +975,101 @@
    "internal": [
     "pad_zone"
    ]
+  },
+  {
+   "name": "pad zone words: the variable's own negative takes the zone's at {neg}",
+   "dims": 2,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "Width",
+      "var": "width",
+      "value": 768,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 1
+     },
+     {
+      "id": "00000002",
+      "kind": "slider",
+      "name": "Height",
+      "var": "height",
+      "value": 1344,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 2
+     },
+     {
+      "id": "00000009",
+      "kind": "slider",
+      "name": "Template",
+      "var": "pad_text",
+      "mode": "text",
+      "text": "$pad_zone, $width px"
+     }
+    ],
+    "pad": {
+     "style": "size",
+     "zones": [
+      {
+       "id": "0000000a",
+       "name": "Portrait",
+       "mode": "run",
+       "x": {
+        "from": 512,
+        "to": 900
+       },
+       "y": {
+        "from": 1000
+       },
+       "word": "portrait",
+       "negative": "wide shot"
+      },
+      {
+       "id": "0000000b",
+       "name": "Tall",
+       "mode": "bypass",
+       "y": {
+        "from": 1000
+       },
+       "word": "tall frame"
+      }
+     ],
+     "zone_var": "pad_zone",
+     "zone_else": "landscape",
+     "zone_negative": "blurry, {neg}, lowres"
+    }
+   },
+   "values": {
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "portrait",
+    "pad_text": "$pad_zone, $width px"
+   },
+   "nums": {
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "1",
+    "pad_text": "0.00"
+   },
+   "outputs": [
+    768,
+    1344
+   ],
+   "negatives": {
+    "pad_zone": "blurry, wide shot, lowres"
+   }
   }
  ]
 }

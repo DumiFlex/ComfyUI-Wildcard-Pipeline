@@ -160,6 +160,9 @@ export interface PadLooks {
   /** The zone variable's word (and negative) while the point is in no zone. */
   zone_else?: string;
   zone_else_negative?: string;
+  /** The zone variable's own negative; the zone's (or Elsewhere's) is added
+   *  to it at `{neg}`, else after it (`addNegative`). */
+  zone_negative?: string;
   /** The zone variable stays out of the Assembler (rules only). */
   zone_internal?: true;
 }
@@ -452,6 +455,8 @@ function parsePad(raw: unknown): PadLooks | undefined {
     if (otherwise) pad.zone_else = otherwise;
     const otherNeg = str(o.zone_else_negative);
     if (otherNeg) pad.zone_else_negative = otherNeg;
+    const ownNeg = str(o.zone_negative);
+    if (ownNeg) pad.zone_negative = ownNeg;
     if (o.zone_internal === true) pad.zone_internal = true;
   }
   return pad;
@@ -647,7 +652,7 @@ export function zoneRow(cfg: SlidersConfig, axes: readonly SliderRow[]): SliderR
     value: i + 1, min: 0, max: Math.max(1, zones.length), step: 1, decimals: 0,
     mode: "text", text: z ? (z.word ?? "") : (pad.zone_else ?? ""), pin: false, out: 0, style: "row",
   };
-  const neg = z ? z.negative : pad.zone_else_negative;
+  const neg = addNegative(pad.zone_negative ?? "", (z ? z.negative : pad.zone_else_negative) ?? "");
   if (neg) row.negative = neg;
   if (pad.zone_internal) row.internal = true;
   return row;
@@ -919,7 +924,13 @@ function tidyNegative(text: string): string {
  */
 export function sliderNegative(s: SliderRow): string {
   const own = s.negative ?? "";
-  const word = s.mode === "words" ? (wordFor(s)?.negative ?? "").trim() : "";
+  const word = s.mode === "words" ? (wordFor(s)?.negative ?? "") : "";
+  return addNegative(own, word);
+}
+
+/** `extra` set into `own` at `{neg}`, else added after it. */
+export function addNegative(own: string, extra: string): string {
+  const word = extra.trim();
   if (own.includes(NEG_SLOT)) return tidyNegative(own.split(NEG_SLOT).join(word));
   return tidyNegative(own.trim() && word ? `${own.trim()}, ${word}` : own || word);
 }
