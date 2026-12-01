@@ -225,6 +225,76 @@ describe("createDomWidgetHost — content height under Nodes 2.0", () => {
     expect(sizes.at(-1)?.[1]).toBe(500);
     host.unmount();
   });
+
+  function vueNode(extra: Record<string, unknown>[]) {
+    (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph = { vueNodesMode: true };
+    const widgets: Record<string, unknown>[] = [...extra];
+    const sizes: number[][] = [];
+    const node = {
+      id: "52",
+      size: [480, 280] as number[],
+      widgets,
+      computeSize: () => [320, 280],
+      setSize(s: number[]) { sizes.push([...s]); node.size = [...s]; },
+      addDOMWidget(name: string, type: string, el: HTMLElement, opts?: Record<string, unknown>) {
+        const w = { element: el, options: opts, name, type };
+        widgets.push(w);
+        return w;
+      },
+    };
+    const nodeEl = document.createElement("div");
+    nodeEl.setAttribute("data-node-id", "52");
+    document.body.appendChild(nodeEl);
+    return { node, sizes, nodeEl };
+  }
+
+  it("also shrinks a node with other widgets above the host (WP Seeds' base_seed)", () => {
+    const { node, sizes, nodeEl } = vueNode([{ name: "base_seed" }, { name: "control_after_generate" }]);
+    const host = createDomWidgetHost(node as never, "w", { render: () => null } as never, {
+      minHeight: 60,
+      sizing: { height: "content" },
+      vueFitWithWidgets: true,
+    });
+    nodeEl.appendChild(host.widget.element);
+    Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 194 });
+    Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 130 });
+    host.requestRelayout();
+    // 280 - (194 - 130) = 216 → 220.
+    expect(sizes.at(-1)?.[1]).toBe(220);
+    host.unmount();
+  });
+
+  it("leaves a node with other widgets to computeSize unless asked (WP Context)", () => {
+    const { node, sizes, nodeEl } = vueNode([{ name: "seed" }, { name: "control_after_generate" }]);
+    node.size = [540, 170];
+    node.computeSize = () => [540, 370];
+    const host = createDomWidgetHost(node as never, "w", { render: () => null } as never, {
+      sizing: { height: "content" },
+    });
+    nodeEl.appendChild(host.widget.element);
+    Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 281 });
+    Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 281 });
+    host.requestRelayout();
+    expect(sizes.at(-1)?.[1]).toBe(370);
+    host.unmount();
+  });
+
+  it("fits content shorter than the widget's minHeight (one WP Toggles row)", () => {
+    const { node, sizes, nodeEl } = vueNode([]);
+    node.size = [460, 150];
+    node.computeSize = () => [300, 150];
+    const host = createDomWidgetHost(node as never, "w", { render: () => null } as never, {
+      minHeight: 80,
+      sizing: { height: "content" },
+    });
+    nodeEl.appendChild(host.widget.element);
+    Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 88 });
+    Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 44 });
+    host.requestRelayout();
+    // 150 - (88 - 44) = 106 → 110, under the 80 px floor's 150.
+    expect(sizes.at(-1)?.[1]).toBe(110);
+    host.unmount();
+  });
 });
 
 describe("createDomWidgetHost — Nodes 2.0 slot kept across a graph reload", () => {

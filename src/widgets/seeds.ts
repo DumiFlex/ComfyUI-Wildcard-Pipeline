@@ -210,6 +210,7 @@ export function create(node: SeedsHostNode, inputName: string) {
     initialValue: serializeWidgetJson(config.value),
     minHeight: 60,
     sizing: { width: { min: 320, content: true }, height: "content", container: true },
+    vueFitWithWidgets: true,
     onValueRestored: (raw: string) => {
       const parsed = normalizeOuts(parseSeedsConfig(raw));
       if (JSON.stringify(parsed) === JSON.stringify(config.value)) return;

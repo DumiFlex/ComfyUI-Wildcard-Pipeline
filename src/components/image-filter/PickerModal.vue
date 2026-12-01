@@ -849,7 +849,7 @@ const subLine = computed(() => {
       <div v-else-if="mode === 'detail' && cell" class="wp-ifp__detail" data-test="image-filter-detail">
         <div class="wp-ifp__stage">
           <div class="wp-ifp__view" data-test="image-filter-view" @wheel="onDetailWheel">
-            <Button size="sm" variant="ghost" icon="pi-chevron-left" aria-label="Previous image" kbd="←" data-test="image-filter-prev" @click="step(-1)" />
+            <Button size="sm" variant="ghost" icon="pi-chevron-left" aria-label="Previous image" kbd="←" :class="{ 'is-hinted': figSide === -1 }" data-test="image-filter-prev" @click="step(-1)" />
             <!-- The arrows and ←/→ are the keyboard way; this is a bigger mouse target for them. -->
             <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions, vuejs-accessibility/mouse-events-have-key-events -->
             <figure
@@ -900,7 +900,7 @@ const subLine = computed(() => {
                 @dblclick="setMode('zoom')"
               >
             </figure>
-            <Button size="sm" variant="ghost" icon="pi-chevron-right" aria-label="Next image" kbd="→" data-test="image-filter-next" @click="step(1)" />
+            <Button size="sm" variant="ghost" icon="pi-chevron-right" aria-label="Next image" kbd="→" :class="{ 'is-hinted': figSide === 1 }" data-test="image-filter-next" @click="step(1)" />
           </div>
           <div v-if="total > 1" class="wp-ifp__strip" :class="{ 'is-grouped': multiFrame }" role="list" aria-label="All images" data-test="image-filter-strip">
             <div
@@ -1287,8 +1287,12 @@ const subLine = computed(() => {
 /* The figure takes all the room between the arrows; the picture is sized
  * to fill it (--wp-ifp-pic-w/h, set once its size is known). */
 .wp-ifp__fig { margin: 0; flex: 1; align-self: stretch; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.wp-ifp__fig.is-prev { cursor: w-resize; }
-.wp-ifp__fig.is-next { cursor: e-resize; }
+/* A side click steps: a plain hand, and the arrow on that side lights up to
+ * say which way (resize cursors read as "drag to resize"). */
+.wp-ifp__fig:is(.is-prev, .is-next) { cursor: pointer; }
+.wp-ifp__view > .wp-btn.is-hinted { background: var(--wp-bg-3); color: var(--wp-text); }
+/* Zoom: the kit's side clicks (until the kit release carrying the same fix). */
+.wp-ifp :deep(.wp-imgzoom__stage:is(.is-prev, .is-next)) { cursor: pointer; }
 .wp-ifp__detail { --wp-ifp-stage-h: calc(90vh - 240px); }
 .wp-ifp__img { display: block; box-sizing: content-box; width: var(--wp-ifp-pic-w, auto); height: var(--wp-ifp-pic-h, auto); max-width: var(--wp-ifp-pic-w, 100%); max-height: var(--wp-ifp-pic-h, var(--wp-ifp-stage-h)); border: 3px solid transparent; border-radius: min(6px, var(--wp-radius-cap, 999px)); cursor: pointer; }
 .wp-ifp__img.is-picked { border-color: var(--wp-green); }
