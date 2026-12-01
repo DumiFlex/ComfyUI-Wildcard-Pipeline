@@ -48,6 +48,7 @@
 
 ### Fixes
 
+- **WP Context runs fast again with backward rules.** A workflow with many Context nodes in a row (like WP Parts) spent up to half a minute per queue before the first sampler started: for every rule it re-ran the rest of the chain, including the next Context nodes, once per target on a fresh copy. Now each look-ahead runs at most once per option and never into the next Context nodes, and one that can't change anything doesn't run (28 s → under 1 s on WP Parts, same prompts). A target in a later Context still keeps its source fitting through its locks, toggles and the variables already set.
 - **Model dots tell the truth.** Every model showed a green dot when the server didn't say which were loaded; now no dot shows then. A launcher that reports its backend down (`backend_available: false`) counts as nothing loaded, and its `loaded_model_ids` is read first, so Settings shows the dots too.
 - **The Pack builder no longer turns a canvas variable into a wildcard.** A variable a WP Slider, Toggles, Context Injector, Loop or Model Info sets at run time was sometimes planned as a wildcard or asked for as an input as well; it is now left out with a note.
 - **The AI debug log opens under its button the first time too.** It opened off to the right and cut off until the second click, and it scrolled sideways for no reason; both are gone.
