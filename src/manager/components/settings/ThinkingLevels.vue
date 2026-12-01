@@ -7,6 +7,7 @@
  * the detected levels. OpenAI-style servers only.
  */
 import { computed, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import Button from "@/kit/Button.vue";
 import Disclosure from "@/kit/Disclosure.vue";
 import DropdownMenu from "@/kit/DropdownMenu.vue";
@@ -33,6 +34,8 @@ const LABEL: Record<Level, string> = {
   xhigh: "Extra high", max: "Max",
 };
 const MAX_ROWS = 8;
+/** Where Settings scrolls to when a link asks for these rows. */
+const LEVELS_ANCHOR = "ai-thinking-levels";
 const MAX_CHARS = 600;
 /** Request fields a level may not set (`config._SEND_RESERVED`). */
 const RESERVED = new Set([
@@ -167,23 +170,34 @@ const presets = computed<ContextMenuEntry[]>(() => [
   },
 ]);
 
-const summary = computed(() => (props.levels?.length
-  ? `${props.levels.length} set by hand`
-  : "detected"));
+const summary = computed(() => {
+  if (props.levels?.length) return `${props.levels.length} set by hand`;
+  return props.info?.kind === "switch" ? "detected: on / off only" : "detected";
+});
+
+/** The chat's model chip links here (`#ai-thinking-levels`): open then. */
+const route = useRoute();
+const linked = (): boolean => route?.hash === `#${LEVELS_ANCHOR}`;
+const open = ref(props.levels.length > 0 || linked());
+watch(() => route?.hash, () => { if (linked()) open.value = true; });
 </script>
 
 <template>
   <Disclosure
+    :id="LEVELS_ANCHOR"
+    v-model:open="open"
     class="wp-think-levels"
     label="Thinking levels"
     :count="summary"
     size="sm"
-    :default-open="levels.length > 0"
     :trigger-attrs="{ 'data-test': 'ai-think-levels-open' }"
   >
     <p class="wp-think-levels__lead">
       Set the levels this model takes and what each adds to the request, when the list above is wrong.
       Each level sends a JSON object of request fields; only Off may send nothing. Saved for this model.
+      <template v-if="info?.kind === 'switch' && !levels.length">
+        Only On and Off were found for this model; if it takes levels (Qwen 3.8 does), pick a preset under Fill from.
+      </template>
     </p>
     <div v-for="(r, n) in rows" :key="n" class="wp-think-levels__row" data-test="ai-think-level">
       <Select
