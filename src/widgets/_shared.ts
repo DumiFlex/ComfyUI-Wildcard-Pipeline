@@ -150,6 +150,13 @@ export interface CreateDomWidgetHostOptions<P extends Record<string, unknown>> {
   /** The DOM widget's inset inside the node, in px. ComfyUI's default is 10. */
   margin?: number;
   /**
+   * Under Nodes 2.0 a content-height host fits the node to its content
+   * (see `vueContentHeight`) only when it is the node's one widget. Set
+   * this when the other widgets sit above the host in plain rows that
+   * never stretch (WP Seeds' `base_seed`), so the host takes all the slack.
+   */
+  vueFitWithWidgets?: boolean;
+  /**
    * The node's sizing policy (`node-sizing.ts`): width floor (and whether
    * the content's own width raises it), height mode, narrow / wide
    * breakpoints and whether the host is a `wp-node` size container. Folds
@@ -906,21 +913,24 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   /** Under Nodes 2.0, LiteGraph's computeSize() still counts a row per
    *  input / output slot above the widget, but row-outputs and field
    *  sockets take those rows out of the flow, so a content-height node came
-   *  out one slot block too tall (the empty space under WP Slider). For a
-   *  node whose one widget is this host, read the height it needs from the
-   *  DOM instead: its size now, less what the host is stretched past its
-   *  content (or plus what the content overflows). Null: use computeSize. */
+   *  out one slot block too tall (the empty space under WP Slider, WP Seeds,
+   *  WP Toggles). For a node whose one widget is this host (or whose other
+   *  widgets are plain rows, `vueFitWithWidgets`), read the height it needs
+   *  from the DOM instead: its size now, less what the host is stretched
+   *  past its content (or plus what the content overflows). The widget's
+   *  `minHeight` is a floor for the canvas renderer, not here: one WP
+   *  Toggles row is shorter. Null: use computeSize. */
   function vueContentHeight(cur: number): number | null {
     if (sizing.height !== "content" || !isVueNodes() || !host.isConnected) return null;
     const widgets = (mount as { widgets?: unknown[] }).widgets;
-    if (!Array.isArray(widgets) || widgets.length !== 1) return null;
+    if (!Array.isArray(widgets) || (widgets.length !== 1 && !options.vueFitWithWidgets)) return null;
     const hostH = host.offsetHeight;
     const innerH = inner.offsetHeight;
     if (!(hostH > 0) || !(innerH > 0)) return null;
     const cs = getComputedStyle(host);
     const px = (v: string): number => Number.parseFloat(v) || 0;
     const chrome = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
-    const need = Math.max(innerH + chrome, minHeight);
+    const need = innerH + chrome;
     return Math.ceil((cur - (hostH - need)) / NODE_SIZE_GRID) * NODE_SIZE_GRID;
   }
   function requestRelayout(): void {

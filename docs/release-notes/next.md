@@ -48,6 +48,8 @@
 
 ### Fixes
 
+- **No empty space under WP Seeds and WP Toggles in Nodes 2.0.** WP Seeds with pinned rows kept a blank band under its rows (one per pinned output), and WP Toggles, WP Slider and WP Image Filter kept one under a short body. They now end where their content does.
+- **WP Image Filter: no resize cursors on the sides.** Hovering the space beside the picture in Detail or Zoom showed a left/right resize cursor, which read as "drag to resize". It now shows a hand, and the arrow on that side lights up to show which way a click goes.
 - **Model dots tell the truth.** Every model showed a green dot when the server didn't say which were loaded; now no dot shows then. A launcher that reports its backend down (`backend_available: false`) counts as nothing loaded, and its `loaded_model_ids` is read first, so Settings shows the dots too.
 - **The Pack builder no longer turns a canvas variable into a wildcard.** A variable a WP Slider, Toggles, Context Injector, Loop or Model Info sets at run time was sometimes planned as a wildcard or asked for as an input as well; it is now left out with a note.
 - **The AI debug log opens under its button the first time too.** It opened off to the right and cut off until the second click, and it scrolled sideways for no reason; both are gone.
