@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   // when you pick "Reuse what fits".
   library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto",
   count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
+  thinking: "chat",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
 /** Mirrors `engine/ai/pack.py:build_order`: vocabularies (wildcards with

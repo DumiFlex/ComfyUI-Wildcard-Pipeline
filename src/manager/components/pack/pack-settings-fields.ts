@@ -19,6 +19,18 @@ export const FIELDS: Array<{ key: Field; label: string; about: string; options: 
     { value: "one", label: "One", hint: "One plan draft. Fastest." },
     { value: "three", label: "Best of three", hint: "The AI drafts the plan three times and the code keeps the one that fits your request best (every part you named, the rules you gave). About three times as long to plan; helps small local models most." },
   ] },
+  { key: "thinking", label: "Thinking", about: "How much the model thinks before each plan, item and review of this pack.", options: [
+    { value: "chat", label: "Same as the chat", hint: "Uses the Thinking setting of Settings › AI assistant." },
+    { value: "auto", label: "As the model does", hint: "Sends nothing; the model thinks as it is set up to." },
+    { value: "off", label: "Off", hint: "Answers straight away. Fastest; small local models often plan as well without it." },
+    { value: "on", label: "On", hint: "Thinks before it answers (for models with only on and off)." },
+    { value: "minimal", label: "Minimal", hint: "A glance before each answer." },
+    { value: "low", label: "Low", hint: "A quick think before each answer." },
+    { value: "medium", label: "Medium", hint: "Thinks each plan through. A good default for packs." },
+    { value: "high", label: "High", hint: "Takes its time on hard packs. Slower, and the thinking uses up more of each answer's room." },
+    { value: "xhigh", label: "Extra high", hint: "Thinks at length. Slow; for the hardest plans." },
+    { value: "max", label: "Max", hint: "Everything it has. Slowest; a long think can still run out of room." },
+  ] },
   { key: "library", label: "Your library", about: "Whether the pack uses what you already have.", options: [
     { value: "reuse", label: "Reuse what fits", hint: "Uses your wildcards and fixed values where they fit (marked yours) and builds the rest." },
     { value: "inspire", label: "New, in its style", hint: "Builds everything fresh, written the way your library is (tags or sentences, tag names)." },

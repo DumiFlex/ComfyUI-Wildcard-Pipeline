@@ -32,6 +32,7 @@ from wp_api import (
     _ai_lang,
     _ai_progress,
     _ai_search,
+    _ai_thinking,
     _ai_vocab,
 )
 from wp_api._ai_common import (
@@ -83,6 +84,19 @@ def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
     raw = body.get("canvas")
     return raw if isinstance(raw, list) else None
 
+
+
+def _pack_thinking(cfg: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+    """`cfg` with the pack's own Thinking setting (Pack settings ›
+    Thinking), read from the request's ``settings`` or its plan's; "chat"
+    keeps the one in Settings › AI assistant. Fitted to the model by
+    `complete_json` like the saved setting."""
+    raw = body.get("settings")
+    if not isinstance(raw, dict):
+        plan = body.get("plan")
+        raw = plan.get("settings") if isinstance(plan, dict) else None
+    level = ai_pack.parse_settings(raw)["thinking"]
+    return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 async def _check_request(cfg: dict[str, Any], body: dict[str, Any]) -> str:
     """The request the manager sends back with a plan, as the code checks
@@ -162,6 +176,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_IMAGE_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     instruction = _instruction(body, "describe the pack first")
     if isinstance(instruction, web.Response):
         return instruction
@@ -442,6 +457,7 @@ async def post_pack_change(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
     instruction = _instruction(body, "say what to change")
     if isinstance(instruction, web.Response):
@@ -510,6 +526,7 @@ async def post_pack_images(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
     images = await _request_images(cfg, body)
     if isinstance(images, web.Response):
@@ -557,6 +574,7 @@ async def post_pack_review(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     own_words = await _check_request(cfg, body)
     library = _reusable(request)
     base = _pack_base(request, body, library)
@@ -601,6 +619,7 @@ async def post_pack_item(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
     library = _reusable(request)
     base = _pack_base(request, body, library)

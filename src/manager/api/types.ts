@@ -1945,6 +1945,9 @@ export interface AiPackSettings {
   /** three: the first plan is drafted three times and the code keeps the
    *  best fit; one: one draft. */
   drafts: "auto" | "one" | "three";
+  /** chat: the Thinking setting of Settings › AI assistant; any other value
+   *  replaces it for this pack's model calls (plan, items, review, fixes). */
+  thinking: "chat" | AiThinking;
 }
 
 /** Pack settings the code (and the chat, through a plan card) recommend

@@ -53,6 +53,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         :items="[
           { term: 'Planner', desc: 'Pack graph (the default): the model plans the picks and how they relate, and the code writes every rule and the template from that. Items one by one: the older planner, where the model writes each rule itself.' },
           { term: 'Plan drafts', desc: 'When needed (the default) drafts the plan once, and once more only when the code sees a problem in the first, keeping the better one. Best of three drafts the first plan three times and keeps the one that fits your request best; about three times as long, helps small local models most. One: a single draft.' },
+          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Same as the chat (the default) uses Settings › AI assistant › Thinking; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking.' },
           { term: 'Your library', desc: 'New, in its style (the default), Reuse what fits (your existing wildcards and fixed values, marked yours), or Everything new.' },
           { term: 'Negatives', desc: 'Standing + per option, Template only, or None.' },
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
@@ -254,7 +255,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             applies, a variable nothing sets, a prompt showing what a rule keeps out, like snow in a
             desert) is rebuilt with the problem as a note, up to twice.</li>
           <li>An item or review cut off at the output limit is asked once more for a shorter
-            answer.</li>
+            answer. A plan or item that was all thinking (Thinking on a high level) is asked once
+            more with thinking off.</li>
           <li>An item that takes longer than 4 minutes is stopped; <b>Skip this item</b> moves on. If
             the template fails twice, a plain one that reads every pick is written for you.</li>
           <li>Findings are known by what they're about, not their wording, so a dismissal holds. One

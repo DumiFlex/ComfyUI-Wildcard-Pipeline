@@ -754,6 +754,24 @@ def _keep_thinking(text: Any, reasoning: Any = "") -> None:
 #: The output limit for an answer that may think first: a `quick` answer's
 #: own limit is only used once its reasoning is off.
 THINKING_MAX_TOKENS = 8192
+#: Output limit of a JSON answer while thinking the user turned on runs:
+#: the reasoning comes out of it too. At most half the context window.
+THINKING_ROOM = 32768
+#: An answer that was all reasoning, even after asking without.
+THOUGHT_OUT_MESSAGE = ("the model spent its whole output limit thinking and never wrote "
+                       "the answer: set Thinking lower for this model in Settings › AI "
+                       "assistant, or give it a larger output limit")
+
+
+def thinking_room(cfg: dict[str, Any]) -> int:
+    """`THINKING_ROOM`, kept to half the context window the user set."""
+    try:
+        window = int(cfg.get("context_max") or 0)
+    except (TypeError, ValueError):
+        window = 0
+    return min(THINKING_ROOM, window // 2) if window > 0 else THINKING_ROOM
+
+
 #: Reasoning a `quick` answer may write before its answer starts (about 4k
 #: tokens): past it the stream is stopped and asked again without. A 9B on
 #: LM Studio thought 7,368 tokens over 3 minutes for 3 wildcard options
@@ -939,6 +957,11 @@ async def _complete_json(
             key in _JSON_THINK_OFF or quick_off or setting == "off")
         if quick and not thinks_off:
             body["max_tokens"] = max(max_tokens, THINKING_MAX_TOKENS)
+        elif think_keys and not thinks_off:
+            # Thinking turned on by the user (a level or "on"): the limit
+            # covers the reasoning too, and a high effort spent a whole
+            # 8k plan limit thinking (llama.cpp, xhigh, 2026-12-01).
+            body["max_tokens"] = max(max_tokens, thinking_room(cfg))
         try:
             try:
                 # Not for a model whose switch doesn't work: stopping it
@@ -1001,12 +1024,15 @@ async def _complete_json(
                 raise AIError("the model didn't return an answer")
             message = choices[0].get("message") or {}
             cut = choices[0].get("finish_reason") == "length" or _early(data)
-        elif cut and not think_keys and _all_thought(message):
+        elif cut and not thinks_off and _all_thought(message):
             # The model spent its whole output limit thinking (a 9B under
             # LM Studio with thinking on lost 32 of 39 pack plans this
-            # way): ask once more with the server's off switch, and keep
-            # it off for this model's JSON calls. The chat keeps the
-            # Thinking setting as it is.
+            # way; a level the user picked did the same with the room
+            # above): ask once more with the server's off switch, and keep
+            # it off for this model's JSON calls until Thinking changes.
+            # The chat keeps the Thinking setting as it is.
+            for k in think_keys:
+                body.pop(k, None)
             from wp_api import _ai_chat  # imports this module
             off = _ai_chat._no_thinking(cfg)
             again: Any = None
@@ -1024,6 +1050,8 @@ async def _complete_json(
                 cut = choices[0].get("finish_reason") == "length" or _early(data)
         _keep_thinking(message.get("content"),
                        message.get("reasoning_content") or message.get("reasoning"))
+        if cut and _all_thought(message):
+            raise AIError(THOUGHT_OUT_MESSAGE)
         return _parse_text_json(message.get("content"), cut_off=cut)
 
 
