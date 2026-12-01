@@ -14,6 +14,7 @@
  * reads the chat again) through `note`.
  */
 import { computed, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import Button from "@/kit/Button.vue";
 import LevelMark from "@/kit/LevelMark.vue";
 import LevelStrip from "@/kit/LevelStrip.vue";
@@ -101,6 +102,14 @@ watch(() => props.busy, (busy, was) => {
 });
 watch(open, (now) => { if (!now) find.value = ""; });
 
+/** Settings › AI › Thinking levels, opened, for a model whose levels came
+ *  out wrong (OpenAI-style servers, where they can be set by hand). */
+const router = useRouter();
+function editLevels(): void {
+  open.value = false;
+  void router?.push({ name: "settings", params: { section: "ai" }, hash: "#ai-thinking-levels" });
+}
+
 const thinking = computed<AiThinking>(() => config.value?.thinking ?? "auto");
 const levels = computed(() => thinkingLevels(thinkingInfo.value, thinking.value));
 const level = computed(() => levels.value.find((l) => l.value === thinking.value) ?? levels.value[0]);
@@ -187,7 +196,18 @@ async function pickThinking(v: string): Promise<void> {
           </Button>
           <p v-if="!rows.length" class="wp-ai-picker__empty">No model matches.</p>
         </div>
-        <p class="wp-ai-picker__label">Thinking</p>
+        <div class="wp-ai-picker__head">
+          <p class="wp-ai-picker__label">Thinking</p>
+          <Button
+            v-if="thinkingInfo?.hand"
+            variant="link"
+            size="sm"
+            class="wp-ai-picker__edit"
+            data-test="ai-think-edit"
+            hint="Set the levels this model takes by hand, in Settings"
+            @click="editLevels"
+          >Edit levels</Button>
+        </div>
         <LevelStrip
           :model-value="thinking"
           :levels="levels"
@@ -217,6 +237,8 @@ async function pickThinking(v: string): Promise<void> {
 .wp-ai-picker__level[data-kind="auto"], .wp-ai-picker__level[data-kind="off"] { color: var(--wp-text-muted); }
 .wp-ai-picker__caret { font-size: 10px; color: var(--wp-text-dim); }
 .wp-ai-picker__body { display: flex; flex-direction: column; gap: 6px; width: min(360px, 86vw); padding: 2px; }
+.wp-ai-picker__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.wp-ai-picker__edit { font-size: 11px; }
 .wp-ai-picker__label { margin: 4px 2px 0; font-size: 11px; font-weight: 600; color: var(--wp-text-muted); }
 .wp-ai-picker__models { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow-y: auto; }
 .wp-ai-picker__model { justify-content: flex-start; gap: 8px; text-align: left; }

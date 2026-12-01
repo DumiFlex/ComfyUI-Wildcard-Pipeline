@@ -13,6 +13,8 @@ const save = vi.fn(async (patch: Partial<AiConfig>) => {
 
 vi.mock("../../../composables/useAiConfig", () => ({ useAiConfig: () => ({ config, save }) }));
 vi.mock("../../../composables/useAiThinking", () => ({ useAiThinking: () => ({ info, refresh: vi.fn() }) }));
+const push = vi.fn();
+vi.mock("vue-router", () => ({ useRouter: () => ({ push }) }));
 vi.mock("../../../api/client", () => ({
   api: { ai: { models: vi.fn(async () => ({ models: ["m", "big-27b"], loaded: ["m"] })) } },
 }));
@@ -24,12 +26,12 @@ function thinkingInfo(shown: AiThinking[]): AiThinkingInfo {
   };
 }
 
-async function open(thinking: AiThinking, shown: AiThinking[]) {
+async function open(thinking: AiThinking, shown: AiThinking[], hand = false) {
   config.value = {
     enabled: true, provider: "local", base_url: "", model: "m", thinking, local: true,
     presets: { local: { label: "Local", api: "openai", local: true, needs_key: false, base_url: "" } },
   } as unknown as AiConfig;
-  info.value = thinkingInfo(shown);
+  info.value = { ...thinkingInfo(shown), hand };
   const w = mount(AiModelPicker, { attachTo: document.body });
   await flushPromises();
   await w.get('[data-test="ai-chat-model"]').trigger("click");
@@ -43,7 +45,18 @@ function cells(): string[] {
 }
 
 describe("AiModelPicker", () => {
-  beforeEach(() => { save.mockClear(); });
+  beforeEach(() => { save.mockClear(); push.mockClear(); });
+
+  it("links to Settings › Thinking levels where levels can be set by hand", async () => {
+    const w = await open("on", ["auto", "off", "on"], true);
+    document.querySelector<HTMLElement>('[data-test="ai-think-edit"]')?.click();
+    await flushPromises();
+    expect(push).toHaveBeenCalledWith({ name: "settings", params: { section: "ai" }, hash: "#ai-thinking-levels" });
+    w.unmount();
+    const c = await open("on", ["auto", "off", "on"], false);
+    expect(document.querySelector('[data-test="ai-think-edit"]')).toBeNull();
+    c.unmount();
+  });
 
   it("shows an on/off model's three levels and the chosen one on the chip", async () => {
     const w = await open("on", ["auto", "off", "on"]);
