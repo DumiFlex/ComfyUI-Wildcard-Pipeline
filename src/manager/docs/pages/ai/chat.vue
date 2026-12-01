@@ -238,13 +238,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Time', desc: 'At the right under an answer (clock), how long it took. Time spent waiting on you (a question, a web search to allow) is left out.' },
           { term: 'Thumbs up / down', desc: 'Rates an answer; the same thumb again takes it back. The rating is kept with the chat on this computer only and is never sent anywhere.' },
           { term: 'Delete this turn', desc: 'The bin under an answer removes it and the message it answered, for you and for the model from the next message on. A summary written before keeps what it said. Not while an answer is being written.' },
-          { term: 'Usage and time', desc: 'Under each answer: the tokens it used (hover for what was read, how much came from the cache, what was written and how many model calls) and when it finished.' },
+          { term: 'Usage and time', desc: 'Under each answer: how long it took, the tokens it used and when it finished. Click the tokens for the usage card: how full the context was and what filled it (instructions, tools, library summary, messages), what the answer read (and how much came from the cache), wrote (and how much of that was thinking) and its model calls, and its time split into the model and the tools, with the time to the first token and the speed.' },
           { term: 'Chats', desc: 'Your saved chats, newest first, with search. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
           { term: 'New chat', desc: 'Starts over with an empty box.' },
-          { term: 'Model and thinking', desc: 'The chip in the header shows the model and how hard it thinks (its mark is a tiny neural net that wires up more links from Min to Max). Click it for both: pick a model from the list (a search box shows past six), and a thinking level from the strip under it, which has only the levels this model takes (Auto, Off and On for an on/off model, up to Min to Max for a model with eight), with a line on what the chosen level means. Both are the same settings as Settings › AI assistant. When a model shows only On and Off but takes levels, Edit levels next to Thinking opens Settings › AI assistant › Thinking levels to set them by hand (OpenAI-style servers: llama.cpp, LM Studio, OpenRouter, custom).' },
+          { term: 'Model and thinking', desc: 'The chip under the message box, next to Send, shows the model and how hard it thinks (its mark is a tiny neural net that wires up more links from Min to Max). Click it for both: pick a model from the list (a search box shows past six), and a thinking level from the strip under it, which has only the levels this model takes (Auto, Off and On for an on/off model, up to Min to Max for a model with eight), with a line on what the chosen level means. Both are the same settings as Settings › AI assistant. When a model shows only On and Off but takes levels, Edit levels next to Thinking opens Settings › AI assistant › Thinking levels to set them by hand (OpenAI-style servers: llama.cpp, LM Studio, OpenRouter, custom).' },
           { term: 'Switching models', desc: 'A new model answers from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while. A launcher that says its backend is down counts as nothing loaded. When the server says nothing, no dot shows.' },
           { term: 'Width', desc: 'Drag the chat\'s left edge (or focus it and use the arrow keys). Double-click to reset.' },
-          { term: 'Context bar', desc: 'How much of the model\'s memory the chat uses. Past three quarters, older messages are summarised into a short note; Compact does it now.' },
+          { term: 'Context ring', desc: 'Beside the model chip: how much of the model\'s memory the chat uses. Click it for what fills it. Past three quarters, older messages are summarised into a short note; once it fills up the card offers Summarise older messages now.' },
         ]"
       />
       <p>
@@ -383,7 +383,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           that" works. Each request starts with exactly what the last one sent, so the server can
           reuse what it already read: follow-ups are faster and, on a paid provider, cheaper. In a
           long chat, old tool results shrink and the oldest turns may be left out. The summary is
-          written by your own model and kept with the chat. "~" on the context bar means an
+          written by your own model and kept with the chat. "~" next to the context ring means an
           estimate, and "about" means a cloud model's usual size.
         </p>
         <p>

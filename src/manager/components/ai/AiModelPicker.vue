@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * AiModelPicker: the chat header's one chip for the model and how hard it
+ * AiModelPicker: the chat composer's one chip for the model and how hard it
  * thinks (design A+). The chip shows the model (with its loaded dot), the
  * level's LevelMark and its short name; it pops when either changes. Its
  * panel lists the models (a search box once there are more than six) and,
@@ -146,7 +146,7 @@ async function pickThinking(v: string): Promise<void> {
 
 <template>
   <span class="wp-ai-picker">
-    <Popover v-model:open="open" label="Model and thinking" placement="bottom-start" class="wp-ai-picker__panel" data-test="ai-picker-panel">
+    <Popover v-model:open="open" label="Model and thinking" placement="top-start" class="wp-ai-picker__panel" data-test="ai-picker-panel">
       <template #trigger="{ props: t }">
         <Button
           v-bind="t"
@@ -209,6 +209,7 @@ async function pickThinking(v: string): Promise<void> {
           >Edit levels</Button>
         </div>
         <LevelStrip
+          size="sm"
           :model-value="thinking"
           :levels="levels"
           :disabled="busy"
@@ -236,12 +237,13 @@ async function pickThinking(v: string): Promise<void> {
 .wp-ai-picker__level { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--wp-accent-text); }
 .wp-ai-picker__level[data-kind="auto"], .wp-ai-picker__level[data-kind="off"] { color: var(--wp-text-muted); }
 .wp-ai-picker__caret { font-size: 10px; color: var(--wp-text-dim); }
-.wp-ai-picker__body { display: flex; flex-direction: column; gap: 6px; width: min(360px, 86vw); padding: 2px; }
+/* Compact and padded: it opens from the composer, over the chat. */
+.wp-ai-picker__body { display: flex; flex-direction: column; gap: 6px; width: min(280px, 86vw); padding: 10px; box-sizing: border-box; }
 .wp-ai-picker__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .wp-ai-picker__edit { font-size: 11px; }
 .wp-ai-picker__label { margin: 4px 2px 0; font-size: 11px; font-weight: 600; color: var(--wp-text-muted); }
-.wp-ai-picker__models { display: flex; flex-direction: column; gap: 1px; max-height: 220px; overflow-y: auto; }
-.wp-ai-picker__model { justify-content: flex-start; gap: 8px; text-align: left; }
+.wp-ai-picker__models { display: flex; flex-direction: column; gap: 1px; max-height: 200px; overflow-y: auto; }
+.wp-ai-picker__model { justify-content: flex-start; gap: 8px; text-align: left; font-size: 12px; }
 .wp-ai-picker__model[data-on] { background: color-mix(in srgb, var(--wp-accent) 14%, transparent); }
 .wp-ai-picker__model-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-ai-picker__meta { font-size: 11px; color: var(--wp-text-dim); }

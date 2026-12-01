@@ -63,6 +63,7 @@ from wp_api._ai_context import (
     _context,
     _decls,
     _final_step,
+    _fixed_parts,
     _maybe_compact,
     _more_tools,
     _open_chat,
@@ -163,7 +164,10 @@ def _answered_at() -> str:
     return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now * 1000) % 1000:03d}Z"
 
 
-SPENT_KEYS = ("prompt", "cached", "output")
+SPENT_KEYS = ("prompt", "cached", "output", "thought")
+#: Times summed over the steps: the model calls (`ms`) and their writing
+#: (`gen_ms`); `first_ms`, the first step's time to its first token, is kept.
+TIME_KEYS = ("ms", "gen_ms")
 
 
 def add_usage(total: dict[str, Any], usage: dict[str, Any] | None,
@@ -171,10 +175,14 @@ def add_usage(total: dict[str, Any], usage: dict[str, Any] | None,
     """`total` with one model step's `usage` (or another total) added:
     prompt, cached and output tokens, and `calls` (the model steps)."""
     out = {k: int(v) for k, v in total.items() if isinstance(v, int) and not isinstance(v, bool)}
-    for k in (*SPENT_KEYS, *(() if calls else ("calls",))):
+    for k in (*SPENT_KEYS, *TIME_KEYS, *(() if calls else ("calls",))):
         v = (usage or {}).get(k)
         if isinstance(v, int) and not isinstance(v, bool) and v > 0:
             out[k] = out.get(k, 0) + v
+    first = (usage or {}).get("first_ms")
+    if ("first_ms" not in out and isinstance(first, int) and not isinstance(first, bool)
+            and first >= 0):
+        out["first_ms"] = first
     if calls:
         out["calls"] = out.get("calls", 0) + 1
     return out
@@ -1886,7 +1894,9 @@ async def _close(t: _Turn) -> web.Response:
                                    t.spent, calls=False)
     out: dict[str, Any] = {
         "message": message, "proposals": proposals, "steps": t.steps,
-        "model": t.cfg["model"], "format": t.fmt, "usage": t.usage, "tool_use": t.tool_use,
+        "model": t.cfg["model"], "format": t.fmt, "tool_use": t.tool_use,
+        # The last step's token counts (its times go in `spent`).
+        "usage": {k: v for k, v in t.usage.items() if k not in (*TIME_KEYS, "first_ms")},
         "elapsed_ms": meta["turn_ms"],
         "spent": meta["turn_usage"],
         "at": _answered_at(),
@@ -1900,12 +1910,16 @@ async def _close(t: _Turn) -> web.Response:
     if t.lib.reaction or t.lib.opening_reaction:
         # On the user's message.
         out["reaction"] = t.lib.reaction or t.lib.opening_reaction
+    # The meter, and what filled the context for this answer's usage card
+    # (the shown entry below is never rendered for the model, so it can
+    # come after).
+    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window,
+                              _fixed_parts(t.cfg, t.prof, meta, t.fmt, t.snapshot))
     # What the user saw, for reopening the chat later (the model never
     # reads it).
     t.new.append(ai_chatlog.shown_entry({k: out[k] for k in (
         "message", "proposals", "steps", "refs", "model", "pending", "format", "tool_use",
-        "elapsed_ms", "spent", "at", "reaction") if k in out}, trace=_trace(t)))
-    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window)
+        "elapsed_ms", "spent", "at", "reaction", "context") if k in out}, trace=_trace(t)))
     chat = t.chat
     with db_session(t.request) as conn:
         repo = ChatRepository(conn)

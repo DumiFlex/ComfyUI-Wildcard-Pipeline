@@ -51,3 +51,41 @@ export function fullTime(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleString();
 }
+
+interface Timed extends Spent { thought?: number; ms?: number; gen_ms?: number; first_ms?: number }
+interface Ctx {
+  used: number; window: number; estimated?: boolean; about?: boolean;
+  parts?: { instructions?: number; tools?: number; library?: number; messages?: number } | undefined;
+}
+type Tone = "accent" | "teal" | "amber" | "info";
+const PARTS: Array<[keyof NonNullable<Ctx["parts"]>, string, Tone]> = [
+  ["instructions", "Instructions", "accent"], ["tools", "Tools", "teal"],
+  ["library", "Library summary", "amber"], ["messages", "Messages", "info"],
+];
+
+/** The kit UsageCard's numbers for an answer (or, with only `context`,
+ *  the chat's context): tokens, time split into model and tools, first
+ *  token, speed, and what fills the context. */
+export function usageCard(spent: Timed | undefined, elapsedMs: number | undefined, context: Ctx | null | undefined) {
+  const ctx = context && context.window > 0 ? {
+    used: context.used, window: context.window, estimated: context.estimated, about: context.about,
+    parts: PARTS.flatMap(([k, label, tone]) => {
+      const n = context.parts?.[k];
+      return typeof n === "number" && n > 0 ? [{ label, tokens: n, tone }] : [];
+    }),
+  } : null;
+  const tokens = spent && (spent.prompt || spent.output) ? {
+    read: spent.prompt, cached: spent.cached, written: spent.output, thinking: spent.thought, calls: spent.calls,
+  } : null;
+  const ms = spent?.ms;
+  const total = typeof elapsedMs === "number" ? elapsedMs : undefined;
+  const speed = spent?.gen_ms && spent.output ? (spent.output / spent.gen_ms) * 1000 : undefined;
+  const time = total !== undefined || ms !== undefined ? {
+    totalMs: total,
+    modelMs: ms,
+    toolsMs: total !== undefined && ms !== undefined ? Math.max(0, total - ms) : undefined,
+    firstTokenMs: spent?.first_ms,
+    tokensPerSecond: speed,
+  } : null;
+  return { context: ctx, tokens, time };
+}
