@@ -94,6 +94,18 @@ describe("mute / bypass across subgraphs", () => {
     expect(controlState([inner], "bypass", [`${SUB}::Faces`], false, false)?.hint).toBe("Bypasses now: Node 3, group Faces");
   });
 
+  it("finds a group's nodes by position when litegraph hasn't drawn them yet", () => {
+    const w = makeWorkflow();
+    const s = w.sub(SUB, "Detailer");
+    w.add(w.root, 1, { subgraph: s });
+    const toggles = w.add(w.root, 2);
+    const inside = w.add(s, 3, { pos: [100, 100], size: [80, 40] });
+    w.add(s, 4, { pos: [900, 900], size: [80, 40] });
+    // An unopened subgraph: recomputeInsideNodes finds nothing.
+    s.groups.push({ title: "Faces", _children: new Set(), recomputeInsideNodes: () => undefined, _bounding: [50, 50, 300, 200], graph: s });
+    expect(toggleTargets(toggles, "t", [`${SUB}::Faces`], false)).toEqual([inside]);
+  });
+
   it("a toggle inside a subgraph picks a group of the main graph", () => {
     const w = makeWorkflow();
     const s = w.sub(SUB, "Detailer");

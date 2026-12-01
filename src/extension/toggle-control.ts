@@ -61,6 +61,8 @@ export interface CtlGroup {
   recomputeInsideNodes?: () => void;
   _children?: Iterable<unknown>;
   nodes?: Iterable<unknown>;
+  /** The graph the group is in. */
+  graph?: CtlGraph | null;
 }
 export interface CtlGraph {
   links?: Record<string | number, CtlLink | undefined> | Map<string | number, CtlLink>;
@@ -228,7 +230,25 @@ export function expandTargets(start: CtlNode | null, seen = new Set<CtlNode>()):
 function nodesOfGroup(group: CtlGroup): CtlNode[] {
   group.recomputeInsideNodes?.();
   const kids = [...(group._children ?? group.nodes ?? [])];
-  return kids.filter((k): k is CtlNode => !!k && typeof k === "object" && "id" in k && "mode" in k);
+  const found = kids.filter((k): k is CtlNode => !!k && typeof k === "object" && "id" in k && "mode" in k);
+  // litegraph tests a node's `boundingRect`, which stays empty until the
+  // node is drawn: a group in a subgraph nobody has opened yet reads as
+  // empty. Its graph's nodes are tested by their centre here as well.
+  const rect = group.graph ? groupRect(group) : null;
+  if (!rect || !group.graph) return found;
+  const have = new Set(found);
+  for (const n of nodesOf(group.graph)) {
+    if (have.has(n)) continue;
+    const r = nodeRect(n);
+    if (!r) continue;
+    const cx = r[0] + r[2] / 2;
+    const cy = r[1] + r[3] / 2;
+    if (cx >= rect[0] && cx <= rect[0] + rect[2] && cy >= rect[1] && cy <= rect[1] + rect[3]) {
+      have.add(n);
+      found.push(n);
+    }
+  }
+  return found;
 }
 
 function groupArea(group: CtlGroup): number {
