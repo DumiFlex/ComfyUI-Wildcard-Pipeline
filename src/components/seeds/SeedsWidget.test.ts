@@ -176,4 +176,15 @@ describe("SeedsWidget", () => {
     expect(rowEl.classes()).toContain("has-tint");
     w.unmount();
   });
+
+  it("folds a group from a click on its header", async () => {
+    const label: SeedLabel = { id: "lab00001", kind: "label", name: "Faces" };
+    const w = mount(SeedsWidget, { props: { modelValue: { version: 1, rows: [label, row()] }, baseSeed: 1 } });
+    await flushPromises();
+    await w.get('[data-test="seeds-label-lab00001"]').trigger("click");
+    const all = w.emitted("update:modelValue") ?? [];
+    expect(all).toHaveLength(1);
+    expect((all[0]?.[0] as { rows: { collapsed?: boolean }[] }).rows[0]).toMatchObject({ collapsed: true });
+    w.unmount();
+  });
 });

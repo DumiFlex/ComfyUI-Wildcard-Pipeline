@@ -260,18 +260,21 @@ function applyWindow(next: SeedRow): void {
     <!-- Clean view: rows under their labels, no grips. -->
     <template v-if="!editMode">
       <div v-for="(g, gi) in groups" :key="g.label?.id ?? `top-${gi}`" class="wp-sd__group" :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined">
+        <!-- The whole header folds the group; the caret is its keyboard way in
+             (its click bubbles up here). -->
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
         <div
           v-if="g.label"
           class="wp-sd__label"
           :style="{ color: labelColor(g.label) }"
           :data-wp-out="foldedOuts(g)"
           :data-test="`seeds-label-${g.label.id}`"
+          @click="g.label && patchLabel(g.label, { collapsed: !g.label.collapsed })"
         >
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
             :label="g.label.collapsed ? 'Unfold' : 'Fold'"
-            @click="g.label && patchLabel(g.label, { collapsed: !g.label.collapsed })"
           />
           <i v-if="g.label.icon" class="pi wp-sd__label-icon" :class="`pi-${g.label.icon}`" aria-hidden="true" />
           <span class="wp-sd__label-text">{{ g.label.name || "Group" }}</span>
@@ -442,6 +445,8 @@ function applyWindow(next: SeedRow): void {
 }
 /* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
 .wp-sd__label.is-open, .wp-sd__group.is-open > .wp-sd__label { box-shadow: none; }
+/* The clean view's header folds its group on a click anywhere on it. */
+.wp-sd__group > .wp-sd__label { cursor: pointer; }
 .wp-sd__label-text, .wp-sd__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sd--edit .wp-sd__label { min-height: 38px; }
 .wp-sd__label-icon { font-size: 11px; }

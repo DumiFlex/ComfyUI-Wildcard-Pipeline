@@ -156,6 +156,19 @@ describe("SlidersWidget", () => {
     w.unmount();
   });
 
+  it("folds a group from a click anywhere on its header", async () => {
+    const w = mount(SlidersWidget, { props: { modelValue: cfg } });
+    await w.find('[data-test="sl-label-L1"]').trigger("click");
+    expect(lastConfig(w)?.rows[1]).toMatchObject({ collapsed: true });
+    // The caret's click reaches the header once, not twice.
+    const n = w.emitted("update:modelValue")?.length ?? 0;
+    await w.setProps({ modelValue: cfg });
+    await w.find('[data-test="sl-fold-L1"]').trigger("click");
+    expect(w.emitted("update:modelValue")?.length).toBe(n + 1);
+    expect(lastConfig(w)?.rows[1]).toMatchObject({ collapsed: true });
+    w.unmount();
+  });
+
   it("stores a moved slider value", async () => {
     const w = mount(SlidersWidget, { props: { modelValue: cfg } });
     await w.find('[data-test="sl-row-a"] [role="slider"]').trigger("keydown", { key: "End" });

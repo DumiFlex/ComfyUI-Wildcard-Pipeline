@@ -28,6 +28,7 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
 import Checkbox from "@/kit/Checkbox.vue";
+import ColorField from "@/kit/ColorField.vue";
 import Combobox from "@/kit/Combobox.vue";
 import Input from "@/kit/Input.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
@@ -44,7 +45,7 @@ import { varColorClass } from "../shared/var-color";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
 import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
 import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
-import { ZONE_AXES, hasZoneDot, newPadZone, padZones, withZones, zoneHas, zoneSpan, zoneSummary } from "../../extension/pad-zones";
+import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneHas, zoneLanes, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
   fineStepOf,
@@ -137,7 +138,13 @@ const styles = computed(() => (props.dims === 3 ? [...STYLES, ORBIT_STYLE, MIX_S
 /** The rows to show and edit by number: the axes, then the phrase. */
 const editRows = computed(() => [...axes.value, ...(phrase.value ? [phrase.value] : [])]);
 const TAGS = ["X", "Y", "Z"] as const;
-const windowAxis = computed(() => (editing.value === null ? undefined : (TAGS[editing.value] ?? "Phrase")));
+/** The window's kind: an axis by its tag, or "Phrase" for the template line
+ *  (index past the axes; on 2D that is index 2, which is not "Z"). */
+const windowAxis = computed(() => {
+  const i = editing.value;
+  if (i === null) return undefined;
+  return i < axes.value.length ? TAGS[i] : "Phrase";
+});
 const pad = computed<PadLooks>(() => props.modelValue.pad ?? {});
 const problems = computed(() => sliderProblems(props.modelValue));
 const problemText = computed(() => [...problems.value.values()].join(" · "));
@@ -177,16 +184,36 @@ const fmtZ = (v: number): string => fmtSlider({ value: v, decimals: az.value?.de
  *  zoom scales the screen box, which made the fader change length with the
  *  zoom and grow a little on every drag at a high zoom. */
 const zLen = ref(120);
+/** Where the Z fader's track sits in its column (layout px), for the zone
+ *  lanes beside it. */
+const zTrack = ref({ top: 0, left: 0, width: 28 });
 let zObs: ResizeObserver | null = null;
+function measureTrack(box: HTMLElement): void {
+  const track = box.querySelector<HTMLElement>(".wp-pad__z .wp-slider__track");
+  const col = box.querySelector<HTMLElement>(".wp-pad__zcol");
+  if (!track || !col) return;
+  let top = 0;
+  let left = 0;
+  for (let el: HTMLElement | null = track; el && el !== col; el = el.offsetParent instanceof HTMLElement ? el.offsetParent : null) {
+    top += el.offsetTop;
+    left += el.offsetLeft;
+  }
+  zTrack.value = { top, left, width: track.offsetWidth || 28 };
+}
 function watchPadHeight(el: unknown): void {
   zObs?.disconnect();
   zObs = null;
   const box = el instanceof HTMLElement ? el : null;
   const padEl = box?.querySelector<HTMLElement>(".wp-xypad");
-  if (!padEl || typeof ResizeObserver === "undefined") return;
-  zObs = new ResizeObserver(() => { zLen.value = Math.max(60, padEl.offsetHeight - 76); });
+  if (!box || !padEl || typeof ResizeObserver === "undefined") return;
+  zObs = new ResizeObserver(() => {
+    zLen.value = Math.max(60, padEl.offsetHeight - 76);
+    requestAnimationFrame(() => measureTrack(box));
+  });
   zObs.observe(padEl);
 }
+/** Zones with a Z range, as bars in lanes beside the Z fader. */
+const zLanes = computed(() => (az.value ? zoneLanes(zones.value, { min: az.value.min, max: zMax.value }) : { lanes: 0, bars: [] }));
 onBeforeUnmount(() => zObs?.disconnect());
 /** Orbit: the light look, and the word sets. */
 const orbitLook = computed<OrbitKind>(() => (pad.value.light ? "light" : "camera"));
@@ -297,9 +324,34 @@ const zoneBoxes = computed(() => {
     const h = zoneSpan(z.x, fit(sx));
     const v = zoneSpan(z.y, fit(sy));
     if (!h || !v) return [];
-    return [{ z, left: h[0], width: h[1] - h[0], bottom: v[0], height: v[1] - v[0] }];
+    const box = { left: h[0], width: h[1] - h[0], bottom: v[0], height: v[1] - v[0] };
+    const i = zones.value.indexOf(z);
+    return [{ z, ...box, color: zoneColor(z, i), label: style.value === "stick" ? stickZoneLabel(box) : null }];
   });
 });
+/** Stick: the pad's circle placed inside a zone box (in % of the box). */
+function roundEdge(b: { left: number; bottom: number; width: number; height: number }): Record<string, string> {
+  const top = 100 - b.bottom - b.height;
+  return {
+    left: `${(-b.left / b.width) * 100}%`,
+    top: `${(-top / b.height) * 100}%`,
+    width: `${(100 / b.width) * 100}%`,
+    height: `${(100 / b.height) * 100}%`,
+  };
+}
+/** A zone's own colour (or its place's), for the pad and its rows. */
+function colorOf(z: PadZone): string {
+  return zoneColor(z, zones.value.indexOf(z));
+}
+/** Mute / bypass / words as an icon: what the zone does, whether or not
+ *  anything is wired yet (wired, the icon is the button that shows it). */
+function zoneGlyph(z: PadZone): string {
+  return z.mode === "mute" ? "pi-volume-off" : z.mode === "bypass" ? "pi-forward" : "pi-tag";
+}
+function zoneGlyphHint(z: PadZone): string {
+  if (z.mode === "run") return `Words: writes ${z.word ? `"${z.word}"` : "its word"} into $${zoneVar.value ?? "pad_zone"}`;
+  return `${z.mode === "mute" ? "Mutes" : "Bypasses"} what it drives while the point is inside; nothing wired or picked yet`;
+}
 const zoneGroupChoices = computed(() => {
   const titles = new Set(props.canvasGroups);
   for (const z of zones.value) for (const g of z.groups ?? []) titles.add(g);
@@ -363,7 +415,8 @@ watch(() => props.editRequest, () => {
   if (!editMode.value) editing.value = null;
 });
 const editingRow = computed(() => (editing.value === null ? undefined : editRows.value[editing.value]));
-const valueVars = computed(() => [...new Set([...props.upstreamVars, ...axes.value.map((s) => s.var).filter(Boolean)])]);
+/** What the template can read: upstream variables, the axes and the zone variable. */
+const valueVars = computed(() => [...new Set([...props.upstreamVars, ...axes.value.map((s) => s.var).filter(Boolean), ...(pad.value.zone_var ? [pad.value.zone_var] : [])])]);
 /** The globe beside an axis or the phrase: internal keeps its variable for
  *  rules only, out of the Assembler (as on WP Slider rows). */
 function toggleInternal(i: number): void {
@@ -559,7 +612,7 @@ function applyWindow(next: SliderRow): void {
         :fine-step="fineStep"
         :ratio="ratio"
         :variant="style === 'size' || style === 'stick' ? style : 'pad'"
-        :area="!!pad.area"
+        :area="!!pad.area && style !== 'stick'"
         :crosshair="!pad.no_crosshair"
         :tint="showWords && !pad.no_tint"
         :x-dots="xDots"
@@ -578,18 +631,62 @@ function applyWindow(next: SliderRow): void {
         data-test="pad"
         @update:model-value="setValues"
       >
-        <span
-          v-for="b in zoneBoxes"
-          :key="b.z.id"
-          class="wp-pad__zone-box"
-          :data-mode="b.z.mode"
-          :data-on="zonesIn.has(b.z.id) || undefined"
-          :style="{ left: `${b.left}%`, width: `${b.width}%`, bottom: `${b.bottom}%`, height: `${b.height}%` }"
-          :data-test="`pad-zone-box-${b.z.id}`"
-        ><span class="wp-pad__zone-name">{{ b.z.name }}</span></span>
+        <template v-if="style !== 'stick'">
+          <span
+            v-for="b in zoneBoxes"
+            :key="b.z.id"
+            class="wp-pad__zone-box"
+            :data-mode="b.z.mode"
+            :data-on="zonesIn.has(b.z.id) || undefined"
+            :data-zoff="zoneZOut(b.z, az) || undefined"
+            :style="{ left: `${b.left}%`, width: `${b.width}%`, bottom: `${b.bottom}%`, height: `${b.height}%`, '--_zone': b.color }"
+            :data-test="`pad-zone-box-${b.z.id}`"
+          >
+            <span class="wp-pad__zone-name">
+              <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- only keeps a click on the icon from dragging the point -->
+              <span class="wp-pad__zone-ctl" @pointerdown.stop>
+                <ToggleCtlButton v-if="controls[b.z.id]" :state="controls[b.z.id]" :spots="focusSpots[b.z.id] ?? []" :toggle-id="`box-${b.z.id}`" @show="(k: string) => emit('focus-target', b.z.id, k)" />
+                <i v-else v-tooltip="zoneGlyphHint(b.z)" class="pi wp-pad__zone-glyph" :class="zoneGlyph(b.z)" role="img" :aria-label="zoneGlyphHint(b.z)" />
+              </span>
+              <span class="wp-pad__zone-title">{{ b.z.name }}</span>
+            </span>
+          </span>
+        </template>
+        <template v-else-if="zoneBoxes.length">
+          <!-- The layer is round like the pad, so a box is cut to the circle;
+               inside each box the circle's own edge is drawn (a round child
+               the box clips), so the border follows the curve. -->
+          <span class="wp-pad__zone-layer" data-test="pad-zone-round">
+            <span
+              v-for="b in zoneBoxes"
+              :key="b.z.id"
+              class="wp-pad__zone-box wp-pad__zone-box--round"
+              :data-on="zonesIn.has(b.z.id) || undefined"
+              :data-zoff="zoneZOut(b.z, az) || undefined"
+              :style="{ left: `${b.left}%`, width: `${b.width}%`, bottom: `${b.bottom}%`, height: `${b.height}%`, '--_zone': b.color }"
+              :data-test="`pad-zone-box-${b.z.id}`"
+            ><span v-if="b.width > 0 && b.height > 0" class="wp-pad__zone-edge" :style="roundEdge(b)" /></span>
+          </span>
+          <template v-for="b in zoneBoxes" :key="`l-${b.z.id}`">
+            <span
+              v-if="b.label"
+              class="wp-pad__zone-name wp-pad__zone-name--free"
+              :data-on="zonesIn.has(b.z.id) || undefined"
+              :data-zoff="zoneZOut(b.z, az) || undefined"
+              :style="{ left: `${b.label.left}%`, top: `${b.label.top}%`, '--_zone': b.color }"
+            >
+              <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- only keeps a click on the icon from dragging the point -->
+              <span class="wp-pad__zone-ctl" @pointerdown.stop>
+                <ToggleCtlButton v-if="controls[b.z.id]" :state="controls[b.z.id]" :spots="focusSpots[b.z.id] ?? []" :toggle-id="`box-${b.z.id}`" @show="(k: string) => emit('focus-target', b.z.id, k)" />
+                <i v-else v-tooltip="zoneGlyphHint(b.z)" class="pi wp-pad__zone-glyph" :class="zoneGlyph(b.z)" role="img" :aria-label="zoneGlyphHint(b.z)" />
+              </span>
+              <span class="wp-pad__zone-title">{{ b.z.name }}</span>
+            </span>
+          </template>
+        </template>
       </XYPad>
+      <div v-if="az" class="wp-pad__zcol" :style="zLanes.lanes ? { paddingRight: `${4 + zLanes.lanes * 6}px` } : undefined">
       <Slider
-        v-if="az"
         class="wp-pad__z"
         :model-value="az.value"
         variant="fader"
@@ -603,6 +700,23 @@ function applyWindow(next: SliderRow): void {
         data-test="pad-z"
         @update:model-value="setZ"
       ><template #label>{{ az.name }}</template></Slider>
+      <span
+        v-if="zLanes.lanes"
+        class="wp-pad__zlanes"
+        :style="{ top: `${zTrack.top}px`, left: `${zTrack.left + zTrack.width + 2}px`, height: `${zLen}px` }"
+        data-test="pad-zlanes"
+      >
+        <span
+          v-for="bar in zLanes.bars"
+          :key="bar.zone.id"
+          v-tooltip="`${bar.zone.name}: ${zoneSummary(bar.zone, axes)}`"
+          class="wp-pad__zlane"
+          :data-on="zonesIn.has(bar.zone.id) || undefined"
+          :style="{ left: `${bar.lane * 6}px`, bottom: `${bar.from}%`, height: `${Math.max(bar.to - bar.from, 1)}%`, '--_zone': colorOf(bar.zone) }"
+          :data-test="`pad-zlane-${bar.zone.id}`"
+        />
+      </span>
+      </div>
     </div>
     <div v-if="zones.length || editMode" class="wp-pad__zones" data-test="pad-zones">
       <div v-if="zoneVar && zoneNow" v-tooltip="editMode ? undefined : `$${zoneVar}: the word of the first zone the point is in`" class="wp-pad__phrase wp-pad__zonevar" :data-wp-vars="zoneVar" data-test="pad-zone-var">
@@ -611,7 +725,7 @@ function applyWindow(next: SliderRow): void {
           <span class="wp-pad__phrase-text" :class="{ 'is-dim': !zoneNow.text }">{{ zoneNow.text || "(empty)" }}</span>
         </template>
         <template v-else>
-          <Input class="wp-pad__zone-varname" size="sm" :model-value="`$${zoneVar}`" spellcheck="false" aria-label="Zone variable" data-test="pad-zone-var-name" @keydown.stop @change="renameZoneVar(($event.target as HTMLInputElement).value)" />
+          <Input class="wp-pad__zone-varname" :class="varColorClass(zoneVar)" size="sm" mono prefix="$" :model-value="zoneVar" placeholder="pad_zone" spellcheck="false" aria-label="Zone variable" data-test="pad-zone-var-name" @keydown.stop @change="renameZoneVar(($event.target as HTMLInputElement).value)" />
           <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else ?? ''" placeholder="Elsewhere" spellcheck="false" aria-label="Word while the point is in no zone" data-test="pad-zone-else" @keydown.stop @change="setPad({ zone_else: ($event.target as HTMLInputElement).value.trim() || undefined })" />
           <Input class="wp-pad__zone-input" size="sm" :model-value="pad.zone_else_negative ?? ''" placeholder="Elsewhere negative" spellcheck="false" aria-label="Negative while the point is in no zone" data-test="pad-zone-else-neg" @keydown.stop @change="setPad({ zone_else_negative: ($event.target as HTMLInputElement).value.trim() || undefined })" />
           <WpIconButton
@@ -630,6 +744,7 @@ function applyWindow(next: SliderRow): void {
         :key="z.id"
         class="wp-pad__zone"
         :class="{ 'is-editing': editMode }"
+        :style="{ '--_zone': colorOf(z) }"
         :data-mode="z.mode"
         :data-on="zonesIn.has(z.id) || undefined"
         :data-wp-socket="hasZoneDot(z) ? ctlInputName(z.id) : undefined"
@@ -644,12 +759,22 @@ function applyWindow(next: SliderRow): void {
           <span v-if="zoneVar && z.word" class="wp-pad__zone-word">{{ z.word }}</span>
           <span v-if="z.mode !== 'run'" class="wp-pad__zone-mode">{{ zonesIn.has(z.id) ? (z.mode === "mute" ? "Muting" : "Bypassing") : (z.mode === "mute" ? "Mute" : "Bypass") }}</span>
           <ToggleCtlButton v-if="controls[z.id]" :state="controls[z.id]" :spots="focusSpots[z.id] ?? []" :toggle-id="z.id" @show="(k: string) => emit('focus-target', z.id, k)" />
+          <i v-else v-tooltip="zoneGlyphHint(z)" class="pi wp-pad__zone-glyph" :class="zoneGlyph(z)" role="img" :aria-label="zoneGlyphHint(z)" />
         </template>
         <template v-else>
           <div class="wp-pad__zone-line">
-            <span class="wp-pad__zone-swatch" aria-hidden="true" />
+            <ColorField
+              :model-value="colorOf(z)"
+              compact
+              :presets="ZONE_COLOURS"
+              size="sm"
+              :aria-label="`Colour of ${z.name}`"
+              :data-test="`pad-zone-color-${z.id}`"
+              @update:model-value="(v: string) => patchZone(z.id, { color: v && v !== 'none' ? v.slice(0, 7) : undefined })"
+            />
             <Input class="wp-pad__zone-input" size="sm" :model-value="z.name" spellcheck="false" aria-label="Zone name" :data-test="`pad-zone-name-${z.id}`" @keydown.stop @change="patchZone(z.id, { name: ($event.target as HTMLInputElement).value.trim() || z.name })" />
             <WpSegmented :model-value="z.mode" :options="ZONE_MODES" size="sm" aria-label="What the zone does" :test-prefix="`pad-zone-mode-${z.id}`" @update:model-value="(v: string) => patchZone(z.id, { mode: zoneModeOf(v) })" />
+            <ToggleCtlButton v-if="controls[z.id]" :state="controls[z.id]" :spots="focusSpots[z.id] ?? []" :toggle-id="`edit-${z.id}`" @show="(k: string) => emit('focus-target', z.id, k)" />
             <WpIconButton icon="pi-times" tone="danger" :label="`Remove ${z.name}`" :data-test="`pad-zone-remove-${z.id}`" @click="removeZone(z.id)" />
           </div>
           <div class="wp-pad__zone-line">
@@ -862,7 +987,7 @@ function applyWindow(next: SliderRow): void {
 /* L fills the node's width at the pad's shape, as tall as that makes it, so
  * a tall shape on a wide node isn't shrunk by a height cap. */
 .wp-pad__box[data-size="l"] > .wp-xypad { width: 100%; max-height: none; }
-.wp-pad__box > .wp-pad__z { flex: none; }
+.wp-pad__box > .wp-pad__zcol { flex: none; }
 /* A height cap on the orbit's two panes or the triangle only let them spill
  * over the controls under them on a wide node: their width sizes them. */
 .wp-pad__box > :not(.wp-orbit, .wp-tri) { max-height: 420px; }
@@ -876,10 +1001,8 @@ function applyWindow(next: SliderRow): void {
 .wp-pad__grid { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--wp-text-muted, var(--wp-text2)); }
 .wp-pad__grid { flex: none; }
 .wp-pad__grid-num { width: 72px; flex: none; }
-/* Zones: amber mutes, violet bypasses; the one the point is in is stronger. */
-.wp-pad__zone-box, .wp-pad__zone { --_zone: var(--wp-violet); }
-.wp-pad__zone-box[data-mode="mute"], .wp-pad__zone[data-mode="mute"] { --_zone: var(--wp-amber, var(--wp-warn)); }
-.wp-pad__zone-box[data-mode="run"], .wp-pad__zone[data-mode="run"] { --_zone: var(--wp-teal, var(--wp-accent)); }
+/* Zones wear their own colour (`--_zone`, set inline); what they do shows
+   as an icon. The one the point is in is stronger. */
 .wp-pad__zone-box {
   position: absolute; box-sizing: border-box;
   background: color-mix(in srgb, var(--_zone) 10%, transparent);
@@ -887,9 +1010,33 @@ function applyWindow(next: SliderRow): void {
 }
 .wp-pad__zone-box[data-on] { background: color-mix(in srgb, var(--_zone) 20%, transparent); border-style: solid; border-color: var(--_zone); }
 .wp-pad__zone-name {
-  position: absolute; top: 2px; left: 4px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  position: absolute; top: 2px; left: 4px; max-width: calc(100% - 8px); display: flex; align-items: center; gap: 3px;
   font-size: 9.5px; line-height: 12px; font-weight: 600; color: color-mix(in srgb, var(--_zone) 75%, var(--wp-text));
 }
+.wp-pad__zone-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Stick: the name sits at the top-left of the part inside the circle. */
+.wp-pad__zone-name--free { top: auto; margin: 2px 0 0 4px; max-width: 45%; }
+.wp-pad__zone-ctl { flex: none; display: inline-flex; pointer-events: auto; }
+.wp-pad__zone-glyph { flex: none; font-size: 9px; color: inherit; opacity: 0.8; }
+.wp-pad__zone .wp-pad__zone-glyph { font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); }
+/* WP Slider 3D: a zone whose Z range Z is outside of can't fire now. */
+.wp-pad__zone-box[data-zoff], .wp-pad__zone-name[data-zoff] { opacity: 0.3; }
+.wp-pad__zcol { position: relative; flex: none; display: flex; padding-right: 4px; }
+.wp-pad__zlanes { position: absolute; width: 24px; pointer-events: none; }
+.wp-pad__zlane {
+  position: absolute; width: 4px; box-sizing: border-box; pointer-events: auto;
+  border-radius: min(2px, var(--wp-radius-cap, 999px));
+  background: color-mix(in srgb, var(--_zone) 45%, transparent);
+}
+.wp-pad__zlane[data-on] { background: var(--_zone); }
+.wp-pad__zone-layer { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; }
+.wp-pad__zone-box--round { overflow: hidden; }
+/* The circle's edge inside the box, drawn just inside the pad's rim. */
+.wp-pad__zone-edge {
+  position: absolute; box-sizing: border-box; border-radius: 50%;
+  border: 1.5px dashed color-mix(in srgb, var(--_zone) 55%, transparent);
+}
+.wp-pad__zone-box[data-on] > .wp-pad__zone-edge { border-style: solid; border-color: var(--_zone); }
 .wp-pad__zones { display: flex; flex-direction: column; gap: 4px; }
 .wp-pad__zone {
   display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 2px 6px; box-sizing: border-box;

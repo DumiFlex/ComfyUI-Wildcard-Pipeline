@@ -277,6 +277,58 @@ describe("SliderPadWidget, 3D", () => {
     w.unmount();
   });
 
+  it("colours a zone, shows what it does as an icon, and Stick draws it on the circle", async () => {
+    const zone = { id: "0000000a", name: "Low", mode: "mute" as const, color: "#123456", x: { to: 900 } };
+    const start = { ...cfg, pad: { zones: [zone], area: true as const } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start } });
+    const box = w.find('[data-test="pad-zone-box-0000000a"]');
+    expect(box.attributes("style")).toContain("--_zone: #123456");
+    expect(box.find(".pi-volume-off").exists()).toBe(true);
+    expect(w.find('[data-test="pad-zone-0000000a"] .pi-volume-off').exists()).toBe(true);
+    expect(w.find(".wp-xypad__area").exists()).toBe(true);
+    // Stick: Area is off even when set, and the zone is cut to the circle.
+    await w.setProps({ modelValue: { ...start, pad: { ...start.pad, style: "stick" as const } } });
+    expect(w.find(".wp-xypad__area").exists()).toBe(false);
+    expect(w.find('[data-test="pad-zone-round"] [data-test="pad-zone-box-0000000a"] .wp-pad__zone-edge').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("draws 3D zones' Z ranges beside the fader and dims a box while Z is outside it", () => {
+    const three = padConfig("", 3);
+    const start: SlidersConfig = { ...three, rows: three.rows.map((r, i) => (i === 2 ? { ...r, value: 0.3 } : r)), pad: { zones: [
+      { id: "0000000a", name: "Far", mode: "mute", z: { from: 0.6 } },
+      { id: "0000000b", name: "Any", mode: "bypass" },
+    ] } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start, dims: 3 } });
+    expect(w.find('[data-test="pad-zlane-0000000a"]').exists()).toBe(true);
+    expect(w.find('[data-test="pad-zlane-0000000b"]').exists()).toBe(false);
+    expect(w.find('[data-test="pad-zone-box-0000000a"]').attributes("data-zoff")).toBe("true");
+    expect(w.find('[data-test="pad-zone-box-0000000b"]').attributes("data-zoff")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("opens the 2D template as a template, and offers the zone variable in it", async () => {
+    const withPhrase = padConfig({ rows: [...cfg.rows, { id: "p", kind: "slider", name: "Template", var: "pad_text", mode: "text", text: "$width" }], pad: { zone_var: "pad_zone" } });
+    const w = mount(SliderPadWidget, { props: { modelValue: withPhrase, editRequest: 0 }, attachTo: document.body });
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-edit-phrase"]').trigger("click");
+    for (let i = 0; i < 4; i++) {
+      await vi.dynamicImportSettled();
+      await flushPromises();
+    }
+    // The template's window (it used to open as a "Z axis" on 2D): no
+    // slider preview, no output.
+    expect(document.body.textContent).toContain("Template");
+    expect(document.body.textContent).not.toContain("Z axis");
+    expect(document.body.querySelector('[data-test="sl-window-preview"]')).toBeNull();
+    expect(document.body.querySelector('[data-test="sl-pin"]')).toBeNull();
+    // The zone variable's name box keeps its $ outside the text.
+    const box = w.get('[data-test="pad-zone-var-name"]');
+    const name = box.element instanceof HTMLInputElement ? box.element : box.get("input").element as HTMLInputElement;
+    expect(name.value).toBe("pad_zone");
+    w.unmount();
+  });
+
   it("turns zone words on and shows what the zone variable holds", async () => {
     const zone = { id: "0000000a", name: "Wide", mode: "run" as const, x: { from: 1000 } };
     const start = { ...cfg, pad: { zones: [zone] } };
