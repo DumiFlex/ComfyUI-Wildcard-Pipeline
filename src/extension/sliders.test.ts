@@ -454,7 +454,7 @@ describe("pad tools", () => {
     const size = withPadStyle(fresh(), 2, "size");
     expect(size.pad).toEqual({ style: "size", fit: true });
     expect(size.rows.map((r) => (r as SliderRow).var)).toEqual(["width", "height"]);
-    expect(size.rows[0]).toMatchObject({ name: "Width", min: 512, max: 2048, step: 64, decimals: 0, value: 1024, icon: "arrows-h", out: 1 });
+    expect(size.rows[0]).toMatchObject({ name: "Width", min: 0, max: 2048, step: 64, decimals: 0, value: 1024, icon: "arrows-h", out: 1 });
     const stick = withPadStyle(fresh(), 2, "stick");
     expect(stick.rows[1]).toMatchObject({ name: "Down / up", var: "stick_y", min: -1, max: 1, value: 0 });
     // A changed axis is left alone, and Size keeps a picked shape.
