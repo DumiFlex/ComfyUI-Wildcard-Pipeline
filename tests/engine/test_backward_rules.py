@@ -354,3 +354,40 @@ def test_multi_pick_lock_with_a_missing_option_keeps_the_rest():
     ctx = _run([locked], 1)
     assert str(ctx["place"]) == "street"
     assert any(w.get("type") == "pinned_option_missing" for w in ctx["__wp_warnings__"])
+
+
+def test_look_ahead_runs_the_modules_between_once_per_source_value(monkeypatch):
+    # Three Place rows after the rule: the derivation between Pose and them
+    # runs once per pose value, not once per value AND per Place row (a WP
+    # Parts run took 28 s when every row re-ran the chain on a fresh copy).
+    from engine.modules import _backward
+
+    runs: list[str] = []
+    real = PipelineEngine._run_module
+
+    def counted(self, index, module, ctx, explain):
+        if ctx.get(_backward.DRY_KEY) and module.get("id") == "der00001":
+            runs.append(str(ctx.get("pose")))
+        return real(self, index, module, ctx, explain)
+
+    monkeypatch.setattr(PipelineEngine, "_run_module", counted)
+    rows = []
+    for n in range(3):
+        row = _places({"category_filter": "$want"})
+        row["_uid"] = f"plac000{n + 2}"
+        rows.append(row)
+    for seed in range(20):
+        runs.clear()
+        ctx = _run([_poses(), _writer("want", "bed", reads="pose"), _rule(), *rows], seed)
+        assert ctx["pose"] != "standing", seed
+        assert _fits(ctx["pose"], ctx["place"]), seed
+        assert sorted(runs) == ["lying", "sitting", "standing"], (seed, runs)
+
+
+def test_look_ahead_copy_leaves_the_real_context_alone():
+    places = _places({"category_filter": "$want"})
+    ctx = _run([_poses(), _writer("want", "bed", reads="pose"), _rule(), places], 3)
+    # The scratch runs share the registered rules but never add to the real
+    # list, and their warnings stay in the scratch copy.
+    assert len(ctx["__wp_constraints__"]) == 1
+    assert not any(k.startswith("__wp_backward") or k == "__wp_chain__" for k in ctx)
