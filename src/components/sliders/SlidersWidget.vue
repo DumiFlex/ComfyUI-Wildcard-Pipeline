@@ -214,6 +214,13 @@ function labelPickerValue(l: SliderLabelRow): string {
 function setLabelColor(l: SliderLabelRow, v: string): void {
   patchLabel(l.id, { hex: /^#[0-9a-f]{6}$/i.test(v.slice(0, 7)) ? v.slice(0, 7).toLowerCase() : undefined });
 }
+/** Level dot (input) names a folded label shows, so wires from other
+ *  nodes end in front of the folded group rather than at the node's top. */
+function foldedSockets(g: SliderGroup): string | undefined {
+  if (!g.label?.collapsed) return undefined;
+  const names = g.sliders.filter(hasSliderDot).map((s) => ctlInputName(s.id));
+  return names.length ? names.join(" ") : undefined;
+}
 /** Output names a folded label shows the dots of. */
 function foldedOuts(g: SliderGroup): string | undefined {
   if (!g.label?.collapsed) return undefined;
@@ -253,7 +260,7 @@ function rowProps(s: SliderRow) {
         <!-- The whole header folds the group; the caret is its keyboard way in
              (its click bubbles up here). -->
         <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
-        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-test="`sl-label-${g.label.id}`" @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })">
+        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-wp-socket="foldedSockets(g)" :data-test="`sl-label-${g.label.id}`" @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })">
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
@@ -334,6 +341,7 @@ function rowProps(s: SliderRow) {
             :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
+            :data-wp-socket="foldedSockets(groupOfLabel(item))"
             :data-test="`sl-label-${item.id}`"
           >
             <WpIconButton

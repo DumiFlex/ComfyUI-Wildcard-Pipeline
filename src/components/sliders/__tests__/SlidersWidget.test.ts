@@ -132,6 +132,21 @@ describe("SliderRow styles", () => {
     expect(w.find('[data-test="sl-row-b"]').attributes("data-wp-socket")).toBe("ctl_b");
     w.unmount();
   });
+  it("gathers a folded group's level dots on its label", () => {
+    const cfg: SlidersConfig = {
+      version: 1,
+      rows: [
+        { kind: "label", id: "L1", name: "Group", color: 2, collapsed: true },
+        slider({ id: "a", levels: [{ upto: 0.5, mode: "run" }, { mode: "mute" }] }),
+        slider({ id: "b" }),
+        slider({ id: "c", style: "fader", levels: [{ mode: "bypass" }] }),
+      ],
+    };
+    const w = mount(SlidersWidget, { props: { modelValue: cfg } });
+    expect(w.find('[data-test="sl-label-L1"]').attributes("data-wp-socket")).toBe("ctl_a ctl_c");
+    expect(w.find('[data-test="sl-row-a"]').exists()).toBe(false);
+    w.unmount();
+  });
 });
 
 describe("SlidersWidget", () => {

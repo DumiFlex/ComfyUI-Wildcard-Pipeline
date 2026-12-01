@@ -554,8 +554,8 @@ function untouchedAxis(s: SliderRow, tag: string): boolean {
 /** What Size and Stick fill in on axes that are still untouched. */
 const STYLE_AXES: Partial<Record<NonNullable<PadLooks["style"]>, [Partial<SliderRow>, Partial<SliderRow>]>> = {
   size: [
-    { name: "Width", var: "width", icon: "arrows-h", min: 512, max: 2048, step: 64, decimals: 0, value: 1024 },
-    { name: "Height", var: "height", icon: "arrows-v", min: 512, max: 2048, step: 64, decimals: 0, value: 1024 },
+    { name: "Width", var: "width", icon: "arrows-h", min: 0, max: 2048, step: 64, decimals: 0, value: 1024 },
+    { name: "Height", var: "height", icon: "arrows-v", min: 0, max: 2048, step: 64, decimals: 0, value: 1024 },
   ],
   stick: [
     { name: "Left / right", var: "stick_x", icon: "arrows-h", min: -1, max: 1, step: 0.05, decimals: 2, value: 0 },
