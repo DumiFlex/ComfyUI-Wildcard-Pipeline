@@ -601,6 +601,9 @@ function foldedOuts(g: ToggleGroup): string | undefined {
         :data-wp-part="`group:${groupKey(g, gi)}`"
         :data-wp-part-label="g.label ? `${g.label.name || 'Group'} (whole group)` : 'Toggles outside a group'"
       >
+        <!-- The whole header folds the group; the caret is its keyboard way in
+             (its click bubbles up here). -->
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
         <div
           v-if="g.label"
           class="wp-tg__label"
@@ -608,13 +611,13 @@ function foldedOuts(g: ToggleGroup): string | undefined {
           :data-wp-out="foldedOuts(g)"
           :data-wp-socket="foldedSockets(g)"
           :data-test="`tg-label-${g.label.id}`"
+          @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
         >
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
             :label="g.label.collapsed ? 'Unfold' : 'Fold'"
             :data-test="`tg-fold-${g.label.id}`"
-            @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
           />
           <i v-if="g.label.icon" class="pi wp-tg__label-icon" :class="`pi-${g.label.icon}`" aria-hidden="true" />
           <span class="wp-tg__label-text">{{ g.label.name || "Group" }}</span>
@@ -898,6 +901,8 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 }
 /* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
 .wp-tg__label.is-open, .wp-tg__group-box.is-open > .wp-tg__label { box-shadow: none; }
+/* The clean view's header folds its group on a click anywhere on it. */
+.wp-tg__group-box > .wp-tg__label { cursor: pointer; }
 .wp-tg__label-text, .wp-tg__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-tg__label-name {
   flex: 0 1 auto;

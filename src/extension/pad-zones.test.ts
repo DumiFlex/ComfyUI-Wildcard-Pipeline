@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ctlInputName, stripControlInputs, type CtlGraph, type CtlNode } from "./toggle-control";
 import { applySliderControl, sliderWiring, unitControlState, wantedSliderCtlInputs, zoneUnit } from "./slider-control";
-import { newPadZone, withZones, zoneHas, zoneSpan, zoneSummary } from "./pad-zones";
+import { ZONE_COLOURS, freeZoneColor, newPadZone, stickZoneLabel, withZones, zoneColor, zoneHas, zoneLanes, zoneSpan, zoneSummary, zoneZOut } from "./pad-zones";
 import { MAX_PAD_ZONES, padAxes, padConfig, parseSlidersConfig, type PadZone, type SlidersConfig } from "./sliders";
 
 const base = (x: number, y: number, z?: number): SlidersConfig => padConfig({
@@ -90,6 +90,44 @@ describe("pad zones", () => {
     expect(z.x).toEqual({ from: 1280 });
     expect(z.y).toEqual({ from: 1280 });
     expect(z.id).not.toBe(portrait.id);
+    // A colour no zone shows yet: the first zone sits on the first colour.
+    expect(z.color).toBe(ZONE_COLOURS[1]);
+  });
+
+  it("gives each zone its own colour, else the one for its place", () => {
+    expect(zoneColor({}, 0)).toBe(ZONE_COLOURS[0]);
+    expect(zoneColor({}, ZONE_COLOURS.length)).toBe(ZONE_COLOURS[0]);
+    expect(zoneColor({ color: "#123456" }, 0)).toBe("#123456");
+    const taken: PadZone[] = [{ ...portrait, color: ZONE_COLOURS[1] }];
+    // The first zone shows its own (the 2nd) colour, so the 1st is free.
+    expect(freeZoneColor(taken)).toBe(ZONE_COLOURS[0]);
+    const c = parseSlidersConfig(JSON.stringify({ version: 1, rows: [], pad: { zones: [{ id: "0000000a", name: "A", color: "#ABCDEF" }, { id: "0000000b", name: "B", color: "red" }] } }));
+    expect(c.pad?.zones?.map((z) => z.color)).toEqual(["#abcdef", undefined]);
+  });
+
+  it("lays Z ranges out in lanes so overlapping zones sit side by side", () => {
+    const z = (id: string, from?: number, to?: number): PadZone => ({ id, name: id, mode: "bypass", z: { ...(from === undefined ? {} : { from }), ...(to === undefined ? {} : { to }) } });
+    const zones: PadZone[] = [z("near", undefined, 0.4), z("far", 0.6), z("mid", 0.2, 0.7), { id: "flat", name: "flat", mode: "mute" }];
+    const { lanes, bars } = zoneLanes(zones, { min: 0, max: 1 });
+    expect(lanes).toBe(2);
+    expect(bars.map((b) => [b.zone.id, b.lane, Math.round(b.from), Math.round(b.to)])).toEqual([
+      ["near", 0, 0, 40], ["far", 0, 60, 100], ["mid", 1, 20, 70],
+    ]);
+    expect(zoneZOut(zones[1] as PadZone, { value: 0.3 })).toBe(true);
+    expect(zoneZOut(zones[1] as PadZone, { value: 0.6 })).toBe(false);
+    expect(zoneZOut(zones[3] as PadZone, { value: 0.3 })).toBe(false);
+  });
+
+  it("puts a stick zone's name inside the circle", () => {
+    // The top-left corner is inside: the name sits there (y down).
+    expect(stickZoneLabel({ left: 50, bottom: 10, width: 30, height: 40 })).toEqual({ left: 50, top: 50 });
+    // The bottom-right quarter's corner (100, 0 in y up) is outside: the
+    // name moves along the top edge into the circle.
+    const l = stickZoneLabel({ left: 60, bottom: 60, width: 40, height: 40 });
+    expect(l && (l.left - 50) ** 2 + (l.top - 50) ** 2).toBeLessThanOrEqual(2500);
+    expect(l?.left).toBeGreaterThanOrEqual(60);
+    // A box past the circle has no spot.
+    expect(stickZoneLabel({ left: 90, bottom: 90, width: 10, height: 10 })).toBeNull();
   });
 
   it("mutes or bypasses what is wired into a zone's dot while the point is inside", () => {

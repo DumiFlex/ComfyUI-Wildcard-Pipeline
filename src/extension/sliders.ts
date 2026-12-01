@@ -201,6 +201,9 @@ export interface PadZone {
   groups?: string[];
   /** Groups only: no dot in front. */
   hide_dot?: true;
+  /** The zone's colour on the pad and its row (hex); absent: `zoneColor`
+   *  picks one by its place. Mute / bypass show as icons, not colours. */
+  color?: string;
 }
 
 export interface SlidersConfig {
@@ -504,6 +507,8 @@ function parseZones(raw: unknown): PadZone[] {
     const groups = Array.isArray(o.groups) ? [...new Set(o.groups.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean))] : [];
     if (groups.length) zone.groups = groups;
     if (o.hide_dot === true && groups.length) zone.hide_dot = true;
+    const color = hex(o.color);
+    if (color) zone.color = color;
     out.push(zone);
   }
   return out;

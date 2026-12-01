@@ -250,13 +250,15 @@ function rowProps(s: SliderRow) {
 
     <template v-if="!editMode">
       <div v-for="g in groups" :key="groupKey(g)" class="wp-sl__group-box" :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined" :data-wp-part="`group:${groupKey(g)}`">
-        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-test="`sl-label-${g.label.id}`">
+        <!-- The whole header folds the group; the caret is its keyboard way in
+             (its click bubbles up here). -->
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-test="`sl-label-${g.label.id}`" @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })">
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
             :label="g.label.collapsed ? 'Unfold' : 'Fold'"
             :data-test="`sl-fold-${g.label.id}`"
-            @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
           />
           <i v-if="g.label.icon" class="pi wp-sl__label-icon" :class="`pi-${g.label.icon}`" aria-hidden="true" />
           <span class="wp-sl__label-text">{{ g.label.name || "Group" }}</span>
@@ -452,6 +454,8 @@ function rowProps(s: SliderRow) {
 }
 /* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
 .wp-sl__label.is-open, .wp-sl__group-box.is-open > .wp-sl__label { box-shadow: none; }
+/* The clean view's header folds its group on a click anywhere on it. */
+.wp-sl__group-box > .wp-sl__label { cursor: pointer; }
 .wp-sl__label-text, .wp-sl__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sl--edit .wp-sl__label { min-height: 34px; }
 .wp-sl__label-icon { font-size: 11px; }

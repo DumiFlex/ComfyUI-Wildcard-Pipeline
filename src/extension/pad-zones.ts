@@ -16,6 +16,7 @@ import {
   type SliderRow,
   type SlidersConfig,
 } from "./sliders";
+import { COLOUR_PRESETS } from "@/kit/colour-presets";
 
 export const ZONE_AXES: readonly PadAxis[] = ["x", "y", "z"];
 
@@ -63,6 +64,71 @@ export function zoneSummary(z: PadZone, axes: readonly SliderRow[]): string {
   return parts.length ? parts.join(" · ") : "anywhere";
 }
 
+/** The colours zones take in turn: distinct presets, far apart on the wheel. */
+export const ZONE_COLOURS: readonly string[] = [2, 5, 3, 4, 1, 6, 8, 9].flatMap((i) => COLOUR_PRESETS[i] ?? []);
+
+/** A zone's colour: its own, else the one for its place in the list. */
+export function zoneColor(z: Pick<PadZone, "color">, index: number): string {
+  return z.color ?? ZONE_COLOURS[index % ZONE_COLOURS.length] ?? "currentColor";
+}
+
+/** The first zone colour no zone shows yet (by its own or its place's). */
+export function freeZoneColor(zones: readonly PadZone[]): string | undefined {
+  const used = new Set(zones.map((z, i) => zoneColor(z, i).toLowerCase()));
+  return ZONE_COLOURS.find((c) => !used.has(c.toLowerCase())) ?? ZONE_COLOURS[zones.length % ZONE_COLOURS.length];
+}
+
+/** Where a stick zone's name goes: the box's top-left corner when it is in
+ *  the circle, else the top-left of the part of the box inside it (% with
+ *  y down). */
+export function stickZoneLabel(b: { left: number; bottom: number; width: number; height: number }): { left: number; top: number } | null {
+  const x0 = b.left;
+  const x1 = b.left + b.width;
+  const y0 = 100 - (b.bottom + b.height);
+  const y1 = 100 - b.bottom;
+  const N = 40;
+  for (let i = 0; i <= N; i += 1) {
+    const y = y0 + ((y1 - y0) * i) / N;
+    const half = Math.sqrt(Math.max(0, 2500 - (y - 50) ** 2));
+    const lo = Math.max(x0, 50 - half);
+    if (lo > Math.min(x1, 50 + half)) continue;
+    return { left: lo, top: y };
+  }
+  return null;
+}
+
+/** WP Slider 3D: the zones with a Z range as bars beside the Z fader, in %
+ *  of the axis (0 at min). Zones whose ranges overlap go in lanes side by
+ *  side (the first lane free at the zone's start), so none hides another. */
+export function zoneLanes(zones: readonly PadZone[], z: Pick<SliderRow, "min" | "max">): { lanes: number; bars: { zone: PadZone; index: number; lane: number; from: number; to: number }[] } {
+  const ends: number[] = [];
+  const bars: { zone: PadZone; index: number; lane: number; from: number; to: number }[] = [];
+  const spans = zones.flatMap((zone, index) => {
+    if (!zone.z) return [];
+    const s = zoneSpan(zone.z, z);
+    return s ? [{ zone, index, from: s[0], to: s[1] }] : [];
+  });
+  spans.sort((a, b) => a.from - b.from || a.index - b.index);
+  for (const s of spans) {
+    let lane = ends.findIndex((end) => end < s.from);
+    if (lane < 0) {
+      lane = ends.length;
+      ends.push(s.to);
+    } else ends[lane] = s.to;
+    bars.push({ ...s, lane });
+  }
+  bars.sort((a, b) => a.index - b.index);
+  return { lanes: ends.length, bars };
+}
+
+/** WP Slider 3D: the zone names a Z range and Z is outside it (its box on
+ *  the X / Y pad can't fire now). */
+export function zoneZOut(zone: PadZone, z: Pick<SliderRow, "value"> | undefined): boolean {
+  const r = zone.z;
+  if (!r || !z) return false;
+  return (r.from !== undefined && z.value < r.from) || (r.to !== undefined && z.value > r.to);
+}
+
 /** A new zone: the top-right quarter of the X / Y pad, bypassing. */
 export function newPadZone(cfg: SlidersConfig, dims: 2 | 3): PadZone {
   const zones = padZones(cfg);
@@ -74,6 +140,8 @@ export function newPadZone(cfg: SlidersConfig, dims: 2 | 3): PadZone {
   while (ids.has(id)) id = newSliderId();
   // With zone words on, a new zone starts as words only.
   const zone: PadZone = { id, name: `Zone ${n}`, mode: cfg.pad?.zone_var ? "run" : "bypass" };
+  const color = freeZoneColor(zones);
+  if (color) zone.color = color;
   for (const [i, s] of padAxes(cfg, dims).slice(0, 2).entries()) {
     const mid = Number((s.min + (s.max - s.min) / 2).toFixed(s.decimals));
     zone[ZONE_AXES[i] ?? "x"] = { from: mid };
