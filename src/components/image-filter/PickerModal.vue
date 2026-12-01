@@ -1291,8 +1291,6 @@ const subLine = computed(() => {
  * say which way (resize cursors read as "drag to resize"). */
 .wp-ifp__fig:is(.is-prev, .is-next) { cursor: pointer; }
 .wp-ifp__view > .wp-btn.is-hinted { background: var(--wp-bg-3); color: var(--wp-text); }
-/* Zoom: the kit's side clicks (until the kit release carrying the same fix). */
-.wp-ifp :deep(.wp-imgzoom__stage:is(.is-prev, .is-next)) { cursor: pointer; }
 .wp-ifp__detail { --wp-ifp-stage-h: calc(90vh - 240px); }
 .wp-ifp__img { display: block; box-sizing: content-box; width: var(--wp-ifp-pic-w, auto); height: var(--wp-ifp-pic-h, auto); max-width: var(--wp-ifp-pic-w, 100%); max-height: var(--wp-ifp-pic-h, var(--wp-ifp-stage-h)); border: 3px solid transparent; border-radius: min(6px, var(--wp-radius-cap, 999px)); cursor: pointer; }
 .wp-ifp__img.is-picked { border-color: var(--wp-green); }
