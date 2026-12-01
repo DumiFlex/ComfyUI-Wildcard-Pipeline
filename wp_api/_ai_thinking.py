@@ -359,6 +359,9 @@ def forget(cfg: dict[str, Any]) -> None:
     """Drop what was remembered for this model (the user changed Thinking)."""
     _refused.pop(_key(cfg), None)
     _thought_out.discard(_key(cfg))
+    # JSON calls that went without thinking after a reply that was all
+    # reasoning try the new setting too.
+    client._JSON_THINK_OFF.discard(_key(cfg))
 
 
 def unfitted(cfg: dict[str, Any], setting: str) -> dict[str, Any]:

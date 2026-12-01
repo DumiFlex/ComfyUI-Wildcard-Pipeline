@@ -254,7 +254,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             applies, a variable nothing sets, a prompt showing what a rule keeps out, like snow in a
             desert) is rebuilt with the problem as a note, up to twice.</li>
           <li>An item or review cut off at the output limit is asked once more for a shorter
-            answer.</li>
+            answer. A plan or item that was all thinking (Thinking on a high level) is asked once
+            more with thinking off.</li>
           <li>An item that takes longer than 4 minutes is stopped; <b>Skip this item</b> moves on. If
             the template fails twice, a plain one that reads every pick is written for you.</li>
           <li>Findings are known by what they're about, not their wording, so a dismissal holds. One

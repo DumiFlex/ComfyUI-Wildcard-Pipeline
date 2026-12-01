@@ -333,3 +333,64 @@ async def test_fixed_values_send_a_short_catalog(wp_client, fake_llm, monkeypatc
                      "values": text_items.FIXED_CATALOG_VALUES},
                     {"keep": library_vars.MAX_VARS_FOCUSED,
                      "values": library_vars.MAX_VALUES_SHOWN}]
+
+
+_THOUGHT = {"choices": [{"message": {"content": "", "reasoning_content": "hmm " * 50},
+                         "finish_reason": "length"}]}
+_HAND = [{"level": "off", "send": {"reasoning_effort": "none"}},
+         {"level": "high", "send": {"reasoning_effort": "xhigh"}}]
+
+
+def _picked_level(server, **extra):
+    """llama.cpp with a hand-set "high" level, as fitted by `_ai_thinking`."""
+    return {**_cfg(server), "provider": "llamacpp", "local": True, "thinking": "high",
+            "thinking_setting": "high", "thinking_levels": _HAND, **extra}
+
+
+async def test_a_picked_level_gets_room_to_think(streamer):  # noqa: F811
+    streamer.state["plain"] = _OK
+    await _ai_client.complete_json(_picked_level(streamer), system="s", user="u",
+                                   schema=_SCHEMA, schema_name="t")
+    sent = streamer.state["seen"][0]
+    assert sent["reasoning_effort"] == "xhigh"
+    assert sent["max_tokens"] == _ai_client.THINKING_ROOM
+
+
+def test_thinking_room_keeps_to_half_the_window():
+    assert _ai_client.thinking_room({"context_max": 16384}) == 8192
+    assert _ai_client.thinking_room({"context_max": 262144}) == _ai_client.THINKING_ROOM
+    assert _ai_client.thinking_room({}) == _ai_client.THINKING_ROOM
+
+
+async def test_a_picked_level_that_thinks_out_is_asked_again_without(streamer):  # noqa: F811
+    seen = streamer.state["seen"]
+    real = _ai_client._answer
+
+    async def fake(cfg_, path, body, kind, **kw):
+        streamer.state["plain"] = _THOUGHT if not seen else _OK
+        return await real(cfg_, path, body, kind, **kw)
+
+    _ai_client._answer = fake
+    try:
+        cfg = _picked_level(streamer)
+        answer = await _ai_client.complete_json(cfg, system="s", user="u", schema=_SCHEMA,
+                                                schema_name="t")
+        assert answer == {"ok": True}
+        assert seen[0]["reasoning_effort"] == "xhigh"
+        assert seen[1]["reasoning_effort"] == "none"
+        key = (cfg["base_url"], cfg["model"])
+        assert key in _ai_client._JSON_THINK_OFF
+        # Changing Thinking lets JSON calls think again.
+        _ai_thinking.forget(cfg)
+        assert key not in _ai_client._JSON_THINK_OFF
+    finally:
+        _ai_client._answer = real
+
+
+async def test_an_answer_that_stays_all_thought_says_so(streamer):  # noqa: F811
+    streamer.state["plain"] = _THOUGHT
+    with pytest.raises(_ai_client.AIError) as e:
+        await _ai_client.complete_json(_picked_level(streamer), system="s", user="u",
+                                       schema=_SCHEMA, schema_name="t")
+    assert e.value.message == _ai_client.THOUGHT_OUT_MESSAGE
+    assert len(streamer.state["seen"]) == 2
