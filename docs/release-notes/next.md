@@ -48,6 +48,8 @@
 
 ### Fixes
 
+- **Mute and bypass work across subgraphs.** WP Toggles' and WP Slider's canvas group lists now include the groups inside subgraphs (Detailer › Faces) and, from inside a subgraph, the main graph's groups (Main graph › Upscale), and those groups really get muted or bypassed, even in a subgraph you haven't opened. A dot inside a subgraph wired from one of its inputs drives what feeds that input outside; WP Node Group and WP Mode Relay cross the subgraph's edge too.
+- **No empty space before group names in the picker.** The check mark's column shows only once a group is picked.
 - **Model dots tell the truth.** Every model showed a green dot when the server didn't say which were loaded; now no dot shows then. A launcher that reports its backend down (`backend_available: false`) counts as nothing loaded, and its `loaded_model_ids` is read first, so Settings shows the dots too.
 - **The Pack builder no longer turns a canvas variable into a wildcard.** A variable a WP Slider, Toggles, Context Injector, Loop or Model Info sets at run time was sometimes planned as a wildcard or asked for as an input as well; it is now left out with a note.
 - **The AI debug log opens under its button the first time too.** It opened off to the right and cut off until the second click, and it scrolled sideways for no reason; both are gone.
