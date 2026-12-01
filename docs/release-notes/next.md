@@ -49,6 +49,7 @@
 
 ### Fixes
 
+- **Pack builder keeps all of the model's reasoning.** A plan's Thinking and each call's **Its reasoning** in the activity log used to keep only the first 6,000 or the last 4,000 characters, so a long think lost where the model laid the plan out. Both now keep the whole reasoning (up to 200,000 characters); the live view still shows its latest part.
 - **Pack builder plans with Thinking on a level.** With Thinking set to a level (High on a llama.cpp model, say), a plan could stop at "cut off before it wrote anything" while the model was still thinking: the reasoning used up the plan's whole output limit. Answers asked with a thinking level now get room for the reasoning too (up to 32k, at most half the context window), and one that is still all thinking is asked once more with thinking off, which then stays off for that model's plans and items until you change Thinking. If even that fails, the message says the model spent its limit thinking.
 - **Mute and bypass work across subgraphs.** WP Toggles' and WP Slider's canvas group lists now include the groups inside subgraphs (Detailer › Faces) and, from inside a subgraph, the main graph's groups (Main graph › Upscale), and those groups really get muted or bypassed, even in a subgraph you haven't opened. A dot inside a subgraph wired from one of its inputs drives what feeds that input outside; WP Node Group and WP Mode Relay cross the subgraph's edge too.
 - **No empty space before group names in the picker.** The check mark's column shows only once a group is picked.

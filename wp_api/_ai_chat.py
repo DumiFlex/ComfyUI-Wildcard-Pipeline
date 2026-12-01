@@ -57,12 +57,14 @@ def strip_thinking(text: str) -> str:
 MAX_THINKING = 6000
 
 
-def thinking_text(text: Any, reasoning: Any = "") -> str:
+def thinking_text(text: Any, reasoning: Any = "", limit: int = 0) -> str:
     """What the model thought in a step, for the drawer: the server's
     reasoning field, else the ``<think>`` part of the text (a Qwen-style
-    template may leave only its "</think>")."""
+    template may leave only its "</think>"). At most `limit` characters
+    (`MAX_THINKING` when 0)."""
+    limit = limit or MAX_THINKING
     if isinstance(reasoning, str) and reasoning.strip():
-        return reasoning.strip()[:MAX_THINKING]
+        return reasoning.strip()[:limit]
     if not isinstance(text, str):
         return ""
     low = text.lower()
@@ -72,7 +74,7 @@ def thinking_text(text: Any, reasoning: Any = "") -> str:
         parts = [text[:low.index("</think>")].replace("<think>", "")]
     elif not parts and "<think>" in low:
         parts = [text[low.index("<think>") + len("<think>"):]]
-    return "\n\n".join(p.strip() for p in parts if p.strip())[:MAX_THINKING]
+    return "\n\n".join(p.strip() for p in parts if p.strip())[:limit]
 
 
 class ToolsUnsupported(AIError):
