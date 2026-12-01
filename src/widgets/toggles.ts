@@ -15,7 +15,8 @@ import {
   focusSpots,
   type ControlState,
   type FocusSpotView,
-  groupTitles,
+  groupChoices,
+  sameGroupChoices,
   isCtlInput,
   releaseTargets,
   toggleTargets,
@@ -243,8 +244,8 @@ export function create(node: TogglesHostNode, inputName: string) {
       });
       const canvasGroups = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => groupTitles(ctlNode.graph),
-        (a, b) => a.join("\u0000") === b.join("\u0000"),
+        () => groupChoices(ctlNode),
+        sameGroupChoices,
       );
       // `$` suggestions for the Pick one Value: every upstream variable
       // (the node resolves the value against the whole upstream Context,
@@ -336,7 +337,7 @@ function focusTarget(node: CtlNode, cfg: TogglesConfig, toggleId: string, key: s
   const t = toggleRows(cfg).find((r) => r.id === toggleId);
   if (!t) return;
   const spot = focusSpots(node, t.id, t.groups ?? [], !t.hide_dot).find((s) => s.key === key);
-  if (spot) jumpToRect(node.graph as LiteGraphLike | null | undefined, spot.rect);
+  if (spot) jumpToRect((spot.graph ?? node.graph) as LiteGraphLike | null | undefined, spot.rect);
 }
 
 /** Glide the canvas to a locked row (`codename|uid`) and blink it. */

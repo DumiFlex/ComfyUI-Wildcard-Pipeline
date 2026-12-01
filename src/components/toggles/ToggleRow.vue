@@ -17,7 +17,7 @@ import { vTooltip } from "@/kit/tooltip";
 import { varColorClass } from "../shared/var-color";
 import { computed } from "vue";
 import { hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 
 interface Choice { value: string; label: string }
@@ -56,7 +56,7 @@ const props = defineProps<{
   /** Where its mute / bypass reaches; the icon's click shows them. */
   focusSpots?: FocusSpotView[] | undefined;
   /** Canvas group titles to offer in the edit panel. */
-  canvasGroups?: string[];
+  canvasGroups?: GroupChoice[];
   /** `$` suggestions for the Pick one Value: upstream + the toggles' own. */
   varSuggestions?: string[];
   /** Who writes each upstream `$var`, for the Value's chip hover card. */

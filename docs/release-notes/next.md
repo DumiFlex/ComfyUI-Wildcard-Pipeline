@@ -48,6 +48,8 @@
 
 ### Fixes
 
+- **Mute and bypass work across subgraphs.** WP Toggles' and WP Slider's canvas group lists now include the groups inside subgraphs (Detailer › Faces) and, from inside a subgraph, the main graph's groups (Main graph › Upscale), and those groups really get muted or bypassed, even in a subgraph you haven't opened. A dot inside a subgraph wired from one of its inputs drives what feeds that input outside; WP Node Group and WP Mode Relay cross the subgraph's edge too.
+- **No empty space before group names in the picker.** The check mark's column shows only once a group is picked.
 - **WP Context runs fast again with backward rules.** A workflow with many Context nodes in a row (like WP Parts) spent up to half a minute per queue before the first sampler started: for every rule it re-ran the rest of the chain, including the next Context nodes, once per target on a fresh copy. Now each look-ahead runs at most once per option and never into the next Context nodes, and one that can't change anything doesn't run (28 s → under 1 s on WP Parts, same prompts). A target in a later Context still keeps its source fitting through its locks, toggles and the variables already set.
 - **No empty space under WP Seeds and WP Toggles in Nodes 2.0.** WP Seeds with pinned rows kept a blank band under its rows (one per pinned output), and WP Toggles, WP Slider and WP Image Filter kept one under a short body. They now end where their content does.
 - **WP Image Filter: no resize cursors on the sides.** Hovering the space beside the picture in Detail or Zoom showed a left/right resize cursor, which read as "drag to resize". It now shows a hand, and the arrow on that side lights up to show which way a click goes.

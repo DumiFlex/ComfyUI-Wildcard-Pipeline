@@ -254,7 +254,7 @@ describe("SliderPadWidget, 3D", () => {
   });
 
   it("adds a zone, edits it and tints the pad where it is", async () => {
-    const w = mount(SliderPadWidget, { props: { modelValue: cfg, editRequest: 0, canvasGroups: ["Upscale"] } });
+    const w = mount(SliderPadWidget, { props: { modelValue: cfg, editRequest: 0, canvasGroups: [{ value: "Upscale", label: "Upscale" }] } });
     expect(w.find('[data-test="pad-zones"]').exists()).toBe(false);
     await w.setProps({ editRequest: 1 });
     await w.find('[data-test="pad-zone-add"]').trigger("click");

@@ -181,6 +181,14 @@ import VarToken from "../../../components/docs/VarToken.vue";
         the edit view always shows rows so you can reorder them. A toggle that only bypasses canvas groups needs no dot: untick
         <b>Wire dot in front of the row</b> in its window and its line goes too.
       </p>
+      <p>
+        Subgraphs work both ways. The canvas group list has the groups of every graph in the
+        workflow (<b>Detailer › Faces</b> is the Faces group inside the Detailer subgraph, <b>Main
+        graph › Upscale</b> a group outside the subgraph the toggle sits in). A dot inside a
+        subgraph can be wired from one of the subgraph's inputs: the toggle then drives whatever is
+        wired into that input outside, on every copy of the subgraph. WP Node Group and WP Mode
+        Relay follow wires through a subgraph's edge the same way.
+      </p>
     </DocSection>
 
     <DocSection title="Merge the Boolean nodes you have">

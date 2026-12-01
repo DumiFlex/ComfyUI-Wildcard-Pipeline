@@ -27,7 +27,7 @@ import ToggleRowView from "./ToggleRow.vue";
 import { varColorClass } from "../shared/var-color";
 import type { LockTarget, PickStyle, ToggleControl, ToggleLock, ToggleRow, ToggleStyle } from "../../extension/toggles";
 import { canLock, missingTargets, targetKey, unfitTargets, type LockChoice } from "../../extension/toggle-lock";
-import { drivesOff, type ControlState } from "../../extension/toggle-control";
+import { drivesOff, withSavedGroups, type ControlState, type GroupChoice } from "../../extension/toggle-control";
 import { kindColorVar, kindIcon } from "../shared/kind-icons";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 import { INLINE_PICKS_NOTE, hasInlinePicks, tokenize } from "../context/editors/_shared/preview-tokens";
@@ -53,7 +53,7 @@ const props = defineProps<{
   /** All 16 outputs are taken (an unpinned toggle can't get one). */
   outputsFull: boolean;
   controlState?: ControlState | null | undefined;
-  canvasGroups?: string[] | undefined;
+  canvasGroups?: GroupChoice[] | undefined;
   varSuggestions?: string[] | undefined;
   varProducers?: Map<string, VarProducerLike> | undefined;
   nodeTitle?: string | undefined;
@@ -456,7 +456,7 @@ function onKey(ev: KeyboardEvent): void {
             <Combobox
               :model-value="d.groups ?? []"
               multiple
-              :options="(canvasGroups ?? []).map((g) => ({ value: g, label: g }))"
+              :options="withSavedGroups(canvasGroups ?? [], d.groups ?? [])"
               placeholder="No groups"
               size="sm"
               aria-label="Canvas groups"

@@ -12,7 +12,8 @@ import { attachFieldSockets, type FieldSocketNode } from "../extension/field-soc
 import {
   ctlInputName,
   focusSpots,
-  groupTitles,
+  groupChoices,
+  sameGroupChoices,
   isCtlInput,
   type ControlState,
   type CtlNode,
@@ -219,8 +220,8 @@ export function create(node: SlidersHostNode, inputName: string) {
       });
       const canvasGroups = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => groupTitles(ctlNode.graph),
-        (a, b) => a.join("\u0000") === b.join("\u0000"),
+        () => groupChoices(ctlNode),
+        sameGroupChoices,
       );
       const varProducers = computed(() => {
         void upstreamVars.value;
@@ -280,5 +281,5 @@ function focusTarget(node: CtlNode, cfg: SlidersConfig, rowId: string, key: stri
   const s = sliderRows(cfg).find((r) => r.id === rowId);
   if (!s) return;
   const spot = focusSpots(node, s.id, levelGroups(s), hasSliderDot(s)).find((p) => p.key === key);
-  if (spot) jumpToRect(node.graph as LiteGraphLike | null | undefined, spot.rect);
+  if (spot) jumpToRect((spot.graph ?? node.graph) as LiteGraphLike | null | undefined, spot.rect);
 }

@@ -24,7 +24,7 @@ import WpIconButton from "@/kit/WpIconButton.vue";
 import ColorField from "@/kit/ColorField.vue";
 import IconPicker from "@/kit/IconPicker.vue";
 import SortableList from "@/kit/SortableList.vue";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import SliderRowView from "./SliderRow.vue";
 import {
   MAX_OUTPUTS,
@@ -68,7 +68,7 @@ const props = withDefaults(
     /** Row id → where those nodes are (the icon's menu). */
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles a level can drive. */
-    canvasGroups?: string[];
+    canvasGroups?: GroupChoice[];
   }>(),
   { nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [] },
 );
