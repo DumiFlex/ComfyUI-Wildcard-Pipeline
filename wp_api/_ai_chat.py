@@ -914,8 +914,13 @@ class _Live:
         self.last = 0.0
         self.thought = False
         self.pct = -1
+        #: When the first text or reasoning came (`time.monotonic`), for
+        #: the answer's time to first token.
+        self.first: float | None = None
 
     async def add(self, delta: str) -> None:
+        if delta and self.first is None:
+            self.first = time.monotonic()
         if not delta or self.emit is None:
             return
         self.text += delta
@@ -949,6 +954,8 @@ class _Live:
     async def thinking(self, delta: Any = "") -> None:
         """The "thinking" signal, then the reasoning so far (`v`, its last
         MAX_THINKING characters) as it grows, as often as the text."""
+        if self.first is None:
+            self.first = time.monotonic()
         if self.emit is None:
             return
         if not self.thought:
@@ -1167,9 +1174,10 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
     """The model's answer as the non-streaming JSON, streamed when the
     server allows it (see above). `meter` goes to `_Live`."""
     key = (str(cfg.get("base_url")), str(cfg.get("model")))
+    began = time.monotonic()
     if key in _NO_STREAM:
-        return await client._request(cfg, "POST", path, body=body,
-                                     timeout=client._COMPLETE_TIMEOUT)
+        return _stamp_timing(await client._request(cfg, "POST", path, body=body,
+                                                   timeout=client._COMPLETE_TIMEOUT), began)
     # Native calls write the reply as plain text; a JSON step writes it in
     # its `message` field, so only that field's text goes live.
     live = _Live(emit, None if show else "message", meter)
@@ -1197,11 +1205,11 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
             plain = await client._request(cfg, "POST", path, body=body,
                                           timeout=client._COMPLETE_TIMEOUT)
             _NO_STREAM.add(key)
-            return plain
+            return _stamp_timing(plain, began)
         raise
     if plain is not None:
         _ai_debug.record_call(cfg, path, body=streamed, started=started, response=plain)
-        return plain  # the server ignored `stream`
+        return _stamp_timing(plain, began)  # the server ignored `stream`
     await live.flush()
     await live.flush_thinking()
     if kind == "openai":
@@ -1218,7 +1226,32 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
     data.pop("_done", None)
     _ai_debug.record_call(cfg, path, body=streamed, started=started, response=data,
                           streamed=True)
+    return _stamp_timing(data, began, live.first)
+
+
+def _stamp_timing(data: Any, began: float, first: float | None = None) -> Any:
+    """`data` with `_timing`: how long the call took and, streamed, when its
+    first text or reasoning came (ms from the request)."""
+    if isinstance(data, dict):
+        now = time.monotonic()
+        data["_timing"] = {"ms": int((now - began) * 1000),
+                           **({"first_ms": int((first - began) * 1000)} if first else {})}
     return data
+
+
+def _timing(data: dict[str, Any]) -> dict[str, int]:
+    """A call's time for its usage: `ms` (the whole call), `first_ms` (to
+    its first text or reasoning, when streamed) and `gen_ms` (writing the
+    answer: llama.cpp's own `predicted_ms`, else from the first token on)."""
+    t = data.get("_timing") if isinstance(data.get("_timing"), dict) else {}
+    out = {k: int(v) for k, v in t.items() if isinstance(v, int | float) and v >= 0}
+    timings = data.get("timings") if isinstance(data.get("timings"), dict) else {}
+    pred = timings.get("predicted_ms")
+    if isinstance(pred, int | float) and pred > 0:
+        out["gen_ms"] = int(pred)
+    elif "ms" in out and "first_ms" in out and out["ms"] > out["first_ms"]:
+        out["gen_ms"] = out["ms"] - out["first_ms"]
+    return out
 
 
 def _no_thinking(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -1502,7 +1535,7 @@ async def _step_anthropic(cfg: dict[str, Any], system: str, log: list[dict[str, 
         raise AIError("the model didn't return an answer")
     if data.get("stop_reason") == "refusal":
         raise AIError("the model declined this request", status=422)
-    usage = _usage_anthropic(data)
+    usage = {**_usage_anthropic(data), **_timing(data)}
     if data.get("stop_reason") == "max_tokens":
         usage["cut"] = True
     if data.get("_early"):
@@ -1570,7 +1603,7 @@ async def _step_ollama(cfg: dict[str, Any], system: str, log: list[dict[str, Any
     msg = data.get("message") if isinstance(data, dict) else None
     if not isinstance(msg, dict):
         raise AIError("the model didn't return an answer")
-    usage = _usage_ollama(data)
+    usage = {**_usage_ollama(data), **_timing(data)}
     if data.get("done_reason") == "length":
         usage["cut"] = True
     if data.get("_early"):
@@ -1646,7 +1679,7 @@ async def _step_responses(cfg: dict[str, Any], system: str, log: list[dict[str, 
         err = _got if isinstance(_got := data.get("error"), dict) else {}
         raise AIError(f"the model failed: {str(err.get('message') or 'no reason given')[:200]}")
     output = [it for it in data.get("output") or [] if isinstance(it, dict)]
-    usage = _usage_responses(data)
+    usage = {**_usage_responses(data), **_timing(data)}
     reason = (data.get("incomplete_details") or {}).get("reason") if isinstance(
         data.get("incomplete_details"), dict) else None
     if reason == "content_filter":
@@ -1737,7 +1770,7 @@ async def _step_openai(cfg: dict[str, Any], system: str, log: list[dict[str, Any
     message = choices[0].get("message") or {}
     if message.get("refusal"):
         raise AIError("the model declined this request", status=422)
-    usage = _usage_openai(data)
+    usage = {**_usage_openai(data), **_timing(data)}
     if choices[0].get("finish_reason") in ("length", "error"):
         usage["cut"] = True
     if data.get("_early"):
