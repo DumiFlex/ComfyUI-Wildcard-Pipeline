@@ -60,7 +60,7 @@ import {
   unfoldForVars,
 } from "../../extension/toggles";
 import { revealTarget } from "../../widgets/flash-target";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import { targetKey, type LockChoice } from "../../extension/toggle-lock";
 import type { LockSpot } from "./ToggleLockButton.vue";
 import Banner from "@/kit/Banner.vue";
@@ -81,7 +81,7 @@ const props = withDefaults(
      *  "show on the canvas" click (absent or empty: nothing to show). */
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles, for the control's group picker. */
-    canvasGroups?: string[];
+    canvasGroups?: GroupChoice[];
     /** Bumped by the pencil in ComfyUI's selection toolbar: opens the
      *  edit window (extension/node-toolbar.ts). */
     editRequest?: number;

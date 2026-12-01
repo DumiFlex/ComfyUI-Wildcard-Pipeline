@@ -85,3 +85,6 @@ tutorials/voice/cache/
 tutorials/voice/models/
 tutorials/voice/ref/
 tutorials/out/
+
+# Stray files a shell step left behind (e.g. "p-kit#<sha>#" from swapping the wp-kit git pin)
+*#*#

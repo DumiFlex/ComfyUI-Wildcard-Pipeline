@@ -11,7 +11,8 @@ import { attachFieldSockets, type FieldSocketNode } from "../extension/field-soc
 import {
   ctlInputName,
   focusSpots,
-  groupTitles,
+  groupChoices,
+  sameGroupChoices,
   isCtlInput,
   type ControlState,
   type CtlNode,
@@ -178,8 +179,8 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
       });
       const canvasGroups = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => groupTitles(ctlNode.graph),
-        (a, b) => a.join("\u0000") === b.join("\u0000"),
+        () => groupChoices(ctlNode),
+        sameGroupChoices,
       );
       return () => {
         void drives.value;
@@ -241,5 +242,5 @@ function focusZoneTarget(node: CtlNode, cfg: SlidersConfig, zoneId: string, key:
   const z = padZones(cfg).find((r) => r.id === zoneId);
   if (!z) return;
   const spot = focusSpots(node, z.id, z.groups ?? [], hasZoneDot(z)).find((p) => p.key === key);
-  if (spot) jumpToRect(node.graph as LiteGraphLike | null | undefined, spot.rect);
+  if (spot) jumpToRect((spot.graph ?? node.graph) as LiteGraphLike | null | undefined, spot.rect);
 }

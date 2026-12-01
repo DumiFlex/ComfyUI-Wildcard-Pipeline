@@ -29,6 +29,7 @@ import { varColorClass } from "../shared/var-color";
 import { MAX_DECIMALS, WORD_SLOT, fineStepOf, fitRange, matchAxis, sliderOutputType, wordFor, levelFor, type SliderLevel, type SliderLevelMode, type SliderMode, type SliderStyle, type SliderRow, type SliderWord } from "../../extension/sliders";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 import { INLINE_PICKS_NOTE, hasInlinePicks, tokenize } from "../context/editors/_shared/preview-tokens";
+import { withSavedGroups, type GroupChoice } from "../../extension/toggle-control";
 
 const RichTextInput = defineAsyncComponent(() => import("../../manager/components/RichTextInput.vue"));
 const NegativeField = defineAsyncComponent(() => import("../../manager/components/NegativeField.vue"));
@@ -54,7 +55,7 @@ const props = defineProps<{
    *  snap, marks and words here. */
   matchRows?: { label: string; row: SliderRow; index: number }[] | undefined;
   /** Canvas group titles a level can mute or bypass (WP Slider only). */
-  canvasGroups?: string[] | undefined;
+  canvasGroups?: GroupChoice[] | undefined;
 }>();
 const emit = defineEmits<{ done: [next: SliderRow, groupId: string]; cancel: []; swap: [next: SliderRow, index: number] }>();
 
@@ -170,9 +171,7 @@ function removeLevel(i: number): void {
   setLevels(levels.value.filter((_, j) => j !== i));
 }
 const groupChoices = computed(() => {
-  const titles = new Set(props.canvasGroups ?? []);
-  for (const l of levels.value) for (const g of l.groups ?? []) titles.add(g);
-  return [...titles].map((g) => ({ value: g, label: g }));
+  return withSavedGroups(props.canvasGroups ?? [], levels.value.flatMap((l) => l.groups ?? []));
 });
 
 /** The Advanced section's one-line summary, so a closed section still says

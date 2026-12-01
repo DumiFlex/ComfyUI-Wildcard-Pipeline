@@ -43,7 +43,7 @@ import { vTooltip } from "@/kit/tooltip";
 import { vToggleRow } from "@/kit/toggle-row";
 import { varColorClass } from "../shared/var-color";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, withSavedGroups, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
 import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneEnds, zoneHas, zoneLanes, zoneShare, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
@@ -94,7 +94,7 @@ const props = withDefaults(
     /** Zone id → the places its icon can glide the canvas to. */
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles a zone can mute or bypass. */
-    canvasGroups?: string[];
+    canvasGroups?: GroupChoice[];
   }>(),
   { dims: 2, nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [] },
 );
@@ -372,9 +372,7 @@ const mixZones = computed<TriangleZone[]>(() => {
   }));
 });
 const zoneGroupChoices = computed(() => {
-  const titles = new Set(props.canvasGroups);
-  for (const z of zones.value) for (const g of z.groups ?? []) titles.add(g);
-  return [...titles].map((g) => ({ value: g, label: g }));
+  return withSavedGroups(props.canvasGroups, zones.value.flatMap((z) => z.groups ?? []));
 });
 function setZones(list: PadZone[]): void {
   emit("update:modelValue", withZones(props.modelValue, list));
