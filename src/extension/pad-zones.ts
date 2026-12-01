@@ -129,6 +129,24 @@ export function zoneZOut(zone: PadZone, z: Pick<SliderRow, "value"> | undefined)
   return (r.from !== undefined && z.value < r.from) || (r.to !== undefined && z.value > r.to);
 }
 
+/** A zone's range on an axis as two ends (an empty end is the axis's own
+ *  end), or undefined when the zone leaves the axis open. */
+export function zoneEnds(r: PadZoneRange | undefined, s: Pick<SliderRow, "min" | "max">): [number, number] | undefined {
+  if (!r || (r.from === undefined && r.to === undefined)) return undefined;
+  const max = s.max > s.min ? s.max : s.min + 1;
+  return [r.from ?? s.min, r.to ?? max];
+}
+
+/** Mix: a zone's range on an axis as a share of that axis's range (0..1),
+ *  the way the triangle reads the axes (`mixParts`). */
+export function zoneShare(r: PadZoneRange | undefined, s: Pick<SliderRow, "min" | "max">): [number, number] | undefined {
+  const ends = zoneEnds(r, s);
+  if (!ends) return undefined;
+  const span = s.max > s.min ? s.max - s.min : 1;
+  const t = (v: number): number => Math.min(1, Math.max(0, (v - s.min) / span));
+  return [t(ends[0]), t(ends[1])];
+}
+
 /** A new zone: the top-right quarter of the X / Y pad, bypassing. */
 export function newPadZone(cfg: SlidersConfig, dims: 2 | 3): PadZone {
   const zones = padZones(cfg);
