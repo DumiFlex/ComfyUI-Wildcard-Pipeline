@@ -1053,7 +1053,7 @@ describe("AiChatDrawer", () => {
     expect(w.get('[data-test="ai-chat-user"]').text()).toBe("make weather");
     const cards = w.findAll('[data-test="ai-chat-proposal"]');
     expect(cards[0].attributes("data-status")).toBe("applied");
-    expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("2.0k of 8.2k tokens");
+    expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("2k");
     w.unmount();
   });
 
@@ -1068,14 +1068,19 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
     const meter = w.get('[data-test="ai-chat-meter"]');
-    expect(meter.text()).toContain("~6.4k of 8.2k tokens");
+    expect(meter.text()).toContain("~6.4k");
     expect(meter.attributes("data-high")).toBeDefined();
-    expect(meter.attributes("title")).toContain("(estimated)");
-    await w.get('[data-test="ai-chat-compact"]').trigger("click");
+    expect(meter.attributes("aria-label")).toContain("78% used");
+    await meter.trigger("click");
+    await flushPromises();
+    const card = document.querySelector('[data-test="ai-usage-card"]');
+    expect(card?.textContent).toContain("78%");
+    expect(card?.textContent).toContain("~6.4k of 8.2k");
+    document.querySelector<HTMLElement>('[data-test="ai-chat-compact"]')?.click();
     await flushPromises();
     expect(api.ai.compactChat).toHaveBeenCalledWith("c1");
     expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("~2.1k");
-    expect(w.find('[data-test="ai-chat-compact"]').exists()).toBe(false);
+    expect(document.querySelector('[data-test="ai-chat-compact"]')).toBeNull();
     w.unmount();
   });
 

@@ -363,6 +363,19 @@ def _fixed_chars(cfg: dict[str, Any], prof: dict[str, Any], meta: dict[str, Any]
     return n
 
 
+def _fixed_parts(cfg: dict[str, Any], prof: dict[str, Any], meta: dict[str, Any], fmt: str,
+                 snapshot: str) -> dict[str, int]:
+    """The fixed part split for the usage card, in characters:
+    `instructions` (with the tool lines in JSON mode), `tools` (native
+    declarations) and `library` (the library summary)."""
+    system = len(_system_text(prof, meta, fmt, snapshot))
+    library = min(len(snapshot), system)
+    out = {"instructions": system - library, "library": library}
+    if fmt == "native":
+        out["tools"] = len(_json.dumps(_decls(cfg, meta, fmt)))
+    return out
+
+
 def _chat_profile(base: dict[str, Any], cfg: dict[str, Any], meta: dict[str, Any], fmt: str,
                   snapshot: str, window: int) -> tuple[dict[str, Any], int]:
     """The size's profile, made slim when the chat started lean, with the
@@ -426,10 +439,14 @@ def _too_small(window: int, fixed: int, counted: tuple[int, int] | None) -> str:
 
 
 def _context(cfg: dict[str, Any], meta: dict[str, Any], entries: list[dict[str, Any]],
-             system_chars: int, usage: dict[str, Any], window: int) -> dict[str, Any]:
+             system_chars: int, usage: dict[str, Any], window: int,
+             parts: dict[str, int] | None = None) -> dict[str, Any]:
     """The meter: tokens the last request used (the provider's count when
-    it gave one, else an estimate) against the window."""
-    rendered = ai_chatlog.size(ai_chatlog.render(entries, meta)) + system_chars
+    it gave one, else an estimate) against the window. With `parts`
+    (`_fixed_parts`), also what fills it: those plus the messages, as
+    tokens scaled to the count."""
+    history = ai_chatlog.size(ai_chatlog.render(entries, meta))
+    rendered = history + system_chars
     estimate = ai_budget.tokens(rendered)
     output = int(usage.get("output") or 0)
     if usage.get("prompt"):
@@ -439,7 +456,15 @@ def _context(cfg: dict[str, Any], meta: dict[str, Any], entries: list[dict[str, 
         # of a cached prefix), so its number drops to a few hundred after a
         # cache hit: estimate the whole prompt instead.
         used, estimated = max(estimate, int(usage.get("evaluated") or 0)) + output, True
+    out_parts: dict[str, int] = {}
+    if parts:
+        chars = {**{k: max(0, int(v)) for k, v in parts.items()}, "messages": history}
+        total = sum(chars.values())
+        prompt = used - output
+        if total > 0 and prompt > 0:
+            out_parts = {k: round(prompt * v / total) for k, v in chars.items() if v > 0}
     return {"used": used, "window": window, "estimated": estimated,
+            **({"parts": out_parts} if out_parts else {}),
             "about": not cfg.get("local"), "compactions": int(meta.get("compactions") or 0),
             # The divider in the chat goes before this user turn.
             "summarised_turns": ai_compact.summarised_turns(entries, meta),

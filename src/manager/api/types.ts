@@ -1788,6 +1788,8 @@ export interface AiChatContext {
   window: number;
   estimated: boolean;
   about: boolean;
+  /** What fills it, in tokens scaled to `used` (minus the reply). */
+  parts?: { instructions?: number; tools?: number; library?: number; messages?: number } | undefined;
   /** How many times older turns were summarised. */
   compactions: number;
 }
@@ -1833,8 +1835,16 @@ export interface AiChatSpent {
   prompt?: number;
   cached?: number;
   output?: number;
+  /** Of `output`, the reasoning, where the server says. */
+  thought?: number;
   /** Model calls the answer took. */
   calls?: number;
+  /** Time in the model calls, ms. */
+  ms?: number;
+  /** Of `ms`, writing the answer (for the speed), ms. */
+  gen_ms?: number;
+  /** The first call's time to its first token, ms. */
+  first_ms?: number;
 }
 
 /** What a streamed chat turn sends while the model works. */

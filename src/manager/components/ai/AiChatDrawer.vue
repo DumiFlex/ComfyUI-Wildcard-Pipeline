@@ -37,6 +37,7 @@ import Drawer from "@/kit/Drawer.vue";
 import ListRow from "@/kit/ListRow.vue";
 import AiMessage from "./AiMessage.vue";
 import AiModelPicker from "./AiModelPicker.vue";
+import AiUsage from "./AiUsage.vue";
 import AiAsk from "./AiAsk.vue";
 import { copyText } from "@/kit/clipboard";
 import { plainText } from "../../utils/chat-markdown";
@@ -53,7 +54,7 @@ import AiActivity from "./AiActivity.vue";
 import { useSmoothText } from "../../composables/useSmoothText";
 import ChatCompletions from "./ChatCompletions.vue";
 import ChatInputMarks from "./ChatInputMarks.vue";
-import { fullTime, shortTime, spentLabel, spentTitle, tookLabel } from "../../utils/chat-took";
+import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-took";
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
@@ -272,7 +273,8 @@ const waitingOnAsk = computed(() => {
   return last?.role === "assistant" && chat.askCalls(last).some((c) => !last.answered?.[c.id]);
 });
 const placeholder = computed(() => chat.editing.value ? "Edit your message…"
-  : waitingOnAsk.value ? "Or answer in your own words…" : "Ask or ask for a change…");
+  : waitingOnAsk.value ? "Or answer in your own words…"
+    : "Ask or ask for a change… Enter sends, Shift+Enter starts a new line.");
 
 /* ── Copy an answer ── */
 const copied = ref<number | null>(null);
@@ -779,15 +781,7 @@ onMounted(() => {
       />
       <header class="wp-ai-chat__head">
         <span class="wp-ai-chat__title"><i class="pi pi-microchip-ai" aria-hidden="true" /> Assistant</span>
-        <AiModelPicker
-          class="wp-ai-chat__model"
-          :busy="chat.loading.value"
-          :started="chat.started.value"
-          @note="(t: string) => (modelNote = t)"
-          @model="() => void chat.checkVision()"
-        />
         <span class="wp-ai-chat__spacer" />
-        <span class="wp-ai-chat__break" aria-hidden="true" />
         <Button
           variant="ghost"
           size="sm"
@@ -977,13 +971,12 @@ onMounted(() => {
                   title="How long this answer took (time waiting on you left out)"
                   data-test="ai-chat-took"
                 ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
-                <span
+                <AiUsage
                   v-if="spentLabel(entry.result.spent)"
-                  class="wp-ai-chat__took"
-                  :title="spentTitle(entry.result.spent)"
-                  :aria-label="`${spentLabel(entry.result.spent)} tokens used`"
-                  data-test="ai-chat-usage"
-                ><i class="pi pi-database" aria-hidden="true" /> {{ spentLabel(entry.result.spent) }}</span>
+                  :spent="entry.result.spent"
+                  :elapsed-ms="entry.result.elapsed_ms"
+                  :context="entry.result.context"
+                />
                 <time
                   v-if="entry.result.at"
                   class="wp-ai-chat__took"
@@ -1314,29 +1307,23 @@ onMounted(() => {
         <ChatCompletions :target="box" />
         <input ref="picker" type="file" accept="image/*" multiple hidden aria-label="Attach images" data-test="ai-chat-file" @change="onPick" />
         <div class="wp-ai-chat__controls">
-          <span v-if="meter && chat.started.value" class="wp-ai-chat__meter" :data-high="meter.high || undefined" :title="meter.why" data-test="ai-chat-meter">
-            <span
-              class="wp-ai-chat__meter-bar"
-              role="meter"
-              aria-label="Context used"
-              :aria-valuenow="Math.round(meter.ratio * 100)"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-valuetext="meter.label"
-            ><span :style="{ width: `${Math.max(2, meter.ratio * 100)}%` }" /></span>
-            <span class="wp-ai-chat__meter-label">{{ meter.label }}</span>
-            <Button
-              v-if="meter.offer && !chat.loading.value"
-              variant="link"
-              size="sm"
-              class="wp-ai-chat__compact"
-              :disabled="chat.compacting.value"
-              data-test="ai-chat-compact"
-              hint="Summarise the older messages now to make room"
-              @click="compact"
-            >{{ chat.compacting.value ? "Summarising…" : "Compact" }}</Button>
-          </span>
-          <span v-else class="wp-ai-chat__hint">Enter sends, Shift+Enter starts a new line. Changes wait for your Apply.</span>
+          <AiModelPicker
+            class="wp-ai-chat__model"
+            :busy="chat.loading.value"
+            :started="chat.started.value"
+            @note="(t: string) => (modelNote = t)"
+            @model="() => void chat.checkVision()"
+          />
+          <AiUsage
+            v-if="meter && chat.started.value"
+            variant="ring"
+            :context="chat.context.value"
+            :high="meter.high"
+            :offer="meter.offer && !chat.loading.value"
+            :compacting="chat.compacting.value"
+            @compact="compact"
+          />
+          <span class="wp-ai-chat__spacer" />
           <Button
             variant="ghost"
             icon="pi-image"
@@ -1416,21 +1403,14 @@ onMounted(() => {
   display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   padding: 10px 12px; border-bottom: 1px solid var(--wp-border);
 }
-/* One row when it all fits. Narrower, two planned rows instead of a loose
-   wrap: the title and the buttons on top, the model and thinking chip
-   on the second row. */
-.wp-ai-chat__break { display: none; }
 .wp-ai-chat__title { font-weight: 600; color: var(--wp-accent-text); display: inline-flex; gap: 6px; align-items: center; }
-/* The picker keeps room to read and click; on a narrow drawer the buttons
-   drop their words first. */
-.wp-ai-chat__model { min-width: 0; flex: 0 1 auto; max-width: 320px; }
+/* The header is the title and its buttons, which drop their words on a
+   narrow drawer. The model chip sits in the composer, by Send. */
 @container wp-ai-chat (max-width: 440px) {
   .wp-ai-chat__btn-label { display: none; }
 }
-@container wp-ai-chat (max-width: 599px) {
-  .wp-ai-chat__break { display: block; order: 9; flex: 0 0 100%; height: 0; }
-  .wp-ai-chat__model { order: 10; max-width: 100%; }
-}
+/* The chip shortens its model name first, so Send never moves. */
+.wp-ai-chat__model { min-width: 0; flex: 0 1 auto; }
 .wp-ai-chat__model-note { margin: 6px 12px; }
 .wp-ai-chat__spacer { flex: 1; }
 .wp-ai-chat__meta {
@@ -1563,8 +1543,7 @@ onMounted(() => {
 .wp-ai-chat__status { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 6px; align-items: center; }
 .wp-ai-chat__foot { border-top: 1px solid var(--wp-border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .wp-ai-chat__input { width: 100%; resize: vertical; font-size: 13px; max-height: 40vh; }
-.wp-ai-chat__controls { display: flex; align-items: center; gap: 10px; }
-.wp-ai-chat__hint { flex: 1; font-size: 11px; color: var(--wp-text-dim); }
+.wp-ai-chat__controls { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wp-ai-chat__error { margin: 0; }
 .wp-ai-chat__drop {
   position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 8px;
@@ -1588,19 +1567,6 @@ onMounted(() => {
 .wp-ai-chat__vision-note { font-size: 11px; color: var(--wp-text-dim); flex: 1; min-width: 120px; }
 .wp-ai-chat__image-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
 .wp-ai-chat__live :deep(.wp-ai-msg) { opacity: 0.92; }
-.wp-ai-chat__meter {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
-  font-size: 11px; color: var(--wp-text-dim);
-}
-.wp-ai-chat__meter-bar {
-  flex: 0 0 72px; height: 5px; border-radius: min(3px, var(--wp-radius-cap, 999px)); overflow: hidden; background: var(--wp-bg-2);
-  border: 1px solid var(--wp-border);
-}
-.wp-ai-chat__meter-bar > span { display: block; height: 100%; background: var(--wp-accent-500); transition: width 200ms; }
-.wp-ai-chat__meter[data-high] .wp-ai-chat__meter-bar > span { background: var(--wp-warn); }
-.wp-ai-chat__meter[data-high] .wp-ai-chat__meter-label { color: var(--wp-warn); }
-.wp-ai-chat__meter-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wp-ai-chat .wp-ai-chat__compact { font-size: 11px; }
 </style>
 
 <style>

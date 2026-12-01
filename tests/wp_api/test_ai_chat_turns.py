@@ -82,6 +82,39 @@ def test_usage_adds_up_over_steps():
     assert _ai_turn.add_usage({}, None) == {"calls": 1}
 
 
+def test_usage_adds_up_model_time_and_keeps_the_first_token():
+    total = _ai_turn.add_usage({}, {"output": 50, "thought": 20, "ms": 4000, "gen_ms": 2500,
+                                    "first_ms": 1500})
+    total = _ai_turn.add_usage(total, {"output": 30, "ms": 3000, "gen_ms": 1000, "first_ms": 900})
+    assert total == {"output": 80, "thought": 20, "ms": 7000, "gen_ms": 3500, "first_ms": 1500,
+                     "calls": 2}
+
+
+def test_a_call_says_how_long_it_took():
+    from wp_api import _ai_chat
+    streamed = {"_timing": {"ms": 5000, "first_ms": 1200}}
+    assert _ai_chat._timing(streamed) == {"ms": 5000, "first_ms": 1200, "gen_ms": 3800}
+    # llama.cpp's own generation time wins over the guess.
+    local = {"_timing": {"ms": 5000, "first_ms": 1200}, "timings": {"predicted_ms": 3100.4}}
+    assert _ai_chat._timing(local)["gen_ms"] == 3100
+    assert _ai_chat._timing({}) == {}
+    stamped = _ai_chat._stamp_timing({}, 0.0)
+    assert stamped["_timing"]["ms"] >= 0 and "first_ms" not in stamped["_timing"]
+
+
+def test_context_says_what_fills_it():
+    from wp_api import _ai_context
+    cfg = {"local": True}
+    entries = [{"kind": "user", "text": "x" * 4000}]
+    got = _ai_context._context(cfg, {}, entries, 6000, {"prompt": 2000, "output": 100}, 32768,
+                               {"instructions": 3000, "library": 1000, "tools": 2000})
+    parts = got["parts"]
+    assert set(parts) == {"instructions", "library", "tools", "messages"}
+    assert abs(sum(parts.values()) - 2000) <= 2
+    assert parts["instructions"] > parts["library"]
+    assert "parts" not in _ai_context._context(cfg, {}, entries, 6000, {"prompt": 2000}, 32768)
+
+
 @pytest.mark.parametrize(("entry", "want"), [
     ({"id": "a", "status": {"value": "loaded"}}, True),
     ({"id": "a", "status": {"value": "unloaded"}}, False),

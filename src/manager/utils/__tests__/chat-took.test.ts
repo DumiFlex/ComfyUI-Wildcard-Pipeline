@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tookLabel } from "../chat-took";
+import { tookLabel, usageCard } from "../chat-took";
 
 describe("tookLabel", () => {
   it("says how long an answer took, short", () => {
@@ -41,5 +41,23 @@ describe("usage and time", () => {
     expect(shortTime("2026-11-20T09:05:00", now)).toMatch(/20/);
     expect(shortTime("nope", now)).toBe("");
     expect(fullTime("nope")).toBe("");
+  });
+});
+
+describe("usageCard", () => {
+  it("splits the time into model and tools and works out the speed", () => {
+    const c = usageCard({ prompt: 26965, cached: 22410, output: 381, thought: 90, calls: 2, ms: 33800, gen_ms: 7620, first_ms: 1900 },
+      41200, { used: 27346, window: 200000, estimated: false, about: true, parts: { instructions: 4210, messages: 12176, tools: 0 } });
+    expect(c.tokens).toEqual({ read: 26965, cached: 22410, written: 381, thinking: 90, calls: 2 });
+    expect(c.time).toEqual({ totalMs: 41200, modelMs: 33800, toolsMs: 7400, firstTokenMs: 1900, tokensPerSecond: 50 });
+    expect(c.context?.parts).toEqual([
+      { label: "Instructions", tokens: 4210, tone: "accent" }, { label: "Messages", tokens: 12176, tone: "info" }]);
+  });
+
+  it("leaves out what it doesn't have", () => {
+    const c = usageCard({ prompt: 900, output: 40 }, undefined, null);
+    expect(c.context).toBeNull();
+    expect(c.time).toBeNull();
+    expect(c.tokens?.read).toBe(900);
   });
 });
