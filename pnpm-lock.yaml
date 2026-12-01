@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@dumiflex/wp-kit':
-        specifier: github:DumiFlex/wp-kit#997d751bedd3638643c39205d41a917b08bd3cf0
-        version: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/997d751bedd3638643c39205d41a917b08bd3cf0(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))
+        specifier: github:DumiFlex/wp-kit#a048c173dbbd8df5e494789264b96fae33d99e8c
+        version: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/a048c173dbbd8df5e494789264b96fae33d99e8c(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))
       pinia:
         specifier: ^2.2.6
         version: 2.3.1(typescript@6.0.3)(vue@3.5.45(typescript@6.0.3))
@@ -240,9 +240,9 @@ packages:
     resolution: {integrity: sha512-/yCrWGCoA1SVKOks25EGadP9Pnj0oAIHGpl2wH2M2Y46dPM2ueb8wyCVOD7O3WCTkaJ0IkKvzhl1JY7+uCT2Dw==}
     engines: {node: '>=v18'}
 
-  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/997d751bedd3638643c39205d41a917b08bd3cf0':
-    resolution: {tarball: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/997d751bedd3638643c39205d41a917b08bd3cf0}
-    version: 0.24.0
+  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/a048c173dbbd8df5e494789264b96fae33d99e8c':
+    resolution: {tarball: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/a048c173dbbd8df5e494789264b96fae33d99e8c}
+    version: 0.26.0
     engines: {node: '>=22'}
     peerDependencies:
       primeicons: ^7.0.0 || ^8.0.0
@@ -2366,7 +2366,7 @@ snapshots:
       '@types/conventional-commits-parser': 5.0.2
       chalk: 5.6.2
 
-  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/997d751bedd3638643c39205d41a917b08bd3cf0(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))':
+  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/a048c173dbbd8df5e494789264b96fae33d99e8c(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))':
     dependencies:
       primeicons: 8.0.2
       vue: 3.5.45(typescript@6.0.3)

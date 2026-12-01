@@ -35,7 +35,7 @@
     "announce": "node scripts/discord-announce.mjs"
   },
   "dependencies": {
-    "@dumiflex/wp-kit": "github:DumiFlex/wp-kit#997d751bedd3638643c39205d41a917b08bd3cf0",
+    "@dumiflex/wp-kit": "github:DumiFlex/wp-kit#a048c173dbbd8df5e494789264b96fae33d99e8c",
     "pinia": "^2.2.6",
     "primeicons": "^8.0.2",
     "vue": "^3.5.45",
