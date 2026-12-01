@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ctlInputName, stripControlInputs, type CtlGraph, type CtlNode } from "./toggle-control";
 import { applySliderControl, sliderWiring, unitControlState, wantedSliderCtlInputs, zoneUnit } from "./slider-control";
-import { ZONE_COLOURS, freeZoneColor, newPadZone, stickZoneLabel, withZones, zoneColor, zoneHas, zoneLanes, zoneSpan, zoneSummary, zoneZOut } from "./pad-zones";
+import { ZONE_COLOURS, freeZoneColor, newPadZone, stickZoneLabel, withZones, zoneColor, zoneEnds, zoneHas, zoneLanes, zoneShare, zoneSpan, zoneSummary, zoneZOut } from "./pad-zones";
 import { MAX_PAD_ZONES, padAxes, padConfig, parseSlidersConfig, type PadZone, type SlidersConfig } from "./sliders";
 
 const base = (x: number, y: number, z?: number): SlidersConfig => padConfig({
@@ -116,6 +116,15 @@ describe("pad zones", () => {
     expect(zoneZOut(zones[1] as PadZone, { value: 0.3 })).toBe(true);
     expect(zoneZOut(zones[1] as PadZone, { value: 0.6 })).toBe(false);
     expect(zoneZOut(zones[3] as PadZone, { value: 0.3 })).toBe(false);
+  });
+
+  it("gives a zone's ends on an axis, and as a share of it for Mix", () => {
+    const ax = { min: -180, max: 180 };
+    expect(zoneEnds(undefined, ax)).toBeUndefined();
+    expect(zoneEnds({ from: -45 }, ax)).toEqual([-45, 180]);
+    expect(zoneEnds({ to: 90 }, ax)).toEqual([-180, 90]);
+    expect(zoneShare({ from: 0.25, to: 0.5 }, { min: 0, max: 0.5 })).toEqual([0.5, 1]);
+    expect(zoneShare({ from: -1 }, { min: 0, max: 1 })).toEqual([0, 1]);
   });
 
   it("puts a stick zone's name inside the circle", () => {

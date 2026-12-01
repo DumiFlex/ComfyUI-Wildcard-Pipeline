@@ -307,6 +307,18 @@ describe("SliderPadWidget, 3D", () => {
     w.unmount();
   });
 
+  it("draws zones on the Orbit and Mix pads", async () => {
+    const cam = orbitPreset(padConfig("", 3), "camera");
+    const zone = { id: "0000000a", name: "Front", mode: "bypass" as const, x: { from: -45, to: 45 } };
+    const w = mount(SliderPadWidget, { props: { modelValue: { ...cam, pad: { ...cam.pad, zones: [zone] } }, dims: 3 } });
+    // Around only: drawn from above, not from the side.
+    expect(w.findAll('[data-test="orbit"] [data-zone="0000000a"]')).toHaveLength(1);
+    const mix = mixPreset(padConfig("", 3));
+    await w.setProps({ modelValue: { ...mix, pad: { ...mix.pad, zones: [{ ...zone, x: { from: 0.5 } }] } } });
+    expect(w.find('[data-test="mix"] [data-zone="0000000a"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("opens the 2D template as a template, and offers the zone variable in it", async () => {
     const withPhrase = padConfig({ rows: [...cfg.rows, { id: "p", kind: "slider", name: "Template", var: "pad_text", mode: "text", text: "$width" }], pad: { zone_var: "pad_zone" } });
     const w = mount(SliderPadWidget, { props: { modelValue: withPhrase, editRequest: 0 }, attachTo: document.body });

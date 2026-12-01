@@ -33,8 +33,8 @@ import Combobox from "@/kit/Combobox.vue";
 import Input from "@/kit/Input.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
 import WpNumber from "@/kit/WpNumber.vue";
-import OrbitPad from "@/kit/OrbitPad.vue";
-import TrianglePad from "@/kit/TrianglePad.vue";
+import OrbitPad, { type OrbitZone } from "@/kit/OrbitPad.vue";
+import TrianglePad, { type TriangleZone } from "@/kit/TrianglePad.vue";
 import Slider from "@/kit/Slider.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
 import XYPad from "@/kit/XYPad.vue";
@@ -45,7 +45,7 @@ import { varColorClass } from "../shared/var-color";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
 import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
 import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
-import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneHas, zoneLanes, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
+import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneEnds, zoneHas, zoneLanes, zoneShare, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
   fineStepOf,
@@ -352,6 +352,25 @@ function zoneGlyphHint(z: PadZone): string {
   if (z.mode === "run") return `Words: writes ${z.word ? `"${z.word}"` : "its word"} into $${zoneVar.value ?? "pad_zone"}`;
   return `${z.mode === "mute" ? "Mutes" : "Bypasses"} what it drives while the point is inside; nothing wired or picked yet`;
 }
+/** Orbit: each zone as a ring sector from above and a fan from the side
+ *  (X = around, Y = height, Z = distance). */
+const orbitZones = computed<OrbitZone[]>(() => {
+  const [sx, sy, sz] = axes.value;
+  if (!sx || !sy || !sz) return [];
+  return zones.value.map((z) => ({
+    id: z.id, color: colorOf(z), on: zonesIn.value.has(z.id),
+    around: zoneEnds(z.x, sx), height: zoneEnds(z.y, sy), distance: zoneEnds(z.z, sz),
+  }));
+});
+/** Mix: each zone as the part of the triangle whose shares fit its ranges. */
+const mixZones = computed<TriangleZone[]>(() => {
+  const [sx, sy, sz] = axes.value;
+  if (!sx || !sy || !sz) return [];
+  return zones.value.map((z) => ({
+    id: z.id, color: colorOf(z), on: zonesIn.value.has(z.id),
+    shares: [zoneShare(z.x, sx), zoneShare(z.y, sy), zoneShare(z.z, sz)],
+  }));
+});
 const zoneGroupChoices = computed(() => {
   const titles = new Set(props.canvasGroups);
   for (const z of zones.value) for (const g of z.groups ?? []) titles.add(g);
@@ -581,6 +600,7 @@ function applyWindow(next: SliderRow): void {
         :height-label="ay.name"
         :distance-label="az.name"
         :format="fmtOrbit"
+        :zones="orbitZones"
         :aria-label="phrase?.name ?? 'Orbit'"
         size="sm"
         data-test="orbit"
@@ -593,6 +613,7 @@ function applyWindow(next: SliderRow): void {
         :model-value="mixShares"
         :labels="mixLabels"
         :step="mixStep(axes)"
+        :zones="mixZones"
         :aria-label="phrase?.name ?? 'Mix'"
         size="sm"
         data-test="mix"
