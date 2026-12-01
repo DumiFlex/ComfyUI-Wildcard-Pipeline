@@ -545,3 +545,28 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     groups = out["plan"]["applied_groups"]
     assert all(g["lines"] for g in groups)
     assert sum(len(g["lines"]) for g in groups) <= len(out["plan"]["applied"])
+
+
+async def test_pack_thinking_setting_replaces_the_chats_for_pack_calls(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.overrides["pack_plan"] = PLAN
+    await _plan(wp_client)
+    assert "reasoning_effort" not in fake_llm.seen[-1]["body"]
+    out = await _plan(wp_client, settings={"thinking": "off"})
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
+    assert out["plan"]["settings"]["thinking"] == "off"
+    # Later calls read it from the plan they send.
+    resp = await wp_client.post("/wp/api/ai/pack/review", json={
+        "plan": out["plan"], "ai": True})
+    assert resp.status in (200, 502)
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
+
+
+def test_pack_thinking_keeps_hand_levels():
+    from wp_api import _ai_pack
+    cfg = {"thinking": "high", "thinking_setting": "high", "thinking_kind": "levels",
+           "thinking_levels": [{"level": "off", "send": {"reasoning_effort": "none"}}]}
+    out = _ai_pack._pack_thinking(cfg, {"settings": {"thinking": "low"}})
+    assert out["thinking"] == "low" and "thinking_setting" not in out
+    assert out["thinking_levels"] == cfg["thinking_levels"]
+    assert _ai_pack._pack_thinking(cfg, {"plan": {"settings": {}}}) is cfg

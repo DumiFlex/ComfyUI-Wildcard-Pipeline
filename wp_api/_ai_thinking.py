@@ -364,9 +364,14 @@ def forget(cfg: dict[str, Any]) -> None:
     client._JSON_THINK_OFF.discard(_key(cfg))
 
 
+#: What `fitted` adds to a config.
+_FITTED = ("thinking_setting", "thinking_kind", "thinking_default")
+
+
 def unfitted(cfg: dict[str, Any], setting: str) -> dict[str, Any]:
     """`cfg` with a new Thinking setting, to be fitted again."""
-    out = {k: v for k, v in cfg.items() if not k.startswith("thinking_")}
+    # The fitted keys go; levels set by hand (`thinking_levels`) stay.
+    out = {k: v for k, v in cfg.items() if k not in _FITTED}
     return {**out, "thinking": setting}
 
 
