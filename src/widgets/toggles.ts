@@ -12,8 +12,11 @@ import { attachFieldSockets, type FieldSocketNode } from "../extension/field-soc
 import {
   applyControl,
   controlState,
+  focusSpots,
   type ControlState,
-  groupTitles,
+  type FocusSpotView,
+  groupChoices,
+  sameGroupChoices,
   isCtlInput,
   releaseTargets,
   toggleTargets,
@@ -34,6 +37,13 @@ import {
   type TogglesConfig,
 } from "../extension/toggles";
 import { ctlInputName } from "../extension/toggle-control";
+import { lockPlan, missingByToggle, withLockFrames, withoutMissingTargets, type LockChoice } from "../extension/toggle-lock";
+import { currentFrame } from "../components/context-loop/frame-cursor";
+import { applyLockActions, findLockContext, lockChoices, setMissingBadge, type LockOutcome } from "./toggle-lock-canvas";
+import { revealNode } from "./debug";
+export { missingLocksOnCanvas } from "./toggle-lock-canvas";
+import { pushToast } from "../components/shared/toast-store";
+import { jumpToRect } from "./bookmark";
 
 const TogglesWidget = defineAsyncComponent(
   () => import("../components/toggles/TogglesWidget.vue"),
@@ -147,6 +157,13 @@ export function create(node: TogglesHostNode, inputName: string) {
     });
   }
 
+  // `app.graph` is the subgraph while inside one, so climb from the node's
+  // own graph.
+  const rootGraph = (): LiteGraphLike | null => {
+    const start = (node as unknown as { graph?: LiteGraphLike }).graph ?? (app.graph as unknown as LiteGraphLike);
+    return start ? findRootGraph(start) : null;
+  };
+
   function store(next: TogglesConfig): void {
     config.value = next;
     host.setValue(serializeWidgetJson(next));
@@ -185,8 +202,15 @@ export function create(node: TogglesHostNode, inputName: string) {
       releaseTargets(targets.filter((t) => !kept.has(t)), was.control);
     }
     fitCtlInputs(node, plan.config, ctlNames);
-    store(plan.config);
-    applyControl(ctlNode, plan.config);
+    const locks = lockPlan(config.value, plan.config);
+    let cfg = plan.config;
+    if (locks.length) {
+      const outcome = applyLockActions(rootGraph(), node.id ?? "", locks, currentFrame.value);
+      tellLocks(outcome);
+      cfg = withLockFrames(cfg, outcome.frames);
+    }
+    store(cfg);
+    applyControl(ctlNode, cfg);
     node.setDirtyCanvas?.(true, true);
     queueRowOutputs();
   }
@@ -220,17 +244,12 @@ export function create(node: TogglesHostNode, inputName: string) {
       });
       const canvasGroups = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => groupTitles(ctlNode.graph),
-        (a, b) => a.join("\u0000") === b.join("\u0000"),
+        () => groupChoices(ctlNode),
+        sameGroupChoices,
       );
       // `$` suggestions for the Pick one Value: every upstream variable
       // (the node resolves the value against the whole upstream Context,
-      // internal ones too). `app.graph` is the subgraph while inside one,
-      // so climb from the node's own graph.
-      const rootGraph = (): LiteGraphLike | null => {
-        const start = (node as unknown as { graph?: LiteGraphLike }).graph ?? (app.graph as unknown as LiteGraphLike);
-        return start ? findRootGraph(start) : null;
-      };
+      // internal ones too).
       const upstreamVars = reactiveFromGraph<string[]>(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
         () => {
@@ -239,6 +258,19 @@ export function create(node: TogglesHostNode, inputName: string) {
         },
         stringArrayEqual,
       );
+      // Rows of every WP Context the lock setting can pick (and the targets
+      // that went missing), polled like the wiring.
+      const choices = reactiveFromGraph<LockChoice[]>(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => lockChoices(rootGraph()),
+        sameChoices,
+      );
+      const missing = computed(() => {
+        const m: Record<string, string[]> = {};
+        for (const [id, gone] of missingByToggle(config.value, choices.value)) m[id] = gone.map((t) => t.node);
+        return m;
+      });
+      if (!mirrored) watch(missing, (now) => setMissingBadge(node, Object.values(now).reduce((n, l) => n + l.length, 0)), { immediate: true });
       const varProducers = computed(() => {
         void upstreamVars.value;
         const g = rootGraph();
@@ -246,23 +278,33 @@ export function create(node: TogglesHostNode, inputName: string) {
       });
       return () => {
         const controls: Record<string, ControlState> = {};
+        const spots: Record<string, FocusSpotView[]> = {};
         const eff = effectiveToggles(config.value);
         for (const t of toggleRows(config.value)) {
           if (!t.control) continue;
           const st = controlState(drives.value.get(t.id) ?? [], t.control, t.groups ?? [], !!eff.get(t.id), t.invert);
           if (st) controls[t.id] = st;
+          // Labels only: where each place is gets read again on the click,
+          // so a node moved since still lands in view.
+          spots[t.id] = focusSpots(ctlNode, t.id, t.groups ?? [], !t.hide_dot).map(({ key, label, kind, count }) => ({ key, label, kind, count }));
         }
         void drives.value;
         return h(TogglesWidget, {
           modelValue: config.value,
           nodeMode: nodeMode.value,
           controls,
+          focusSpots: spots,
+          onFocusTarget: (toggleId: string, key: string) => focusTarget(ctlNode, config.value, toggleId, key),
+          onFocusLock: (key: string) => focusLock(rootGraph(), key),
           canvasGroups: canvasGroups.value,
           editRequest: editRequest.value,
           nodeTitle: (node as { title?: string }).title ?? "",
           upstreamVars: upstreamVars.value,
           varProducers: varProducers.value,
+          lockChoices: choices.value,
+          missingLocks: missing.value,
           "onUpdate:modelValue": onUpdate,
+          onRemoveMissing: () => onUpdate(withoutMissingTargets(config.value, choices.value)),
         });
       };
     },
@@ -271,8 +313,7 @@ export function create(node: TogglesHostNode, inputName: string) {
   const host = createDomWidgetHost(node, inputName, wrapper, {
     initialValue: serializeWidgetJson(config.value),
     minHeight: 80,
-    minWidth: 300,
-    autoHeight: true,
+    sizing: { width: { min: 300, content: true }, height: "content", container: true },
     onValueRestored: (raw: string) => {
       const parsed = normalizeOuts(parseTogglesConfig(raw));
       if (JSON.stringify(parsed) === JSON.stringify(config.value)) return;
@@ -289,6 +330,36 @@ export function create(node: TogglesHostNode, inputName: string) {
   host.onCleanup(attachRowOutputs(node, host.element, inputName, isToggleOutput));
   host.onCleanup(attachFieldSockets(node as unknown as FieldSocketNode, host.element, inputName, ctlNames));
   return host;
+}
+
+/** Glide the canvas to one of a toggle's mute / bypass targets. */
+function focusTarget(node: CtlNode, cfg: TogglesConfig, toggleId: string, key: string): void {
+  const t = toggleRows(cfg).find((r) => r.id === toggleId);
+  if (!t) return;
+  const spot = focusSpots(node, t.id, t.groups ?? [], !t.hide_dot).find((s) => s.key === key);
+  if (spot) jumpToRect((spot.graph ?? node.graph) as LiteGraphLike | null | undefined, spot.rect);
+}
+
+/** Glide the canvas to a locked row (`codename|uid`) and blink it. */
+function focusLock(root: LiteGraphLike | null, key: string): void {
+  const cut = key.lastIndexOf("|");
+  if (cut < 0) return;
+  const hit = findLockContext(root, key.slice(0, cut));
+  if (hit) revealNode(hit.node, hit.graph, { uid: key.slice(cut + 1) });
+}
+
+/** Say what a lock change did when some rows could not follow it. */
+function tellLocks(o: LockOutcome): void {
+  if (o.noRun) {
+    pushToast(`${o.noRun} row${o.noRun === 1 ? " has" : "s have"} no run to lock yet. Run the workflow once, then switch the toggle on again.`, { severity: "warning", lifeMs: 8000 });
+  }
+  if (o.kept) {
+    pushToast(`${o.kept} row${o.kept === 1 ? " was" : "s were"} already locked by hand and stay${o.kept === 1 ? "s" : ""} as ${o.kept === 1 ? "it is" : "they are"}.`, { severity: "info", lifeMs: 6000 });
+  }
+}
+
+function sameChoices(a: LockChoice[], b: LockChoice[]): boolean {
+  return a.length === b.length && a.every((c, i) => c.node === b[i]?.node && c.uid === b[i]?.uid && c.label === b[i]?.label && c.wildcard === b[i]?.wildcard && c.kind === b[i]?.kind);
 }
 
 function sameWiring(a: Map<string, CtlNode[]>, b: Map<string, CtlNode[]>): boolean {

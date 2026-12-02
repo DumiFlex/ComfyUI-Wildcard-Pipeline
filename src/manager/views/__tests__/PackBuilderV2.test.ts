@@ -11,7 +11,7 @@ import {
 import type { AiConfig, AiPackItem, AiPackPlanResult } from "../../api/types";
 
 const CONFIG = {
-  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, model_size: "auto", model_size_auto: "small",
+  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, context_auto: false, model_size: "auto", model_size_auto: "small",
   key_set: false, key_from_env: false, keys_saved: [],
   presets: { ollama: { label: "Ollama", api: "ollama", local: true, needs_key: false, base_url: "" } },
 } as unknown as AiConfig;
@@ -38,7 +38,7 @@ const item = (key: string, kind: AiPackItem["kind"], name: string, extra: Partia
   source: "", target: "", use: "", library_id: "", library_type: "", ...extra,
 });
 
-const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto" } as const;
+const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto", thinking: "chat" } as const;
 
 function plan(round: number): AiPackPlanResult {
   return {

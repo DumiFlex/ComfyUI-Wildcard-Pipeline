@@ -236,12 +236,173 @@ class ModelInfoWidgetInput:
 
 
 
+@comfytype(io_type="WP_SEEDS")
+class SeedsWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_SEEDS"]``.
+
+    JSON ``{version, rows: [seed | label]}``. Parsed by
+    ``engine/seeds.py::parse_config``.
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,  # widget_type
+                None,  # force_input
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
 @comfytype(io_type="WP_TOGGLES")
 class TogglesWidgetInput:
     """Widget-only custom type — frontend binds ``getCustomWidgets["WP_TOGGLES"]``.
 
     JSON ``{version, mode, group_var, rows: [toggle | label]}``. Parsed by
     ``engine/toggles.py::parse_config``.
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,  # widget_type
+                None,  # force_input
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
+@comfytype(io_type="WP_SLIDERS")
+class SlidersWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_SLIDERS"]``.
+
+    JSON ``{version, rows: [slider | label]}``. Parsed by
+    ``engine/sliders.py::parse_config``.
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,  # widget_type
+                None,  # force_input
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
+@comfytype(io_type="WP_SLIDER_PAD")
+class SliderPadWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_SLIDER_PAD"]``.
+
+    The same JSON as WP_SLIDERS with exactly two slider rows (X, then Y)
+    plus ``pad`` looks. Parsed by ``engine/sliders.py::parse_config``.
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,  # widget_type
+                None,  # force_input
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
+@comfytype(io_type="WP_SLIDER_3D")
+class Slider3DWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_SLIDER_3D"]``.
+
+    The same JSON as WP_SLIDERS with three slider rows (X, Y, Z), then an
+    optional text-mode row (the phrase, reading the axes' variables), plus
+    ``pad`` looks. Parsed by ``engine/sliders.py::parse_config``.
     """
 
     Type = str
@@ -509,6 +670,9 @@ _CROSS_NODE_INTERNAL_KEYS = (
     # WP Toggles' on/off per toggle variable (`$name.bool`): a toggle with a
     # value writes the value, so the boolean rides here.
     "__wp_toggle_bools__",
+    # WP Slider's number per slider variable (`$name.num`): a slider in text
+    # or words mode writes that, so the number rides here.
+    "__wp_slider_nums__",
     # Loop bookkeeping from WP_ContextLoop. These reach the FIRST
     # WP_Context (direct ContextLoop child) via the payload internals,
     # but were dropped at that node's output boundary — so a SECOND,
@@ -524,6 +688,11 @@ _CROSS_NODE_INTERNAL_KEYS = (
     "__wp_loop_index__",
     "__wp_seed_override__",
     "__wp_loop_seeds__",
+    # The Loop's per-frame seed whether or not it overrides (`Seed from:
+    # Loop`), and WP Seeds' per-frame row seeds (`Seed from: <row>`); see
+    # `engine.seed_derive.resolve_context_seed`.
+    "__wp_loop_seed__",
+    "__wp_seed_rows__",
     # Sweep mode (engine/sweep.py): this frame's {uid: option_id} pins and
     # the "hold other picks" flag, carried so every Context in the chain
     # pins its own swept wildcards and holds the rest.
@@ -587,11 +756,16 @@ def build_payload(
     upstream_debug: dict[str, Any],
     seed: int,
     node_id: str = "",
+    seed_root: str = "",
 ) -> ContextPayload:
     """Construct the socket-boundary payload. Strips internals from
     `context`, but carries the cross-node-internal subset on the
     dedicated `internals` field so the next node's execute can merge
     them back into its ctx before running its own pipeline.
+
+    ``seed_root`` says what this node's chain seed was made from (``loop``,
+    ``own`` or ``row:<name>``), so WP Debug can show the seed a run depends
+    on rather than the last Context's.
 
     Trace + warnings accumulate across the chain in `debug.__wp_trace__` /
     `debug.__wp_warnings__` (cumulative-merge pattern matching the
@@ -655,7 +829,11 @@ def build_payload(
             "__wp_ref_log__": list(upstream_debug.get("__wp_ref_log__") or [])
             + (list(this_refs) if isinstance(this_refs, list) else []),
             "__wp_nodes__": list(upstream_debug.get("__wp_nodes__") or [])
-            + [{"node_id": node_id, "seed": seed}],
+            + [{
+                "node_id": node_id,
+                "seed": seed,
+                **({"from": seed_root} if seed_root else {}),
+            }],
         },
         internals=internals,
     )

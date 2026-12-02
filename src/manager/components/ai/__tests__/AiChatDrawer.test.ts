@@ -25,7 +25,7 @@ vi.mock("../../../utils/chat-image", async (orig) => ({
 }));
 
 const CONFIG = {
-  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, model_size: "auto", model_size_auto: "small",
+  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, context_auto: false, model_size: "auto", model_size_auto: "small",
   key_set: false, key_from_env: false, keys_saved: [],
   presets: { ollama: { label: "Ollama", api: "ollama", local: true, needs_key: false, base_url: "" } },
 } as unknown as AiConfig;
@@ -115,6 +115,12 @@ function makeRouter() {
   return r;
 }
 
+/** Lets the word-by-word pacing (useSmoothText) catch up. */
+async function typedOut(): Promise<void> {
+  await new Promise((r) => setTimeout(r, 400));
+  await flushPromises();
+}
+
 describe("AiChatDrawer", () => {
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -199,12 +205,20 @@ describe("AiChatDrawer", () => {
       page: { route: "dashboard" },
     });
     expect(w.get('[data-test="ai-chat-user"]').text()).toBe("make weather and more outfits");
+    // The work folds under one line once the answer is done.
+    const turn = w.get('[data-test="ai-activity-turn"]');
+    expect(turn.text()).toContain("searched once");
+    expect(turn.attributes("aria-expanded")).toBe("false");
+    expect(w.find('[data-test="ai-activity-group"]').exists()).toBe(false);
+    await turn.trigger("click");
+    const group = w.get('[data-test="ai-activity-group"]');
+    expect(group.text()).toBe("Searched once");
+    await group.trigger("click");
     expect(w.get('[data-test="ai-chat-steps"]').text()).toContain('Searched "outfit"');
-    // What it thought is folded under the steps, not shown as the answer.
-    const thought = w.get('[data-test="ai-chat-thought"] details');
-    expect(thought.find("summary").text()).toBe("Thinking");
-    expect((thought.element as HTMLDetailsElement).open).toBe(false);
-    expect(thought.text()).toContain("Look for outfits first.");
+    // What it thought is one folded line in its group, not the answer.
+    const thought = w.get('[data-test="ai-chat-thought"]');
+    expect(thought.text()).toBe("Thinking · Look for outfits first.");
+    expect(thought.get("button").attributes("aria-expanded")).toBe("false");
     const cards = w.findAll('[data-test="ai-chat-proposal"]');
     expect(cards).toHaveLength(3);
     // The third builds on the second, so it waits.
@@ -219,6 +233,10 @@ describe("AiChatDrawer", () => {
       type: "wildcard", name: "Weather", category_id: "c9",
     });
     expect(cards[0].attributes("data-status")).toBe("applied");
+    // An applied card folds to its title line; its fold button shows it again.
+    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(false);
+    await cards[0].get('[data-test="ai-chat-fold"]').trigger("click");
+    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(true);
 
     await cards[1].get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
@@ -678,25 +696,32 @@ describe("AiChatDrawer", () => {
     });
   });
 
+  /** The chip's model rows (its panel is in the page, not in the drawer). */
+  function modelRows(): HTMLElement[] {
+    return [...document.querySelectorAll<HTMLElement>('[data-test="ai-picker-model"]')];
+  }
+  const rowName = (r: HTMLElement): string => r.querySelector(".wp-ai-picker__model-name")?.textContent?.trim() ?? "";
+
   it("switches the model from the header, and says the next answer reads the chat again", async () => {
     const { w } = await mountIt();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const rows = [...document.querySelectorAll<HTMLElement>("[role='option']")];
+    const rows = modelRows();
     // Embedding models can't chat, so they aren't offered.
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["m", "big-27b"]);
+    expect(rows.map(rowName)).toEqual(["m", "big-27b"]);
     // Before any message, switching says nothing.
-    rows[1].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    rows[1].click();
     await flushPromises();
     expect(api.ai.saveConfig).toHaveBeenCalledWith({ model: "big-27b" });
     expect(w.find('[data-test="ai-chat-model-note"]').exists()).toBe(false);
     await w.get('[data-test="ai-chat-input"]').setValue("hi");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
-    await flushPromises();
-    [...document.querySelectorAll<HTMLElement>("[role='option']")][0]
-      .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    if (!modelRows().length) {
+      await w.get('[data-test="ai-chat-model"]').trigger("click");
+      await flushPromises();
+    }
+    modelRows()[0].click();
     await flushPromises();
     expect(w.get('[data-test="ai-chat-model-note"]').text()).toContain("reads this chat again");
     w.unmount();
@@ -711,14 +736,9 @@ describe("AiChatDrawer", () => {
     } as unknown as AiConfig);
     await useAiConfig().save({ provider: "anthropic", model: "claude-sonnet-5-5" });
     await flushPromises();
-    await w.get('[data-test="ai-chat-model"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const lists = document.querySelectorAll("[role='listbox']");
-    const rows = [...lists[lists.length - 1].querySelectorAll<HTMLElement>("[role='option']")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
-    // Pick one, which closes the list for the tests after this one.
-    rows[0].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    await flushPromises();
+    expect(modelRows().map(rowName)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5"]);
     w.unmount();
   });
 
@@ -783,6 +803,8 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-input"]').setValue("hi");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
+    await w.get('[data-test="ai-activity-turn"]').trigger("click");
+    await w.get('[data-test="ai-activity-group"]').trigger("click");
     expect(w.find('[data-test="ai-chat-thought"]').exists()).toBe(false);
     expect(w.get('[data-test="ai-chat-steps"]').text()).toContain('Searched "outfit"');
     ui.setChatShow("steps", false);
@@ -795,13 +817,16 @@ describe("AiChatDrawer", () => {
 
   it("changes thinking from the header", async () => {
     const { w } = await mountIt();
-    await w.get('[data-test="ai-chat-thinking"] [data-test="select-trigger"]').trigger("click");
+    await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const rows = [...document.querySelectorAll<HTMLElement>("[role='option']")];
-    expect(rows.map((r) => r.textContent?.trim())).toEqual(["Auto", "Off", "Low", "Medium", "High"]);
-    rows[4].dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    const cells = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(cells.map((c) => c.querySelector(".wp-level-strip__name")?.textContent?.trim()))
+      .toEqual(["Auto", "Off", "Low", "Med", "High"]);
+    document.querySelector<HTMLElement>('[data-test="ai-think-high"]')?.click();
     await flushPromises();
     expect(api.ai.saveConfig).toHaveBeenCalledWith({ thinking: "high" });
+    // The chip shows the level's short name.
+    expect(w.get('[data-test="ai-chat-thinking"]').text()).toContain("High");
     w.unmount();
   });
 
@@ -848,10 +873,12 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-input"]').setValue("what is in Weather?");
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
+    await typedOut();
     const live = w.get('[data-test="ai-chat-live"]');
-    expect(live.text()).toContain("Read Weather");
+    // The group being worked on names the newest thing it did.
+    expect(live.get('[data-test="ai-activity-group"]').text()).toBe("Read Weather");
     expect(live.get("strong").text()).toBe("two");
-    expect(live.get('[data-test="ai-chat-loading"]').attributes("aria-label")).toBe("Writing…");
+    expect(live.get('[data-test="ai-chat-loading"]').attributes("aria-label")).toBe("Writing the answer…");
     expect(live.get('[data-test="ai-chat-loading"]').attributes("data-tempo")).toBe("fast");
     finish({ ...RESULT, proposals: [], message: "Weather has two options." });
     await flushPromises();
@@ -875,7 +902,7 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
     const live = w.get('[data-test="ai-chat-live"]');
-    expect(live.text()).toContain("Read Weather");
+    expect(live.get('[data-test="ai-activity-group"]').text()).toBe("Read Weather");
     expect(live.text()).not.toContain("two");
     finish({ ...RESULT, proposals: [], message: "Weather has two options." });
     await flushPromises();
@@ -892,14 +919,19 @@ describe("AiChatDrawer", () => {
     vi.mocked(api.ai.chatStream).mockImplementationOnce(async (_body, onEvent) => {
       onEvent({ type: "step", n: 1 });
       onEvent({ type: "thinking" });
-      onEvent({ type: "thinking", v: "The user wants weather" });
+      onEvent({ type: "thinking", v: "The user wants weather\nso I read" });
       return new Promise<AiChatResult>((resolve) => { finish = resolve; });
     });
     const { w } = await mountIt();
     await w.get('[data-test="ai-chat-input"]').setValue("what is in Weather?");
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
-    expect(w.get('[data-test="ai-chat-live-thought"]').text()).toContain("The user wants weather");
+    await typedOut();
+    // The group's title previews the last finished line; it opens by itself
+    // while the model thinks, so the thought shows as it is written.
+    const group = w.get('[data-test="ai-activity-group"]');
+    expect(group.text()).toBe("Thinking · The user wants weather");
+    expect(w.get('[data-test="ai-chat-live-thought"]').text()).toContain("so I read");
     ui.setChatShow("typing", false);
     await flushPromises();
     expect(w.find('[data-test="ai-chat-live-thought"]').exists()).toBe(false);
@@ -1021,7 +1053,7 @@ describe("AiChatDrawer", () => {
     expect(w.get('[data-test="ai-chat-user"]').text()).toBe("make weather");
     const cards = w.findAll('[data-test="ai-chat-proposal"]');
     expect(cards[0].attributes("data-status")).toBe("applied");
-    expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("2.0k of 8.2k tokens");
+    expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("2k");
     w.unmount();
   });
 
@@ -1036,14 +1068,19 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
     const meter = w.get('[data-test="ai-chat-meter"]');
-    expect(meter.text()).toContain("~6.4k of 8.2k tokens");
+    expect(meter.text()).toContain("~6.4k");
     expect(meter.attributes("data-high")).toBeDefined();
-    expect(meter.attributes("title")).toContain("(estimated)");
-    await w.get('[data-test="ai-chat-compact"]').trigger("click");
+    expect(meter.attributes("aria-label")).toContain("78% used");
+    await meter.trigger("click");
+    await flushPromises();
+    const card = document.querySelector('[data-test="ai-usage-card"]');
+    expect(card?.textContent).toContain("78%");
+    expect(card?.textContent).toContain("~6.4k of 8.2k");
+    document.querySelector<HTMLElement>('[data-test="ai-chat-compact"]')?.click();
     await flushPromises();
     expect(api.ai.compactChat).toHaveBeenCalledWith("c1");
     expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("~2.1k");
-    expect(w.find('[data-test="ai-chat-compact"]').exists()).toBe(false);
+    expect(document.querySelector('[data-test="ai-chat-compact"]')).toBeNull();
     w.unmount();
   });
 

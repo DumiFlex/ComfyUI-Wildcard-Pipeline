@@ -1,5 +1,6 @@
 import type { ModuleEntry } from "../../widgets/_shared";
 import { currentFrame } from "../context-loop/frame-cursor";
+import { lockedText, lockStateAt, type LockState } from "./lock-cycle";
 import {
   withFrameInstance,
   effectiveEnabled as feEffectiveEnabled,
@@ -131,9 +132,20 @@ export function isInternalable(m: ModuleEntry): boolean {
   return m.type !== "constraint";
 }
 
+/** Locked at all: seed or value (the row lock's second and third state). */
 export function isLocked(m: ModuleEntry): boolean {
-  return typeof withFrameInstance(m, currentFrame.value).instance?.locked_seed === "number";
+  return lockStateAt(m, currentFrame.value) !== "off";
 }
+/** The row lock's state on the frame in view (or the base). */
+export function lockState(m: ModuleEntry): LockState {
+  return lockStateAt(m, currentFrame.value);
+}
+/** The text of the option(s) a value lock holds (an id when its option is
+ *  gone), a multi-pick row's joined by ", ". */
+export function lockedValueText(m: ModuleEntry): string {
+  return lockedText(m, withFrameInstance(m, currentFrame.value).instance);
+}
+
 export function isInternal(m: ModuleEntry): boolean {
   return !!m.instance?.internal;
 }

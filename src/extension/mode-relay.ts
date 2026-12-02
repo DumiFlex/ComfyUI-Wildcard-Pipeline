@@ -8,10 +8,13 @@
  * maps each case to Run / Mute / Bypass / Nothing (`RelayMap`, saved on
  * `node.properties.wp_relay`) and sets that mode on its targets: a WP Node
  * Group's members, or any other node it is wired into (subgraph nodes
- * reach inside, `setMode`). Only a change does it, never a workflow load.
+ * reach inside, `setMode`). Wires through a subgraph's edge are followed
+ * both ways (`originsOf`, `linkTargets`). Only a change does it, never a
+ * workflow load.
  */
 import { members, modeName, type GroupHostNode, type MemberMode } from "./node-group";
-import { MODE_ALWAYS, MODE_BYPASS, MODE_NEVER, NODE_GROUP_TYPE, originOf, setMode, type CtlNode } from "./toggle-control";
+import { MODE_ALWAYS, MODE_BYPASS, MODE_NEVER, NODE_GROUP_TYPE, linkTargets, originsOf, setMode, type CtlNode } from "./toggle-control";
+import { outputLinkIds } from "./slot-links";
 
 export const MODE_RELAY_TYPE = "WP_ModeRelay";
 export const RELAY_PROP = "wp_relay";
@@ -48,7 +51,7 @@ export interface RelayNode extends GroupHostNode {
 
 /** Nodes wired into the relay (what it watches). */
 export function watched(node: RelayNode): CtlNode[] {
-  return (node.inputs ?? []).map((i) => originOf(node, i)).filter((n): n is CtlNode => !!n && !n.isVirtualNode);
+  return (node.inputs ?? []).flatMap((i) => originsOf(node, i)).filter((n) => !n.isVirtualNode);
 }
 
 /** Nodes the relay sets: a WP Node Group stands for its members. */
@@ -57,14 +60,14 @@ export function relayTargets(node: RelayNode): CtlNode[] {
   if (!graph) return [];
   const out = new Set<CtlNode>();
   for (const output of node.outputs ?? []) {
-    for (const id of output.links ?? []) {
+    for (const id of outputLinkIds(output)) {
       const links = graph.links;
-      const link = links instanceof Map ? links.get(id) : links?.[id];
-      const target = (link as { target_id?: number | string } | undefined)?.target_id;
-      const n = target == null ? null : graph.getNodeById?.(target);
-      if (!n || n === node) continue;
-      if (n.type === NODE_GROUP_TYPE) for (const m of members(n as GroupHostNode)) out.add(m);
-      else if (!n.isVirtualNode) out.add(n);
+      const link = (links instanceof Map ? links.get(id) : links?.[id]) as { target_id?: number | string; target_slot?: number } | undefined;
+      for (const n of linkTargets(graph, link?.target_id, link?.target_slot)) {
+        if (n === node) continue;
+        if (n.type === NODE_GROUP_TYPE) for (const m of members(n as GroupHostNode)) out.add(m);
+        else if (!n.isVirtualNode) out.add(n);
+      }
     }
   }
   return [...out];

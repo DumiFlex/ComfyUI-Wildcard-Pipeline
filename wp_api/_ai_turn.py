@@ -63,6 +63,7 @@ from wp_api._ai_context import (
     _context,
     _decls,
     _final_step,
+    _fixed_parts,
     _maybe_compact,
     _more_tools,
     _open_chat,
@@ -152,6 +153,39 @@ async def _one_turn(request: web.Request, body: dict[str, Any], emit: Any) -> we
     finally:
         _BUSY.discard(chat_id)
 
+
+
+#: The usage counts an answer adds up (`spent`).
+def _answered_at() -> str:
+    """When an answer finished, UTC to the millisecond: it names the turn
+    for its rating and Delete this turn, so two answers in one second
+    still differ."""
+    now = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now * 1000) % 1000:03d}Z"
+
+
+SPENT_KEYS = ("prompt", "cached", "output", "thought")
+#: Times summed over the steps: the model calls (`ms`) and their writing
+#: (`gen_ms`); `first_ms`, the first step's time to its first token, is kept.
+TIME_KEYS = ("ms", "gen_ms")
+
+
+def add_usage(total: dict[str, Any], usage: dict[str, Any] | None,
+              calls: bool = True) -> dict[str, int]:
+    """`total` with one model step's `usage` (or another total) added:
+    prompt, cached and output tokens, and `calls` (the model steps)."""
+    out = {k: int(v) for k, v in total.items() if isinstance(v, int) and not isinstance(v, bool)}
+    for k in (*SPENT_KEYS, *TIME_KEYS, *(() if calls else ("calls",))):
+        v = (usage or {}).get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            out[k] = out.get(k, 0) + v
+    first = (usage or {}).get("first_ms")
+    if ("first_ms" not in out and isinstance(first, int) and not isinstance(first, bool)
+            and first >= 0):
+        out["first_ms"] = first
+    if calls:
+        out["calls"] = out.get("calls", 0) + 1
+    return out
 
 @dataclass
 class _Ask:
@@ -278,6 +312,8 @@ class _Turn:
     read_budget: int = 0
     last_answer: str = ""
     usage: dict[str, Any] = field(default_factory=dict)
+    #: Tokens every model step of this answer used, summed (`add_usage`).
+    spent: dict[str, int] = field(default_factory=dict)
     #: The tail blocks the user's message carried (`ai_trace.TAIL_KINDS`).
     tail_kinds: list[str] = field(default_factory=list)
     #: The tools the current step's grammar offers (None: all of the chat's).
@@ -629,7 +665,7 @@ async def _prepare(
                 text, last=step >= ai_chat.MAX_STEPS - 1, native=fmt == "native",
                 split=_splits(cfg, meta, fmt))
         new.append(ai_chatlog.results_entry(items, tail))
-    num_ctx = int(cfg.get("context_max") or ai_budget.CONTEXT_DEFAULT)
+    num_ctx = await _ai_client.context_cap(cfg)
     window = await _window(cfg, meta)
     base_prof = prof
     prof, fixed = _chat_profile(base_prof, cfg, meta, fmt, snapshot, window)
@@ -995,6 +1031,9 @@ async def _model_step(t: _Turn) -> dict[str, Any] | str | web.Response:
             # chat stays in them (earlier native steps render as JSON
             # steps, `_ai_chat.json_answer`).
             t.fmt = "json"
+            t.steps.append({"tool": "retry", "ok": True, "notice": True,
+                            "note": "Asked again in JSON steps "
+                                    "(the server didn't take tool calls)"})
             return _NEXT
         switched = meta.get("model") and meta.get("model") != cfg.get("model")
         hint = (" This chat started with another model; start a new chat to keep going "
@@ -1046,6 +1085,25 @@ def _said(t: _Turn, st: dict[str, Any], calls: list[dict[str, Any]]) -> str:
     return said
 
 
+def _stamp(t: _Turn) -> None:
+    """Mark each new step with when it ended (`at`, ms since the turn
+    started, counting earlier requests of a paused turn), so the drawer can
+    say how long each part of the work took."""
+    base = int(t.meta.get("turn_ms") or 0) if t.ask.resume else 0
+    now = base + int((time.monotonic() - t.started) * 1000)
+    for s_ in t.steps:
+        s_.setdefault("at", now)
+
+
+async def _flush_steps(t: _Turn) -> None:
+    """Stamp the new steps and send them to the drawer."""
+    _stamp(t)
+    if t.emit:
+        for s_ in t.steps[t.sent_steps:]:
+            await t.emit({"type": "tool", "step": s_})
+        t.sent_steps = len(t.steps)
+
+
 async def _step(t: _Turn) -> str | web.Response:
     """One model step and its calls; `_NEXT` or `_STOP` for the loop."""
     # The first step always runs.
@@ -1067,6 +1125,7 @@ async def _step(t: _Turn) -> str | web.Response:
     t.step += 1
     t.ran += 1
     t.usage = usage = st["usage"]
+    t.spent = add_usage(t.spent, usage)
     calls = st["calls"][:ai_chat.MAX_CALLS_PER_STEP]
     t.trace.append(ai_trace.step_record(t.step, t.offered, calls, usage,
                                         asyncio.get_running_loop().time() - started))
@@ -1087,6 +1146,7 @@ async def _step(t: _Turn) -> str | web.Response:
         # (display only: steps are never sent to the model).
         t.steps.append({"tool": "think", "note": thought.strip(), "ok": True,
                         "think": True})
+    _stamp(t)
     if t.carry and not calls:
         said = ai_chat.join_continuation(t.carry, said)
         t.carry = ""
@@ -1100,6 +1160,8 @@ async def _step(t: _Turn) -> str | web.Response:
         t.continued += 1
         t.carry = said
         t.new.append(ai_chatlog.note_entry(ai_chat.CONTINUE_NUDGE))
+        t.steps.append({"tool": "retry", "ok": True, "notice": True,
+                        "note": "The reply was cut off: asked for the rest"})
         return _NEXT
     # A message sent along with calls is usually "I'll search…": keep it
     # only as a fallback, so the answer is the step that stops calling.
@@ -1125,15 +1187,17 @@ async def _step(t: _Turn) -> str | web.Response:
     run.asked = [c for i, c in enumerate(calls) if i not in run.waiting]
     made_before = len(t.proposals)
     for at, call in enumerate(calls):
+        if t.emit and call["tool"] not in ai_chat.PAUSE_TOOLS:
+            # What it is doing now, before the result is back.
+            await t.emit({"type": "doing", "tool": call["tool"],
+                          "v": _doing(t, call)})
         await _run_call(t, run, at, call)
+        await _flush_steps(t)
     if run.repeats:
         t.trace[-1]["repeats"] = run.repeats
     if t.queue is not None and t.queue.active and not run.planned_now:
         t.queue.after_step(len(t.proposals) > made_before)
-    if t.emit:
-        for s_ in t.steps[t.sent_steps:]:
-            await t.emit({"type": "tool", "step": s_})
-        t.sent_steps = len(t.steps)
+    await _flush_steps(t)
     if calls and not said and t.split:
         # A split step's act ask can't write: after its cards, one more
         # step lets it say what it proposed (or carry on).
@@ -1273,6 +1337,11 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
                 await t.emit({"type": "reaction", "emoji": t.lib.reaction})
             return  # shown on the user's message, not as a step
         step_ = {"tool": tool, "note": ai_chat.args_note(tool, args, t.lib), "ok": True}
+        row = t.lib.get(args.get("id")) if tool == "read" else None
+        if row is not None:
+            # The item it read, so the drawer can link it.
+            step_["item"] = {"id": args["id"], "type": t.lib.kind_of(args["id"]),
+                             "name": str(row.get("name") or "")}
         card = getattr(t.lib, "last_card", None) if tool == "run_test" else None
         if card:
             # The run as a card the user can open in the Test Runner.
@@ -1281,6 +1350,19 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
         t.steps.append(step_)
     else:
         _add_card(t, run, call, args, key, out, extra)
+
+
+def _doing(t: _Turn, call: dict[str, Any]) -> str:
+    """The live line for a call about to run, from its own args."""
+    try:
+        raw = call["args"] if isinstance(call.get("args"), dict) else call.get("args_text")
+        args = ai_chat.parse_args(raw)
+    except Exception:  # noqa: BLE001 - a bad call is refused later; this is a label
+        args = {}
+    tool = str(call.get("tool") or "")
+    if tool == ai_plan.TOOL:
+        return "Planning the items"
+    return ai_chat.doing_note(tool, args if isinstance(args, dict) else {}, t.lib)
 
 
 def _plan_call(t: _Turn, run: _Calls, call: dict[str, Any]) -> None:
@@ -1796,6 +1878,7 @@ async def _close(t: _Turn) -> web.Response:
     the reply the drawer shows."""
     _end_answer(t)
     await _test_if_asked(t)
+    _stamp(t)
     _claim_notes(t)
     meta, message, proposals = t.meta, t.message, t.proposals
     meta["format"] = t.fmt
@@ -1805,10 +1888,18 @@ async def _close(t: _Turn) -> web.Response:
     # turn that paused on a page tool, a search or a question.
     took = int((time.monotonic() - t.started) * 1000)
     meta["turn_ms"] = took + (int(meta.get("turn_ms") or 0) if t.ask.resume else 0)
+    # The answer's tokens over all its model steps (the earlier requests of
+    # a paused turn too), for the Usage under the reply.
+    meta["turn_usage"] = add_usage(dict(meta.get("turn_usage") or {}) if t.ask.resume else {},
+                                   t.spent, calls=False)
     out: dict[str, Any] = {
         "message": message, "proposals": proposals, "steps": t.steps,
-        "model": t.cfg["model"], "format": t.fmt, "usage": t.usage, "tool_use": t.tool_use,
+        "model": t.cfg["model"], "format": t.fmt, "tool_use": t.tool_use,
+        # The last step's token counts (its times go in `spent`).
+        "usage": {k: v for k, v in t.usage.items() if k not in (*TIME_KEYS, "first_ms")},
         "elapsed_ms": meta["turn_ms"],
+        "spent": meta["turn_usage"],
+        "at": _answered_at(),
         # Card warnings name items too ("$coat is already set by [[id#Coat]]").
         "refs": t.lib.message_refs("\n".join([message, *(w for p_ in proposals
                                                             for w in p_.get("warnings") or [])])),
@@ -1819,12 +1910,16 @@ async def _close(t: _Turn) -> web.Response:
     if t.lib.reaction or t.lib.opening_reaction:
         # On the user's message.
         out["reaction"] = t.lib.reaction or t.lib.opening_reaction
+    # The meter, and what filled the context for this answer's usage card
+    # (the shown entry below is never rendered for the model, so it can
+    # come after).
+    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window,
+                              _fixed_parts(t.cfg, t.prof, meta, t.fmt, t.snapshot))
     # What the user saw, for reopening the chat later (the model never
     # reads it).
     t.new.append(ai_chatlog.shown_entry({k: out[k] for k in (
         "message", "proposals", "steps", "refs", "model", "pending", "format", "tool_use",
-        "elapsed_ms", "reaction") if k in out}, trace=_trace(t)))
-    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window)
+        "elapsed_ms", "spent", "at", "reaction", "context") if k in out}, trace=_trace(t)))
     chat = t.chat
     with db_session(t.request) as conn:
         repo = ChatRepository(conn)

@@ -62,7 +62,9 @@ FALLBACK_FILENAME = "wp-ai.json"
 UNLOAD_AFTER_MIN = 0
 UNLOAD_AFTER_MAX = 3600
 CONTEXT_MIN = 4096
-CONTEXT_MAX = 131072
+#: 1M: the largest window any provider offers (Claude, Gemini); local
+#: servers go to 256k and past.
+CONTEXT_MAX = 1048576
 #: "auto" reads the size from the model's name (engine/ai/budget.py).
 MODEL_SIZES = ("auto", "small", "medium", "large")
 
@@ -138,6 +140,11 @@ DEFAULTS: dict[str, Any] = {
     "model": "",
     "unload_after_s": 60,
     "context_max": 16384,
+    # Use the window the model itself reports (LM Studio / llama.cpp: what it
+    # was loaded with; Ollama: what the model was trained on, up to
+    # `AUTO_OLLAMA_CAP`; Claude and OpenRouter: what the provider lists)
+    # instead of `context_max`, which stays the fallback when nothing says.
+    "context_auto": True,
     # How the chat calls tools: "auto" (native tool calls where the server
     # says the model takes them, else the JSON step format), "native" or
     # "json".
@@ -148,6 +155,12 @@ DEFAULTS: dict[str, Any] = {
     # for that much reasoning. Fitted to what the model takes before it is
     # sent (`wp_api/_ai_thinking.py`).
     "thinking": "auto",
+    # Thinking levels set by hand for a model whose levels the server
+    # doesn't report right (Settings › AI assistant › Thinking levels):
+    # each `{level, send}`, where `send` is the request fields that level
+    # adds (`{"reasoning_effort": "low"}`, `{"chat_template_kwargs":
+    # {"enable_thinking": false}}`). Empty: the detected levels.
+    "thinking_levels": [],
     # Permissions (Settings › AI assistant › Permissions). No tool can read
     # or change these.
     "allow_delete": False,
@@ -190,8 +203,8 @@ SAMPLING: dict[str, tuple[float, float, bool]] = {
 TOOL_FORMATS = ("auto", "native", "json")
 #: Settings that follow the provider and model (see the module docstring).
 #: `RESET_ON_NEW_MODEL` start at "auto" for a model with nothing saved.
-MODEL_FIELDS = ("thinking", "model_size", "context_max", "tool_format", "sampling",
-                "choose_first", "lean_prompt")
+MODEL_FIELDS = ("thinking", "thinking_levels", "model_size", "context_max", "context_auto",
+                "tool_format", "sampling", "choose_first", "lean_prompt")
 RESET_ON_NEW_MODEL = ("thinking", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
@@ -200,8 +213,73 @@ MODELS_KEPT = 40
 #: Each model takes only some of these (Extra high and Max are Claude's,
 #: OpenAI's and OpenRouter's top levels): `wp_api/_ai_thinking.py` fits the
 #: setting to the model.
-THINKING_LEVELS = ("low", "medium", "high", "xhigh", "max")
+THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
 THINKING = ("auto", "off", "on", *THINKING_LEVELS)
+#: Most hand-set thinking levels per model, and the largest `send`.
+MAX_HAND_LEVELS = 8
+MAX_SEND_CHARS = 600
+#: Request fields a hand-set level may not set: they belong to the request
+#: itself, not to its thinking.
+_SEND_RESERVED = frozenset({
+    "model", "messages", "input", "prompt", "tools", "tool_choice", "functions",
+    "stream", "stream_options", "max_tokens", "max_completion_tokens", "max_output_tokens",
+    "response_format", "text", "n", "store", "system", "instructions", "metadata",
+})
+
+
+def thinking_levels(raw: Any, *, strict: bool = False) -> list[dict[str, Any]]:
+    """Hand-set thinking levels, checked: at most `MAX_HAND_LEVELS` rows of
+    `{level, send}`, each level once (off, on or a `THINKING_LEVELS` one),
+    `send` a JSON object of request fields (none of `_SEND_RESERVED`), at
+    most `MAX_SEND_CHARS` long; "off" alone may send nothing. `strict`
+    raises on a bad row instead of dropping it."""
+    out: list[dict[str, Any]] = []
+
+    def bad(msg: str) -> None:
+        if strict:
+            raise ConfigError(msg)
+
+    if raw in (None, ""):
+        return out
+    if not isinstance(raw, list):
+        bad("thinking_levels must be a list")
+        return out
+    for row in raw:
+        if not isinstance(row, dict):
+            bad("each thinking level needs a level and what it sends")
+            continue
+        level, send = row.get("level"), row.get("send", {})
+        if level not in ("off", "on", *THINKING_LEVELS):
+            bad("a thinking level must be off, on, minimal, low, medium, high, xhigh or max")
+            continue
+        if any(x["level"] == level for x in out):
+            bad(f"the level {level} is listed twice")
+            continue
+        if send is None:
+            send = {}
+        if not isinstance(send, dict):
+            bad(f"what {level} sends must be a JSON object")
+            continue
+        clash = sorted(k for k in send if not isinstance(k, str) or k in _SEND_RESERVED
+                       or not k or len(k) > 64)
+        if clash:
+            bad(f"{level} can't set {', '.join(map(str, clash))}: that is the request's own field")
+            continue
+        try:
+            text = json.dumps(send, sort_keys=True)
+        except (TypeError, ValueError):
+            bad(f"what {level} sends isn't plain JSON")
+            continue
+        if len(text) > MAX_SEND_CHARS:
+            bad(f"what {level} sends is longer than {MAX_SEND_CHARS} characters")
+            continue
+        if not send and level != "off":
+            bad(f"{level} needs something to send (only off may send nothing)")
+            continue
+        out.append({"level": level, "send": json.loads(text)})
+        if len(out) >= MAX_HAND_LEVELS:
+            break
+    return out
 
 #: Web search engines the user can bring (Settings › AI assistant › Web
 #: search). Off by default. SearXNG runs at the user's own address; the
@@ -313,6 +391,12 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
         return got is True
 
     raw_context = src.get("context_max", fallback.get("context_max"))
+    context_max = _clamp_int(raw_context, CONTEXT_MIN, CONTEXT_MAX, DEFAULTS["context_max"])
+    # Saved before Automatic existed: a size the user changed stays theirs,
+    # the untouched default becomes Automatic.
+    raw_auto = src.get("context_auto", fallback.get("context_auto"))
+    context_auto = raw_auto if isinstance(raw_auto, bool) \
+        else context_max == DEFAULTS["context_max"]
     raw_sampling = src.get("sampling")
     if not isinstance(raw_sampling, dict):
         got = fallback.get("sampling")
@@ -327,8 +411,12 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
             sampling[name] = got
     return {
         "thinking": pick("thinking", THINKING),
+        "thinking_levels": thinking_levels(
+            src["thinking_levels"] if "thinking_levels" in src
+            else fallback.get("thinking_levels")),
         "model_size": pick("model_size", MODEL_SIZES),
-        "context_max": _clamp_int(raw_context, CONTEXT_MIN, CONTEXT_MAX, DEFAULTS["context_max"]),
+        "context_max": context_max,
+        "context_auto": context_auto,
         "tool_format": pick("tool_format", TOOL_FORMATS),
         "sampling": sampling,
         "choose_first": flag("choose_first"),
@@ -509,9 +597,11 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "model": slot["model"],
         "unload_after_s": slot["unload_after_s"],
         "context_max": slot["context_max"],
+        "context_auto": slot["context_auto"],
         "model_size": slot["model_size"],
         "tool_format": slot["tool_format"],
         "thinking": slot["thinking"],
+        "thinking_levels": copy.deepcopy(slot["thinking_levels"]),
         "allow_delete": cfg["allow_delete"],
         "auto_apply": cfg["auto_apply"],
         "danbooru_lookup": cfg["danbooru_lookup"],
@@ -765,7 +855,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
         cfg = _read()
         for flag in ("enabled", "allow_delete", "auto_apply", "danbooru_lookup",
-                     "web_always_allow", "choose_first", "lean_prompt"):
+                     "web_always_allow", "choose_first", "lean_prompt", "context_auto"):
             if flag in patch and not isinstance(patch[flag], bool):
                 raise ConfigError(f"{flag} must be true or false")
         for flag in ("enabled", "allow_delete", "auto_apply", "danbooru_lookup",
@@ -793,7 +883,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(patch["model"], str):
                 raise ConfigError("model must be a string")
             _switch_model(slot, patch["model"].strip()[:200])
-        for flag in ("choose_first", "lean_prompt"):
+        for flag in ("choose_first", "lean_prompt", "context_auto"):
             if flag in patch:
                 slot[flag] = patch[flag]
         if "embed_model" in patch:
@@ -857,6 +947,8 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             if patch["thinking"] not in THINKING:
                 raise ConfigError("thinking must be auto, off, on, low, medium, high, xhigh or max")
             slot["thinking"] = patch["thinking"]
+        if "thinking_levels" in patch:
+            slot["thinking_levels"] = thinking_levels(patch["thinking_levels"], strict=True)
         if any(k in patch for k in MODEL_FIELDS):
             _remember_model(slot)
         if "api_key" in patch:

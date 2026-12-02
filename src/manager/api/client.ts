@@ -27,6 +27,7 @@ import type {
   AiChatResult,
   AiChatRetry,
   AiChatContext,
+  AiChatRating,
   AiChatDetail,
   AiChatEvent,
   AiChatStreamEvent,
@@ -40,6 +41,7 @@ import type {
   AiPackPlan,
   AiPackPlanRequest,
   AiPackPlanResult,
+  AiPackStreamEvent,
   AiPackRecommended,
   AiPackReview,
   AiPackSettings,
@@ -130,17 +132,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
-/** POST a chat turn with `stream: true` and read its NDJSON events. */
-async function streamChat(
-  body: object, onEvent: (event: AiChatStreamEvent) => void, signal?: AbortSignal,
-): Promise<AiChatResult> {
-  const headers: Record<string, string> = { "content-type": "application/json" };
-  const debug = startDebug("/wp/api/ai/chat", "POST");
-  if (debug) headers["X-WP-Debug"] = debug;
-  const resp = await fetch("/wp/api/ai/chat", {
-    method: "POST", body: JSON.stringify(body), signal, headers,
-  });
-  checkStartupId(resp);
+/** Read an NDJSON stream of `{type, …}` events: `done` carries the answer
+ *  (`result`), `error` fails, the rest go to `onEvent`. */
+async function readEvents<T, E>(resp: Response, onEvent: (event: E) => void): Promise<T> {
   if (!resp.ok || !resp.body) {
     let err: unknown = null;
     try { err = await resp.json(); } catch { err = null; }
@@ -150,15 +144,14 @@ async function streamChat(
   const reader = resp.body.getReader();
   const decoder = new TextDecoder();
   let buf = "";
-  // Set from inside `take`, so declared wide (TS would narrow them to null).
-  const got: { result: AiChatResult | null; failure: ApiError | null } = { result: null, failure: null };
+  const got: { result: T | null; failure: ApiError | null } = { result: null, failure: null };
   const take = (line: string): void => {
     if (!line.trim()) return;
-    let event: AiChatStreamEvent;
-    try { event = JSON.parse(line) as AiChatStreamEvent; } catch { return; }
-    if (event.type === "done") got.result = event.result;
-    else if (event.type === "error") got.failure = new ApiError(event.status, event.message);
-    else onEvent(event);
+    let event: { type?: string; result?: T; status?: number; message?: string };
+    try { event = JSON.parse(line) as typeof event; } catch { return; }
+    if (event.type === "done") got.result = event.result ?? null;
+    else if (event.type === "error") got.failure = new ApiError(event.status ?? 502, event.message ?? "something went wrong");
+    else onEvent(event as E);
   };
   for (;;) {
     const { value, done } = await reader.read();
@@ -175,6 +168,40 @@ async function streamChat(
   if (got.failure) throw got.failure;
   if (!got.result) throw new ApiError(502, "the answer stopped before it finished");
   return got.result;
+}
+
+/** An AI POST whose progress streams back (`X-WP-Stream`, `wp_api/_ai_progress.py`):
+ *  its steps, reasoning and status go to `onEvent`, then the route's JSON. */
+async function streamAi<T>(
+  path: string, body: object, onEvent: (event: AiPackStreamEvent) => void, signal?: AbortSignal,
+): Promise<T> {
+  const progress = startAiRequest(path);
+  const headers: Record<string, string> = {
+    "content-type": "application/json", "X-WP-Progress": progress, "X-WP-Stream": "1",
+  };
+  const debug = startDebug(path, "POST");
+  if (debug) headers["X-WP-Debug"] = debug;
+  try {
+    const resp = await fetch(path, { method: "POST", body: JSON.stringify(body), signal, headers });
+    checkStartupId(resp);
+    return await readEvents<T, AiPackStreamEvent>(resp, onEvent);
+  } finally {
+    endAiRequest(progress);
+  }
+}
+
+/** POST a chat turn with `stream: true` and read its NDJSON events. */
+async function streamChat(
+  body: object, onEvent: (event: AiChatStreamEvent) => void, signal?: AbortSignal,
+): Promise<AiChatResult> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const debug = startDebug("/wp/api/ai/chat", "POST");
+  if (debug) headers["X-WP-Debug"] = debug;
+  const resp = await fetch("/wp/api/ai/chat", {
+    method: "POST", body: JSON.stringify(body), signal, headers,
+  });
+  checkStartupId(resp);
+  return readEvents<AiChatResult, AiChatStreamEvent>(resp, onEvent);
 }
 
 function qs(params: Record<string, string | number | boolean | undefined>): string {
@@ -523,7 +550,7 @@ export const api = {
     },
     /** The chat server's models, or with `"embed"` the embedding server's. */
     models(of: "chat" | "embed" = "chat") {
-      return request<{ models: string[] }>("/wp/api/ai/models", {
+      return request<{ models: string[]; loaded?: string[] | null }>("/wp/api/ai/models", {
         method: "POST", body: JSON.stringify(of === "embed" ? { for: "embed" } : {}),
       });
     },
@@ -599,6 +626,12 @@ export const api = {
     vision() {
       return request<{ vision: boolean | null; model: string }>("/wp/api/ai/vision", { method: "GET" });
     },
+    /** The chosen model's own window (null when nothing says) and what the
+     *  assistant uses with the current setting. */
+    context() {
+      return request<{ detected: number | null; used: number; model: string }>(
+        "/wp/api/ai/context", { method: "GET" });
+    },
     chats(q = "") {
       return request<{ chats: AiChatSummary[] }>(`/wp/api/ai/chats${qs({ q })}`, { method: "GET" });
     },
@@ -618,14 +651,29 @@ export const api = {
         method: "DELETE",
       });
     },
+    rateAnswer(id: string, at: string, rating: AiChatRating | "") {
+      return request<{ at: string; rating: AiChatRating | "" }>(
+        `/wp/api/ai/chats/${encodeURIComponent(id)}/rating`,
+        { method: "PUT", body: JSON.stringify({ at, rating }) },
+      );
+    },
+    deleteTurn(id: string, at: string) {
+      return request<{ deleted: true }>(
+        `/wp/api/ai/chats/${encodeURIComponent(id)}/turns/${encodeURIComponent(at)}`,
+        { method: "DELETE" },
+      );
+    },
     compactChat(id: string) {
       return request<{ compacted: true; context: AiChatContext }>(
         `/wp/api/ai/chats/${encodeURIComponent(id)}/compact`, { method: "POST" },
       );
     },
-    async packPlan(body: AiPackPlanRequest, signal?: AbortSignal) {
+    /** With `onEvent`, the plan's steps and reasoning stream in while it works. */
+    async packPlan(body: AiPackPlanRequest, signal?: AbortSignal, onEvent?: (event: AiPackStreamEvent) => void) {
+      const sent = { ...(await aiRequestContext()), ...body };
+      if (onEvent) return streamAi<AiPackPlanResult>("/wp/api/ai/pack/plan", sent, onEvent, signal);
       return request<AiPackPlanResult>("/wp/api/ai/pack/plan", {
-        method: "POST", body: JSON.stringify({ ...(await aiRequestContext()), ...body }), signal,
+        method: "POST", body: JSON.stringify(sent), signal,
       });
     },
     async packItem(
@@ -645,9 +693,14 @@ export const api = {
         method: "POST", body: JSON.stringify(body), signal,
       });
     },
-    async packChange(body: { plan: AiPackPlan; key?: string; instruction: string; request?: string }, signal?: AbortSignal) {
+    async packChange(
+      body: { plan: AiPackPlan; key?: string; instruction: string; request?: string },
+      signal?: AbortSignal, onEvent?: (event: AiPackStreamEvent) => void,
+    ) {
+      const sent = { ...(await aiRequestContext()), ...body };
+      if (onEvent) return streamAi<AiPackChangeResult>("/wp/api/ai/pack/change", sent, onEvent, signal);
       return request<AiPackChangeResult>("/wp/api/ai/pack/change", {
-        method: "POST", body: JSON.stringify({ ...(await aiRequestContext()), ...body }), signal,
+        method: "POST", body: JSON.stringify(sent), signal,
       });
     },
     /** What reference images added to a graph plan add to it (one narrow call). */

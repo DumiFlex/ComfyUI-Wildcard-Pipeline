@@ -11,8 +11,9 @@
  * - Zoom shows only the picture, at real zoom levels (WpImageZoom). The level
  *   and spot carry over when ←/→ step, so a series is checked in one place.
  * The pick count and the Keep buttons stay in the footer in every mode.
- * Closing (Escape / clicking outside) steps back a mode, then only minimises
- * it: the run keeps waiting until one of the three answers is sent.
+ * Escape (or clicking outside) steps back a mode, then tucks the picker away;
+ * the × tucks it away at once. Either way the run keeps waiting until one of
+ * the three answers is sent.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Modal from "@/kit/Modal.vue";
@@ -27,19 +28,24 @@ import PickerTile from "./PickerTile.vue";
 import SweepGrid from "./SweepGrid.vue";
 import { pickKey, viewUrl, type Pick, type PickAnswer, type PickEdits, type ImageRef } from "./types";
 import type { WaitingRequest } from "../../extension/image-filter";
-import { draftPicks, saveDraftPicks, secondsLeft } from "../../extension/image-filter";
+import { ADD_TIME_MINUTES, draftPicks, extendTime, saveDraftPicks, secondsLeft } from "../../extension/image-filter";
 import type { LiteGraphLike } from "../../extension/graph";
 import { editLoopConfig } from "../../widgets/context_loop";
 import { pushToast } from "../shared/toast-store";
 import { defaultGridLayout, findLoop, frameParts, loopEdit, sweepGrid, type GridLayout } from "./picker-loop";
 import {
-  draftEdits, dropDraftEdits, editsFor, fitTileSize, isRefined, readModePref, readTilePref, saveDraftEdits,
+  draftEdits, dropDraftEdits, editsFor, fitTileSize, isRefined, readFlagPref, readModePref, readTilePref, saveDraftEdits, writeFlagPref,
   MAX_LABEL, TILE_PX, withLabel, withMask, withText, writeModePref, writeTilePref, type PickerMode, type TileSize,
 } from "./picker-state";
 import { axisHueAt } from "../shared/axis-color";
-import { frameValues, promptRuns, valuesText } from "./picker-details";
+import { cellAspect, containSize, mixedSizes, sizeText, type Size } from "./picker-sizes";
+import { filterValues, frameValues, promptRuns, valueDiff, valuesText } from "./picker-details";
 import Button from "@/kit/Button.vue";
 import WpTabs, { type TabItem } from "@/kit/WpTabs.vue";
+import SearchInput from "@/kit/SearchInput.vue";
+import DropdownMenu from "@/kit/DropdownMenu.vue";
+import type { ContextMenuEntry } from "@/kit/ContextMenu.vue";
+import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 
 const props = withDefaults(
@@ -92,6 +98,40 @@ function toggleFrames(list: readonly number[]): void {
   }
   picked.value = next;
 }
+/** The image at position `image` in every frame that has one. */
+function imageKeys(image: number): string[] {
+  return frames.value.flatMap((imgs, f) => (image < imgs.length ? [pickKey(f, image)] : []));
+}
+function allPicked(keys: readonly string[]): boolean {
+  return keys.length > 0 && keys.every((k) => picked.value.has(k));
+}
+/** Pick image N of every frame (the same seed slot of each), or clear them when all are picked. */
+function toggleImageEverywhere(image: number): void {
+  const keys = imageKeys(image);
+  if (!keys.length) return;
+  const off = allPicked(keys);
+  const next = new Set(picked.value);
+  for (const k of keys) {
+    if (off) next.delete(k);
+    else next.add(k);
+  }
+  picked.value = next;
+}
+/** The most images any frame has; "image N in every frame" needs 2+ frames with 2+ images. */
+const mostImages = computed(() => Math.max(0, ...frames.value.map((imgs) => imgs.length)));
+const canPickAcross = computed(() => multiFrame.value && mostImages.value > 1);
+const acrossItems = computed<ContextMenuEntry[]>(() => Array.from({ length: mostImages.value }, (_, i) => ({
+  label: `Image ${i + 1}`,
+  subtitle: allPicked(imageKeys(i)) ? "Picked in every frame: clear" : `In ${imageKeys(i).length} frames`,
+  checked: allPicked(imageKeys(i)),
+  onSelect: () => toggleImageEverywhere(i),
+})));
+
+/** Grid shows only the picks (remembered). */
+const pickedOnly = ref(readFlagPref("picked-only"));
+watch(pickedOnly, (on) => writeFlagPref("picked-only", on));
+/** With nothing picked yet the switch waits, so a new run never opens on an empty grid. */
+const onlyPicks = computed(() => pickedOnly.value && picked.value.size > 0);
 function toggleAll(): void {
   picked.value = picked.value.size === total.value ? new Set() : new Set(cells.value.map((c) => c.key));
 }
@@ -211,7 +251,6 @@ const tableTile = computed(() => (tile.value === "s" || tile.value === "l" ? TIL
 
 const body = ref<HTMLElement | null>(null);
 const bodySize = ref({ width: 0, height: 0 });
-const aspect = ref(1);
 let observer: ResizeObserver | null = null;
 watch(body, (el) => {
   observer?.disconnect();
@@ -222,22 +261,56 @@ watch(body, (el) => {
   observer.observe(el);
 });
 onBeforeUnmount(() => observer?.disconnect());
-watch(() => frames.value[0]?.[0], (first) => {
-  if (!first || typeof Image === "undefined") return;
-  const img = new Image();
-  img.onload = () => { if (img.naturalWidth) aspect.value = img.naturalHeight / img.naturalWidth; };
-  img.src = viewUrl(first);
+
+/* ── picture sizes: a run may mix them ────────────────────────────────── */
+
+/** Each picture's natural size: sent by the node, else read once it loads. */
+const natural = ref<Record<string, Size>>({});
+function noteSize(key: string, width: number, height: number): void {
+  const had = natural.value[key];
+  if (width > 0 && height > 0 && (had?.width !== width || had?.height !== height)) {
+    natural.value = { ...natural.value, [key]: { width, height } };
+  }
+}
+watch(cells, (list) => {
+  const known: Record<string, Size> = {};
+  const probe: Cell[] = [];
+  for (const c of list) {
+    if (c.ref.width && c.ref.height) known[c.key] = { width: c.ref.width, height: c.ref.height };
+    else probe.push(c);
+  }
+  natural.value = known;
+  // An older node sends no sizes: read them from the pictures (the tiles load them anyway).
+  if (typeof Image === "undefined") return;
+  for (const c of probe) {
+    const img = new Image();
+    img.onload = () => noteSize(c.key, img.naturalWidth, img.naturalHeight);
+    img.src = viewUrl(c.ref);
+  }
 }, { immediate: true });
-const tileStyle = computed(() => {
+const sizeList = computed(() => cells.value.map((c) => natural.value[c.key]));
+/** The one cell shape Grid and the strips lay every picture into. */
+const aspect = computed(() => cellAspect(sizeList.value));
+/** The run mixes sizes: tiles say each picture's size. */
+const mixed = computed(() => mixedSizes(sizeList.value));
+function sizeMark(key: string, tilePx: number): string {
+  return mixed.value && tilePx >= 110 ? sizeText(natural.value[key]) : "";
+}
+/** Fit: the largest tile that shows every picture without scrolling. */
+const fitPx = computed(() => {
   const card = multiFrame.value;
-  if (tile.value !== "fit") return { "--wp-ifp-tile": `${TILE_PX[tile.value][card ? "frame" : "flat"]}px` };
-  const size = fitTileSize(total.value, aspect.value, {
-    // A card adds padding, border and its label; tiles add a 2px border.
-    // Leave a few px of slack so rounding never wraps a row.
-    ...bodySize.value, gap: 10, extraW: card ? 26 : 8, extraH: card ? 42 : 8,
+  // Each tile adds its 2px border and the label line under it; a frame card
+  // its padding, border, head row and the gaps; tiles sit in a row in it.
+  // Leave a few px of slack so rounding never wraps a row.
+  const perCell = card ? Math.max(1, ...frames.value.map((f) => f.length)) : 1;
+  return fitTileSize(card ? frames.value.length : total.value, aspect.value, {
+    ...bodySize.value, gap: 10, perCell, innerGap: 6,
+    extraW: (card ? 18 : 2) + perCell * 4, extraH: card ? 72 : 32,
   });
-  return { "--wp-ifp-tile": `${size}px` };
 });
+/** The grid's tile size in px (the long side of a cell). */
+const tilePx = computed(() => (tile.value === "fit" ? fitPx.value : TILE_PX[tile.value][multiFrame.value ? "frame" : "flat"]));
+const tileStyle = computed(() => ({ "--wp-ifp-tile": `${tilePx.value}px` }));
 const isFit = computed(() => mode.value === "grid" && tile.value === "fit" && !showTable.value);
 
 /* ── detail: compare, values, refine ──────────────────────────────────── */
@@ -292,16 +365,81 @@ function togglePaint(): void {
   if (painting.value) comparePin.value = null;
 }
 
-/** Natural sizes of the images shown so far, for the "1024 × 1024" line. */
-const sizes = ref<Record<string, string>>({});
 function onDetailLoad(key: string, ev: Event): void {
   const img = ev.target as HTMLImageElement;
-  if (img.naturalWidth) sizes.value = { ...sizes.value, [key]: `${img.naturalWidth} × ${img.naturalHeight}` };
+  noteSize(key, img.naturalWidth, img.naturalHeight);
 }
+
+/** Detail scales every picture to fill the same stage (up or down), so
+ *  stepping between sizes never moves the arrows or the strip, and the
+ *  box is known before the picture loads. */
+const figEl = ref<HTMLElement | null>(null);
+const figBox = ref<Size>({ width: 0, height: 0 });
+let figObserver: ResizeObserver | null = null;
+watch(figEl, (el) => {
+  figObserver?.disconnect();
+  if (!el || typeof ResizeObserver === "undefined") return;
+  figObserver = new ResizeObserver(() => { figBox.value = { width: el.clientWidth, height: el.clientHeight }; });
+  figObserver.observe(el);
+});
+onBeforeUnmount(() => figObserver?.disconnect());
+/** The clear space beside the picture steps: its left half to the previous
+ *  image, its right half to the next (the arrows and ←/→ do the same). */
+const figSide = ref<-1 | 0 | 1>(0);
+function sideOf(ev: MouseEvent): -1 | 0 | 1 {
+  const el = figEl.value;
+  if (!el || ev.target !== el || painting.value || total.value < 2) return 0;
+  const r = el.getBoundingClientRect();
+  return ev.clientX < r.left + r.width / 2 ? -1 : 1;
+}
+function onFigMove(ev: MouseEvent): void {
+  figSide.value = sideOf(ev);
+}
+function onFigClick(ev: MouseEvent): void {
+  const side = sideOf(ev);
+  if (side) step(side);
+}
+/** Wheel steps images in Detail: one notch (or a trackpad swipe's worth) is one image. */
+const WHEEL_STEP = 60;
+const WHEEL_REST_MS = 140;
+let wheelSum = 0;
+let wheelAt = 0;
+function onDetailWheel(ev: WheelEvent): void {
+  if (painting.value || total.value < 2) return;
+  ev.preventDefault();
+  const delta = Math.abs(ev.deltaY) >= Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+  const px = ev.deltaMode === 1 ? delta * 20 : ev.deltaMode === 2 ? delta * 400 : delta;
+  const t = ev.timeStamp || Date.now();
+  if (t - wheelAt > WHEEL_REST_MS) wheelSum = 0;
+  wheelAt = t;
+  wheelSum += px;
+  if (Math.abs(wheelSum) < WHEEL_STEP) return;
+  step(wheelSum > 0 ? 1 : -1);
+  wheelSum = 0;
+}
+/** The picture's box in Detail (its 3px border included), or nothing until its size is known. */
+const detailStyle = computed((): Record<string, string> => {
+  const size = cell.value ? natural.value[cell.value.key] : undefined;
+  if (!size || figBox.value.width <= 0) return {};
+  const fit = containSize(size, { width: figBox.value.width - 6, height: figBox.value.height - 6 });
+  if (fit.width <= 0) return {};
+  return { "--wp-ifp-pic-w": `${fit.width}px`, "--wp-ifp-pic-h": `${fit.height}px` };
+});
 
 const label = computed(() => (cell.value ? labels.value[cell.value.frame] : undefined));
 const values = computed(() => frameValues(label.value, axes.value));
 const valuesCopy = computed(() => valuesText(values.value, label.value?.seed));
+/** Values search and the "hide on/off switches" box (remembered). */
+const valuesQuery = ref("");
+const hideSwitches = ref(readFlagPref("hide-switches"));
+watch(hideSwitches, (on) => writeFlagPref("hide-switches", on));
+const shownValues = computed(() => filterValues(values.value, valuesQuery.value, hideSwitches.value));
+/** Comparing: the values that differ between the pinned image (left) and this one (right). */
+const compareDiff = computed(() => {
+  const pin = compareCell.value;
+  if (!pin) return null;
+  return valueDiff(frameValues(labels.value[pin.frame], axes.value), values.value);
+});
 const editingPositive = ref(false);
 watch(current, () => { editingPositive.value = false; });
 const positiveRuns = computed(() => promptRuns(textValue("positive"), values.value));
@@ -326,7 +464,7 @@ function valueHue(axis: number, name?: string): Record<string, string> {
 
 type SideTab = "values" | "prompt" | "mask";
 const sideTabs = computed<TabItem<SideTab>[]>(() => [
-  ...(values.value.length ? [{ id: "values" as const, label: "Values", count: values.value.length }] : []),
+  ...(values.value.length ? [{ id: "values" as const, label: "Values", count: compareDiff.value ? `${compareDiff.value.length} differ` : values.value.length }] : []),
   { id: "prompt", label: "Prompt", count: isEdited("positive") || isEdited("negative") ? "edited" : undefined },
   { id: "mask", label: "Mask", count: maskValue.value ? "painted" : undefined },
 ]);
@@ -460,6 +598,12 @@ const leftLabel = computed(() => {
   const s = String(left.value % 60).padStart(2, "0");
   return `${m}:${s} left`;
 });
+/** "Add time" presets on the countdown; the node reads the new total on its next poll. */
+const addTimeItems = computed<ContextMenuEntry[]>(() => ADD_TIME_MINUTES.map((m) => ({
+  label: `+${m} min`,
+  icon: "pi-clock",
+  onSelect: () => { void extendTime(props.request.token, m * 60); },
+})));
 
 /* ── answers + keys ───────────────────────────────────────────────────── */
 
@@ -482,6 +626,12 @@ function keepAll(): void {
 }
 function stop(): void {
   finish({ action: "stop" });
+}
+
+function onModalClose(reason: "button" | "escape" | "backdrop"): void {
+  // The × hides the picker from any mode; Escape and outside clicks step back first.
+  if (reason === "button") emit("minimize");
+  else onClose();
 }
 
 function onClose(): void {
@@ -544,19 +694,19 @@ function indexOf(frame: number, image: number): number {
 
 const subLine = computed(() => {
   if (mode.value === "grid") return "Click or Space picks · double-click or a frame's border opens Detail · Enter keeps the picks";
-  if (mode.value === "detail") return "←/→ next image · P picks · C compares · M paints a mask · Esc back to Grid";
-  return "Drag to move · scroll to zoom · ←/→ keeps the spot on the next image · Esc back";
+  if (mode.value === "detail") return "←/→ or the wheel: next image · P picks · C compares · M paints a mask · Esc back to Grid";
+  return "The whole window · drag to move · scroll to zoom · ←/→, Shift+scroll or a click beside the picture: next image · Esc back";
 });
 </script>
 
 <template>
   <Modal
     :open="true"
-    size="full"
+    :size="mode === 'zoom' ? 'screen' : 'full'"
     flush
     accent="var(--wp-accent)"
     icon="filter"
-    @update:open="(v: boolean) => { if (!v) onClose(); }"
+    @close="onModalClose"
     @keydown="onKey"
   >
     <template #header="{ titleId }">
@@ -581,7 +731,6 @@ const subLine = computed(() => {
         :disabled="!total"
         @update:model-value="(m) => setMode(m)"
       />
-      <Button size="sm" variant="ghost" icon="pi-minus" aria-label="Hide for now (the run keeps waiting)" data-test="image-filter-minimize" @click="emit('minimize')" />
     </template>
     <div ref="pickerEl" class="wp-ifp" :class="[`is-${mode}`, { 'is-fit': isFit }]" data-test="image-filter-picker" :data-mode="mode" tabindex="-1">
 
@@ -590,6 +739,12 @@ const subLine = computed(() => {
         <div v-if="!showTable" class="wp-ifp__tools">
           <span class="wp-ifp__tool-label">Tile size</span>
           <WpSegmented v-model="tile" :options="TILE_OPTIONS" size="sm" aria-label="Tile size" test-prefix="image-filter-tile-size" />
+          <Checkbox v-model="pickedOnly" size="sm" label="Picked only" data-test="image-filter-picked-only" />
+          <DropdownMenu v-if="canPickAcross" :items="acrossItems" label="Pick an image in every frame" placement="bottom-start">
+            <template #trigger="{ props: triggerProps }">
+              <Button v-bind="triggerProps" size="sm" variant="ghost" icon="pi-clone" icon-right="pi-chevron-down" hint="Pick the same image (1st, 2nd …) in every frame" data-test="image-filter-pick-across">Same in every frame</Button>
+            </template>
+          </DropdownMenu>
           <template v-if="grid">
             <span class="wp-ifp__tool-label">Layout</span>
             <WpSegmented v-model="arrange" :options="ARRANGE_OPTIONS" size="sm" aria-label="Layout" test-prefix="image-filter-view" />
@@ -606,6 +761,9 @@ const subLine = computed(() => {
             :edits="edits"
             :tooltip="frameTooltip"
             :tile="tableTile"
+            :aspect="aspect"
+            :size-of="(key: string, px: number) => sizeMark(key, px)"
+            :picked-only="onlyPicks"
             @toggle="toggle"
             @toggle-frames="toggleFrames"
             @zoom="(f, i) => setMode('detail', indexOf(f, i))"
@@ -614,6 +772,12 @@ const subLine = computed(() => {
             <template #tools>
               <span class="wp-ifp__tool-label">Tile size</span>
               <WpSegmented v-model="tile" :options="TILE_OPTIONS" size="sm" aria-label="Tile size" test-prefix="image-filter-tile-size" />
+              <Checkbox v-model="pickedOnly" size="sm" label="Picked only" data-test="image-filter-picked-only" />
+              <DropdownMenu v-if="canPickAcross" :items="acrossItems" label="Pick an image in every frame" placement="bottom-start">
+                <template #trigger="{ props: triggerProps }">
+                  <Button v-bind="triggerProps" size="sm" variant="ghost" icon="pi-clone" icon-right="pi-chevron-down" hint="Pick the same image (1st, 2nd …) in every frame" data-test="image-filter-pick-across">Same in every frame</Button>
+                </template>
+              </DropdownMenu>
               <span class="wp-ifp__tool-label">Layout</span>
               <WpSegmented v-model="arrange" :options="ARRANGE_OPTIONS" size="sm" aria-label="Layout" test-prefix="image-filter-view" />
             </template>
@@ -623,6 +787,7 @@ const subLine = computed(() => {
         <div v-else ref="body" class="wp-ifp__body" :class="{ 'is-flat': !multiFrame, 'is-fit': isFit }" data-test="image-filter-frames">
           <section
             v-for="(imgs, f) in frames"
+            v-show="!onlyPicks || pickedIn(f)"
             :key="f"
             class="wp-ifp__frame"
             :class="{ 'is-flat': !multiFrame }"
@@ -649,13 +814,15 @@ const subLine = computed(() => {
               </template>
             </div>
             <div class="wp-ifp__tiles">
-              <div v-for="(img, i) in imgs" :key="i" class="wp-ifp__tile-cell">
+              <div v-for="(img, i) in imgs" v-show="!onlyPicks || picked.has(pickKey(f, i))" :key="i" class="wp-ifp__tile-cell">
                 <PickerTile
                   :src="viewUrl(img)"
                   :picked="picked.has(pickKey(f, i))"
                   :index="imgs.length > 1 || !multiFrame ? i + 1 : 0"
                   :edited="isEditedCell(pickKey(f, i))"
                   :masked="isMaskedCell(pickKey(f, i))"
+                  :aspect="aspect"
+                  :size="sizeMark(pickKey(f, i), tilePx)"
                   :test-id="`image-filter-tile-${f}-${i}`"
                   @toggle="toggle(pickKey(f, i))"
                   @zoom="setMode('detail', indexOf(f, i))"
@@ -681,9 +848,20 @@ const subLine = computed(() => {
       <!-- Detail -->
       <div v-else-if="mode === 'detail' && cell" class="wp-ifp__detail" data-test="image-filter-detail">
         <div class="wp-ifp__stage">
-          <div class="wp-ifp__view">
-            <Button size="sm" variant="ghost" icon="pi-chevron-left" aria-label="Previous image" kbd="←" data-test="image-filter-prev" @click="step(-1)" />
-            <figure class="wp-ifp__fig">
+          <div class="wp-ifp__view" data-test="image-filter-view" @wheel="onDetailWheel">
+            <Button size="sm" variant="ghost" icon="pi-chevron-left" aria-label="Previous image" kbd="←" :class="{ 'is-hinted': figSide === -1 }" data-test="image-filter-prev" @click="step(-1)" />
+            <!-- The arrows and ←/→ are the keyboard way; this is a bigger mouse target for them. -->
+            <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions, vuejs-accessibility/mouse-events-have-key-events -->
+            <figure
+              ref="figEl"
+              class="wp-ifp__fig"
+              :class="{ 'is-prev': figSide === -1, 'is-next': figSide === 1 }"
+              :style="detailStyle"
+              data-test="image-filter-fig"
+              @mousemove="onFigMove"
+              @mouseleave="figSide = 0"
+              @click="onFigClick"
+            >
               <MaskPainter
                 v-if="painting"
                 ref="painter"
@@ -722,7 +900,7 @@ const subLine = computed(() => {
                 @dblclick="setMode('zoom')"
               >
             </figure>
-            <Button size="sm" variant="ghost" icon="pi-chevron-right" aria-label="Next image" kbd="→" data-test="image-filter-next" @click="step(1)" />
+            <Button size="sm" variant="ghost" icon="pi-chevron-right" aria-label="Next image" kbd="→" :class="{ 'is-hinted': figSide === 1 }" data-test="image-filter-next" @click="step(1)" />
           </div>
           <div v-if="total > 1" class="wp-ifp__strip" :class="{ 'is-grouped': multiFrame }" role="list" aria-label="All images" data-test="image-filter-strip">
             <div
@@ -744,6 +922,7 @@ const subLine = computed(() => {
               :index="0"
               :edited="isEditedCell(c.key)"
               :masked="isMaskedCell(c.key)"
+              :aspect="aspect"
               :class="{ 'is-current': ci === current }"
               :aria-current="ci === current || undefined"
               :test-id="`image-filter-strip-${c.frame}-${c.image}`"
@@ -772,7 +951,7 @@ const subLine = computed(() => {
               />
             </div>
             <div class="wp-ifp__side-meta" data-test="image-filter-meta">
-              <span v-if="sizes[cell.key]">{{ sizes[cell.key] }}</span>
+              <span v-if="natural[cell.key]">{{ sizeText(natural[cell.key]) }}</span>
               <span v-if="typeof label?.seed === 'number'">seed {{ label.seed }}</span>
               <span class="wp-ifp__pos">{{ current + 1 }} / {{ total }}</span>
             </div>
@@ -789,6 +968,15 @@ const subLine = computed(() => {
               @click="pickCurrent"
             >{{ isPicked ? "Picked" : "Pick" }}</Button>
             <Button
+              v-if="canPickAcross && imageKeys(cell.image).length > 1"
+              size="sm"
+              icon="pi-clone"
+              :pressed="allPicked(imageKeys(cell.image))"
+              :hint="allPicked(imageKeys(cell.image)) ? `Leave out image ${cell.image + 1} of every frame` : `Pick image ${cell.image + 1} of every frame, like this one`"
+              data-test="image-filter-pick-across-detail"
+              @click="cell && toggleImageEverywhere(cell.image)"
+            >Image {{ cell.image + 1 }} in every frame</Button>
+            <Button
               v-if="total > 1"
               size="sm"
               :variant="comparePin !== null ? 'secondary' : 'ghost'"
@@ -804,20 +992,40 @@ const subLine = computed(() => {
           <WpTabs v-model="sideTab" :tabs="sideTabs" size="sm" aria-label="Image details" test-prefix="image-filter-tab" />
 
           <section v-if="sideTab === 'values' && values.length" class="wp-ifp__section" data-test="image-filter-details">
-            <div v-if="values.length" class="wp-ifp__field-head">
-              <span class="wp-ifp__hint">Each colour is the one its words have in the prompt.</span>
-              <span class="wp-ifp__spacer" />
+            <div v-if="compareDiff && compareCell" class="wp-ifp__diff" data-test="image-filter-diff">
+              <div class="wp-ifp__field-head">
+                <span>Differs from {{ cellName(compareCell) }}</span>
+              </div>
+              <p v-if="!compareDiff.length" class="wp-ifp__hint">Every value is the same; only the seed or the noise differs.</p>
+              <div v-for="d in compareDiff" :key="d.name" class="wp-ifp__value is-diff">
+                <span v-tooltip="`$${d.name}`" class="wp-ifp__value-name" :class="{ 'is-swept': d.axis >= 0 }" :style="valueHue(d.axis, d.name)"><i class="wp-ifp__swatch" aria-hidden="true" />${{ d.name }}</span>
+                <span class="wp-ifp__value-text">
+                  <span v-tooltip="d.left || '(not set)'" class="wp-ifp__diff-old">{{ d.left || "—" }}</span>
+                  <i class="pi pi-arrow-right wp-ifp__diff-arrow" aria-hidden="true" />
+                  <span v-tooltip="d.right || '(not set)'">{{ d.right || "—" }}</span>
+                </span>
+              </div>
+            </div>
+            <div class="wp-ifp__field-head">
+              <SearchInput v-model="valuesQuery" size="sm" placeholder="Find a value" aria-label="Find a value" class="wp-ifp__values-find" data-test="image-filter-values-find" />
               <CopyButton :text="valuesCopy" label="Copy values" size="sm" />
             </div>
-            <div v-if="values.length" class="wp-ifp__values" data-test="image-filter-values">
-              <div v-for="r in values" :key="r.name" class="wp-ifp__value">
+            <div class="wp-ifp__field-head">
+              <Checkbox v-model="hideSwitches" size="sm" label="Hide on/off switches" data-test="image-filter-hide-switches" />
+              <span class="wp-ifp__spacer" />
+              <span class="wp-ifp__hint">{{ shownValues.length }} of {{ values.length }}</span>
+            </div>
+            <div class="wp-ifp__values" data-test="image-filter-values">
+              <div v-for="r in shownValues" :key="r.name" class="wp-ifp__value">
                 <span v-tooltip="`$${r.name}`" class="wp-ifp__value-name" :class="{ 'is-swept': r.axis >= 0 }" :style="valueHue(r.axis, r.name)"><i class="wp-ifp__swatch" aria-hidden="true" />${{ r.name }}</span>
                 <span v-tooltip="r.value" class="wp-ifp__value-text">{{ r.value }}</span>
               </div>
+              <p v-if="!shownValues.length" class="wp-ifp__hint">No value matches.</p>
               <div v-if="typeof label?.seed === 'number'" class="wp-ifp__value">
                 <span class="wp-ifp__value-name">seed</span><span class="wp-ifp__value-text">{{ label.seed }}</span>
               </div>
             </div>
+            <p class="wp-ifp__hint">Each colour is the one its words have in the prompt.</p>
           </section>
 
           <template v-if="sideTab === 'prompt'">
@@ -934,14 +1142,13 @@ const subLine = computed(() => {
           :alt="cellName(compareCell ?? cell)"
           :second="compareCell ? viewUrl(cell.ref) : null"
           :second-alt="cellName(cell)"
-          :hint="compareCell ? 'Both sides move together · ←/→ changes the right one · C stops comparing' : 'Drag to move · scroll to zoom · C compares · F fullscreen · Esc back'"
+          :hint="compareCell ? 'Both sides move together · ←/→ changes the right one · C stops comparing' : 'Drag to move · scroll to zoom · Shift+scroll or click beside: next · C compares · F fullscreen'"
           fullscreen
           minimap
           autohide
+          steppable
+          @step="step"
         >
-          <template #bar-start>
-            <Button size="sm" variant="ghost" icon="pi-chevron-left" aria-label="Previous image" kbd="←" data-test="image-filter-prev" @click="step(-1)" />
-          </template>
           <template #bar-end>
             <Button
               size="sm"
@@ -962,13 +1169,13 @@ const subLine = computed(() => {
               data-test="image-filter-pick"
               @click="pickCurrent"
             >{{ isPicked ? "Picked" : "Pick" }}</Button>
-            <Button size="sm" variant="ghost" icon="pi-chevron-right" aria-label="Next image" kbd="→" data-test="image-filter-next" @click="step(1)" />
           </template>
           <template #first>
             <span class="wp-ifp__zoom-cap" data-test="image-filter-zoom-cap">
               <template v-if="compareCell">{{ cellName(compareCell) }} · pinned</template>
               <template v-else>{{ cellName(cell) }} · {{ current + 1 }} / {{ total }}</template>
               <span v-if="picked.has((compareCell ?? cell).key)" class="wp-ifp__zoom-picked" data-test="image-filter-zoom-picked"><i class="pi pi-check" aria-hidden="true" /> Picked</span>
+              <span v-if="leftLabel" class="wp-ifp__zoom-left" :class="{ 'is-low': (left ?? 99) <= 30 }" data-test="image-filter-zoom-left"><i class="pi pi-clock" aria-hidden="true" /> {{ leftLabel }}</span>
             </span>
           </template>
           <template #second>
@@ -990,6 +1197,7 @@ const subLine = computed(() => {
                   :index="0"
                   :edited="isEditedCell(c.key)"
                   :masked="isMaskedCell(c.key)"
+                  :aspect="aspect"
                   :class="{ 'is-current': c.key === cell.key }"
                   :aria-current="c.key === cell.key || undefined"
                   :test-id="`image-filter-full-thumb-${c.image}`"
@@ -998,6 +1206,17 @@ const subLine = computed(() => {
               </div>
               <span class="wp-ifp__full-sep" aria-hidden="true" />
             </template>
+            <span class="wp-ifp__full-count" data-test="image-filter-full-pos"><strong>{{ current + 1 }}</strong> / {{ total }}</span>
+            <Button
+              size="sm"
+              :variant="isPicked ? 'primary' : 'secondary'"
+              :icon="isPicked ? 'pi-check' : 'pi-circle'"
+              kbd="P"
+              :aria-pressed="isPicked"
+              data-test="image-filter-full-pick"
+              @click="pickCurrent"
+            >{{ isPicked ? "Picked" : "Pick" }}</Button>
+            <span class="wp-ifp__full-sep" aria-hidden="true" />
             <span class="wp-ifp__full-count"><strong>{{ pickedList.length }}</strong> of {{ total }} picked</span>
             <Button size="sm" variant="primary" kbd="Enter" :disabled="pickedList.length === 0" data-test="image-filter-full-keep" @click="keepPicked">{{ pickedList.length ? `Keep ${pickedList.length} picked` : "Keep picked" }}</Button>
           </template>
@@ -1009,7 +1228,11 @@ const subLine = computed(() => {
       <div class="wp-ifp__status" data-test="image-filter-status">
         <span><strong>{{ pickedList.length }}</strong> of {{ total }} picked<template v-if="multiFrame"> from {{ pickedFrames }} {{ pickedFrames === 1 ? "frame" : "frames" }}</template></span>
         <span v-if="editCount" class="wp-ifp__edits">{{ editCount }} refined</span>
-        <span v-if="leftLabel" class="wp-ifp__left" :class="{ 'is-low': (left ?? 99) <= 30 }">{{ leftLabel }}</span>
+        <DropdownMenu v-if="leftLabel" :items="addTimeItems" label="Add time" placement="top-start">
+          <template #trigger="{ props: triggerProps }">
+            <Button v-bind="triggerProps" size="sm" variant="ghost" icon-right="pi-chevron-up" hint="Add time before the node gives up waiting" class="wp-ifp__left" :class="{ 'is-low': (left ?? 99) <= 30 }" data-test="image-filter-add-time">{{ leftLabel }}</Button>
+          </template>
+        </DropdownMenu>
       </div>
       <span class="wp-ifp__spacer" />
       <Button v-if="canSendToLoop" size="sm" :disabled="pickedFrames === 0" hint="Lock the picked frames' seeds in the Context Loop and bypass the rest, so the next run repeats only your picks" data-test="image-filter-send-loop" @click="sendToLoop">Send to Loop</Button>
@@ -1061,9 +1284,15 @@ const subLine = computed(() => {
 .wp-ifp__detail { flex: 1; min-height: 0; display: flex; }
 .wp-ifp__stage { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
 .wp-ifp__view { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 6px; }
-.wp-ifp__fig { margin: 0; min-width: 0; min-height: 0; max-height: 100%; display: flex; }
+/* The figure takes all the room between the arrows; the picture is sized
+ * to fill it (--wp-ifp-pic-w/h, set once its size is known). */
+.wp-ifp__fig { margin: 0; flex: 1; align-self: stretch; min-width: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
+/* A side click steps: a plain hand, and the arrow on that side lights up to
+ * say which way (resize cursors read as "drag to resize"). */
+.wp-ifp__fig:is(.is-prev, .is-next) { cursor: pointer; }
+.wp-ifp__view > .wp-btn.is-hinted { background: var(--wp-bg-3); color: var(--wp-text); }
 .wp-ifp__detail { --wp-ifp-stage-h: calc(90vh - 240px); }
-.wp-ifp__img { display: block; max-width: 100%; max-height: var(--wp-ifp-stage-h); border: 3px solid transparent; border-radius: min(6px, var(--wp-radius-cap, 999px)); cursor: pointer; }
+.wp-ifp__img { display: block; box-sizing: content-box; width: var(--wp-ifp-pic-w, auto); height: var(--wp-ifp-pic-h, auto); max-width: var(--wp-ifp-pic-w, 100%); max-height: var(--wp-ifp-pic-h, var(--wp-ifp-stage-h)); border: 3px solid transparent; border-radius: min(6px, var(--wp-radius-cap, 999px)); cursor: pointer; }
 .wp-ifp__img.is-picked { border-color: var(--wp-green); }
 .wp-ifp__strip { flex-shrink: 0; display: flex; gap: 4px; overflow-x: auto; padding: 2px 2px 4px; --wp-ifp-tile: 56px; }
 .wp-ifp__strip > * { flex-shrink: 0; }
@@ -1111,6 +1340,12 @@ const subLine = computed(() => {
 .wp-ifp__value-name[style] { color: color-mix(in srgb, var(--wp-ifp-hue) 85%, var(--wp-text)); }
 .wp-ifp__value-name.is-swept { color: color-mix(in srgb, var(--wp-ifp-hue) 85%, var(--wp-text)); font-weight: 600; }
 .wp-ifp__value-text { flex: 1; min-width: 0; color: var(--wp-text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.wp-ifp__values-find { flex: 1; min-width: 0; }
+.wp-ifp__diff { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: min(6px, var(--wp-radius-cap, 999px)); background: color-mix(in srgb, var(--wp-accent) 8%, transparent); font: 11px/1.45 var(--wp-font-mono, monospace); }
+.wp-ifp__value.is-diff .wp-ifp__value-text { display: flex; align-items: baseline; gap: 6px; -webkit-line-clamp: unset; line-clamp: none; }
+.wp-ifp__value.is-diff .wp-ifp__value-text > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wp-ifp__diff-old { color: var(--wp-text-dim, var(--wp-text3)); text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+.wp-ifp__diff-arrow { flex: none; font-size: 9px; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-ifp__marked { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; min-height: 60px; }
 .wp-ifp__marked mark { padding: 0 2px; border-radius: min(3px, var(--wp-radius-cap, 999px)); color: var(--wp-text); background: color-mix(in srgb, var(--wp-ifp-hue, var(--wp-accent)) 20%, transparent); box-shadow: inset 0 -1.5px 0 var(--wp-ifp-hue, var(--wp-accent)); }
 .wp-ifp__marked mark:hover { background: color-mix(in srgb, var(--wp-ifp-hue, var(--wp-accent)) 38%, transparent); }
@@ -1126,6 +1361,8 @@ const subLine = computed(() => {
 /* Zoom */
 .wp-ifp__zoom { flex: 1; min-height: 0; padding: 8px; }
 .wp-ifp__zoom-cap { position: absolute; left: 10px; bottom: 10px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: min(3px, var(--wp-radius-cap, 999px)); background: rgb(0 0 0 / 0.6); color: white; font: 11px/1.5 var(--wp-font-sans); pointer-events: none; }
+.wp-ifp__zoom-left { display: inline-flex; align-items: center; gap: 4px; padding-left: 6px; border-left: 1px solid rgb(255 255 255 / 0.3); font-family: var(--wp-font-mono, monospace); }
+.wp-ifp__zoom-left.is-low { color: var(--wp-amber); }
 .wp-ifp__zoom-cap.is-right { left: auto; right: 10px; }
 .wp-ifp__zoom-picked { display: inline-flex; align-items: center; gap: 3px; margin: 0 -6px 0 2px; padding: 0 6px; border-radius: min(3px, var(--wp-radius-cap, 999px)); background: var(--wp-green); color: white; font-weight: 600; }
 .wp-ifp__zoom-picked .pi { font-size: 9px; }

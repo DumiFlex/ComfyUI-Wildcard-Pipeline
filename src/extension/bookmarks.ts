@@ -226,6 +226,29 @@ export function jumpOffset(input: JumpInput): [number, number] {
   return [ox, oy];
 }
 
+/**
+ * Scale + offset that frame canvas `rect` in the free part of the screen
+ * (`viewport` less `inset` = [left, top, right, bottom]), `margin` px clear
+ * of its edges, centred. Never zooms in past `maxScale` (a lone node isn't
+ * blown up to fill the screen) nor out past the bookmark zoom floor.
+ */
+export function frameRect(
+  rect: readonly [number, number, number, number],
+  viewport: readonly [number, number],
+  inset: readonly [number, number, number, number] = [0, 0, 0, 0],
+  margin = BOOKMARK_MARGIN,
+  maxScale = 1,
+): { scale: number; offset: [number, number] } {
+  const [x, y, w, h] = rect;
+  const fw = Math.max(1, viewport[0] - inset[0] - inset[2] - 2 * margin);
+  const fh = Math.max(1, viewport[1] - inset[1] - inset[3] - 2 * margin);
+  const fit = Math.min(fw / Math.max(1, w), fh / Math.max(1, h));
+  const scale = Math.max(BOOKMARK_ZOOM_MIN, Math.min(maxScale, fit));
+  const cx = inset[0] + margin + fw / 2;
+  const cy = inset[1] + margin + fh / 2;
+  return { scale, offset: [cx / scale - (x + w / 2), cy / scale - (y + h / 2)] };
+}
+
 // ── dock spots ────────────────────────────────────────────────────────
 
 /** One of the 3×3 spots the dock snaps to. */
@@ -273,6 +296,26 @@ export function jumpScale(config: BookmarkConfig, current: number): number {
  *  `animateToBounds` uses). */
 export function easeInOutQuad(t: number): number {
   return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
+}
+
+/** A softer ease-in-out for jumps: slower to leave and to arrive than
+ *  `easeInOutQuad`, so a long move reads as one glide. */
+export function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+}
+
+/** Shortest and longest jump, in ms. */
+export const JUMP_MIN_MS = 260;
+export const JUMP_MAX_MS = 520;
+
+/** How long a jump takes: longer the farther the view travels (`distance`,
+ *  screen px) and the more the zoom changes (`zoomRatio`, new / old), so a
+ *  short hop stays quick and a trip across the graph doesn't snap. */
+export function jumpDuration(distance: number, zoomRatio: number): number {
+  const zoom = Number.isFinite(zoomRatio) && zoomRatio > 0 ? Math.abs(Math.log2(zoomRatio)) : 0;
+  const travel = Number.isFinite(distance) ? Math.max(0, distance) : 0;
+  const ms = JUMP_MIN_MS + 0.12 * travel + 120 * zoom;
+  return Math.round(Math.min(JUMP_MAX_MS, Math.max(JUMP_MIN_MS, ms)));
 }
 
 // ── shortcut combos ───────────────────────────────────────────────────

@@ -3,8 +3,11 @@ name says, what gets sent, and a refused value remembered. See
 `/pr-drafts/thinking-levels-per-model.md`."""
 from __future__ import annotations
 
+import pytest
+
 from engine.ai import config as ai_config
 from tests.wp_api.test_ai_api import _chat
+from wp_api import _ai_chat
 from wp_api import _ai_thinking as th
 
 
@@ -179,3 +182,63 @@ def test_llamacpp_hands_a_level_to_the_template():
         "chat_template_kwargs": {"enable_thinking": True, "reasoning_effort": "low"}}
     assert _ai_chat._thinking_fields({**cfg, "thinking": "on", "thinking_kind": "switch"}) == {
         "chat_template_kwargs": {"enable_thinking": True}}
+
+
+def test_hand_set_levels_are_checked():
+    rows = ai_config.thinking_levels([
+        {"level": "off", "send": {}},
+        {"level": "minimal", "send": {"reasoning_effort": "minimal"}},
+        {"level": "minimal", "send": {"reasoning_effort": "x"}},
+        {"level": "huge", "send": {"a": 1}},
+        {"level": "low", "send": {"model": "other"}},
+        {"level": "high"},
+    ])
+    assert rows == [{"level": "off", "send": {}},
+                    {"level": "minimal", "send": {"reasoning_effort": "minimal"}}]
+    for bad in ([{"level": "low", "send": {"messages": []}}], [{"level": "on", "send": {}}],
+                [{"level": "low", "send": {"x": "y" * 700}}], "nope"):
+        with pytest.raises(ai_config.ConfigError):
+            ai_config.thinking_levels(bad, strict=True)
+
+
+async def test_hand_set_levels_replace_what_the_server_says():
+    cfg = {"model": "inkling", "api": "openai", "provider": "llamacpp", "base_url": "http://x",
+           "thinking_levels": [
+               {"level": "minimal",
+                "send": {"chat_template_kwargs": {"reasoning_effort": "minimal"}}},
+               {"level": "high", "send": {"chat_template_kwargs": {"reasoning_effort": "high"}}}]}
+    info = await th.choices(cfg)
+    assert info["kind"] == "levels" and info["options"] == ["minimal", "high"]
+    assert info["can_off"] is False and info["source"] == "hand"
+    fitted = await th.fitted({**cfg, "thinking": "low"})
+    assert fitted["thinking"] == "minimal"
+    assert _ai_chat._thinking_fields(fitted) == {
+        "chat_template_kwargs": {"reasoning_effort": "minimal"}}
+    # Off isn't listed, so the lowest level stands in for it.
+    off = await th.fitted({**cfg, "thinking": "off"})
+    assert off["thinking"] == "minimal"
+
+
+def test_a_hand_set_off_is_what_off_sends():
+    cfg = {"provider": "llamacpp", "base_url": "http://x", "thinking": "off",
+           "thinking_levels": [{"level": "off", "send": {"think": False}},
+                               {"level": "on", "send": {"think": True}}]}
+    assert _ai_chat._thinking_fields(cfg) == {"think": False}
+    assert _ai_chat._thinking_fields({**cfg, "thinking": "on"}) == {"think": True}
+    assert _ai_chat._thinking_fields({**cfg, "thinking_levels": []}) == {
+        "chat_template_kwargs": {"enable_thinking": False}}
+
+
+async def test_describe_shows_what_each_level_sends_and_hand_levels_stay_off_claude():
+    rows = [{"level": "off", "send": {"think": False}}, {"level": "on", "send": {"think": True}}]
+    cfg = {"model": "m", "api": "openai", "provider": "llamacpp", "base_url": "http://x",
+           "thinking_levels": rows}
+    got = await th.describe(cfg)
+    assert got["source"] == "hand" and got["hand"] is True
+    assert got["fields"] == {"off": {"think": False}, "on": {"think": True},
+                             **{lv: {"think": True} for lv in th.LEVELS}}
+    assert got["note"].startswith("Levels you set by hand")
+    claude = {**cfg, "provider": "anthropic", "model": "claude-opus-5-5"}
+    assert th.hand_rows(claude) == []
+    got = await th.describe(claude)
+    assert got["source"] != "hand" and got["fields"] == {} and got["hand"] is False

@@ -138,13 +138,24 @@ export function toggleFrameEnabled(module: ModuleEntry, frame: number): ModuleEn
  *  leaves a stale entry so the row keeps showing "override #k". */
 export function dropRedundantFrameLockNulls(module: ModuleEntry): ModuleEntry {
   const ov = module.iteration_overrides;
-  if (!ov || typeof module.instance?.locked_seed === "number") return module;
+  if (!ov) return module;
+  // The same for a value lock's `locked_option_id: null`.
+  const base = (module.instance ?? {}) as Record<string, unknown>;
+  const keys = (["locked_seed", "locked_option_id", "locked_option_ids"] as const)
+    .filter((key) => base[key] === undefined || base[key] === null);
+  if (!keys.length) return module;
   const next: IterationOverrides = {};
   let changed = false;
   for (const [k, patch] of Object.entries(ov)) {
-    if (patch && (patch as Record<string, unknown>).locked_seed === null) {
-      const rest = { ...patch } as Record<string, unknown>;
-      delete rest.locked_seed;
+    const rest = { ...(patch ?? {}) } as Record<string, unknown>;
+    let hit = false;
+    for (const key of keys) {
+      if (rest[key] === null) {
+        delete rest[key];
+        hit = true;
+      }
+    }
+    if (hit) {
       changed = true;
       if (Object.keys(rest).length) next[k] = rest as Partial<Instance>;
     } else {
@@ -171,4 +182,46 @@ export function applyFrameEdit(
   const delta = diffInstance(base.instance, edited.instance, fields);
   const next = clearFrameOverride(base, frame);
   return Object.keys(delta).length ? setFrameOverride(next, frame, delta) : next;
+}
+
+/** One frame that overrides a module, for the Base view's banner. */
+export interface FrameOverrideSummary {
+  /** 0-based frame. */
+  frame: number;
+  /** "on" / "off" when the frame switches the module the other way than base. */
+  enabled: "on" | "off" | null;
+  /** How many instance fields the frame changes. */
+  changes: number;
+}
+
+/** Every frame that overrides `module` (its own enable state or instance
+ *  fields), in frame order. A frame `locked_seed: null` that only mirrors an
+ *  unlocked base is not counted (`dropRedundantFrameLockNulls` sweeps it). */
+export function frameOverrideSummary(module: ModuleEntry): FrameOverrideSummary[] {
+  const frames = new Map<number, FrameOverrideSummary>();
+  const at = (k: number): FrameOverrideSummary => {
+    let s = frames.get(k);
+    if (!s) {
+      s = { frame: k, enabled: null, changes: 0 };
+      frames.set(k, s);
+    }
+    return s;
+  };
+  const baseLocked = typeof module.instance?.locked_seed === "number";
+  for (const [key, patch] of Object.entries(module.iteration_overrides ?? {})) {
+    const k = Number(key);
+    if (!Number.isInteger(k) || k < 0 || !patch) continue;
+    const fields = Object.entries(patch).filter(([f, v]) => !(f === "locked_seed" && v === null && !baseLocked));
+    if (fields.length) at(k).changes += fields.length;
+  }
+  const keys = new Set<number>([
+    ...Object.keys(module.frame_enabled ?? {}).map(Number),
+    ...(module.disabled_frames ?? []),
+  ]);
+  for (const k of keys) {
+    if (!Number.isInteger(k) || k < 0) continue;
+    const o = frameEnableOverride(module, k);
+    if (o) at(k).enabled = o;
+  }
+  return [...frames.values()].sort((a, b) => a.frame - b.frame);
 }

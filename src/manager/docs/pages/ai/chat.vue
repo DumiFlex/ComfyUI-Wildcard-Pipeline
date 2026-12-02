@@ -77,6 +77,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
           { term: 'Magnifier', desc: 'Opens the whole card in a larger window.' },
+          { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
       <p>
@@ -231,28 +232,63 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       <DocKeyList
         :items="[
           { term: 'Stop', desc: 'Ends the answer.' },
-          { term: 'Try again', desc: 'Asks the same message again; the new answer replaces the old one. It waits until you undo changes you applied from that answer.' },
+          { term: 'Try again', desc: 'The circular arrow under the last answer asks the same message again; the new answer replaces the old one. It waits until you undo changes you applied from that answer.' },
           { term: 'Edit', desc: 'The pencil on your last message puts it back in the box to change and send again (Esc cancels).' },
           { term: 'Copy', desc: 'Copies an answer as Markdown.' },
-          { term: 'Time', desc: 'Beside Copy, how long the answer took. Time spent waiting on you (a question, a web search to allow) is left out.' },
+          { term: 'Time', desc: 'At the right under an answer (clock), how long it took. Time spent waiting on you (a question, a web search to allow) is left out.' },
+          { term: 'Thumbs up / down', desc: 'Rates an answer; the same thumb again takes it back. The rating is kept with the chat on this computer only and is never sent anywhere.' },
+          { term: 'Delete this turn', desc: 'The bin under an answer removes it and the message it answered, for you and for the model from the next message on. A summary written before keeps what it said. Not while an answer is being written.' },
+          { term: 'Usage and time', desc: 'Under each answer: how long it took, the tokens it used and when it finished. Click the tokens for the usage card: how full the context was and what filled it (instructions, tools, library summary, messages), what the answer read (and how much came from the cache), wrote (and how much of that was thinking) and its model calls, and its time split into the model and the tools, with the time to the first token and the speed.' },
           { term: 'Chats', desc: 'Your saved chats, newest first, with search. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
           { term: 'New chat', desc: 'Starts over with an empty box.' },
-          { term: 'Model menu', desc: 'The model name in the header: switch models from the next message on. If the new model can\'t carry on, start a new chat.' },
+          { term: 'Model and thinking', desc: 'The chip under the message box, next to Send, shows the model and how hard it thinks (its mark is a tiny neural net that wires up more links from Min to Max). Click it for both: pick a model from the list (a search box shows past six), and a thinking level from the strip under it, which has only the levels this model takes (Auto, Off and On for an on/off model, up to Min to Max for a model with eight), with a line on what the chosen level means. Both are the same settings as Settings › AI assistant. When a model shows only On and Off but takes levels, Edit levels next to Thinking opens Settings › AI assistant › Thinking levels to set them by hand (OpenAI-style servers: llama.cpp, LM Studio, OpenRouter, custom).' },
+          { term: 'Switching models', desc: 'A new model answers from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while. A launcher that says its backend is down counts as nothing loaded. When the server says nothing, no dot shows.' },
           { term: 'Width', desc: 'Drag the chat\'s left edge (or focus it and use the arrow keys). Double-click to reset.' },
-          { term: 'Context bar', desc: 'How much of the model\'s memory the chat uses. Past three quarters, older messages are summarised into a short note; Compact does it now.' },
+          { term: 'Context ring', desc: 'Beside the model chip: how much of the model\'s memory the chat uses. Click it for what fills it. Past three quarters, older messages are summarised into a short note; once it fills up the card offers Summarise older messages now.' },
         ]"
       />
       <p>
-        While it works, a line shows what the model is doing (reading, thinking, writing) and for
-        how long; the same line shows in the top bar on every page. What it writes between steps
-        folds into a <b>Working note</b>, and a thinking model's reasoning folds into
-        <b>Thinking</b>. To see only replies and cards, turn off <b>Show thinking</b>, <b>Show
-        working notes</b> or <b>Show what it did</b> under <b>Settings › AI assistant › Chat</b>.
-        The reply arrives whole when it is done; turn on <b>Type out replies</b> there to watch it
-        appear word by word instead (and the Thinking box fill as the model thinks). When nothing
-        has come back for ten seconds the line says so: the model may be busy with another
-        request (LM Studio answers one at a time unless its model allows more in parallel),
-        still loading, or reading a long prompt. The server can't tell which.
+        While it works, a line shows what the model is doing and for how long: "Reading your
+        message", "Thinking", "Reading Hair Color", "Searching "red hair"", "Testing Outfit on
+        100 seeds", "Writing the answer". The same line shows in the top bar on every page. Only
+        when nothing new has happened for a while does it say something playful now and then
+        ("Shuffling…"), never over a real action.
+      </p>
+      <p>
+        Above the reply, the work is folded. Everything the model did between two things it said
+        is one <b>group</b>, titled by what it did ("Read 2 items and searched once · 4 s"); open
+        it to see each step, with each thinking block as one line you can open, and the item a
+        read looked at as a chip that opens it. What the model says between groups stays in
+        view. While it works, the group it is on names its newest step or its thinking so far.
+        Once the answer is done, all of its work folds under one line, <b>Worked for 1 min
+        12 s</b> and what it did in short; click it to open the groups. A retry the server made
+        (asked again in JSON steps, asked for the rest of a cut-off reply) shows as its own
+        muted line.
+      </p>
+      <p>
+        <b>Settings › AI assistant › Chat › Work details</b> sets how much shows:
+        <b>Compact</b> (one line per answer while it works), <b>Standard</b> (groups folded),
+        <b>Detailed</b> (the group being worked on stays open) or <b>Verbose</b> (everything open,
+        answers never fold). To leave kinds out altogether, turn off <b>Show thinking</b>,
+        <b>Show working notes</b> or <b>Show what it did</b> there. <b>Type out replies</b> (on
+        by default) shows the reply word by word as it is written, each word fading in, while
+        cards and chips appear whole; the thinking fills in as the model thinks, in a box that
+        opens by itself. Scroll up while it writes and the chat stays where you are; scroll back
+        to the bottom to follow it again. Turn it off to get the reply whole when it is done; the
+        group being worked on still shows the last line the model thought as its title. While
+        llama.cpp reads a long prompt the line says how far it is ("Reading the prompt · 40%"). When nothing has come back for ten seconds the
+        line says so: the model may be busy with another request (LM Studio answers one at a time
+        unless its model allows more in parallel), still loading, or reading a long prompt. The
+        server can't tell which.
+      </p>
+      <p>
+        You can close the chat while it works: the answer keeps coming. When it lands with the chat
+        closed, a note with <b>Open</b> shows in the corner (also when it asks you something or
+        asks to search the web). While the tab is in the background, a dot goes in front of the
+        tab's title until you come back, and with <b>Notify when AI work finishes</b> on (under
+        <b>Settings › AI assistant › Chat</b>) the browser shows a notification; click it to come
+        back to the chat. Your browser asks once when you turn it on, and only allows it on
+        <code>localhost</code>, <code>127.0.0.1</code> or an https address.
       </p>
       <p>
         A thanks or a 👍 gets an emoji reaction straight away, without asking the model. If you
@@ -299,7 +335,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           are linked from the start. Several changes to one item come as one <b>Change</b> card
           with one Apply and one Undo. Deletes, links and library-wide changes stay single cards. A
           card shows its first lines with "+N more"; the magnifier shows all of it. Grey notes only
-          tell you something and have no button.
+          tell you something and have no button. A test run card shows three variables with their
+          top three values each; "N more values" opens the rest of a variable, and its arrow folds
+          the run to one line (how many variables, never-picked lists and warnings).
         </p>
         <p>
           <b>Keeping it honest.</b> The assistant tests module changes before it answers, so the
@@ -345,7 +383,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           that" works. Each request starts with exactly what the last one sent, so the server can
           reuse what it already read: follow-ups are faster and, on a paid provider, cheaper. In a
           long chat, old tool results shrink and the oldest turns may be left out. The summary is
-          written by your own model and kept with the chat. "~" on the context bar means an
+          written by your own model and kept with the chat. "~" next to the context ring means an
           estimate, and "about" means a cloud model's usual size.
         </p>
         <p>

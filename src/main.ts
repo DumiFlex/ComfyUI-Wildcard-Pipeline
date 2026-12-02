@@ -15,7 +15,10 @@ const {
   cleanerMod,
   modelInfoMod,
   togglesMod,
+  slidersMod,
+  sliderPadMod,
   togglesMergeMod,
+  seedsMod,
   imageFilterWidgetMod,
   labelGridMod,
   noteMod,
@@ -168,6 +171,9 @@ type InjectorCreateNode = Parameters<typeof injMod.create>[0];
 type CleanerCreateNode = Parameters<typeof cleanerMod.create>[0];
 type ModelInfoCreateNode = Parameters<typeof modelInfoMod.create>[0];
 type TogglesCreateNode = Parameters<typeof togglesMod.create>[0];
+type SeedsCreateNode = Parameters<typeof seedsMod.create>[0];
+type SlidersCreateNode = Parameters<typeof slidersMod.create>[0];
+type SliderPadCreateNode = Parameters<typeof sliderPadMod.create>[0];
 type ImageFilterCreateNode = Parameters<typeof imageFilterWidgetMod.create>[0];
 type LabelGridCreateNode = Parameters<typeof labelGridMod.create>[0];
 type VarPickerCreateNode = Parameters<typeof varPickerMod.create>[0];
@@ -412,6 +418,14 @@ app.registerExtension({
         showMod.offerPanel(node, inputName, () => modelInfoMod.create(node, inputName)),
       WP_TOGGLES: (node: TogglesCreateNode, inputName: string) =>
         showMod.offerPanel(node, inputName, () => togglesMod.create(node, inputName)),
+      WP_SEEDS: (node: SeedsCreateNode, inputName: string) =>
+        showMod.offerPanel(node, inputName, () => seedsMod.create(node, inputName)),
+      WP_SLIDERS: (node: SlidersCreateNode, inputName: string) =>
+        showMod.offerPanel(node, inputName, () => slidersMod.create(node, inputName)),
+      WP_SLIDER_PAD: (node: SliderPadCreateNode, inputName: string) =>
+        showMod.offerPanel(node, inputName, () => sliderPadMod.create(node, inputName)),
+      WP_SLIDER_3D: (node: SliderPadCreateNode, inputName: string) =>
+        showMod.offerPanel(node, inputName, () => sliderPadMod.create(node, inputName, 3)),
       WP_IMAGE_FILTER: (node: ImageFilterCreateNode, inputName: string) =>
         showMod.offerPanel(node, inputName, () => imageFilterWidgetMod.create(node, inputName)),
       WP_LABEL_GRID: (node: LabelGridCreateNode, inputName: string) =>
@@ -756,6 +770,19 @@ if (typeof origQueuePrompt === "function") {
         const targetNode = node;
         toastStoreMod.pushToast(
           `Assembler #${node.id}: ${list} unresolved — will render empty.`,
+          {
+            severity: "warning",
+            lifeMs: 8000,
+            action: { label: "Focus", onSelect: () => focusNode(targetNode as unknown as FocusableNode, home) },
+          },
+        );
+      }
+      // WP Toggles lock targets whose WP Context or row is gone: the lock
+      // can't reach them, so say so before the run (the run still goes).
+      for (const { node, graph: home, count } of togglesMod.missingLocksOnCanvas(graph)) {
+        const targetNode = node;
+        toastStoreMod.pushToast(
+          `Toggles #${node.id}: ${count} lock target${count === 1 ? " is" : "s are"} missing, so ${count === 1 ? "it isn't" : "they aren't"} locked.`,
           {
             severity: "warning",
             lifeMs: 8000,

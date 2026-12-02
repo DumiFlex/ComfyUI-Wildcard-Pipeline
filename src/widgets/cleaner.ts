@@ -16,6 +16,7 @@ import {
   type NegativeRunReport,
   type RunReport,
 } from "../components/cleaner/types";
+import { inputLinkId } from "../extension/slot-links";
 
 const CleanerWidget = defineAsyncComponent(
   () => import("../components/cleaner/CleanerWidget.vue"),
@@ -80,7 +81,7 @@ export function create(node: CleanerHostNode, inputName: string) {
       );
       const blocklistWired = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => node.inputs?.find((i) => i.name === "blocklist")?.link != null,
+        () => inputLinkId(node.inputs?.find((i) => i.name === "blocklist")) != null,
         Object.is,
       );
       function onUpdate(next: CleanerNodeConfig): void {
@@ -127,11 +128,10 @@ export function create(node: CleanerHostNode, inputName: string) {
     initialValue: serializeWidgetJson(config.value),
     // Initial floor sized to fit the typical content footprint (header +
     // intensity segment + rule rows + blocklist button). ResizeObserver
-    // grows the host above this when content asks for more, but
-    // autoHeight stays OFF so the user's manual drag-taller persists
-    // across workflow runs (default delta-check policy).
+    // grows the host above this when content asks for more; height
+    // `grow` keeps a manual drag-taller, also across a reload.
     minHeight: 260,
-    minWidth: 320,
+    sizing: { width: { min: 320, content: true }, height: "grow", container: true },
     onValueRestored: (raw: string) => {
       const restored = parseWidgetJsonWithRecovery<CleanerNodeConfig>(raw, emptyCleanerConfig());
       config.value = restored.value;
