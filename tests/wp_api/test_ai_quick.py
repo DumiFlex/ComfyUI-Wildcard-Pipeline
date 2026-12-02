@@ -394,3 +394,25 @@ async def test_an_answer_that_stays_all_thought_says_so(streamer):  # noqa: F811
                                        schema=_SCHEMA, schema_name="t")
     assert e.value.message == _ai_client.THOUGHT_OUT_MESSAGE
     assert len(streamer.state["seen"]) == 2
+
+
+async def test_long_reasoning_is_kept_whole_for_the_plan_and_the_trace(streamer):  # noqa: F811
+    head, body = "FIRST: lay out the slots. ", "y" * 20000
+    streamer.state["body"] = _sse(
+        {"choices": [{"delta": {"reasoning_content": head}}]},
+        *[{"choices": [{"delta": {"reasoning_content": body[i:i + 1000]}}]}
+          for i in range(0, len(body), 1000)],
+        {"choices": [{"delta": {"content": '{"ok": true}'}, "finish_reason": "stop"}]},
+    )
+    _ai_progress.begin("keep-reasoning-1")
+    token = _ai_progress.current.set("keep-reasoning-1")
+    try:
+        await _ai_client.complete_json(_cfg(streamer), system="s", user="u", schema=_SCHEMA,
+                                       schema_name="t")
+        trace = _ai_progress.trace()
+    finally:
+        _ai_progress.current.reset(token)
+        _ai_progress.finish("keep-reasoning-1")
+    thought = _ai_client.last_thinking()
+    assert thought.startswith("FIRST") and len(thought) == len((head + body).strip())
+    assert trace is not None and trace["calls"][-1]["reasoning"] == thought

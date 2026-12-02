@@ -746,9 +746,17 @@ def last_thinking() -> str:
     return _THOUGHT.get()
 
 
+#: Reasoning kept per JSON answer (the plan's Thinking, the trace's "Its
+#: reasoning"): a high effort writes tens of thousands of characters, and
+#: the start is where the model lays the plan out.
+MAX_KEPT_THINKING = 200_000
+
+
 def _keep_thinking(text: Any, reasoning: Any = "") -> None:
     from wp_api import _ai_chat  # imports this module
-    _THOUGHT.set(_ai_chat.thinking_text(text, reasoning))
+    thought = _ai_chat.thinking_text(text, reasoning, MAX_KEPT_THINKING)
+    _THOUGHT.set(thought)
+    _ai_progress.reasoning(thought)
 
 
 #: The output limit for an answer that may think first: a `quick` answer's

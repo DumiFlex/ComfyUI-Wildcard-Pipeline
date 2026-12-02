@@ -10,7 +10,7 @@ the answer being written (with its length so far).
 
 A route can also mark its steps (`step`: "Writing the plan", "Draft 2 of
 3"); each model call is logged under the step it ran in, with its time,
-tokens, how it finished and the tail of its reasoning (`trace`), so the
+tokens, how it finished and its reasoning (`trace`), so the
 pack builder can show how a plan was made. A request that also sends
 ``X-WP-Stream: 1`` gets all of it as NDJSON events while it runs (`step`,
 `status`, `thinking`), then `done` with the route's JSON or `error`.
@@ -38,7 +38,8 @@ _ID = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 #: Entries kept, oldest dropped first; a finished one lingers for a poll.
 _KEEP = 64
 _LINGER_S = 30.0
-#: The reasoning kept per model call and sent live: its last characters.
+#: The reasoning sent live: its last characters. A finished call keeps all
+#: of it (`reasoning`).
 THINK_TAIL = 4000
 #: Steps and model calls one request keeps (a plan takes 2 to 8 calls).
 MAX_STEPS = 24
@@ -200,6 +201,14 @@ async def on_event(ev: dict[str, Any]) -> None:
         _set(phase="writing", chars=n)
 
 
+def reasoning(text: str) -> None:
+    """The latest call's whole reasoning, once its answer is in (the live
+    events carry only its tail)."""
+    e = _entry()
+    if e is not None and e["log"] and text:
+        e["log"][-1]["reasoning"] = text
+
+
 def thought(chars: int) -> None:
     """The reasoning so far is `chars` long (`_ai_client`'s meter), so the
     working line can count it while the model thinks."""
@@ -237,8 +246,8 @@ def view(pid: str) -> dict[str, Any] | None:
 
 def trace() -> dict[str, Any] | None:
     """How the running request went so far: its steps with their times and
-    each model call (what it was for, seconds, tokens, how it finished, the
-    tail of its reasoning). None without an id."""
+    each model call (what it was for, seconds, tokens, how it finished, its
+    reasoning). None without an id."""
     e = _entry()
     if e is None:
         return None
