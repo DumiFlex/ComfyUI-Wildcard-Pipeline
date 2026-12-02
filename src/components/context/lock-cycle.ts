@@ -12,6 +12,27 @@ export type LockState = "off" | "seed" | "value";
  *  pick order. */
 export type LockPick = string | readonly string[];
 
+/** What a value lock holds inside its option(s): the seed the text rolled
+ *  on and each nested `@{}` pick by its spot (any depth), from the run it
+ *  was taken from, so the nested refs stay put too. */
+export interface LockedRefs { seed: number; picks: Record<string, string | string[]> }
+
+/** `raw` as a `LockedRefs` worth storing, or null (no nested picks). */
+export function cleanRefs(raw: unknown): LockedRefs | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { seed, picks } = raw as { seed?: unknown; picks?: unknown };
+  if (typeof seed !== "number" || !picks || typeof picks !== "object") return null;
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(picks)) {
+    if (typeof v === "string" && v) out[k] = v;
+    else if (Array.isArray(v)) {
+      const ids = v.filter((i): i is string => typeof i === "string" && !!i);
+      if (ids.length) out[k] = ids;
+    }
+  }
+  return Object.keys(out).length ? { seed, picks: out } : null;
+}
+
 /** The option ids a value lock holds (one for a single pick), or none. */
 export function lockedOptionIds(inst: Instance | undefined): string[] {
   if (typeof inst?.locked_option_id === "string" && inst.locked_option_id) return [inst.locked_option_id];
@@ -52,22 +73,26 @@ export function nextLockState(cur: LockState, pick: LockPick | null): LockState 
 
 /** The lock fields each state writes. `seed` keeps the seed it is given;
  *  `value` drops the seed (the option is fixed, the seed no longer matters). */
-export function lockFields(state: LockState, seed: number, pick: LockPick | null): LockWant {
+export function lockFields(state: LockState, seed: number, pick: LockPick | null, refs: LockedRefs | null = null): LockWant {
   if (state === "seed") return { locked_seed: seed };
-  if (state === "value" && hasPick(pick)) return valueLock(pick);
+  if (state === "value" && hasPick(pick)) return valueLock(pick, refs);
   return {};
 }
 
 /** The lock fields a value lock on `pick` writes: `locked_option_id` for one
- *  option, `locked_option_ids` for a multi-pick row's list. */
-export function valueLock(pick: LockPick): LockWant {
-  return typeof pick === "string" ? { locked_option_id: pick } : { locked_option_ids: [...pick] };
+ *  option, `locked_option_ids` for a multi-pick row's list, plus
+ *  `locked_refs` (the picks inside them) when the run left any. */
+export function valueLock(pick: LockPick, refs: LockedRefs | null = null): LockWant {
+  const want: LockWant = typeof pick === "string" ? { locked_option_id: pick } : { locked_option_ids: [...pick] };
+  const held = cleanRefs(refs);
+  if (held) want.locked_refs = held;
+  return want;
 }
 
 /** The lock fields of one state. */
-export interface LockWant { locked_seed?: number; locked_option_id?: string; locked_option_ids?: string[] }
+export interface LockWant { locked_seed?: number; locked_option_id?: string; locked_option_ids?: string[]; locked_refs?: LockedRefs }
 
-export const LOCK_KEYS = ["locked_seed", "locked_option_id", "locked_option_ids"] as const;
+export const LOCK_KEYS = ["locked_seed", "locked_option_id", "locked_option_ids", "locked_refs"] as const;
 
 const same = (a: unknown, b: unknown): boolean => a === b || JSON.stringify(a) === JSON.stringify(b);
 
