@@ -97,6 +97,10 @@ def _fresh_instance() -> dict[str, Any]:
         "locked_option_id": None,
         # The same for a multi-pick row: every option id the last run picked.
         "locked_option_ids": None,
+        # What a value lock holds inside its option(s): ``{"seed": n,
+        # "picks": {site: option id | [ids]}}`` (nested ``@{}`` refs at any
+        # depth). ``None`` = none held.
+        "locked_refs": None,
         # Internal — when True, every binding this module produces is
         # marked engine-only by `PipelineEngine.run` (via
         # `__wp_internal_flags__`). Downstream modules still see the

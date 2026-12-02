@@ -48,7 +48,8 @@ import { dragState } from "./drag-store";
 import { useContextDrag } from "./context-drag";
 import type { WidgetState } from "./widget-state";
 import { createModuleOps } from "./module-ops";
-import type { LockPick } from "./lock-cycle";
+import type { LockedRefs, LockPick } from "./lock-cycle";
+import { OptionFocusKey, pendingOptionFocus } from "./option-focus";
 import { useContextMenus } from "./context-menus";
 import { useContextConflicts } from "./context-conflicts";
 import { siblingInfo, summaryFor, summaryTokens } from "./module-summary";
@@ -177,6 +178,9 @@ const props = withDefaults(defineProps<{
   /** The option a wildcard use (by `_uid`) picked last run, at frame `k`
    *  when one is active. Drives the row lock's "lock value" step. */
   lastPickReader?: (uid: string, frame: number | null) => LockPick | null;
+  /** The picks inside that use's picked option(s) last run (nested refs by
+   *  spot), which a value lock holds too. */
+  lastRefsReader?: (uid: string, frame: number | null) => LockedRefs | null;
   /** What "Seed from" can pick: a Context Loop upstream, and the row names of
    *  the WP Seeds nodes upstream. Absent in headless mounts. */
   seedSources?: { loop: boolean; rows: string[] };
@@ -788,6 +792,19 @@ const moduleRowCtx: ModuleRowCtx = {
   frameEnableOverride,
 };
 provide(ModuleRowCtxKey, moduleRowCtx);
+// A constraint-pair card's option id on a row: open that carrier row's
+// editor on the option (the wildcard pool takes it from there).
+provide(OptionFocusKey, (optionId: string, rowKey?: string) => {
+  if (!rowKey) return;
+  // Row keys are `${nodeId}#${uid}`: only this node's rows open here.
+  const cut = rowKey.indexOf("#");
+  if (cut >= 0 && rowKey.slice(0, cut) !== String(props.nodeId)) return;
+  const uid = cut >= 0 ? rowKey.slice(cut + 1) : rowKey;
+  const idx = value.value.modules.findIndex((m) => (m._uid ?? m.id) === uid);
+  if (idx < 0) return;
+  pendingOptionFocus.value = optionId;
+  moduleOps.openEditModal(idx);
+});
 // Pools this node holds, for the nested-ref hover card. Provided rather than
 // threaded: `RefChip` sits six components below here (row → edit modal →
 // section → value chips → preview → chip) and not one layer in between has any

@@ -39,6 +39,20 @@ describe("lockRows", () => {
     expect(r.value.modules[0]?.instance?.locked_seed).toBeUndefined();
   });
 
+  it("holds the picks inside the locked option, per frame too", () => {
+    const refs = { seed: 4, picks: { "@{c0100001}>shirt#0": "red" } };
+    const frameRefs = new Map([[0, { a: refs }], [1, { a: { seed: 9, picks: { "@{c0100001}>shirt#0": "blue" } } }]]);
+    const framePicks = new Map([[0, { a: "opt-a" }], [1, { a: "opt-b" }]]);
+    const r = lockRows(ctx(mod("a")), new Set(["a"]), "value", OWNER, run({ refs: { a: refs }, framePicks, frameRefs }));
+    const m = r.value.modules[0];
+    expect(m?.instance?.locked_refs).toEqual(refs);
+    expect(m?.iteration_overrides?.["1"]).toMatchObject({ locked_option_id: "opt-b", locked_refs: { seed: 9 } });
+    // Released with the rest of the lock.
+    const off = releaseRows(r.value, OWNER).value.modules[0];
+    expect(off?.instance?.locked_refs).toBeUndefined();
+    expect(off?.iteration_overrides).toBeUndefined();
+  });
+
   it("falls back to the seed when the row has no single pick", () => {
     const r = lockRows(ctx(mod("b"), mod("c", "fixed_values")), new Set(["b", "c"]), "value", OWNER, run());
     expect(r.value.modules[0]?.instance?.locked_seed).toBe(22);

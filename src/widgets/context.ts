@@ -26,7 +26,8 @@ import { collectCrossNodePairingsFull, collectFullChainModules } from "../extens
 import { deriveLoopSeeds, applySeedLocks, effectiveChainSeed } from "../components/shared/seed-derive";
 import type { ChainModule, PairingBadge, RowPairings, TargetSelect } from "../extension/constraint-pairs";
 import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
-import { nodeFrameSeeds, nodeLastPicks, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
+import { cleanRefs, type LockedRefs } from "../components/context/lock-cycle";
+import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
 import { parseSeedsConfig, seedRows, SEED_FROM_AUTO, SEED_FROM_OWN } from "../extension/seeds";
 import { applyVarAccessor, type ResolvedValue } from "./richTokenize";
 import { inputLinkId } from "../extension/slot-links";
@@ -532,6 +533,15 @@ export function create(node: ContextNode, inputName: string) {
         return v ?? null;
       }
 
+      // The picks inside that use's picked option(s) last run (nested refs
+      // by spot + the text's seed), for a value lock to hold too.
+      function lastRefsReader(uid: string, frame: number | null): LockedRefs | null {
+        const refs = nodeLastRefs.get(node);
+        if (!refs) return null;
+        const v = frame != null ? refs.frames.get(frame)?.[uid] : refs.all[uid];
+        return v ?? null;
+      }
+
       // Per-frame seed reader for the iteration-frame lock. Computes the seed
       // THIS module rolls at frame #k WITHOUT a run, mirroring the engine:
       // resolve the upstream Loop's derived series (base + strategy + the Loop's
@@ -621,6 +631,7 @@ export function create(node: ContextNode, inputName: string) {
           lastUsedSeedReader,
           frameSeedReader,
           lastPickReader,
+          lastRefsReader,
           seedSources: seedSources.value,
           lastSeed: lastSeed.value,
           onSeedFrom: (v: string) => {
@@ -715,6 +726,15 @@ export function create(node: ContextNode, inputName: string) {
     }
     return out;
   }
+  function refsMap(raw: unknown): Record<string, LockedRefs> {
+    const out: Record<string, LockedRefs> = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+    for (const [k, v] of Object.entries(raw)) {
+      const refs = cleanRefs(v);
+      if (refs) out[k] = refs;
+    }
+    return out;
+  }
   function onExecuted(ev: Event) {
     const detail = (ev as ExecutedEvent).detail;
     if (!detail || String(detail.node) !== String(node.id)) return;
@@ -771,6 +791,16 @@ export function create(node: ContextNode, inputName: string) {
         }
       }
       nodeLastPicks.set(node, { all, frames });
+      // The picks inside each picked option (`module_refs` / `frame_refs`).
+      const allRefs = refsMap(pickArrayValue(out, "module_refs"));
+      const frameRefs = new Map<number, Record<string, LockedRefs>>();
+      if (Array.isArray(out.frame_refs)) {
+        for (const f of out.frame_refs) {
+          const { frame, refs } = (f ?? {}) as { frame?: unknown; refs?: unknown };
+          if (typeof frame === "number") frameRefs.set(frame, refsMap(refs));
+        }
+      }
+      nodeLastRefs.set(node, { all: allRefs, frames: frameRefs });
     }
     const rawSource = pickArrayValue(out, "seed_source");
     const rawUsed = pickArrayValue(out, "seed_used");
