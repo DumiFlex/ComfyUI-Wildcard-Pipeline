@@ -85,6 +85,43 @@ class _RuntimeResolveContext:
     # WP Slider's number per variable (`ctx["__wp_slider_nums__"]`), what
     # `$name.num` reads.
     _nums: dict[str, Any] | None = None
+    # Value-locked nested picks (`locked_refs`). `_site_root` is the stream
+    # root this resolve started from; a nested pick site's key is its
+    # stream key below that root, so the same spot in the same option text
+    # has the same key on every run. `_site_pins` maps a site to the option
+    # id (or ids, for a `{N$$@{X}}` site) a value lock holds there;
+    # `_site_log` collects what each site picked this run (None = don't).
+    _site_root: str | None = None
+    _site_pins: dict[str, Any] = field(default_factory=dict)
+    _site_log: dict[str, Any] | None = None
+
+    def track_sites(self, pins: Any, log: dict[str, Any] | None) -> None:
+        """Pin nested picks to `pins` (site → option id) and record this
+        resolve's nested picks into `log`."""
+        self._site_root = self.stream_key
+        self._site_pins = dict(pins) if isinstance(pins, dict) else {}
+        self._site_log = log
+
+    def site_key(self) -> str | None:
+        """The current pick site's key below the root, or None outside a
+        tracked resolve (or on another stream, e.g. a quiet negative)."""
+        root, key = self._site_root, self.stream_key
+        if not root or not isinstance(key, str) or not key.startswith(root + "|"):
+            return None
+        return key[len(root) + 1:]
+
+    def site_pin(self) -> Any:
+        """The option id(s) a value lock holds at the current site, or None."""
+        key = self.site_key()
+        return self._site_pins.get(key) if key is not None else None
+
+    def note_site_pick(self, pick: Any) -> None:
+        """Record what the current site picked (an option id or a list)."""
+        if self._site_log is None:
+            return
+        key = self.site_key()
+        if key is not None and pick:
+            self._site_log[key] = pick
 
     def get_num(self, name: str) -> str | None:
         """`$name.num`: the number from WP Slider's table, else the

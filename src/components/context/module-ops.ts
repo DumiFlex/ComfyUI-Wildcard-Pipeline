@@ -12,7 +12,7 @@ import {
   dropRedundantFrameLockNulls,
   toggleFrameEnabled,
 } from "./frame-overrides";
-import { lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockPick } from "./lock-cycle";
+import { lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
 import {
   animateEnterBatch,
   captureFlipSnapshot,
@@ -31,6 +31,7 @@ export interface ModuleOpsProps {
   /** The option this use (by `_uid`) picked last run, at frame `k` when one
    *  is active; null when unknown or a multi-pick. */
   readonly lastPickReader?: (uid: string, frame: number | null) => LockPick | null;
+  readonly lastRefsReader?: (uid: string, frame: number | null) => LockedRefs | null;
 }
 
 /**
@@ -63,6 +64,8 @@ export function createModuleOps(
     const k = currentFrame.value;
     const key = m._uid ?? m.id;
     const pick = m.type === "wildcard" ? (props.lastPickReader?.(key, k) ?? null) : null;
+    // The picks inside it (nested refs), so the value lock holds those too.
+    const refs = pick ? (props.lastRefsReader?.(key, k) ?? null) : null;
     const lastUsed = props.lastUsedSeedReader?.(key);
     const stored = typeof m.instance?._ui?.last_locked_seed === "number" ? m.instance._ui.last_locked_seed : 0;
     const list = [...value.value.modules];
@@ -73,7 +76,7 @@ export function createModuleOps(
       const frameSeed = props.frameSeedReader?.(k);
       const seed = typeof frameSeed === "number" ? frameSeed : typeof lastUsed === "number" ? lastUsed : stored;
       const next = nextLockState(lockStateAt(m, k), pick);
-      list[idx] = withFrameLock(m, k, lockFields(next, seed, pick));
+      list[idx] = withFrameLock(m, k, lockFields(next, seed, pick, refs));
       commitModules(list);
       return;
     }
@@ -82,7 +85,7 @@ export function createModuleOps(
     const next = nextLockState(lockStateOf(inst), pick);
     // A hand click makes the row the user's: a WP Toggles toggle that locked
     // it no longer unlocks it when it goes off.
-    let nextInst = withoutLockOwner(withBaseLock(inst, lockFields(next, seed, pick)));
+    let nextInst = withoutLockOwner(withBaseLock(inst, lockFields(next, seed, pick, refs)));
     // Drop the bundle master_lock marker — the user is now hand-
     // managing this row's lock state, so a future master OFF on the
     // bundle should leave it alone. Strips both legacy `master_lock`

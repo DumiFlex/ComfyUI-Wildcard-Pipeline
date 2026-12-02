@@ -12,7 +12,7 @@ from engine.db.migrations import migrate
 from engine.db.repositories import ModuleNotFound, ModuleRepository
 from engine.modules import _backward as backward
 from engine.modules.snapshot import ref_seed_uuids, walk_transitive_refs
-from engine.modules.wildcard_handler import OPTION_PICKS_KEY
+from engine.modules.wildcard_handler import OPTION_PICKS_KEY, REF_SITES_KEY
 from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
 from engine.seed_derive import SEED_FROM_AUTO, resolve_context_seed, seed_root
 from wp_nodes.types import (
@@ -404,6 +404,14 @@ class WPContext(io.ComfyNode):
             str(uid): oid for uid, oid in (raw_picks.items() if isinstance(raw_picks, dict) else [])
             if uid in own_uids and (isinstance(oid, str) or isinstance(oid, list))
         }
+        # The picks inside each picked option's text (nested `@{}` refs at
+        # any depth, by spot) and the seed that text rolled on, so a value
+        # lock holds them too (`locked_refs`).
+        raw_refs = ctx.get(REF_SITES_KEY)
+        module_refs: dict[str, dict[str, Any]] = {
+            str(uid): r for uid, r in (raw_refs.items() if isinstance(raw_refs, dict) else [])
+            if uid in module_picks and isinstance(r, dict) and r.get("picks")
+        }
         # The Loop's full derived per-iteration series (present only when the
         # Loop drives seeds via override). Captured by the frontend so the
         # per-frame seed lock pins the seed each frame ACTUALLY rolled THIS
@@ -428,5 +436,7 @@ class WPContext(io.ComfyNode):
                 # Same for the picks: one entry per frame run.
                 "module_picks": [module_picks],
                 "frame_picks": [{"frame": loop_index, "picks": module_picks}],
+                "module_refs": [module_refs],
+                "frame_refs": [{"frame": loop_index, "refs": module_refs}],
             },
         )

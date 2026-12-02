@@ -22,7 +22,7 @@
  * nodes, reads the last run and writes the values back.
  */
 import type { ContextWidgetValue, ModuleEntry } from "../widgets/_shared";
-import { LOCK_KEYS, hasPick, lockStateAt, lockStateOf, valueLock, withBaseLock, withFrameLock, type LockPick, type LockWant } from "../components/context/lock-cycle";
+import { LOCK_KEYS, hasPick, lockStateAt, lockStateOf, valueLock, withBaseLock, withFrameLock, type LockedRefs, type LockPick, type LockWant } from "../components/context/lock-cycle";
 import { SEED_LOCKABLE_KINDS } from "../components/context/module-state";
 import { effectiveToggles, toggleRows, type LockTarget, type ToggleLock, type TogglesConfig } from "./toggles";
 
@@ -49,9 +49,16 @@ export interface LastRun {
   framePicks: ReadonlyMap<number, Record<string, LockPick>>;
   /** Frame → the seed the node ran that frame with. */
   frameSeeds: ReadonlyMap<number, number>;
+  /** Row → the picks inside its picked option(s) (`module_refs`). */
+  refs: Record<string, LockedRefs>;
+  /** Frame → row → those picks, one entry per frame run. */
+  frameRefs: ReadonlyMap<number, Record<string, LockedRefs>>;
 }
 
-export const emptyRun = (): LastRun => ({ seeds: {}, chainSeed: null, picks: {}, framePicks: new Map(), frameSeeds: new Map() });
+export const emptyRun = (): LastRun => ({
+  seeds: {}, chainSeed: null, picks: {}, framePicks: new Map(), frameSeeds: new Map(),
+  refs: {}, frameRefs: new Map(),
+});
 
 export interface LockResult {
   value: ContextWidgetValue;
@@ -118,7 +125,7 @@ function lockedOnFrame(m: ModuleEntry, mode: ToggleLock, owner: string, run: Las
   const pick = hasPick(got) ? got : null;
   const seed = run.frameSeeds.get(frame) ?? null;
   if (!pick && seed == null) return null;
-  const next = withFrameLock(m, frame, pick ? valueLock(pick) : { locked_seed: seed ?? 0 });
+  const next = withFrameLock(m, frame, pick ? valueLock(pick, run.frameRefs.get(frame)?.[key] ?? null) : { locked_seed: seed ?? 0 });
   return { ...next, instance: withOwner(next.instance ?? {}, owner, frame) };
 }
 
@@ -132,13 +139,13 @@ function locked(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, f
   const lastSeed = m.instance?._ui?.last_locked_seed;
   const seed = run.seeds[key] ?? run.chainSeed ?? (typeof lastSeed === "number" ? lastSeed : null);
   if (!pick && seed == null) return null;
-  const base = pick ? valueLock(pick) : { locked_seed: seed ?? 0 };
+  const base = pick ? valueLock(pick, run.refs[key] ?? null) : { locked_seed: seed ?? 0 };
   let next: ModuleEntry = { ...m, instance: withOwner(withBaseLock(m.instance ?? {}, base), owner) };
   // Several frames ran: each frame keeps what it had.
   if (pick && run.framePicks.size > 1) {
     for (const [frame, picks] of run.framePicks) {
       const p = picks[key];
-      if (hasPick(p)) next = withFrameLock(next, frame, valueLock(p));
+      if (hasPick(p)) next = withFrameLock(next, frame, valueLock(p, run.frameRefs.get(frame)?.[key] ?? null));
     }
   } else if (!pick && run.frameSeeds.size > 1) {
     for (const [frame, s] of run.frameSeeds) next = withFrameLock(next, frame, { locked_seed: s });

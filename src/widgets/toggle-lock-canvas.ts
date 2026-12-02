@@ -6,7 +6,7 @@
  */
 import { upstreamChainOf, walkAllNodes, type LiteGraphLike, type LiteNodeLike } from "../extension/graph";
 import { assignCodenames } from "../extension/node-codename";
-import { nodeBadge, nodeFrameSeeds, nodeLastPicks, nodeLastUsedPerModule, nodeLastUsedSeed } from "../extension/_stashes";
+import { nodeBadge, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed } from "../extension/_stashes";
 import { bumpBadgeRevision, ensureBadgeSlot, hasBadgeSlot } from "../extension/badge-slot";
 import { parseTogglesConfig } from "../extension/toggles";
 import {
@@ -87,6 +87,11 @@ export function lastRunOf(node: object): LastRun {
   if (picks) {
     run.picks = { ...picks.all };
     run.framePicks = picks.frames;
+  }
+  const refs = nodeLastRefs.get(node);
+  if (refs) {
+    run.refs = { ...refs.all };
+    run.frameRefs = refs.frames;
   }
   const frames = nodeFrameSeeds.get(node);
   if (frames) run.frameSeeds = frames;

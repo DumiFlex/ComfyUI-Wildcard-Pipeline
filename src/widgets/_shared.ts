@@ -1375,6 +1375,10 @@ export interface ModuleEntry {
     /** The same for a multi-pick row: the options it picked, in order.
      *  `null` in a frame override unlocks that frame. */
     locked_option_ids?: string[] | null;
+    /** What a value lock holds inside its option(s): the seed the text rolled
+     *  on and each nested `@{}` pick by its spot, any depth, so nested refs
+     *  stay put too. `null` in a frame override drops the base's. */
+    locked_refs?: { seed: number; picks: Record<string, string | string[]> } | null;
     /** Iteration seed scope: "hold" pins this module's RNG to the run base
      *  seed (identical across loop iterations, re-rolls per run); "vary"
      *  (default/absent) rides the per-iteration seed. `locked_seed` wins. */

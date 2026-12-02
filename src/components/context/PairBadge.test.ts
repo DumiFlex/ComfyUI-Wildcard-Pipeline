@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import PairBadge from "./PairBadge.vue";
+import { OptionFocusKey } from "./option-focus";
 import type { PairingBadge } from "../../extension/constraint-pairs";
 
 afterEach(() => {
@@ -162,5 +163,45 @@ describe("PairBadge.vue — popover REACH + PATH rows", () => {
     // Hops rendered (uuids resolve to themselves when no name cached).
     expect(pop?.textContent).toContain("bbbbbbbb");
     expect(pop?.textContent).toContain("aaaaaaaa");
+  });
+});
+
+describe("PairBadge.vue — option ids jump to the option", () => {
+  const via = { carrierRowKey: "7#c1", carrierName: "top", optionIds: ["o1", "o2"], routeChain: ["aaaaaaaa"] };
+
+  it("calls the focus handler with the id (and the carrier row off its editor)", async () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const wrapper = mount(PairBadge, {
+      attachTo: document.body,
+      props: { pair: senderPair({ mode: "all" }, { via }), variant: "sender" },
+      global: { provide: { [OptionFocusKey as symbol]: (id: string, row?: string) => calls.push([id, row]) } },
+    });
+    await wrapper.find(".wp-pair-badge").trigger("click");
+    const btns = document.querySelectorAll<HTMLButtonElement>("[data-test='pair-pop-option']");
+    expect(btns).toHaveLength(2);
+    btns[1]?.click();
+    expect(calls).toEqual([["o2", "7#c1"]]);
+  });
+
+  it("drops the row inside the carrier's own editor", async () => {
+    const calls: Array<[string, string | undefined]> = [];
+    const wrapper = mount(PairBadge, {
+      attachTo: document.body,
+      props: { pair: senderPair(undefined, { via }), variant: "option" },
+      global: { provide: { [OptionFocusKey as symbol]: (id: string, row?: string) => calls.push([id, row]) } },
+    });
+    await wrapper.find(".wp-pair-badge").trigger("click");
+    document.querySelector<HTMLButtonElement>("[data-test='pair-pop-option']")?.click();
+    expect(calls).toEqual([["o1", undefined]]);
+  });
+
+  it("keeps plain ids without a handler", async () => {
+    const wrapper = mount(PairBadge, {
+      attachTo: document.body,
+      props: { pair: senderPair({ mode: "all" }, { via }), variant: "sender" },
+    });
+    await wrapper.find(".wp-pair-badge").trigger("click");
+    expect(document.querySelectorAll("[data-test='pair-pop-option']")).toHaveLength(0);
+    expect(document.querySelector(".wp-pair-pop")?.textContent).toContain("o2");
   });
 });
