@@ -579,13 +579,20 @@ def _resolve_multi_pick(
             ref_uuid = ref_tok.meta.get("uuid", "")
             # Weight 0 is how a constraint (or the user) shuts an option
             # out: it stays out of the multi-pick too. A missing weight is 1.
-            pool = [o for o in ref_option_pool(ref_tok, ctx)
-                    if float(1 if o.get("weight") is None else o["weight"]) > 0]
-            if not pool:
-                return ""
-            values = [str(o.get("value", "")) for o in pool]
-            weights = [float(1 if o.get("weight") is None else o["weight"]) for o in pool]
-            chosen = pick_k_unique(values, weights, count, ctx.rng)
+            held = _site_pinned(ctx, ref_uuid)
+            if held:
+                # A value lock holds this site's picks: take them, whatever
+                # the filters and rules say now.
+                pool = held
+                chosen = [str(o.get("value", "")) for o in held]
+            else:
+                pool = [o for o in ref_option_pool(ref_tok, ctx)
+                        if float(1 if o.get("weight") is None else o["weight"]) > 0]
+                if not pool:
+                    return ""
+                values = [str(o.get("value", "")) for o in pool]
+                weights = [float(1 if o.get("weight") is None else o["weight"]) for o in pool]
+                chosen = pick_k_unique(values, weights, count, ctx.rng)
             # The multi-picked ref is the carrier of any `@{X}` inside the
             # values it resolves. We pick on VALUES (not option dicts) so a
             # specific option id isn't tracked here — set carrier to
@@ -604,6 +611,8 @@ def _resolve_multi_pick(
                 parts: list[str] = []
                 id_of = {str(o.get("value", "")): o.get("id") for o in pool}
                 opt_of = {str(o.get("value", "")): o for o in pool}
+                _note_site_pick(ctx, [i for i in (id_of.get(v) for v in chosen)
+                                      if isinstance(i, str) and i])
                 for i, v in enumerate(chosen):
                     _note_ref_negative(ctx, opt_of.get(v))
                     logged = _log_ref_pick(ctx, ref_uuid, id_of.get(v), depth, v)
@@ -834,6 +843,58 @@ def ref_option_pool(tok: Token, ctx: ResolveContext) -> list[dict]:
     return options
 
 
+def _note_site_pick(ctx: ResolveContext, pick: Any) -> None:
+    """Record what this nested pick site took, for a later value lock."""
+    note: Any = getattr(ctx, "note_site_pick", None)
+    if callable(note):
+        note(pick)
+
+
+def _site_pinned(ctx: ResolveContext, uuid: str) -> list[dict[str, Any]] | None:
+    """The option(s) a value lock holds at the current `@{uuid}` site, or
+    None to roll as usual. A held option the wildcard no longer has rolls
+    the site again, with a warning."""
+    site_pin: Any = getattr(ctx, "site_pin", None)
+    want = site_pin() if callable(site_pin) else None
+    if isinstance(want, str):
+        ids = [want] if want else []
+    elif isinstance(want, list):
+        ids = [w for w in want if isinstance(w, str) and w]
+    else:
+        ids = []
+    if not ids:
+        return None
+    module = ctx.get_module(uuid)
+    if module is None:
+        return None
+    payload = module.get("payload")
+    raw = payload.get("options") if isinstance(payload, dict) else module.get("options")
+    options = [o for o in (raw if isinstance(raw, list) else []) if isinstance(o, dict)]
+    found = [next((o for o in options if o.get("id") == i), None) for i in ids]
+    held = [o for o in found if o is not None]
+    if len(held) < len(ids):
+        name = module.get("name") or uuid
+        _push_warning(
+            ctx,
+            type="locked_ref_missing",
+            severity="warn",
+            module_id="",
+            source_field="",
+            position=0,
+            token_index=None,
+            detail={
+                "uuid": uuid,
+                "option_ids": [i for i, o in zip(ids, found, strict=True) if o is None],
+            },
+            message=(
+                f"a locked pick inside @{{{name}}} is no longer in that wildcard; "
+                "rolled again"
+            ),
+        )
+        return None
+    return held
+
+
 def _log_ref_pick(
     ctx: ResolveContext, uuid: str, option_id: Any, depth: int, raw: str,
 ) -> dict[str, Any] | None:
@@ -927,13 +988,20 @@ def _resolve_ref(
     # Catalog lookup + `:expr`/`!null` filter + chain constraints, factored
     # into ref_option_pool (shared with the SP2b lone-ref multi-pick path).
     # The strict-unknown raise + the unknown / empty-pool warnings live there.
-    options = ref_option_pool(tok, ctx)
-    if not options:
-        return ""
-
-    chosen = _pick_weighted(options, ctx.rng)
+    held = _site_pinned(ctx, uuid)
+    if held:
+        # A value lock holds this spot's pick (`locked_refs`): take it as the
+        # top-level locked option is taken, past filters and rules.
+        chosen: dict[str, Any] | None = held[0]
+    else:
+        options = ref_option_pool(tok, ctx)
+        if not options:
+            return ""
+        chosen = _pick_weighted(options, ctx.rng)
     if chosen is None:
         return ""
+    if isinstance(chosen.get("id"), str):
+        _note_site_pick(ctx, chosen.get("id"))
 
     # Send-to-negative: the picked option's negative belongs to whatever this
     # text resolves into (the carrier binding). Noted even for an empty pick,

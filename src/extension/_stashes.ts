@@ -124,6 +124,12 @@ export const nodeFrameSeeds: WeakMap<object, Map<number, number>> = new WeakMap(
 /** WP_Context: the option each wildcard use picked last run, by `_uid`
  *  (`module_picks`), and per frame (`frame_picks`), for the row's lock value. */
 export const nodeLastPicks: WeakMap<object, { all: Record<string, LastPick>; frames: Map<number, Record<string, LastPick>> }> = new WeakMap();
+/** WP_Context: the picks inside each use's picked option(s) last run (nested
+ *  `@{}` refs by spot + the seed the text rolled on), by `_uid`
+ *  (`module_refs`) and per frame (`frame_refs`), held by a value lock. */
+export const nodeLastRefs: WeakMap<object, { all: Record<string, LastRefs>; frames: Map<number, Record<string, LastRefs>> }> = new WeakMap();
+/** One use's nested picks last run (`locked_refs`' shape). */
+export interface LastRefs { seed: number; picks: Record<string, string | string[]> }
 /** One use's last-run pick: an option id, or a multi-pick row's ids. */
 export type LastPick = string | string[];
 /** WP_Context: the source its last run's seed came from (`seed_source`). */

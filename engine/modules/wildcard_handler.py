@@ -567,6 +567,53 @@ def note_option_picks(ctx: dict[str, Any] | None, option_ids: list[Any]) -> None
     ctx.setdefault(OPTION_PICKS_KEY, {})[uid] = ids
 
 
+REF_SITES_KEY = "__wp_ref_sites__"
+
+
+def note_ref_sites(ctx: dict[str, Any] | None, seed: int, sites: dict[str, Any]) -> None:
+    """Remember the nested picks this wildcard use's text made (site →
+    option id, ``locked_refs``' shape) and the seed it rolled on, by its
+    per-use ``_uid``, so a value lock taken from this run holds them too."""
+    if not isinstance(ctx, dict):
+        return
+    uid = ctx.get("__wp_current_module_uid__")
+    if not isinstance(uid, str) or not uid:
+        return
+    ctx.setdefault(REF_SITES_KEY, {})[uid] = {"seed": int(seed), "picks": dict(sites)}
+
+
+def track_sites(resolve_ctx: Any, pins: dict[str, Any], log: dict[str, Any]) -> None:
+    """Have ``resolve_ctx`` take the held nested picks ``pins`` and record
+    what its nested sites pick into ``log`` (no-op on a context without
+    site tracking)."""
+    fn = getattr(resolve_ctx, "track_sites", None)
+    if callable(fn):
+        fn(pins, log)
+
+
+def locked_refs(instance: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
+    """A value lock's held nested picks (``locked_refs``): the seed its text
+    rolled on (None when absent) and site → option id (or ids), cleaned."""
+    raw = instance.get("locked_refs")
+    if not isinstance(raw, dict):
+        return None, {}
+    seed = raw.get("seed")
+    held_seed = int(seed) if isinstance(seed, (int, float)) and not isinstance(seed, bool) else None
+    picks = raw.get("picks")
+    sites: dict[str, Any] = {}
+    if isinstance(picks, dict):
+        for k, v in picks.items():
+            if not isinstance(k, str):
+                continue
+            if isinstance(v, str) and v:
+                sites[k] = v
+            elif isinstance(v, list):
+                ids = [i for i in v if isinstance(i, str) and i]
+                if ids:
+                    sites[k] = ids
+    return held_seed, sites
+
+
 def locked_option_ids(instance: dict[str, Any]) -> list[str]:
     """A multi-pick row's value lock (``locked_option_ids``), cleaned."""
     raw = instance.get("locked_option_ids")
@@ -595,12 +642,17 @@ def _warn_pinned_missing(ctx: dict[str, Any] | None, pinned_id: Any) -> None:
 
 
 def _warn_locked_conflict(
-    ctx: Any, pinned: dict[str, Any], payload: dict[str, Any],
+    ctx: Any, pinned: dict[str, Any], payload: dict[str, Any], *, count: bool = True,
 ) -> None:
     """A locked (pinned) option skips its own constraints. Backward rules
     keep unlocked sources compatible with it, so a constraint that still rules
     it out means its source was locked too, or rolled in another node: say so
-    (the lock is kept). Counts no hits and files nothing else."""
+    (the lock is kept). Files nothing else.
+
+    With ``count`` the constraints that reach this use still count it as a
+    hit: it is a target they reached (backward rules kept the source fitting
+    it), so `next N` counts it and it never reads as "never applied". A
+    multi-pick use counts once, on its first pick."""
     if not isinstance(ctx, dict) or not isinstance(ctx.get("__wp_warnings__"), list):
         return
     my_id = ctx.get("__wp_current_module_id__")
@@ -610,10 +662,11 @@ def _warn_locked_conflict(
     from engine.modules._constraints import apply_constraints_for_target
 
     scratch: list[dict[str, Any]] = []
+    hits = ctx.setdefault("__wp_constraint_hits__", {})
     out, applied = apply_constraints_for_target(
         [{**pinned, "weight": 1}], my_id, ctx.get("__wp_constraints__"),
         ctx.get("__wp_picks__"), scratch,
-        hits=dict(ctx.get("__wp_constraint_hits__") or {}),
+        hits=hits if count and isinstance(hits, dict) else dict(hits or {}),
         firing_uid=ctx.get("__wp_current_module_uid__"),
         firing_origin=ctx.get("__wp_current_module_bundle_origin__"),
         target_axes=_accepts_axes(payload),
@@ -1180,6 +1233,18 @@ class WildcardHandler(ModuleHandler):
         match_var = instance.get("match_variable")
         if pinned is None and isinstance(match_var, str) and match_var.strip():
             pinned, pin_mode = _match_variable_option(ctx, pool, match_var.strip())
+        if pinned is not None and pin_mode != "pinned" and instance.get("seed_scope") == "hold":
+            # Held AND locked / matched: on a loop frame past the first, take
+            # frame 0's whole value from the base pass, as a held row does, so
+            # the text inside the option (its nested refs) holds too. A sweep
+            # pin ("pinned") is meant to change per frame, so it never holds.
+            _hb = ctx.get("__wp_hold_base_ctx__")
+            if isinstance(_hb, dict) and binding in _hb:
+                detail = module_detail(ctx)
+                if detail is not None:
+                    detail.update({"mode": pin_mode, "option_id": pinned.get("id"), "held": True})
+                negatives.copy_from(ctx, _hb, [binding])
+                return {binding: _hb[binding]}
         if pinned is not None:
             # A pinned option still rolls its axes: pinning fixes WHICH
             # option fires, not which of the shoes it accepts. Roll BEFORE
@@ -1225,15 +1290,27 @@ class WildcardHandler(ModuleHandler):
 
             if pin_mode != "match_deep":
                 ctx.pop(REF_PINS_KEY, None)
+            # A value lock also holds the picks inside its option (nested
+            # `@{}` refs at any depth, and the seed their text rolled on), so
+            # the locked text stays the same while the rules around it change.
+            held_seed, held_sites = (
+                locked_refs(instance) if pin_mode == "locked" else (None, {})
+            )
+            text_seed = (
+                held_seed if held_seed is not None
+                else int(ctx.get("__wp_node_seed__", 0) or 0)
+            )
             try:
                 resolve_ctx = build_resolve_ctx(ctx, surface="wildcard", stream=stream_key(
-                    int(ctx.get("__wp_node_seed__", 0) or 0),
-                    f"{instance_key(ctx, binding)}/{pinned.get('id')}",
+                    text_seed, f"{instance_key(ctx, binding)}/{pinned.get('id')}",
                 ))
             finally:
                 ctx.pop(REF_PINS_KEY, None)
+            sites: dict[str, Any] = {}
+            track_sites(resolve_ctx, held_sites, sites)
             with negatives.collecting(resolve_ctx) as col:
                 out_value = resolve_text(value, resolve_ctx) if value else ""
+            note_ref_sites(ctx, text_seed, sites)
             _file_negatives(
                 ctx, binding, resolve_ctx,
                 int(ctx.get("__wp_node_seed__", 0) or 0),
@@ -1477,7 +1554,8 @@ class WildcardHandler(ModuleHandler):
                 # picked, in its order, whatever the count, seed or rules.
                 picks = locked_picks
                 for o in picks:
-                    _warn_locked_conflict(ctx, o, payload)
+                    # The constraints above already counted this use.
+                    _warn_locked_conflict(ctx, o, payload, count=False)
                 if detail is not None:
                     detail["mode"] = "locked"
             elif use_fallback:
@@ -1502,6 +1580,13 @@ class WildcardHandler(ModuleHandler):
                 sep = ", "
             items: list[str] = []
             neg_picks: list[tuple[dict[str, Any], list[str], int | None]] = []
+            # A value lock holds each pick's nested picks too (keyed
+            # "<slot>><site>"), and the seed their text rolled on.
+            held_seed, held_sites = (
+                locked_refs(instance) if locked_picks else (None, {})
+            )
+            text_seed = held_seed if held_seed is not None else effective_seed
+            multi_sites: dict[str, Any] = {}
             saved_rng_multi = ctx.get("__wp_rng__")
             ctx["__wp_rng__"] = rng
             try:
@@ -1509,13 +1594,21 @@ class WildcardHandler(ModuleHandler):
                 for slot, opt in enumerate(picks):
                     # Each pick's text rolls on its own stream.
                     multi_ctx = build_resolve_ctx(ctx, surface="wildcard", stream=stream_key(
-                        effective_seed, f"{ikey}/{slot}:{opt.get('id')}",
+                        text_seed, f"{ikey}/{slot}:{opt.get('id')}",
                     ))
+                    prefix = f"{slot}>"
+                    slot_sites: dict[str, Any] = {}
+                    track_sites(multi_ctx, {
+                        k[len(prefix):]: v for k, v in held_sites.items()
+                        if k.startswith(prefix)
+                    }, slot_sites)
                     with negatives.collecting(multi_ctx) as col:
                         items.append(resolve_text(str(opt.get("value", "")), multi_ctx))
                     neg_picks.append((opt, col.ref_negatives, slot))
+                    multi_sites.update({prefix + k: v for k, v in slot_sites.items()})
             finally:
                 ctx["__wp_rng__"] = saved_rng_multi
+            note_ref_sites(ctx, text_seed, multi_sites)
             _file_negatives(ctx, binding, multi_ctx, effective_seed, neg_picks)
             # One roll per pick, in pick order, so `$outfit.SHOES` mirrors the
             # shape of `$outfit` and `$outfit.1.SHOES` lines up with `$outfit.1`.
@@ -1627,10 +1720,15 @@ class WildcardHandler(ModuleHandler):
                 set_carrier(
                     ctx.get("__wp_current_module_uid__"), chosen.get("id"),
                 )
+            # Record the nested picks, so a value lock taken from this run
+            # holds them too.
+            nested_sites: dict[str, Any] = {}
+            track_sites(resolve_ctx, {}, nested_sites)
             with negatives.collecting(resolve_ctx) as col:
                 resolved = resolve_text(value, resolve_ctx)
         finally:
             ctx["__wp_rng__"] = saved_rng
+        note_ref_sites(ctx, effective_seed, nested_sites)
         _file_negatives(
             ctx, binding, resolve_ctx, effective_seed,
             [(chosen, col.ref_negatives, None)],
