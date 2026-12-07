@@ -206,14 +206,6 @@ const missingHint = computed(() => {
             :aria-label="upstreamHint"
             :data-test="`tg-upstream-icon-${t.id}`"
           />
-          <FrameMark
-            v-if="frame !== undefined"
-            :frames="frameMarks ?? []"
-            :current="frame"
-            :wide="graphWide(t)"
-            noun="switch"
-            @revert="emit('revert-frame')"
-          />
       </template>
       <template v-else>
       <!-- The icon is a column of its own, centred against the name and
@@ -245,14 +237,6 @@ const missingHint = computed(() => {
             role="img"
             :aria-label="upstreamHint"
             :data-test="`tg-upstream-icon-${t.id}`"
-          />
-          <FrameMark
-            v-if="frame !== undefined"
-            :frames="frameMarks ?? []"
-            :current="frame"
-            :wide="graphWide(t)"
-            noun="switch"
-            @revert="emit('revert-frame')"
           />
         </span>
         <span v-if="parentName || !t.hide_var" class="wp-tgr__sub" :class="subClass()">
@@ -350,6 +334,14 @@ const missingHint = computed(() => {
           @update:model-value="(v: boolean) => emit('set-on', v)"
         />
       </span>
+      <FrameMark
+        v-if="frame !== undefined"
+        :frames="frameMarks ?? []"
+        :current="frame"
+        :wide="graphWide(t)"
+        noun="switch"
+        @revert="emit('revert-frame')"
+      />
     </div>
 
   </div>

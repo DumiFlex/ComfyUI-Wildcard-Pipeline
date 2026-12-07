@@ -21,28 +21,38 @@ describe("FrameBar", () => {
     await input.setValue("9");
     await input.trigger("change");
     expect(w.emitted("select")?.at(-1)).toEqual([3]);
-    await w.setProps({ frame: 1 });
+    await w.setProps({ frame: 1, marks: { a: [1], b: [0, 1], c: [] } });
     expect(input.element.value).toBe("2");
-    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("Frame 2 only");
+    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("2 own values");
+    await w.setProps({ noun: "switch", marks: { a: [1] } });
+    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("1 own switch");
+    await w.setProps({ frame: 0, marks: { a: [1], b: [0, 1] } });
+    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("1 own switch");
+    await w.setProps({ frame: null });
+    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("2 vary by frame");
+    await w.setProps({ frame: 1 });
     await w.find('[data-test="frame-bar-base"]').trigger("click");
     expect(w.emitted("select")?.at(-1)).toEqual([null]);
   });
 });
 
 describe("FrameMark", () => {
-  it("is an amber #k chip whose × reverts on a frame with its own value", async () => {
+  it("is an amber button that reverts on a frame with its own value", async () => {
     const w = mount(FrameMark, { props: { frames: [1, 3], current: 1 } });
-    expect(w.find('[data-test="frame-mark-own"]').text()).toContain("#2");
-    await w.find('[data-test="frame-mark-own"] button').trigger("click");
+    expect(w.find('[data-test="frame-mark-own"]').attributes("aria-label")).toBe("Put frame 2 back on Base");
+    await w.find('[data-test="frame-mark-own"]').trigger("click");
     expect(w.emitted("revert")).toHaveLength(1);
   });
-  it("counts the frames on Base, says graph-wide on a frame, and is empty otherwise", async () => {
+  it("names the frames on Base, says graph-wide or follows Base on a frame, and keeps an empty cell otherwise", async () => {
     const w = mount(FrameMark, { props: { frames: [1, 3], current: null } });
-    expect(w.find('[data-test="frame-mark-base"]').text()).toContain("2");
+    expect(w.find('[data-test="frame-mark-base"]').attributes("aria-label")).toContain("#2, #4");
     await w.setProps({ frames: [], current: 2, wide: true });
     expect(w.find('[data-test="frame-mark-wide"]').exists()).toBe(true);
     await w.setProps({ wide: false });
-    expect(w.html()).not.toContain("frame-mark");
+    expect(w.find('[data-test="frame-mark-follow"]').exists()).toBe(true);
+    await w.setProps({ current: null });
+    expect(w.find('[data-test="frame-mark"]').exists()).toBe(true);
+    expect(w.find('[data-test="frame-mark"] i, [data-test="frame-mark"] button').exists()).toBe(false);
   });
 });
 
@@ -59,7 +69,7 @@ describe("Toggles / Sliders show frames inside a Context Loop", () => {
     expect(w.find('[data-test="frame-bar"]').exists()).toBe(true);
     expect(w.find('[data-test="tg-row-rain"] [data-test="frame-mark-own"]').exists()).toBe(true);
     expect(w.find('[data-test="tg-row-wind"] [data-test="frame-mark-own"]').exists()).toBe(false);
-    await w.find('[data-test="tg-row-rain"] [data-test="frame-mark-own"] button').trigger("click");
+    await w.find('[data-test="tg-row-rain"] [data-test="frame-mark-own"]').trigger("click");
     expect(w.emitted("revert-frame")?.at(-1)).toEqual(["rain"]);
     await w.find('[data-test="frame-bar-base"]').trigger("click");
     expect(currentFrame.value).toBeNull();
@@ -70,9 +80,10 @@ describe("Toggles / Sliders show frames inside a Context Loop", () => {
     const s: SliderRow = { id: "a", kind: "slider", name: "Detail", var: "detail", value: 0.5, min: 0, max: 1, step: 0.05, decimals: 2, mode: "number", pin: false, out: 0, style: "row" };
     const cfg: SlidersConfig = { version: 1, rows: [s] };
     const w = mount(SlidersWidget, { props: { modelValue: cfg, frameCount: 4, frame: null, frameMarks: { a: [0, 2] } } });
-    expect(w.find('[data-test="frame-mark-base"]').text()).toContain("2");
+    expect(w.find('[data-test="frame-mark-base"]').exists()).toBe(true);
+    expect(w.find('[data-test="frame-bar-note"]').text()).toBe("1 varies by frame");
     await w.setProps({ frame: 2 });
-    await w.find('[data-test="frame-mark-own"] button').trigger("click");
+    await w.find('[data-test="frame-mark-own"]').trigger("click");
     expect(w.emitted("revert-frame")?.at(-1)).toEqual(["a"]);
     w.unmount();
   });

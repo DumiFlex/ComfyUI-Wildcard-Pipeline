@@ -153,13 +153,6 @@ function internalHint(): string {
         </Slider>
       </span>
       <ToggleCtlButton v-if="control" :state="control" :spots="spots ?? []" :toggle-id="s.id" @show="(k: string) => emit('show', k)" />
-      <FrameMark
-        v-if="frame !== undefined"
-        :frames="frameMarks ?? []"
-        :current="frame"
-        :wide="frameWide"
-        @revert="emit('revert-frame')"
-      />
       <WpIconButton
         v-if="s.lock || editable"
         icon="pi-lock"
@@ -190,6 +183,13 @@ function internalHint(): string {
         />
         <WpIconButton icon="pi-trash" tone="danger" :label="`Remove ${s.name}`" :data-test="`sl-remove-${s.id}`" @click="emit('remove')" />
       </span>
+      <FrameMark
+        v-if="frame !== undefined"
+        :frames="frameMarks ?? []"
+        :current="frame"
+        :wide="frameWide"
+        @revert="emit('revert-frame')"
+      />
     </div>
   </div>
 </template>
