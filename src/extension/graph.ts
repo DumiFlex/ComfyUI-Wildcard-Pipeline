@@ -5,6 +5,7 @@ import {
   type ContextWidgetValue,
 } from "../widgets/_shared";
 import { applyVarAccessor, varAccessorParts, type ResolvedValue } from "../widgets/richTokenize";
+import { workOutMath } from "./math-text";
 import { templatePieces, templateVarReads, unescapeTemplate } from "./template-pieces";
 import { bindFilterForRun } from "@/manager/parsing/subcatFilter";
 // probability.ts is a pure (no-Vue) module despite its path — reused here so
@@ -2296,8 +2297,22 @@ function expandValue(
     if (piece.kind === "text") return piece.text;
     if (piece.kind === "pick") return piece.raw;
     if (piece.kind === "var") return expandVar(piece.raw, ctx, catalog);
+    if (piece.kind === "math") return expandMath(piece, ctx, catalog, depth);
     return expandRef(piece.raw, piece.uuid, ctx, catalog, depth);
   }).join("");
+}
+
+/** A `{= … }` block worked out as the engine does (`workOutMath`); a
+ *  block with a pick inside is kept as written (no rng here). */
+function expandMath(
+  piece: { raw: string; expr: string },
+  ctx: Record<string, ResolvedValue>,
+  catalog: Map<string, MinimalWildcard>,
+  depth: number,
+): string {
+  return workOutMath(piece.expr, (p) =>
+    p.kind === "var" ? expandVar(p.raw, ctx, catalog) : expandRef(p.raw, p.uuid, ctx, catalog, depth),
+  ) ?? piece.raw;
 }
 
 /** Whether a toggle value needs resolving (mirror of the node's

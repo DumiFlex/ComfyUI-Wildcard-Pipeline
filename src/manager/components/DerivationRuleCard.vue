@@ -182,7 +182,7 @@ function valuePlaceholder(mode: DerivationMode): string {
  *  nested-wildcard refs — the derivation surface resolves them as carriers
  *  post-Layer-A (engine/syntax/resolve.py). Kept in one place so the wording
  *  stays consistent across the rule + ELSE action blocks. */
-const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · {N$$sep$$...}";
+const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · {N$$sep$$...} · {= math}";
 
 function blankAction(): DerivationAction {
   return { target_var: "", mode: "replace", value: "" };

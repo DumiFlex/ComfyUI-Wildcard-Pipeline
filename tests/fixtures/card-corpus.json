@@ -1,6 +1,9 @@
 {
   "_doc": "Feature cards (engine/ai/cards.py): what a message should bring. `want` cards must be picked, `not` cards must not. kinds = item kinds the message @-picks, route = the page it was sent from.",
   "rows": [
+    {"text": "make the weight 1.5 times the slider with {= $s.num * 1.5}", "want": ["math"]},
+    {"text": "can a derivation calculate the width from the height?", "want": ["math", "derivation"]},
+    {"text": "multiply $strength by 2 in the action", "want": ["math"]},
     {"text": "make a jacket wildcard whose options use my Colors list", "want": ["refs"]},
     {"text": "add options that reference @{Colors}", "want": ["refs"]},
     {"text": "can a wildcard pull from another wildcard?", "want": ["refs"]},

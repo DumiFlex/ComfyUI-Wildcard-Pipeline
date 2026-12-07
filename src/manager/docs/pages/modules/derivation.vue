@@ -117,6 +117,12 @@ const instanceOptions = [
         fresh pick: <code>cinematic lighting, @{Lighting:dramatic}</code> writes "cinematic
         lighting," plus a pick from the dramatic lights.
       </p>
+      <p>
+        It can also do math: <code>(intricate details:&#123;= round($detail.num / 10, 2)&#125;)</code>
+        writes "(intricate details:0.7)" when the slider says 7, and
+        <code>&#123;= $width.num * 1.5&#125;</code> works out a size. See Math in
+        <b>The $variable pipeline</b>.
+      </p>
       <DocDetails title="What happens to negatives">
         <p>
           Replace swaps the variable's negative for those of the variables its new text read;

@@ -12,7 +12,9 @@ from typing import Any
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
 from engine import negatives
-from engine.syntax.types import bool_text
+from engine.syntax.math_expr import MathError, evaluate_text
+from engine.syntax.tokenize import tokenize_text
+from engine.syntax.types import TokenKind, bool_text
 from wp_nodes.types import InjectorRowsInput, PipelineContext, carry_frame0
 
 _BINDING_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*$")
@@ -31,18 +33,55 @@ def _render_template(template: str, slot_values: dict[str, Any]) -> str:
        so a Boolean node can drive a derivation's `equals true`.)
     - `$slot_name` where slot is NOT wired -> left as literal `$slot_name`
        so the user can spot the typo in the rendered output
+    - `{= expression }` -> worked out (schema v14 math): each `$slot` is
+       one operand; a block that can't be worked out (or reads a slot that
+       isn't wired) prints nothing
     """
+
+    def text(value: Any) -> str:
+        return bool_text(value) if isinstance(value, bool) else str(value)
 
     def repl(m: re.Match[str]) -> str:
         if m.group(0) == "$$":
             return "$"
         name = m.group(1)
         if name in slot_values:
-            value = slot_values[name]
-            return bool_text(value) if isinstance(value, bool) else str(value)
+            return text(slot_values[name])
         return m.group(0)
 
-    return _TEMPLATE_TOKEN_RE.sub(repl, template)
+    def math(expr: str) -> str:
+        missing = False
+
+        def operand(m: re.Match[str]) -> str:
+            nonlocal missing
+            if m.group(0) == "$$":
+                return "$"
+            name = m.group(1)
+            value = text(slot_values[name]).strip() if name in slot_values else ""
+            if not value:
+                missing = True
+            return f"({value})"
+
+        parts = []
+        for tok in tokenize_text(expr):
+            if tok.kind == TokenKind.MATH:
+                parts.append(math(str(tok.meta.get("expr", ""))))
+            else:
+                parts.append(_TEMPLATE_TOKEN_RE.sub(operand, tok.raw))
+        if missing:
+            return ""
+        try:
+            return evaluate_text("".join(parts))
+        except MathError:
+            return ""
+
+    if "{=" not in template:
+        return _TEMPLATE_TOKEN_RE.sub(repl, template)
+    return "".join(
+        math(str(tok.meta.get("expr", ""))) if tok.kind == TokenKind.MATH
+        else _TEMPLATE_TOKEN_RE.sub(repl, tok.raw)
+        for tok in tokenize_text(template)
+    )
 
 
 

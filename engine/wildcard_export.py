@@ -19,8 +19,9 @@ What carries over:
 What can't (each is listed per file in the zip's ``README.md``): the
 chance of nothing (null options), tag groups, ref filters, constraints,
 derivations, fallbacks, negatives on options, ``.K`` / axis accessors, the
-``~`` repeat flag. A ``$var`` read in WP reuses the pick already made;
-``__file__`` in those tools makes a new pick.
+``~`` repeat flag, ``{= … }`` math blocks (kept as written). A ``$var``
+read in WP reuses the pick already made; ``__file__`` in those tools makes
+a new pick.
 
 Pure Python, standard library only, so the community site can vendor this
 file as is (``api/app/services/plain_export.py`` there). Its small parser
@@ -244,6 +245,11 @@ class _Converter:
                     continue
             if ch == "{":
                 end = _close(raw, i)
+                if end is not None and raw.startswith("{=", i):
+                    f.note(f"math `{raw[i : end + 1]}` has no plain form; kept as written")
+                    out.append(raw[i : end + 1])
+                    i = end + 1
+                    continue
                 if end is not None:
                     out.append(self.brace(raw[i + 1 : end], f))
                     i = end + 1

@@ -9,6 +9,7 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    MATH_SCHEMA_VERSION,
     MAX_KNOWN_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
@@ -341,3 +342,20 @@ def test_bool_accessor_needs_v12(node, expected):
 def test_num_accessor_needs_v13(node, expected):
     assert schema_version_for_payload(node) == expected
     assert MAX_KNOWN_SCHEMA_VERSION >= NUM_ACCESSOR_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("node,expected", [
+    ({"template": "{= $w.num * 1.5}px"}, MATH_SCHEMA_VERSION),
+    ({"template": "{red|{= 1 + 2}}"}, MATH_SCHEMA_VERSION),
+    (
+        {"rules": [{"branches": [
+            {"action": {"target_var": "w", "mode": "replace", "value": "{= 2 * 3}"}},
+        ]}]},
+        MATH_SCHEMA_VERSION,
+    ),
+    ({"template": "{= 1 + 2"}, CURRENT_SCHEMA_VERSION),
+    ({"template": "{ = 1 } {word}"}, CURRENT_SCHEMA_VERSION),
+])
+def test_math_block_needs_v14(node, expected):
+    assert schema_version_for_payload(node) == expected
+    assert MAX_KNOWN_SCHEMA_VERSION >= MATH_SCHEMA_VERSION

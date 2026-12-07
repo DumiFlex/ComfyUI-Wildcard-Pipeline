@@ -87,6 +87,16 @@ CARDS: tuple[Card, ...] = (
          "literal $. $ works in combines, derivation actions and conditions, and the "
          "template, never inside wildcard options (use @{…} there).",
          _w(r"\$\w+\.\w+|\bfirst (?:one|pick) of\b|\beach pick\b|\baxis value\b")),
+    Card("math", "Math",
+         "{= expression } works out a number when the prompt resolves: {= $width.num * 1.5}, "
+         "(red:{= round($strength.num / 10, 2)}). Numbers, $vars (each one number; a word or "
+         "an empty one makes the block print nothing), + - * / % ^, brackets, < > <= >= == != "
+         "(1 or 0), cond ? a : b, round(x, places), floor, ceil, abs, min, max, "
+         "clamp(x, low, high), sqrt, pow, pi. Whole numbers print bare, others to at most 6 "
+         "places. Works wherever text resolves: options, fixed values, combines, derivation "
+         "actions, the template.",
+         _w(r"\{=|\bmath\b|\bcalculat\w*|\bmultipl\w*|\bdivid\w*|\barithmetic\b|"
+            r"\bformulas?\b|\bwork(?:s|ed)? out\b|\bplus\b|\bminus\b|\bsquare root\b")),
     Card("constraint", "Constraints",
          "A constraint links a SOURCE wildcard (earlier in the stack) to a TARGET wildcard and "
          "changes the target's odds when the source picks: exclude (never), reduce or boost "
