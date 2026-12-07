@@ -31,6 +31,7 @@ import {
 import {
   BOOL_ACCESSOR_SCHEMA_VERSION,
   NUM_ACCESSOR_SCHEMA_VERSION,
+  MATH_SCHEMA_VERSION,
   CONSTRAINT_ONLY_SCHEMA_VERSION,
   CURRENT_SCHEMA_VERSION,
   DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -46,6 +47,7 @@ import { getValidator, type ModuleSubtype } from "@/validators";
 import { exprVariables } from "../parsing/subcatFilter";
 import { version as ENGINE_VERSION } from "../../../package.json";
 import { isNegativeMode } from "../../extension/derivation-conditions";
+import { hasMathBlock } from "../../extension/math-expr";
 
 export interface PublishablePayload {
   /** Engine-row shape ready to ship: `{id, type?, name, payload|children, …}` */
@@ -335,9 +337,20 @@ export function usesNumAccessor(node: unknown): boolean {
   return Object.values(node).some((value) => usesNumAccessor(value));
 }
 
+/** True when ANY text holds a `{= … }` math block, at any depth. Mirror of
+ *  `engine/migrations/stamping.py:uses_math`. */
+export function usesMath(node: unknown): boolean {
+  if (typeof node === "string") return hasMathBlock(node);
+  if (Array.isArray(node)) return node.some((child) => usesMath(child));
+  if (!isPlainObject(node)) return false;
+  return Object.values(node).some((value) => usesMath(value));
+}
+
 /**
  * Choose the community catalog `schema_version` to stamp for a payload — the
  * MAX version any feature in the payload requires:
+ *   - `MATH_SCHEMA_VERSION` (14) when ANY text holds a `{= … }` math block
+ *     (`usesMath`).
  *   - `NUM_ACCESSOR_SCHEMA_VERSION` (13) when ANY text or condition reads
  *     `$name.num` (`usesNumAccessor`).
  *   - `BOOL_ACCESSOR_SCHEMA_VERSION` (12) when ANY text or condition reads
@@ -374,6 +387,7 @@ export function usesNumAccessor(node: unknown): boolean {
  * doesn't actually use a newer feature.
  */
 export function schemaVersionForPayload(payload: Record<string, unknown>): number {
+  if (usesMath(payload)) return MATH_SCHEMA_VERSION;
   if (usesNumAccessor(payload)) return NUM_ACCESSOR_SCHEMA_VERSION;
   if (usesBoolAccessor(payload)) return BOOL_ACCESSOR_SCHEMA_VERSION;
   if (usesFilterVariables(payload)) return FILTER_VARIABLES_SCHEMA_VERSION;

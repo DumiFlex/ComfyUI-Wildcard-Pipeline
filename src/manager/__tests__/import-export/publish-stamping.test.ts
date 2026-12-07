@@ -13,6 +13,7 @@ import {
   FALLBACK_SCHEMA_VERSION,
   BOOL_ACCESSOR_SCHEMA_VERSION,
   NUM_ACCESSOR_SCHEMA_VERSION,
+  MATH_SCHEMA_VERSION,
   FILTER_VARIABLES_SCHEMA_VERSION,
   NEGATED_TESTS_SCHEMA_VERSION,
   NEGATIVES_SCHEMA_VERSION,
@@ -639,5 +640,20 @@ describe("schemaVersionForPayload: $name.num (v13)", () => {
   it("leaves look-alikes at the chain head", () => {
     expect(schemaVersionForPayload({ template: "a $shot.number b" })).toBe(CURRENT_SCHEMA_VERSION);
     expect(schemaVersionForPayload({ template: "file.num" })).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe("schemaVersionForPayload: math blocks (v14)", () => {
+  it("stamps MATH (14) for a {= … } block anywhere, picks included", () => {
+    expect(schemaVersionForPayload({ template: "{= $w.num * 1.5}px" })).toBe(MATH_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ template: "{red|{= 1 + 2}}" })).toBe(MATH_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({
+      rules: [{ branches: [{ action: { target_var: "w", mode: "replace", value: "{= 2 * 3}" } }] }],
+    })).toBe(MATH_SCHEMA_VERSION);
+  });
+
+  it("leaves unclosed and spaced braces at the chain head", () => {
+    expect(schemaVersionForPayload({ template: "{= 1 + 2" })).toBe(CURRENT_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ template: "{ = 1 } {word}" })).toBe(CURRENT_SCHEMA_VERSION);
   });
 });

@@ -109,14 +109,15 @@ def test_defaults_missing_arrays_to_empty():
 # `target_select`; v5 = additive `accepts` tag axes; v6 = the constraint
 # `only` rule; v7 = derivation AND / OR condition groups; v8 = send-to-negative
 # `negative` text; v9 = the wildcard `fallback` option flag; v10 = NOT tests;
-# v11 = `$name` terms in filters; v12 = `$name.bool`) is shape-compatible with
+# v11 = `$name` terms in filters; v12 = `$name.bool`; v13 = `$name.num`;
+# v14 = `{= … }` math blocks) is shape-compatible with
 # v2 and natively handled at runtime, so the engine's commit-side re-validate must accept it AS-IS:
 # not rejected, not migrated (the while-loop bound stays CURRENT so there is
 # nothing to do), schema_version preserved. Only v > MAX_KNOWN rejects.
 
 
-def test_max_known_schema_version_is_13():
-    assert MAX_KNOWN_SCHEMA_VERSION == 13
+def test_max_known_schema_version_is_14():
+    assert MAX_KNOWN_SCHEMA_VERSION == 14
 
 
 def test_v3_payload_passes_through_unchanged():

@@ -43,6 +43,7 @@ def _resolve_tokens(
     ctx: ResolveContext,
     depth: int,
     visited: tuple[str, ...],
+    var_hook: Any = None,
 ) -> str:
     parts: list[str] = []
     empty_refs: list[int] = []
@@ -63,7 +64,8 @@ def _resolve_tokens(
         elif tok.kind == TokenKind.ESCAPE:
             parts.append(tok.meta.get("literal", ""))
         elif tok.kind == TokenKind.VAR:
-            parts.append(_resolve_var(tok, ctx))
+            value = _resolve_var(tok, ctx)
+            parts.append(var_hook(tok, value) if var_hook is not None else value)
         elif tok.kind == TokenKind.REF:
             with site(i):
                 resolved = _resolve_ref(tok, ctx, depth, visited)
@@ -76,6 +78,9 @@ def _resolve_tokens(
         elif tok.kind == TokenKind.DP_MULTI:
             with site(i):
                 parts.append(_resolve_multi_pick(tok, ctx, depth, visited))
+        elif tok.kind == TokenKind.MATH:
+            with site(i):
+                parts.append(_resolve_math(tok, ctx, depth, visited))
         elif tok.kind == TokenKind.DP_PIPE:
             # DP_PIPE is never emitted as a top-level token by the current
             # tokenizer (pipes are absorbed into branch boundaries). If one
@@ -139,6 +144,46 @@ def _strip_trail(text: str) -> str:
 
 
 _VAR_SURFACES_ALLOWED = frozenset(["combine", "derivation", "assembler"])
+
+
+def _resolve_math(
+    tok: Token, ctx: ResolveContext, depth: int, visited: tuple[str, ...],
+) -> str:
+    """Render a `{= expression }` block (schema v14): resolve its inside
+    like any text (variables, refs, picks, nested math), then work the
+    result out as arithmetic. A block that can't be worked out prints
+    nothing and leaves a `math_error` warning; it never stops the run."""
+    from engine.syntax.math_expr import MathError, evaluate_text  # noqa: PLC0415
+
+    expr = str(tok.meta.get("expr", ""))
+    empty: list[str] = []
+
+    def as_operand(var: Token, value: str) -> str:
+        # A variable is one operand: bracketed, so `2 - $x` with x = -3 is
+        # `2 - (-3)`. An empty read would otherwise vanish (`$x + 1` -> 1).
+        if not value.strip():
+            empty.append(var.raw)
+            return "()"
+        return f"({value.strip()})"
+
+    filled = _resolve_tokens(tokenize_text(expr), ctx, depth, visited, as_operand)
+    try:
+        if empty:
+            raise MathError("empty_variable", f"{', '.join(empty)} has no value")
+        return evaluate_text(filled)
+    except MathError as exc:
+        _push_warning(
+            ctx,
+            type="math_error",
+            severity="warn",
+            module_id="",
+            source_field="",
+            position=tok.start,
+            token_index=None,
+            detail={"expr": expr.strip(), "filled": filled.strip(), "code": exc.code},
+            message=f"Math {tok.raw} can't be worked out: {exc} (read as {filled.strip()!r})",
+        )
+        return ""
 
 
 def _resolve_var(tok: Token, ctx: ResolveContext) -> str:

@@ -77,6 +77,20 @@ def _split_top_level_pipes(s: str) -> list[str]:
     return parts
 
 
+def _matching_brace(text: str, start: int) -> int | None:
+    """Index of the `}` closing the `{` at `start` (nesting counted), else None."""
+    depth = 0
+    for idx in range(start, len(text)):
+        c = text[idx]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return idx
+    return None
+
+
 def _scan_brace_block(
     text: str, start: int
 ) -> tuple[int, list[str], tuple[int, int, bool] | None, str | None] | None:
@@ -252,6 +266,22 @@ def tokenize_text(text: str) -> list[Token]:
                     meta=meta,
                 ))
                 i = m.end()
+                continue
+
+        # Math block: `{= expression }` (schema v14). Checked before picks,
+        # so a `|` inside it is never a pick. Unclosed falls through to text.
+        if ch == "{" and i + 1 < n and text[i + 1] == "=":
+            close = _matching_brace(text, i)
+            if close is not None:
+                _flush_text(i)
+                out.append(Token(
+                    kind=TokenKind.MATH,
+                    raw=text[i:close + 1],
+                    start=i,
+                    end=close + 1,
+                    meta={"expr": text[i + 2:close]},
+                ))
+                i = close + 1
                 continue
 
         # Brace block: {...} for inline pick or {N$$sep$$...} for multi-pick

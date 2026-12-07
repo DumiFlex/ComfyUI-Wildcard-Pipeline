@@ -5,6 +5,8 @@ A payload is stamped with the LOWEST catalog version its features need, so
 an older consumer can still install everything that doesn't use a newer
 feature:
 
+- ``MATH_SCHEMA_VERSION`` (14): any text holds a ``{= expression }`` math
+  block (also inside a pick).
 - ``NUM_ACCESSOR_SCHEMA_VERSION`` (13): text reads ``$name.num`` or a
   derivation test's ``var`` is ``name.num`` (WP Slider's number).
 - ``BOOL_ACCESSOR_SCHEMA_VERSION`` (12): text reads ``$name.bool`` or a
@@ -49,6 +51,7 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    MATH_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
     NUM_ACCESSOR_SCHEMA_VERSION,
@@ -56,6 +59,7 @@ from engine.migrations import (
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
 )
+from engine.syntax.math_expr import has_math_block
 
 # SP2b nested-multi-pick marker: a `{N$$…}` whose count is a range (`N-M`)
 # or carries the `~` flag. A plain fixed-count `{N$$…}` predates SP2b.
@@ -316,6 +320,17 @@ def uses_num_accessor(node: Any) -> bool:
     return any(uses_num_accessor(value) for value in node.values())
 
 
+def uses_math(node: Any) -> bool:
+    """Any text holding a ``{= … }`` math block, at any depth."""
+    if isinstance(node, list):
+        return any(uses_math(child) for child in node)
+    if isinstance(node, str):
+        return has_math_block(node)
+    if isinstance(node, dict):
+        return any(uses_math(value) for value in node.values())
+    return False
+
+
 def uses_sp2b_grammar(node: Any) -> bool:
     """Range-count or ``~`` multi-pick anywhere in the serialised payload."""
     text = json.dumps(node, ensure_ascii=False, default=str)
@@ -324,6 +339,8 @@ def uses_sp2b_grammar(node: Any) -> bool:
 
 def schema_version_for_payload(payload: Any) -> int:
     """The lowest catalog version that covers every feature in ``payload``."""
+    if uses_math(payload):
+        return MATH_SCHEMA_VERSION
     if uses_num_accessor(payload):
         return NUM_ACCESSOR_SCHEMA_VERSION
     if uses_bool_accessor(payload):

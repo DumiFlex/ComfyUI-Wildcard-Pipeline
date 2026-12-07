@@ -20,7 +20,7 @@
               "type": "object",
               "required": ["kind", "raw", "start", "end", "meta"],
               "properties": {
-                "kind": {"enum": ["text", "var", "ref", "dp_brace", "dp_pipe", "dp_multi", "escape"]},
+                "kind": {"enum": ["text", "var", "ref", "dp_brace", "dp_pipe", "dp_multi", "escape", "math"]},
                 "raw": {"type": "string"},
                 "start": {"type": "integer", "minimum": 0},
                 "end": {"type": "integer", "minimum": 0},

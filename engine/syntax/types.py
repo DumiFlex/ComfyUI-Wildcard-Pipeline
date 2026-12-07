@@ -33,6 +33,7 @@ class TokenKind(enum.Enum):
     DP_PIPE = "dp_pipe"
     DP_MULTI = "dp_multi"
     ESCAPE = "escape"
+    MATH = "math"
 
 
 @dataclass
@@ -44,6 +45,7 @@ class Token:
     - DP_MULTI: {"count": int, "sep": str, "branches": list[str]}
     - DP_BRACE: {"branches": list[str]}
     - ESCAPE:   {"literal": str}  (one of "$" or "@")
+    - MATH:     {"expr": str}  (the inside of `{= … }`, unresolved; schema v14)
     - TEXT, DP_PIPE: {} (empty)
     """
 

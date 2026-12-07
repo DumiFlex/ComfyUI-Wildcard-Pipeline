@@ -39,7 +39,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
  * very shapes this runtime just learned to produce, one version up. The
  * regression test below pins MAX_KNOWN >= the highest content-stamp.
  */
-export const MAX_KNOWN_SCHEMA_VERSION = 13;
+export const MAX_KNOWN_SCHEMA_VERSION = 14;
 
 /**
  * Community catalog version for the SP2b nested multi-pick TEXT grammar
@@ -184,6 +184,14 @@ export const BOOL_ACCESSOR_SCHEMA_VERSION = 12;
  * payload reads one (`usesNumAccessor`).
  */
 export const NUM_ACCESSOR_SCHEMA_VERSION = 13;
+
+/**
+ * Community catalog version for math blocks: text holding `{= expression }`
+ * (`src/extension/math-expr.ts`). Additive, no migrator; a pre-v14 runtime
+ * prints the block as written, so the stamp makes it refuse the pack up
+ * front. Publish stamps it only when some text holds one (`usesMath`).
+ */
+export const MATH_SCHEMA_VERSION = 14;
 
 export interface MigrationOk<T> {
   ok: true;
