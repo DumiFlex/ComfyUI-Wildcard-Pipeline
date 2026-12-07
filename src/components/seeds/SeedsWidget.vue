@@ -100,8 +100,20 @@ const followsLoop = computed(() => currentFrame.value !== null && props.frames >
 const index = computed(() => frame.value - 1);
 
 const editMode = ref(!seedRows(props.modelValue).length);
+/** Edit view opened on its own because the node had no seeds yet. A new
+ *  node mounts empty and its saved rows arrive later when a workflow loads,
+ *  so rows showing up before anyone touched the widget close it again. */
+let autoEdit = editMode.value;
 const editing = ref<string | null>(null);
+watch(() => seedRows(props.modelValue).length, (n) => {
+  if (autoEdit && n > 0) {
+    autoEdit = false;
+    editMode.value = false;
+    editing.value = null;
+  }
+});
 watch(() => props.editRequest, () => {
+  autoEdit = false;
   editMode.value = !editMode.value;
   if (!editMode.value) editing.value = null;
 });
@@ -162,8 +174,14 @@ function countText(g: SeedGroup): string {
   return `${n} seed${n === 1 ? "" : "s"}${locked ? ` · ${locked} locked` : ""}`;
 }
 
+/** Every edit goes out here: once the user has changed something the edit
+ *  view is theirs and new rows never close it. */
+function send(next: SeedsConfig): void {
+  autoEdit = false;
+  emit("update:modelValue", next);
+}
 function emitRows(rows: SeedsItem[]): void {
-  emit("update:modelValue", { ...props.modelValue, rows });
+  send({ ...props.modelValue, rows });
 }
 function replace(row: SeedsItem): void {
   emitRows(props.modelValue.rows.map((r) => (r.id === row.id ? row : r)));
@@ -185,7 +203,7 @@ function setFromLoop(on: boolean): void {
   const next: SeedsConfig = { ...props.modelValue };
   if (on) next.base_from_loop = true;
   else delete next.base_from_loop;
-  emit("update:modelValue", next);
+  send(next);
 }
 function patchLabel(l: SeedLabel, p: Partial<SeedLabel>): void {
   const next: SeedLabel = { ...l, ...p };
