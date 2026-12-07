@@ -16,7 +16,8 @@ import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import { varColorClass } from "../shared/var-color";
 import { computed } from "vue";
-import { hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
+import FrameMark from "../shared/FrameMark.vue";
+import { graphWide, hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
 import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 
@@ -65,6 +66,10 @@ const props = defineProps<{
   lockMissing?: string[] | undefined;
   /** The rows it locks; the lock icon's click shows them. */
   lockSpots?: LockSpot[] | undefined;
+  /** Inside a Context Loop: the frame shown (0-based, `null` Base) and the
+   *  frames with a switch of their own (`FrameMark`). */
+  frame?: number | null | undefined;
+  frameMarks?: number[] | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -76,6 +81,8 @@ const emit = defineEmits<{
   "show-target": [key: string];
   /** Glide the canvas to one of `lockSpots` (by key) and blink the row. */
   "show-lock": [key: string];
+  /** Put the frame shown back on Base. */
+  "revert-frame": [];
 }>();
 
 /** The row's icon and name colours as CSS variables (absent: the theme's). */
@@ -199,6 +206,14 @@ const missingHint = computed(() => {
             :aria-label="upstreamHint"
             :data-test="`tg-upstream-icon-${t.id}`"
           />
+          <FrameMark
+            v-if="frame !== undefined"
+            :frames="frameMarks ?? []"
+            :current="frame"
+            :wide="graphWide(t)"
+            noun="switch"
+            @revert="emit('revert-frame')"
+          />
       </template>
       <template v-else>
       <!-- The icon is a column of its own, centred against the name and
@@ -230,6 +245,14 @@ const missingHint = computed(() => {
             role="img"
             :aria-label="upstreamHint"
             :data-test="`tg-upstream-icon-${t.id}`"
+          />
+          <FrameMark
+            v-if="frame !== undefined"
+            :frames="frameMarks ?? []"
+            :current="frame"
+            :wide="graphWide(t)"
+            noun="switch"
+            @revert="emit('revert-frame')"
           />
         </span>
         <span v-if="parentName || !t.hide_var" class="wp-tgr__sub" :class="subClass()">

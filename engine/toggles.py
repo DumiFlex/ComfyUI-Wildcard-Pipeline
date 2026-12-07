@@ -23,6 +23,11 @@ or a toggle::
   read ``$vars``; the node resolves it) or else its name, ``""`` when none
   is on. It is internal unless ``group_visible``.
 
+``frames`` (optional): inside a Context Loop, ``{"<0-based frame>": bool}``
+gives a frame its own switch (:func:`at_frame`); other frames use ``on``.
+Mute / bypass / locks are graph-wide, so the canvas never stores frames
+on a toggle that controls other nodes.
+
 ``upstream`` (optional, stored only as ``true``): when the upstream Context
 holds the toggle's variable and its whole value is a yes/no word
 (:data:`TRUTHY` / :data:`FALSY`, any case), that value replaces the switch
@@ -87,6 +92,9 @@ class Toggle:
     #: instead of true/false.
     off_value: str = ""
     off_negative: str = ""
+    #: Inside a Context Loop: 0-based frame index → the switch on that frame
+    #: (:func:`at_frame`); frames not listed use ``on``.
+    frames: dict[int, bool] = field(default_factory=dict)
 
     @property
     def writes_text(self) -> bool:
@@ -153,6 +161,7 @@ def parse_config(raw: Any) -> Config:
             negative=negative.strip() if isinstance(negative, str) else "",
             off_value=off_value if isinstance(off_value, str) else "",
             off_negative=off_negative.strip() if isinstance(off_negative, str) else "",
+            frames=_frames(row.get("frames")),
         ))
     return Config(
         mode=mode,
@@ -162,6 +171,31 @@ def parse_config(raw: Any) -> Config:
         group_upstream=data.get("group_upstream") is True,
         pick_required=data.get("pick_required") is True,
     )
+
+
+def _frames(raw: Any) -> dict[int, bool]:
+    """``{"2": true}`` → ``{2: True}``; keys that aren't frame indexes and
+    values that aren't booleans are dropped."""
+    out: dict[int, bool] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        if isinstance(k, str) and k.isdigit() and isinstance(v, bool):
+            out[int(k)] = v
+    return out
+
+
+def at_frame(cfg: Config, index: int) -> Config:
+    """``cfg`` as Context Loop frame ``index`` (0-based) sees it: each
+    toggle with a switch of its own on that frame takes it. Runs before
+    :func:`with_upstream`, so an upstream yes/no word still wins."""
+    if not any(index in t.frames for t in cfg.toggles):
+        return cfg
+    toggles = [
+        Toggle(**{**t.__dict__, "on": t.frames[index]}) if index in t.frames else t
+        for t in cfg.toggles
+    ]
+    return Config(**{**cfg.__dict__, "toggles": toggles})
 
 
 def upstream_bool(value: Any) -> bool | None:

@@ -20,6 +20,7 @@ import { vTooltip } from "@/kit/tooltip";
 import { varColorClass } from "../shared/var-color";
 import { fineStepOf, fmtSlider, hasSliderDot, sliderMarks, wordFor, type SliderRow } from "../../extension/sliders";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
+import FrameMark from "../shared/FrameMark.vue";
 import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
 
 const props = defineProps<{
@@ -36,6 +37,12 @@ const props = defineProps<{
   control?: ControlState | undefined;
   /** Where those nodes are, for the icon's menu. */
   spots?: FocusSpotView[] | undefined;
+  /** Inside a Context Loop: the frame shown (0-based, `null` Base), the
+   *  frames with a value of their own, and whether the row acts on the
+   *  whole graph (`FrameMark`). */
+  frame?: number | null | undefined;
+  frameMarks?: number[] | undefined;
+  frameWide?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -45,6 +52,8 @@ const emit = defineEmits<{
   remove: [];
   /** Glide the canvas to one of its mute / bypass targets. */
   show: [key: string];
+  /** Put the frame shown back on Base. */
+  "revert-frame": [];
 }>();
 
 const looks = computed(() => {
@@ -144,6 +153,13 @@ function internalHint(): string {
         </Slider>
       </span>
       <ToggleCtlButton v-if="control" :state="control" :spots="spots ?? []" :toggle-id="s.id" @show="(k: string) => emit('show', k)" />
+      <FrameMark
+        v-if="frame !== undefined"
+        :frames="frameMarks ?? []"
+        :current="frame"
+        :wide="frameWide"
+        @revert="emit('revert-frame')"
+      />
       <WpIconButton
         v-if="s.lock || editable"
         icon="pi-lock"

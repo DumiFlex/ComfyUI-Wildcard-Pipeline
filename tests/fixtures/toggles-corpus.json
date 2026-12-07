@@ -1,5 +1,5 @@
 {
- "_comment": "Shared by engine/toggles.py (tests/engine/test_toggles.py) and src/extension/toggles.ts (toggles.test.ts). outputs lists the pinned outputs only; the node pads to 16 with false. A case's optional upstream is the upstream Context (applied with with_upstream / withUpstream first). A case's optional internal lists the variables kept out of the prompt (internal_vars / internalToggleVars), sorted. values is what each variable holds (a toggle with a value or an off_value writes the value while on and the off_value, or \"\", while off); bools is each toggle variable's on/off ($name.bool, bools / toggleBools); negatives, when present, the toggle negatives filed under their own variables (negative while on, off_negative while off) (own_negatives / ownToggleNegatives).",
+ "_comment": "Shared by engine/toggles.py (tests/engine/test_toggles.py) and src/extension/toggles.ts (toggles.test.ts). outputs lists the pinned outputs only; the node pads to 16 with false. A case's optional upstream is the upstream Context (applied with with_upstream / withUpstream first). A case's optional internal lists the variables kept out of the prompt (internal_vars / internalToggleVars), sorted. values is what each variable holds (a toggle with a value or an off_value writes the value while on and the off_value, or \"\", while off); bools is each toggle variable's on/off ($name.bool, bools / toggleBools); negatives, when present, the toggle negatives filed under their own variables (negative while on, off_negative while off) (own_negatives / ownToggleNegatives). A case's optional frame is the Context Loop frame (0-based) it runs as (at_frame / togglesAtFrame, applied before upstream).",
  "cases": [
   {
    "name": "plain switches",
@@ -1277,6 +1277,201 @@
     "dawn": false,
     "noon": false,
     "dusk": false
+   }
+  },
+  {
+   "name": "frame override",
+   "frame": 2,
+   "config": {
+    "version": 1,
+    "mode": "any",
+    "group_var": "",
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "toggle",
+      "name": "a",
+      "var": "a",
+      "on": true,
+      "pin": true,
+      "out": 1,
+      "style": "switch",
+      "needs": "",
+      "frames": {
+       "2": false,
+       "3": true
+      }
+     },
+     {
+      "id": "00000002",
+      "kind": "toggle",
+      "name": "b",
+      "var": "b",
+      "on": false,
+      "pin": true,
+      "out": 2,
+      "style": "switch",
+      "needs": "",
+      "frames": {
+       "2": true
+      }
+     }
+    ]
+   },
+   "values": {
+    "a": "false",
+    "b": "true"
+   },
+   "outputs": [
+    false,
+    true
+   ],
+   "bools": {
+    "a": false,
+    "b": true
+   }
+  },
+  {
+   "name": "frame without override uses base",
+   "frame": 1,
+   "config": {
+    "version": 1,
+    "mode": "any",
+    "group_var": "",
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "toggle",
+      "name": "a",
+      "var": "a",
+      "on": true,
+      "pin": true,
+      "out": 1,
+      "style": "switch",
+      "needs": "",
+      "frames": {
+       "2": false
+      }
+     },
+     {
+      "id": "00000002",
+      "kind": "toggle",
+      "name": "b",
+      "var": "b",
+      "on": false,
+      "pin": true,
+      "out": 2,
+      "style": "switch",
+      "needs": ""
+     }
+    ]
+   },
+   "values": {
+    "a": "true",
+    "b": "false"
+   },
+   "outputs": [
+    true,
+    false
+   ],
+   "bools": {
+    "a": true,
+    "b": false
+   }
+  },
+  {
+   "name": "frame picks in pick one",
+   "frame": 1,
+   "config": {
+    "version": 1,
+    "mode": "one",
+    "group_var": "look",
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "toggle",
+      "name": "day",
+      "var": "day",
+      "on": true,
+      "pin": true,
+      "out": 1,
+      "style": "switch",
+      "needs": "",
+      "frames": {
+       "1": false
+      }
+     },
+     {
+      "id": "00000002",
+      "kind": "toggle",
+      "name": "night",
+      "var": "night",
+      "on": false,
+      "pin": true,
+      "out": 2,
+      "style": "switch",
+      "needs": "",
+      "frames": {
+       "1": true
+      }
+     }
+    ]
+   },
+   "values": {
+    "day": "false",
+    "night": "true",
+    "look": "night"
+   },
+   "outputs": [
+    false,
+    true
+   ],
+   "bools": {
+    "day": false,
+    "night": true
+   },
+   "internal": [
+    "day",
+    "look",
+    "night"
+   ]
+  },
+  {
+   "name": "upstream beats a frame",
+   "frame": 0,
+   "upstream": {
+    "a": "no"
+   },
+   "config": {
+    "version": 1,
+    "mode": "any",
+    "group_var": "",
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "toggle",
+      "name": "a",
+      "var": "a",
+      "on": false,
+      "pin": true,
+      "out": 1,
+      "style": "switch",
+      "needs": "",
+      "upstream": true,
+      "frames": {
+       "0": true
+      }
+     }
+    ]
+   },
+   "values": {
+    "a": "false"
+   },
+   "outputs": [
+    false
+   ],
+   "bools": {
+    "a": false
    }
   }
  ]

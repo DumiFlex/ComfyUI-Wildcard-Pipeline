@@ -86,7 +86,10 @@ class WPSlider(io.ComfyNode):
         upstream: PipelineContext | None = None,
         wp_sliders: str = "",
     ):
-        cfg = sliders.parse_config(wp_sliders)
+        cfg = sliders.at_frame(
+            sliders.parse_config(wp_sliders),
+            sliders.loop_index(upstream.internals if upstream is not None else None),
+        )
         return io.NodeOutput(cls._context(upstream, cfg), *sliders.output_values(cfg))
 
     @classmethod

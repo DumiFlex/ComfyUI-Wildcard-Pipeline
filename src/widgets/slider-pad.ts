@@ -1,6 +1,7 @@
 import { computed, defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import {
+  collectLoopFrames,
   collectUpstreamProducers,
   collectUpstreamVariables,
   findRootGraph,
@@ -31,7 +32,19 @@ import { jumpToRect } from "./bookmark";
 import { createDomWidgetHost, isMirrorBuild, serializeWidgetJson, type MountTargetNode } from "./_shared";
 import { nodeEditors } from "../extension/_stashes";
 import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
-import { padAxes, padConfig, sliderOutputType, sliderRows, type SlidersConfig } from "../extension/sliders";
+import {
+  padAxes,
+  padConfig,
+  revertSliderFrame,
+  routeSliderFrameEdit,
+  sliderFrameMarks,
+  sliderOutputType,
+  sliderRows,
+  slidersAtFrame,
+  type SlidersConfig,
+} from "../extension/sliders";
+import { currentFrame } from "../components/context-loop/frame-cursor";
+import { frameIndex } from "../extension/frame-values";
 
 const SliderPadWidget = defineAsyncComponent(
   () => import("../components/sliders/SliderPadWidget.vue"),
@@ -182,6 +195,23 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
         () => groupChoices(ctlNode),
         sameGroupChoices,
       );
+      // Inside a Context Loop the pad shows the frame picked in the Loop's
+      // Edit frame; a point moved there goes into that frame only.
+      const frames = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const g = rootGraph();
+          return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
+        },
+        Object.is,
+      );
+      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      const view = computed(() => slidersAtFrame(config.value, frame.value));
+      const onWidgetUpdate = (raw: SlidersConfig): void => {
+        const next = padConfig(raw, dims);
+        const k = frame.value;
+        store(k === null ? next : routeSliderFrameEdit(config.value, view.value, next, k));
+      };
       return () => {
         void drives.value;
         const controls: Record<string, ControlState> = {};
@@ -194,7 +224,13 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
           spots[z.id] = focusSpots(ctlNode, z.id, z.groups ?? [], hasZoneDot(z)).map(({ key, label, kind, count }) => ({ key, label, kind, count }));
         }
         return h(SliderPadWidget, {
-        modelValue: config.value,
+        modelValue: view.value,
+        frameCount: frames.value,
+        frame: frame.value,
+        frameMarks: sliderFrameMarks(config.value, frames.value),
+        onRevertFrame: (id: string) => {
+          if (frame.value !== null) store(revertSliderFrame(config.value, id, frame.value));
+        },
         controls,
         focusSpots: spots,
         canvasGroups: canvasGroups.value,
@@ -205,7 +241,7 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
         nodeTitle: (node as { title?: string }).title ?? "",
         upstreamVars: upstreamVars.value,
         varProducers: varProducers.value,
-        "onUpdate:modelValue": (next: SlidersConfig) => store(padConfig(next, dims)),
+        "onUpdate:modelValue": onWidgetUpdate,
         });
       };
     },

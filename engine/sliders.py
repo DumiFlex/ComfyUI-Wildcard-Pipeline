@@ -30,6 +30,11 @@ What the variable holds (``mode``):
 and ``controls`` mute or bypass other nodes while the value sits in a level;
 both are frontend only and the engine reads nothing from them.
 
+``frames`` (optional): inside a Context Loop, ``{"<0-based frame>":
+number}`` gives a frame its own value (:func:`at_frame`); other frames use
+``value``. Levels and pad zones that mute / bypass are graph-wide and
+follow ``value``.
+
 ``$name.num`` reads the number whatever the variable holds, from the
 cross-node table :data:`NUMS_KEY` (like ``$name.bool`` for WP Toggles).
 
@@ -113,6 +118,9 @@ class Slider:
     #: ``"int"`` / ``"float"`` picks the output's type; empty follows the
     #: decimals (INT at 0, else FLOAT).
     out_type: str = ""
+    #: Inside a Context Loop: 0-based frame index → the value on that frame
+    #: (:func:`at_frame`); frames not listed use ``value``.
+    frames: dict[int, float] = field(default_factory=dict)
 
     @property
     def is_int(self) -> bool:
@@ -156,6 +164,42 @@ def _num(v: Any, default: float) -> float:
         return default
     f = float(v)
     return f if math.isfinite(f) else default
+
+
+def _frames(raw: Any) -> dict[int, float]:
+    """``{"2": 0.5}`` → ``{2: 0.5}``; keys that aren't frame indexes and
+    values that aren't finite numbers are dropped."""
+    out: dict[int, float] = {}
+    if not isinstance(raw, dict):
+        return out
+    for k, v in raw.items():
+        if not (isinstance(k, str) and k.isdigit()):
+            continue
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            continue
+        out[int(k)] = float(v)
+    return out
+
+
+def at_frame(cfg: Config, index: int) -> Config:
+    """``cfg`` as Context Loop frame ``index`` (0-based) sees it: each
+    slider with a value of its own on that frame takes it. Run it before
+    :func:`axes_and_phrase`, so a pad's zone follows the frame's point."""
+    if not any(index in s.frames for s in cfg.sliders):
+        return cfg
+    rows = [
+        Slider(**{**s.__dict__, "value": s.frames[index]}) if index in s.frames else s
+        for s in cfg.sliders
+    ]
+    return Config(sliders=rows, zone_words=cfg.zone_words)
+
+
+def loop_index(internals: Any) -> int:
+    """The Context Loop frame this run is (0 without a Loop)."""
+    index = internals.get("__wp_loop_index__", 0) if isinstance(internals, dict) else 0
+    if not isinstance(index, int) or isinstance(index, bool) or index < 0:
+        return 0
+    return index
 
 
 def _words(raw: Any) -> list[Word]:
@@ -222,6 +266,7 @@ def parse_config(raw: Any) -> Config:
             out=out if isinstance(out, int) and not isinstance(out, bool) else 0,
             internal=row.get("internal") is True,
             out_type=out_type if out_type in ("int", "float") else "",
+            frames=_frames(row.get("frames")),
         ))
     return Config(sliders=sliders, zone_words=_zone_words(data.get("pad")))
 
