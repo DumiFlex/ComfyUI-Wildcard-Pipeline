@@ -1,5 +1,5 @@
 {
- "_comment": "Shared by engine/sliders.py (tests/engine/test_sliders.py) and src/extension/sliders.ts (sliders.test.ts). Keep both in step. A case with \"dims\" runs the pad config (axes, zone variable, template: axes_and_phrase / padRunConfig) first.",
+ "_comment": "Shared by engine/sliders.py (tests/engine/test_sliders.py) and src/extension/sliders.ts (sliders.test.ts). Keep both in step. A case with \"dims\" runs the pad config (axes, zone variable, template: axes_and_phrase / padRunConfig) first. A case's optional frame is the Context Loop frame (0-based) it runs as (at_frame / slidersAtFrame, applied before the pad config).",
  "cases": [
   {
    "name": "numbers and an int",
@@ -1069,6 +1069,107 @@
    "negatives": {
     "pad_zone": "wide shot"
    }
+  },
+  {
+   "name": "frame value",
+   "frame": 1,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "a",
+      "var": "a",
+      "value": 0.5,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "pin": true,
+      "out": 1,
+      "frames": {
+       "1": 0.25,
+       "4": 1
+      }
+     },
+     {
+      "id": "00000002",
+      "kind": "slider",
+      "name": "b",
+      "var": "b",
+      "value": 0.1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "pin": true,
+      "out": 2,
+      "frames": {
+       "0": 0.9
+      }
+     }
+    ]
+   },
+   "values": {
+    "a": "0.25",
+    "b": "0.10"
+   },
+   "nums": {
+    "a": "0.25",
+    "b": "0.10"
+   },
+   "outputs": [
+    0.25,
+    0.1
+   ]
+  },
+  {
+   "name": "frame words",
+   "frame": 3,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "shot",
+      "var": "shot",
+      "value": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "pin": true,
+      "out": 1,
+      "mode": "words",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close"
+       },
+       {
+        "word": "wide"
+       }
+      ],
+      "frames": {
+       "3": 0.8
+      }
+     }
+    ]
+   },
+   "values": {
+    "shot": "wide"
+   },
+   "nums": {
+    "shot": "0.80"
+   },
+   "outputs": [
+    0.8
+   ]
   }
  ]
 }

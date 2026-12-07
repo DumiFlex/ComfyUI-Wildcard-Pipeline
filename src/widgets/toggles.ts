@@ -1,6 +1,7 @@
 import { computed, defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import {
+  collectLoopFrames,
   collectUpstreamProducers,
   collectUpstreamVariables,
   findRootGraph,
@@ -33,12 +34,17 @@ import {
   normalizeOuts,
   parseTogglesConfig,
   planOutputs,
+  revertToggleFrame,
+  routeToggleFrameEdit,
+  toggleFrameMarks,
+  togglesAtFrame,
   toggleRows,
   type TogglesConfig,
 } from "../extension/toggles";
 import { ctlInputName } from "../extension/toggle-control";
 import { lockPlan, missingByToggle, withLockFrames, withoutMissingTargets, type LockChoice } from "../extension/toggle-lock";
 import { currentFrame } from "../components/context-loop/frame-cursor";
+import { frameIndex } from "../extension/frame-values";
 import { applyLockActions, findLockContext, lockChoices, setMissingBadge, type LockOutcome } from "./toggle-lock-canvas";
 import { revealNode } from "./debug";
 export { missingLocksOnCanvas } from "./toggle-lock-canvas";
@@ -271,6 +277,22 @@ export function create(node: TogglesHostNode, inputName: string) {
         return m;
       });
       if (!mirrored) watch(missing, (now) => setMissingBadge(node, Object.values(now).reduce((n, l) => n + l.length, 0)), { immediate: true });
+      // Inside a Context Loop the node shows the frame picked in the Loop's
+      // Edit frame; a switch moved there goes into that frame only.
+      const frames = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const g = rootGraph();
+          return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
+        },
+        Object.is,
+      );
+      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      const view = computed(() => togglesAtFrame(config.value, frame.value));
+      const onWidgetUpdate = (next: TogglesConfig): void => {
+        const k = frame.value;
+        onUpdate(k === null ? next : routeToggleFrameEdit(config.value, view.value, next, k));
+      };
       const varProducers = computed(() => {
         void upstreamVars.value;
         const g = rootGraph();
@@ -290,7 +312,13 @@ export function create(node: TogglesHostNode, inputName: string) {
         }
         void drives.value;
         return h(TogglesWidget, {
-          modelValue: config.value,
+          modelValue: view.value,
+          frameCount: frames.value,
+          frame: frame.value,
+          frameMarks: toggleFrameMarks(config.value, frames.value),
+          onRevertFrame: (id: string) => {
+            if (frame.value !== null) onUpdate(revertToggleFrame(config.value, id, frame.value));
+          },
           nodeMode: nodeMode.value,
           controls,
           focusSpots: spots,
@@ -303,7 +331,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           varProducers: varProducers.value,
           lockChoices: choices.value,
           missingLocks: missing.value,
-          "onUpdate:modelValue": onUpdate,
+          "onUpdate:modelValue": onWidgetUpdate,
           onRemoveMissing: () => onUpdate(withoutMissingTargets(config.value, choices.value)),
         });
       };

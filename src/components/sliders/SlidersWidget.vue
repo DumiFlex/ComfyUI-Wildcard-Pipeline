@@ -26,6 +26,8 @@ import IconPicker from "@/kit/IconPicker.vue";
 import SortableList from "@/kit/SortableList.vue";
 import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import SliderRowView from "./SliderRow.vue";
+import FrameBar from "../shared/FrameBar.vue";
+import { setFrame } from "../context-loop/frame-cursor";
 import {
   MAX_OUTPUTS,
   dropSliderRow,
@@ -34,6 +36,7 @@ import {
   sliderRuns,
   newSlider,
   newSliderLabel,
+  sliderGraphWide,
   sliderProblems,
   sliderRows,
   uniqueVar,
@@ -69,10 +72,25 @@ const props = withDefaults(
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles a level can drive. */
     canvasGroups?: GroupChoice[];
+    /** Frames the upstream Context Loop runs (1 without one). */
+    frameCount?: number;
+    /** 0-based frame shown (the Loop's Edit frame), `null` for Base;
+     *  `modelValue` is already that frame's view. */
+    frame?: number | null;
+    /** Slider id → frames with a value of their own. */
+    frameMarks?: Record<string, number[]>;
   }>(),
-  { nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [] },
+  {
+    nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [],
+    frameCount: 1, frame: null, frameMarks: () => ({}),
+  },
 );
-const emit = defineEmits<{ "update:modelValue": [next: SlidersConfig]; "focus-target": [rowId: string, key: string] }>();
+const emit = defineEmits<{
+  "update:modelValue": [next: SlidersConfig];
+  "focus-target": [rowId: string, key: string];
+  /** Put slider `id`'s frame shown back on Base. */
+  "revert-frame": [id: string];
+}>();
 
 const isSkipped = computed(() => props.nodeMode === 2 || props.nodeMode === 4);
 const cfg = computed(() => props.modelValue);
@@ -244,12 +262,17 @@ function rowProps(s: SliderRow) {
     control: props.controls[s.id],
     spots: props.focusSpots[s.id],
     onShow: (key: string) => emit("focus-target", s.id, key),
+    frame: props.frameCount > 1 ? props.frame : undefined,
+    frameMarks: props.frameMarks[s.id],
+    frameWide: sliderGraphWide(cfg.value, s),
+    onRevertFrame: () => emit("revert-frame", s.id),
   };
 }
 </script>
 
 <template>
   <div ref="root" class="wp-sl" data-wp-reveal :class="{ 'wp-sl--skipped': isSkipped, 'wp-sl--edit': editMode }" @wp-reveal="onReveal">
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" @select="setFrame" />
     <div v-if="editMode" class="wp-sl__bar">
       <span class="wp-sl__cap">{{ sliders.length }} slider{{ sliders.length === 1 ? '' : 's' }}<template v-if="pinCount"> · {{ pinCount }} output{{ pinCount === 1 ? '' : 's' }}</template></span>
       <Button variant="primary" size="sm" icon="pi-check" data-test="sl-edit-done" @click="closeEdit">Done</Button>

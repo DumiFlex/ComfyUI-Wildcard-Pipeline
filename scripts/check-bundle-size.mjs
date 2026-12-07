@@ -418,7 +418,10 @@ const ENTRY_LIMIT = 30 * 1024;      // 30 KB
 // RAISED 800 -> 810 KB on 2026-11-25: dev sat right at ~800 KB, and the
 // AI chat activity rework (kit WorkingLine sweep + motion grow entrance)
 // put the total at ~800.8 KB.
-const TOTAL_LIMIT = 810 * 1024;     // 810 KB
+// RAISED 810 -> 830 KB on 2026-12-07: dev already sat at ~818 KB, and
+// per-frame values for WP Toggles / Slider / 2D / 3D (frame bar + marks)
+// put the total at ~822 KB.
+const TOTAL_LIMIT = 830 * 1024;     // 830 KB
 // The total budget is a guide, not a cap (Dumi, 2026-10-06), so the gate has
 // two bands: over TOTAL_LIMIT it warns (CI stays green and shows a
 // `::warning` annotation), and only past TOTAL_LIMIT + 5% does it fail. A
