@@ -272,7 +272,7 @@ function rowProps(s: SliderRow) {
 
 <template>
   <div ref="root" class="wp-sl" data-wp-reveal :class="{ 'wp-sl--skipped': isSkipped, 'wp-sl--edit': editMode }" @wp-reveal="onReveal">
-    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="setFrame" />
     <div v-if="editMode" class="wp-sl__bar">
       <span class="wp-sl__cap">{{ sliders.length }} slider{{ sliders.length === 1 ? '' : 's' }}<template v-if="pinCount"> · {{ pinCount }} output{{ pinCount === 1 ? '' : 's' }}</template></span>
       <Button variant="primary" size="sm" icon="pi-check" data-test="sl-edit-done" @click="closeEdit">Done</Button>

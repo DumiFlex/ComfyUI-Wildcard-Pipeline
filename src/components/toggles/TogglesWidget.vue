@@ -513,7 +513,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 
 <template>
   <div ref="root" class="wp-tg" data-wp-reveal :class="{ 'wp-tg--skipped': isSkipped, 'wp-tg--edit': editMode }" @wp-reveal="onReveal">
-    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" noun="switch" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" :marks="frameMarks" noun="switch" @select="setFrame" />
     <div v-if="editMode" class="wp-tg__bar">
       <WpSegmented
         :model-value="cfg.mode"

@@ -174,9 +174,12 @@ import VarToken from "../../../components/docs/VarToken.vue";
         Put WP Toggles after a WP Context Loop and a <b>Frame</b> bar shows on top, like WP Seeds'.
         Empty (<b>Base</b>) is what every frame uses. Pick a frame there, or in the Loop's
         <b>Edit frame</b> (the two follow each other), and the rows show that frame: a switch you
-        flip now goes into that frame only, and the row gets an amber <b>#3</b> chip. Its × puts the
-        frame back on Base. On Base, a quiet chip with a count says how many frames have a switch of
-        their own (its tooltip names them), since a change on Base doesn't reach them. Pick one works
+        flip now goes into that frame only. Each row ends with a small frame icon, like the lock at
+        the end of a WP Seeds row: amber means this frame has its own switch (click it to put the
+        frame back on Base), dim means the frame uses Base. The bar counts the rows with their own
+        switch on the frame shown. On Base, the icon stays quietly amber on rows that have a switch
+        of their own on some frame (its tooltip names the frames), since a change on Base doesn't
+        reach them. Pick one works
         the same: picking a toggle on frame 3 picks it for frame 3 only.
       </p>
       <p>

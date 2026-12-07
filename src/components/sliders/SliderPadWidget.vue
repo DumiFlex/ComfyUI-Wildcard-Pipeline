@@ -534,7 +534,7 @@ function applyWindow(next: SliderRow): void {
 
 <template>
   <div class="wp-pad" :class="{ 'wp-pad--skipped': isSkipped }" data-wp-reveal>
-    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="setFrame" />
     <div class="wp-pad__read" :data-dims="dims">
       <template v-for="(s, i) in axes" :key="s.id">
         <span
