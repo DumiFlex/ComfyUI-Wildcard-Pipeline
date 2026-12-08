@@ -1325,9 +1325,11 @@ interface SlidersNodeLike {
   widgets?: { name: string; value?: unknown }[];
 }
 
-/** The node's config, read off its widget (graph walkers). */
-export function nodeSlidersConfig(node: SlidersNodeLike): SlidersConfig {
-  const cfg = parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? "");
+/** The node's config, read off its widget (graph walkers), as Context Loop
+ *  frame `frame` (0-based; `null`: Base) runs it. The frame's values go
+ *  in before a pad's axes, as the engine's `at_frame` does. */
+export function nodeSlidersConfig(node: SlidersNodeLike, frame: number | null = null): SlidersConfig {
+  const cfg = slidersAtFrame(parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? ""), frame);
   // A pad runs its axes, zone variable and template (`axes_and_phrase`).
   if (node.type === SLIDER_2D_NODE) return padRunConfig(cfg, 2);
   if (node.type === SLIDER_3D_NODE) return padRunConfig(cfg, 3);
@@ -1360,8 +1362,8 @@ export function staticSliderNums(node: SlidersNodeLike): Record<string, string> 
 
 /** fixed_values steps standing in for the node (preview API): one for the
  *  variables that show in the prompt, one internal one for the rest. */
-export function slidersPreviewModules(node: SlidersNodeLike): Record<string, unknown>[] {
-  const cfg = nodeSlidersConfig(node);
+export function slidersPreviewModules(node: SlidersNodeLike, frame: number | null = null): Record<string, unknown>[] {
+  const cfg = nodeSlidersConfig(node, frame);
   const hidden = internalSliderVars(cfg);
   const negs = ownSliderNegatives(cfg);
   const all = Object.entries(resolveSliders(cfg)).map(([variable_name, value]) => ({

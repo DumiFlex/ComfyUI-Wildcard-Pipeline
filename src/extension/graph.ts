@@ -939,12 +939,12 @@ export function collectUpstreamChain(
       continue;
     }
     if (opts.modelSteps && n.type === TOGGLES_NODE && !isSkippedMode(n)) {
-      out.push(togglesPreviewModules(n));
+      out.push(togglesPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
       continue;
     }
     if (opts.modelSteps && isSliderNode(n.type) && !isSkippedMode(n)) {
-      out.push(slidersPreviewModules(n));
+      out.push(slidersPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
       continue;
     }
@@ -1723,7 +1723,7 @@ function resolveChainStatic(
     }
     if (n.type === TOGGLES_NODE) {
       const hidden = staticToggleInternals(n);
-      const cfg = nodeTogglesConfig(n);
+      const cfg = nodeTogglesConfig(n, loopFrame(view?.frame));
       // What `$name.bool` reads: the switch, not the Value it writes
       // (engine `toggles.BOOLS_KEY`, carried on across nodes). Set first, as
       // the node does, so a toggle's own value can read another's switch.
@@ -1736,7 +1736,7 @@ function resolveChainStatic(
       continue;
     }
     if (isSliderNode(n.type)) {
-      const cfg = nodeSlidersConfig(n);
+      const cfg = nodeSlidersConfig(n, loopFrame(view?.frame));
       const hidden = staticSliderInternals(n);
       // What `$name.num` reads: the number, not the text or word written
       // (engine `sliders.NUMS_KEY`, carried on across nodes). Set first, as
@@ -1818,6 +1818,12 @@ function resolveChainStatic(
     ctx["__wp_internal_flags__"] = JSON.stringify(flags);
   }
   return ctx;
+}
+
+/** A loop frame for the per-frame Toggles / Slider values: `null` (Base)
+ *  without one, or for the `-1` "every module at its base state" view. */
+function loopFrame(frame: number | null | undefined): number | null {
+  return typeof frame === "number" && frame >= 0 ? frame : null;
 }
 
 /** `m` as loop frame `frame` runs it: the frame's instance patch laid
