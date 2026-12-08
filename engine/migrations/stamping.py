@@ -5,6 +5,9 @@ A payload is stamped with the LOWEST catalog version its features need, so
 an older consumer can still install everything that doesn't use a newer
 feature:
 
+- ``KEEP_SCHEMA_VERSION`` (15): a derivation action carries ``keep: true``
+  (its variable is kept into the next loop frame), or text reads
+  ``$name.prev`` / a derivation test's ``var`` is ``name.prev``.
 - ``MATH_SCHEMA_VERSION`` (14): any text holds a ``{= expression }`` math
   block (also inside a pick).
 - ``NUM_ACCESSOR_SCHEMA_VERSION`` (13): text reads ``$name.num`` or a
@@ -51,6 +54,7 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    KEEP_SCHEMA_VERSION,
     MATH_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
@@ -82,6 +86,13 @@ _NUM_ACCESSOR_RE = re.compile(
     r"\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num(?![A-Za-z0-9_])"
 )
 _NUM_VAR_RE = re.compile(r"^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num$")
+
+# `$name.prev` (and `$name.K.prev`): reads the previous loop frame's value
+# (schema v15). A condition's `var` holds the same reference without `$`.
+_PREV_ACCESSOR_RE = re.compile(
+    r"\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])"
+)
+_PREV_VAR_RE = re.compile(r"^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev$")
 
 # A ref whose `:filter` holds a `$name` term (schema v11).
 _REF_FILTER_VAR_RE = re.compile(
@@ -320,6 +331,24 @@ def uses_num_accessor(node: Any) -> bool:
     return any(uses_num_accessor(value) for value in node.values())
 
 
+def uses_keep(node: Any) -> bool:
+    """A derivation action with ``keep: true``, any text reading
+    ``$name.prev``, or a derivation test whose ``var`` is ``name.prev``, at
+    any depth."""
+    if isinstance(node, list):
+        return any(uses_keep(child) for child in node)
+    if isinstance(node, str):
+        return _PREV_ACCESSOR_RE.search(node) is not None
+    if not isinstance(node, dict):
+        return False
+    if node.get("keep") is True and "target_var" in node:
+        return True
+    var = node.get("var")
+    if isinstance(var, str) and _PREV_VAR_RE.match(var.strip()):
+        return True
+    return any(uses_keep(value) for value in node.values())
+
+
 def uses_math(node: Any) -> bool:
     """Any text holding a ``{= … }`` math block, at any depth."""
     if isinstance(node, list):
@@ -339,6 +368,8 @@ def uses_sp2b_grammar(node: Any) -> bool:
 
 def schema_version_for_payload(payload: Any) -> int:
     """The lowest catalog version that covers every feature in ``payload``."""
+    if uses_keep(payload):
+        return KEEP_SCHEMA_VERSION
     if uses_math(payload):
         return MATH_SCHEMA_VERSION
     if uses_num_accessor(payload):

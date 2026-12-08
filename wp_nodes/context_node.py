@@ -6,7 +6,7 @@ from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine import chain_ahead
+from engine import chain_ahead, frames
 from engine.db.connection import get_connection, resolve_db_path
 from engine.db.migrations import migrate
 from engine.db.repositories import ModuleNotFound, ModuleRepository
@@ -17,7 +17,9 @@ from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
 from engine.seed_derive import SEED_FROM_AUTO, resolve_context_seed, seed_root
 from wp_nodes.types import (
     FRAME0_KEY,
+    GHOSTS_KEY,
     ContextModulesInput,
+    ContextPayload,
     PipelineContext,
     build_payload,
     deserialize_node_input,
@@ -236,6 +238,12 @@ def _modules_ahead(cls: type) -> list[list[dict[str, Any]]]:
     return out
 
 
+def _prompt(cls: type) -> Any:
+    """The run's prompt when ComfyUI supplied it (None in tests)."""
+    hidden = getattr(cls, "hidden", None)
+    return getattr(hidden, "prompt", None) if hidden is not None else None
+
+
 def _node_id(cls: type) -> str:
     """This node's graph id when ComfyUI supplied it (tests call `execute`
     directly and get "")."""
@@ -288,6 +296,37 @@ class WPContext(io.ComfyNode):
 
     @classmethod
     def execute(cls, seed, wp_modules, upstream=None):
+        # Frames a Loop bypassed just before this one (engine/frames.py): run
+        # them quietly first, in order, so a variable kept across frames and
+        # `$name.prev` come out as in a full run; hand their outputs on.
+        ghosts = upstream.internals.get(GHOSTS_KEY) if upstream is not None else None
+        ghost_out: list[dict[str, Any]] = []
+        if isinstance(ghosts, list) and ghosts and frames.frames_wanted(_prompt(cls)):
+            for ghost in ghosts:
+                if not isinstance(ghost, dict):
+                    continue
+                ran = cls._run_frame(seed, wp_modules, ContextPayload(
+                    context=dict(ghost.get("context") or {}),
+                    debug={},
+                    internals={
+                        k: v for k, v in dict(ghost.get("internals") or {}).items()
+                        if k != GHOSTS_KEY
+                    },
+                )).args[0]
+                ghost_out.append({
+                    "context": dict(ran.context),
+                    "internals": {k: v for k, v in ran.internals.items() if k != GHOSTS_KEY},
+                })
+        out = cls._run_frame(seed, wp_modules, upstream)
+        payload = out.args[0]
+        payload.internals.pop(GHOSTS_KEY, None)
+        if ghost_out:
+            payload.internals[GHOSTS_KEY] = ghost_out
+        return out
+
+    @classmethod
+    def _run_frame(cls, seed, wp_modules, upstream=None):
+        """One frame's run (the whole node outside a loop)."""
         upstream_ctx: dict = upstream.context if upstream is not None else {}
         upstream_debug: dict = upstream.debug if upstream is not None else {}
         upstream_internals: dict = (
@@ -306,6 +345,7 @@ class WPContext(io.ComfyNode):
         catalog = _expand_catalog_via_live_db(catalog, module_list)
 
         ctx = _input_ctx(upstream_ctx, upstream_internals, catalog)
+        ctx.pop(GHOSTS_KEY, None)
 
         # The chain seed for THIS iteration and the constant frame-0 hold
         # seed, from the source this node's "Seed from" picks (auto = the
@@ -343,6 +383,13 @@ class WPContext(io.ComfyNode):
         ahead = _modules_ahead(cls)
         if ahead:
             ctx[backward.AHEAD_KEY] = ahead
+        # Keep across frames + `$name.prev` (schema v15): put back what this
+        # node kept on its last frame and file last frame's variables.
+        frame_node = _node_id(cls)
+        frame_run = upstream_internals.get(frames.LOOP_RUN_KEY)
+        frame_run = frame_run if isinstance(frame_run, str) else ""
+        if frame_run:
+            frames.start_frame(ctx, frames.MEMORY.last(frame_node, frame_run, loop_index))
         ctx = PipelineEngine().run(
             module_list,
             ctx=ctx,
@@ -353,6 +400,12 @@ class WPContext(io.ComfyNode):
 
         if seed_from != SEED_FROM_AUTO and seed_source == SEED_FROM_AUTO:
             _warn_seed_source_missing(ctx, seed_from)
+
+        # Remember how this frame ended here, for the next one.
+        if frame_run:
+            frames.MEMORY.put(frame_node, frame_run, loop_index, ctx)
+        else:
+            frames.refresh_keep(ctx)
 
         # Hand downstream nodes THIS node's frame-0 output, from the base pass.
         base_ctx = ctx.get("__wp_hold_base_ctx__")

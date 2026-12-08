@@ -64,6 +64,17 @@ describe("matchSuggestions", () => {
     expect(axisKnownFor({ kind: "var", name: "rain", axis: "bool" }, producers)).toBe(true);
   });
 
+  it("offers .prev once a p is typed, for any known variable", () => {
+    const producers = new Map([...base.varProducers, ["rain", { kind: "toggle", shadowed: 0 }]]);
+    const m = (query: string): string[] => matchSuggestions(
+      "$", query, [...base.varSuggestions, "rain"], base.refSuggestions, base.uuidToName, producers,
+    );
+    expect(m("rain.p")).toEqual(["rain.prev"]);
+    expect(m("rain.pr")).toEqual(["rain.prev"]);
+    expect(m("rain.")).not.toContain("rain.prev");
+    expect(axisKnownFor({ kind: "var", name: "rain", axis: "prev" }, producers)).toBe(true);
+  });
+
   it("exposes the row cap", () => {
     expect(AC_MAX_ITEMS).toBe(50);
   });

@@ -32,6 +32,7 @@ import {
   BOOL_ACCESSOR_SCHEMA_VERSION,
   NUM_ACCESSOR_SCHEMA_VERSION,
   MATH_SCHEMA_VERSION,
+  KEEP_SCHEMA_VERSION,
   CONSTRAINT_ONLY_SCHEMA_VERSION,
   CURRENT_SCHEMA_VERSION,
   DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -337,6 +338,26 @@ export function usesNumAccessor(node: unknown): boolean {
   return Object.values(node).some((value) => usesNumAccessor(value));
 }
 
+/** `$name.prev` / `$name.K.prev` in text, and the same reference without `$`
+ *  as a condition's `var`. Mirror of the engine's `_PREV_ACCESSOR_RE` /
+ *  `_PREV_VAR_RE`. */
+const PREV_ACCESSOR_RE = /\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])/;
+const PREV_VAR_RE = /^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev$/;
+
+/**
+ * True when ANY derivation action carries `keep: true`, ANY text reads
+ * `$name.prev` or ANY derivation test's `var` is `name.prev`, at any depth.
+ * Mirror of `engine/migrations/stamping.py:uses_keep`.
+ */
+export function usesKeep(node: unknown): boolean {
+  if (typeof node === "string") return PREV_ACCESSOR_RE.test(node);
+  if (Array.isArray(node)) return node.some((child) => usesKeep(child));
+  if (!isPlainObject(node)) return false;
+  if (node.keep === true && "target_var" in node) return true;
+  if (typeof node.var === "string" && PREV_VAR_RE.test(node.var.trim())) return true;
+  return Object.values(node).some((value) => usesKeep(value));
+}
+
 /** True when ANY text holds a `{= … }` math block, at any depth. Mirror of
  *  `engine/migrations/stamping.py:uses_math`. */
 export function usesMath(node: unknown): boolean {
@@ -349,6 +370,9 @@ export function usesMath(node: unknown): boolean {
 /**
  * Choose the community catalog `schema_version` to stamp for a payload — the
  * MAX version any feature in the payload requires:
+ *   - `KEEP_SCHEMA_VERSION` (15) when ANY derivation action keeps its
+ *     variable across loop frames or ANY text or condition reads `$name.prev`
+ *     (`usesKeep`).
  *   - `MATH_SCHEMA_VERSION` (14) when ANY text holds a `{= … }` math block
  *     (`usesMath`).
  *   - `NUM_ACCESSOR_SCHEMA_VERSION` (13) when ANY text or condition reads
@@ -387,6 +411,7 @@ export function usesMath(node: unknown): boolean {
  * doesn't actually use a newer feature.
  */
 export function schemaVersionForPayload(payload: Record<string, unknown>): number {
+  if (usesKeep(payload)) return KEEP_SCHEMA_VERSION;
   if (usesMath(payload)) return MATH_SCHEMA_VERSION;
   if (usesNumAccessor(payload)) return NUM_ACCESSOR_SCHEMA_VERSION;
   if (usesBoolAccessor(payload)) return BOOL_ACCESSOR_SCHEMA_VERSION;

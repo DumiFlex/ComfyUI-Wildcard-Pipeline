@@ -149,6 +149,9 @@ const props = withDefaults(defineProps<{
    *  must agree by suppressing the `constraint_orphan_target` /
    *  `constraint_target_missing` warning for that route. */
   downstreamNestedReachUuids?: string[];
+  /** Variables a downstream Context keeps across loop frames
+   *  (`collectDownstreamKeptVars`), for the `keep_set_later` warning. */
+  downstreamKeptVars?: string[];
   /** Cross-node pairing badge map. Computed at the mount layer
    *  (`widgets/context.ts`) by walking upstream + own + downstream
    *  WP_Context modules into a flat chain. Keys are
@@ -201,6 +204,7 @@ const props = withDefaults(defineProps<{
   upstreamWildcardUuids: () => [],
   downstreamWildcardUuids: () => [],
   downstreamNestedReachUuids: () => [],
+  downstreamKeptVars: () => [],
   pairings: () => new Map<string, RowPairings>(),
 });
 

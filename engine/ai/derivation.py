@@ -81,6 +81,8 @@ _ACTION = _obj({
     "mode": {"type": "string", "enum": sorted(_VALID_MODES)},
     "value": _STR,
 })
+# "Keep across frames" (schema v15) is optional: most actions never need it.
+_ACTION["properties"]["keep"] = {"type": "boolean"}
 #: A condition value: text, or a number for a frame test ($iteration
 #: equals 1). Under a JSON grammar small models can't write a digit inside
 #: a string reliably (the 9B wrote "}]}]," for "1"); a bare number is easy.
@@ -153,8 +155,14 @@ before what target_var already holds (a ", " between them is added for you).
 value its only negative.
 - value is prompt text. It may read variables as $name, and also \
 $name.0 (the first of a multi-pick, .1 the second), $name.AXIS (the tag an \
-"accepts" tag group rolled, like $outfit.SHOES) and $name.neg (the \
-variable's negative words). It may pick: {a|b}, or @{Wildcard name} / \
+"accepts" tag group rolled, like $outfit.SHOES), $name.neg (the \
+variable's negative words) and $name.prev (its value on the previous loop \
+frame, empty on the first).
+- keep: true on an action carries the value it writes into the next WP \
+Context Loop frame, so the next frame starts with it (counters, things that \
+build up over frames). Start it with a branch on exists: "IF $count exists → \
+replace $count {= $count + 1} (keep); ELSE replace $count 1 (keep)". Leave \
+keep out otherwise. It may pick: {a|b}, or @{Wildcard name} / \
 @{Wildcard name:tag} for a fresh pick from a wildcard listed below ("if \
 $class is mage, append @{Weapons:arcane} to $gear"). Condition values are \
 plain text or one $name, never picks.
@@ -215,7 +223,8 @@ def describe_rule(rule: dict[str, Any]) -> str:
         for a in [clause.get("action"), *(clause.get("extra_actions") or [])]:
             if isinstance(a, dict):
                 mode, target = a.get("mode", "replace"), a.get("target_var", "")
-                out.append(f'{mode} ${target} "{a.get("value", "")}"')
+                kept = " (keep)" if a.get("keep") is True else ""
+                out.append(f'{mode} ${target} "{a.get("value", "")}"{kept}')
         return ", ".join(out)
 
     for i, b in enumerate(rule.get("branches") or []):
@@ -919,4 +928,7 @@ def _compile_action(
     for read in _VAR_READ.findall(value):
         if read not in catalog and read != target:
             warnings.append(unset_note(read))
-    return [{"target_var": target, "mode": mode, "value": value}]
+    out: dict[str, Any] = {"target_var": target, "mode": mode, "value": value}
+    if a.get("keep") is True and mode not in NEGATIVE_MODES:
+        out["keep"] = True
+    return [out]

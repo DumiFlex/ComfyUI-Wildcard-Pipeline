@@ -39,7 +39,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
  * very shapes this runtime just learned to produce, one version up. The
  * regression test below pins MAX_KNOWN >= the highest content-stamp.
  */
-export const MAX_KNOWN_SCHEMA_VERSION = 14;
+export const MAX_KNOWN_SCHEMA_VERSION = 15;
 
 /**
  * Community catalog version for the SP2b nested multi-pick TEXT grammar
@@ -192,6 +192,17 @@ export const NUM_ACCESSOR_SCHEMA_VERSION = 13;
  * front. Publish stamps it only when some text holds one (`usesMath`).
  */
 export const MATH_SCHEMA_VERSION = 14;
+
+/**
+ * Community catalog version for frame-to-frame variables: a derivation action
+ * with `keep: true` (its variable starts the next loop frame with the value it
+ * ended this one with) or text / a condition reading `$name.prev` (the value
+ * at the end of the previous frame; `engine/frames.py`). Additive, no
+ * migrator; a pre-v15 runtime ignores `keep` and reads `.prev` as a tag axis,
+ * so the stamp makes it refuse the pack up front. Publish stamps it only when
+ * a payload uses either (`usesKeep`).
+ */
+export const KEEP_SCHEMA_VERSION = 15;
 
 export interface MigrationOk<T> {
   ok: true;
