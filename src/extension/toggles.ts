@@ -728,9 +728,10 @@ interface TogglesNodeLike {
   widgets?: { name: string; value?: unknown }[];
 }
 
-/** The node's config, read off its widget (graph walkers). */
-export function nodeTogglesConfig(node: TogglesNodeLike): TogglesConfig {
-  return parseTogglesConfig(node.widgets?.find((w) => w.name === "wp_toggles")?.value ?? "");
+/** The node's config, read off its widget (graph walkers), as Context Loop
+ *  frame `frame` (0-based; `null`: Base) runs it. */
+export function nodeTogglesConfig(node: TogglesNodeLike, frame: number | null = null): TogglesConfig {
+  return togglesAtFrame(parseTogglesConfig(node.widgets?.find((w) => w.name === "wp_toggles")?.value ?? ""), frame);
 }
 
 /** What the node writes, for the static chain preview. */
@@ -758,8 +759,8 @@ export function staticToggleInternals(node: TogglesNodeLike): Set<string> {
 
 /** fixed_values steps standing in for the node (preview API): one for the
  *  variables that show in the prompt, one internal one for the rest. */
-export function togglesPreviewModules(node: TogglesNodeLike): Record<string, unknown>[] {
-  const cfg = nodeTogglesConfig(node);
+export function togglesPreviewModules(node: TogglesNodeLike, frame: number | null = null): Record<string, unknown>[] {
+  const cfg = nodeTogglesConfig(node, frame);
   const hidden = internalToggleVars(cfg);
   // Each variable's negative rides along, so the Assembler's negative
   // preview shows what Run sends (the node files them the same way).
