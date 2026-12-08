@@ -373,6 +373,89 @@ describe("scanConflicts — derivation var/template scanning", () => {
     expect(scanConflicts(value, [])).toEqual([]);
   });
 
+  it("does not flag a read of a variable an earlier rule of the same derivation writes", () => {
+    // Rule 1 writes $key (branch or else); rule 2 tests it and prints it.
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [
+        derivation("d1", [
+          {
+            branches: [{
+              condition: { var: "iteration", op: "is_set", value: "" },
+              action: { target_var: "key", mode: "replace", value: "$iteration" },
+            }],
+            else: { action: { target_var: "key", mode: "replace", value: "none" } },
+          },
+          {
+            branches: [{
+              condition: { var: "key", op: "equals", value: "1" },
+              action: { target_var: "stage", mode: "replace", value: "at $key" },
+            }],
+          },
+        ]),
+      ],
+    };
+    expect(scanConflicts(value, ["iteration"])).toEqual([]);
+  });
+
+  it("still flags a read a LATER rule of the same derivation writes", () => {
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [
+        derivation("d1", [
+          {
+            branches: [{
+              condition: { var: "key", op: "equals", value: "1" },
+              action: { target_var: "stage", mode: "replace", value: "x" },
+            }],
+          },
+          {
+            branches: [{
+              condition: { var: "age", op: "is_set", value: "" },
+              action: { target_var: "key", mode: "replace", value: "1" },
+            }],
+          },
+        ]),
+      ],
+    };
+    expect(scanConflicts(value, ["age"])).toEqual([
+      { moduleId: "d1", variable: "key", type: "missing_template_variable", severity: "warning" },
+    ]);
+  });
+
+  it("follows the instance's rule order and leaves out negative-mode writes", () => {
+    const rules = [
+      {
+        branches: [{
+          condition: { var: "key", op: "equals", value: "1" },
+          action: { target_var: "stage", mode: "replace", value: "x" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "age", op: "is_set", value: "" },
+          action: { target_var: "key", mode: "replace", value: "1" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "age", op: "is_set", value: "" },
+          action: { target_var: "neg_only", mode: "negative", value: "blur" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "neg_only", op: "is_set", value: "" },
+          action: { target_var: "z", mode: "replace", value: "y" },
+        }],
+      },
+    ];
+    const d = { ...derivation("d1", rules), instance: { rule_order_override: ["r1", "r0", "r2", "r3"] } };
+    expect(scanConflicts({ version: 1, modules: [d] }, ["age"])).toEqual([
+      { moduleId: "d1", variable: "neg_only", type: "missing_template_variable", severity: "warning" },
+    ]);
+  });
+
   it("disabled derivations do not generate read/template warnings", () => {
     const value: ContextWidgetValue = {
       version: 1,

@@ -7,7 +7,7 @@ import {
 } from "../widgets/_shared";
 import { BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR, varBaseName } from "../widgets/richTokenize";
 import { computePairingsFull, type ChainModule } from "./constraint-pairs";
-import { clauseActions, conditionLeaves, derivationTargets, derivationWrites, keptTargets } from "./derivation-conditions";
+import { clauseActions, conditionLeaves, derivationTargets, derivationWrites, isNegativeMode, keptTargets } from "./derivation-conditions";
 import { NEGATIVES_VAR } from "./assembler-vars";
 import { exprVariables } from "../manager/parsing/subcatFilter";
 
@@ -402,26 +402,44 @@ function templatesOf(m: ModuleEntry): string[] {
   return [];
 }
 
-/** Extract bare variable-name reads — names looked up directly against
- *  ctx, not via `$var` template tokens. Currently only derivations:
- *  every test in each branch's condition reads its `var` raw (no `$` prefix) before
- *  the runtime compares it to `condition.value`. Static visibility
- *  matters here for the same reason as combine: an unbound condition
- *  read evaluates to "" and silently mis-matches. */
-function varReadsOf(m: ModuleEntry): string[] {
-  if (m.type !== "derivation") return [];
+/** The variables a module reads that must come from outside it: a
+ *  derivation's condition reads plus the `$var` tokens of its action values,
+ *  and any other kind's template tokens. A derivation runs its rules in order
+ *  on the live ctx (`derivation_handler.py`), so a read of a variable an
+ *  earlier rule of the SAME module writes, or an earlier action of the same
+ *  branch, is set by then and left out here. */
+function outsideReadsOf(m: ModuleEntry): string[] {
+  if (m.type !== "derivation") return templatesOf(m).flatMap(templateVarsIn);
   const out: string[] = [];
+  const own = new Set<string>();
+  type Clause = { condition?: unknown };
   const rules = ((m.payload as { rules?: unknown[] } | undefined)?.rules ?? []) as Array<{
-    branches?: Array<{ condition?: unknown }>;
+    id?: unknown; branches?: Clause[]; else?: unknown;
   }>;
-  for (const rule of rules) {
-    for (const leaf of (rule.branches ?? []).flatMap((br) => conditionLeaves<{ var?: unknown }>(br.condition))) {
-      const v = leaf.var;
-      if (typeof v === "string") {
-        const name = varBaseName(v);  // SP2a: `$mood.0` reads base `mood`
-        if (name) out.push(name);
+  // The instance's rule order, as the engine sorts it (unlisted ids last).
+  const order = (m.instance as { rule_order_override?: unknown } | undefined)?.rule_order_override;
+  const rank = new Map(Array.isArray(order) ? order.map((id, i) => [id, i] as const) : []);
+  const sorted = rank.size
+    ? [...rules].sort((a, b) => (rank.get(a.id) ?? rank.size + 1) - (rank.get(b.id) ?? rank.size + 1))
+    : rules;
+  const read = (name: string): void => { if (name && !own.has(name)) out.push(name); };
+  for (const rule of sorted) {
+    const branches = rule.branches ?? [];
+    for (const leaf of branches.flatMap((br) => conditionLeaves<{ var?: unknown }>(br.condition))) {
+      if (typeof leaf.var === "string") read(varBaseName(leaf.var));
+    }
+    const writes: string[] = [];
+    for (const clause of [...branches, rule.else]) {
+      const here = new Set<string>();
+      for (const a of clauseActions<{ target_var?: unknown; mode?: unknown; value?: unknown }>(clause)) {
+        if (typeof a.value === "string" && a.value) {
+          for (const v of templateVarsIn(a.value)) if (!here.has(v)) read(v);
+        }
+        const name = typeof a.target_var === "string" ? a.target_var.replace(/^\$/, "").trim() : "";
+        if (name && !isNegativeMode(a.mode)) { here.add(name); writes.push(name); }
       }
     }
+    for (const w of writes) own.add(w);
   }
   return out;
 }
@@ -781,10 +799,7 @@ export function scanConflicts(
         ? "keep_set_later" : "missing_template_variable";
       out.push({ moduleId: m._uid ?? m.id, variable: v, type, severity: "warning" });
     };
-    for (const v of varReadsOf(m)) flagMissing(v);
-    for (const tpl of templatesOf(m)) {
-      for (const v of templateVarsIn(tpl)) flagMissing(v);
-    }
+    for (const v of outsideReadsOf(m)) flagMissing(v);
 
     // 1b. `$var.AXIS` reads naming a group nothing declares `accepts`. The
     //     engine renders those empty, so without a signal here the only
