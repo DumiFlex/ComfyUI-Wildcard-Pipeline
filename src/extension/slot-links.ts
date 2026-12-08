@@ -21,6 +21,8 @@ interface LinkRecord {
   id: LinkId;
   origin_id: unknown;
   origin_slot: number;
+  target_id?: unknown;
+  target_slot?: number;
 }
 
 interface SlotOwner {
@@ -28,7 +30,7 @@ interface SlotOwner {
   inputs?: readonly unknown[] | null;
   outputs?: readonly unknown[] | null;
   graph?: { links?: unknown } | null;
-  getInputLink?: (slot: number) => { id: LinkId } | null | undefined;
+  getInputLink?: (slot: number) => Partial<LinkRecord> | null | undefined;
 }
 
 /** Is `key` an accessor (a getter) on `obj` or its prototypes? */
@@ -58,11 +60,28 @@ export function inputLinkId(slot: SlotLinkLike | null | undefined): LinkId | nul
   const node = ownerOf(slot);
   const index = node?.inputs?.indexOf(slot) ?? -1;
   if (!node?.graph || index < 0 || typeof node.getInputLink !== "function") return null;
+  let link: Partial<LinkRecord> | null | undefined;
   try {
-    return node.getInputLink(index)?.id ?? null;
+    link = node.getInputLink(index);
   } catch {
     return null;
   }
+  if (link?.id == null) return null;
+  // A SubgraphNode's `getInputLink` hands back a link of its INNER graph
+  // (frontend 1.5x), so walkers stepping out of a subgraph followed the
+  // wrong wire. A link that doesn't end at this slot is looked up again
+  // in the node's own graph by its target.
+  if (link.target_id === undefined || targets(link, node, index)) return link.id;
+  for (const raw of linkRecords(node.graph.links)) {
+    const rec = raw as Partial<LinkRecord> | null;
+    if (rec?.id != null && targets(rec, node, index)) return rec.id;
+  }
+  return null;
+}
+
+/** Does `link` end at input `index` of `node`? */
+function targets(link: Partial<LinkRecord>, node: SlotOwner, index: number): boolean {
+  return link.target_slot === index && String(link.target_id) === String(node.id);
 }
 
 /** Is an input slot wired? */
