@@ -78,6 +78,17 @@ describe("slot-links on getter slots (frontend 1.58)", () => {
     expect(outputLinkIds(node.outputs[0])).toEqual([12, 30]);
   });
 
+  it("finds the link by its target when getInputLink throws", () => {
+    // A SubgraphNode with nothing wired behind an input inside throws.
+    const outer = { id: 8, origin_id: 1, origin_slot: 0, target_id: 5, target_slot: 0 };
+    const { node } = makeGraph(new Map([[8, outer]]));
+    node.getInputLink = () => {
+      throw new TypeError("Cannot read properties of undefined (reading 'getLinks')");
+    };
+    expect(inputLinkId(node.inputs[0])).toBe(8);
+    expect(inputLinkId(node.inputs[1])).toBeNull();
+  });
+
   it("returns nothing when the node has no graph or getInputLink throws", () => {
     const { node } = makeGraph(new Map());
     node.getInputLink = () => {
