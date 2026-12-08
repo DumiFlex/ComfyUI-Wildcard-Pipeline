@@ -121,6 +121,13 @@ def test_unset_chip_notes_are_quiet_when_another_chip_narrowed():
     assert not [w for w in ctx["__wp_warnings__"] if w["type"] == "filter_variable_no_tag"]
 
 
+def test_unset_chip_notes_are_quiet_when_no_chip_is_on():
+    # No chip on: every place stays in, as meant, so nothing to report.
+    places = _places({"category_filter": "$pick_home, $pick_outdoor"})
+    ctx = _run([_poses(), _rule(), places], 3, ctx={"pick_home": "", "pick_outdoor": ""})
+    assert not [w for w in ctx["__wp_warnings__"] if w["type"] == "filter_variable_no_tag"]
+
+
 def test_option_toggles_narrow_the_pose():
     places = _places({"enabled_options": ["park_bench", "hammock"]})
     seen = set()
