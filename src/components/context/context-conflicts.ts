@@ -18,6 +18,8 @@ export interface ContextConflictProps {
   readonly downstreamKeptVars?: string[];
   readonly pairings: Map<string, RowPairings>;
   readonly chainModules?: ChainModule[];
+  /** Litegraph mode of this node: 2 (mute) / 4 (bypass) never run. */
+  readonly nodeMode?: number;
 }
 
 /**
@@ -43,6 +45,11 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
   });
 
   const conflicts = computed<Conflict[]>(() => {
+    // A muted or bypassed node never runs, so nothing here can misfire. Its
+    // upstream walk also skips the muted nodes around it (a whole section
+    // switched off by WP Toggles), which would flag every cross-node source
+    // as missing. Show it clean; it is scanned again once it runs.
+    if (props.nodeMode === 2 || props.nodeMode === 4) return [];
     // scanConflicts internally skips per-module via isModuleEffectivelyEnabled
     // (handles both child.enabled=false AND bundle.enabled=false). Passing the
     // full modules array preserves position semantics for constraint-target /
@@ -169,7 +176,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
       // to the bare uuid only when the resolver can't find a name —
       // matches the card label's contract.
       if (c.type.startsWith("constraint_")) {
-        const name = lookupSiblingName(value.value.modules, c.variable);
+        const name = lookupSiblingName(value.value.modules, c.variable, props.chainModules);
         const display = name ?? c.variable;
         if (c.type === "constraint_excludes_all" && c.detail) {
           return `${conflictLabelFor(c.type)}: $${display} when the source picks ${c.detail}`;
