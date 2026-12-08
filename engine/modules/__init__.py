@@ -85,6 +85,9 @@ class _RuntimeResolveContext:
     # WP Slider's number per variable (`ctx["__wp_slider_nums__"]`), what
     # `$name.num` reads.
     _nums: dict[str, Any] | None = None
+    # `$name.prev` (schema v15): the previous loop frame's variables
+    # (engine/frames.py `__wp_prev__`). None outside a loop.
+    _prev: dict[str, Any] | None = None
     # Value-locked nested picks (`locked_refs`). `_site_root` is the stream
     # root this resolve started from; a nested pick site's key is its
     # stream key below that root, so the same spot in the same option text
@@ -129,6 +132,11 @@ class _RuntimeResolveContext:
         from engine.sliders import lookup_num  # noqa: PLC0415 - import cycle
 
         return lookup_num(self._nums, self._vars.get(name), name)
+
+    def get_prev(self, name: str) -> Any:
+        """`$name.prev`: the value at the end of the previous loop frame,
+        or None (first frame, single image, never set)."""
+        return self._prev.get(name) if isinstance(self._prev, dict) else None
 
     def get_bool(self, name: str) -> str | None:
         """`$name.bool`: "true" / "false" from WP Toggles' table, else the
@@ -314,6 +322,7 @@ def build_resolve_ctx(
     negs = ctx.get("__wp_negatives__")
     bools = ctx.get("__wp_toggle_bools__")
     nums = ctx.get("__wp_slider_nums__")
+    prev = ctx.get("__wp_prev__")
     pins = ctx.get(REF_PINS_KEY)
     return _RuntimeResolveContext(  # type: ignore[return-value]
         rng=ctx["__wp_rng__"],
@@ -345,6 +354,7 @@ def build_resolve_ctx(
         _negs=negs if isinstance(negs, dict) else None,
         _bools=bools if isinstance(bools, dict) else None,
         _nums=nums if isinstance(nums, dict) else None,
+        _prev=prev if isinstance(prev, dict) else None,
         _ref_pins=pins if isinstance(pins, dict) else {},
         stream_key=stream,
     )

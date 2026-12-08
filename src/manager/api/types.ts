@@ -123,6 +123,9 @@ export interface DerivationAction {
   target_var: string;
   mode: DerivationMode;
   value: string;
+  /** Keep across frames (schema v15): the variable starts the next loop
+   *  frame with the value this action wrote. Stored only as `true`. */
+  keep?: boolean | undefined;
 }
 
 /** A group of tests combined with AND (`all`) or OR (`any`); members may be

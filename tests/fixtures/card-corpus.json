@@ -47,6 +47,8 @@
     {"text": "hello there", "want": [], "not": ["refs", "constraint", "derivation"]},
     {"text": "thanks, that worked", "want": [], "not": ["refs", "weights"]},
     {"text": "add [[0123abcd#Never Rain]] to the stack", "want": ["bundles"], "not": ["constraint", "fallback"]},
-    {"text": "make a wildcard of 10 hair colors", "want": [], "not": ["constraint", "derivation", "negatives"]}
+    {"text": "make a wildcard of 10 hair colors", "want": [], "not": ["constraint", "derivation", "negatives", "keep"]},
+    {"text": "make a counter that goes up by one every loop frame", "want": ["keep"]},
+    {"text": "use the mood from the previous frame with $mood.prev", "want": ["keep"]}
   ]
 }

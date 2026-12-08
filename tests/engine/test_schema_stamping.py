@@ -9,6 +9,7 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    KEEP_SCHEMA_VERSION,
     MATH_SCHEMA_VERSION,
     MAX_KNOWN_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
@@ -359,3 +360,32 @@ def test_num_accessor_needs_v13(node, expected):
 def test_math_block_needs_v14(node, expected):
     assert schema_version_for_payload(node) == expected
     assert MAX_KNOWN_SCHEMA_VERSION >= MATH_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("node,expected", [
+    (
+        {"rules": [{"branches": [
+            {"action": {"target_var": "n", "mode": "replace", "value": "1", "keep": True}},
+        ]}]},
+        KEEP_SCHEMA_VERSION,
+    ),
+    (
+        {"rules": [{"branches": [{"action": {"target_var": "n", "value": "1"}}],
+                    "else": {"action": {"target_var": "n", "value": "0"},
+                             "extra_actions": [{"target_var": "m", "value": "x", "keep": True}]}}]},
+        KEEP_SCHEMA_VERSION,
+    ),
+    ({"template": "same pose as $pose.prev"}, KEEP_SCHEMA_VERSION),
+    ({"template": "$list.0.prev"}, KEEP_SCHEMA_VERSION),
+    ({"rules": [{"branches": [{"condition": {"var": "stage.prev", "op": "is_set"}}]}]},
+     KEEP_SCHEMA_VERSION),
+    # Math alongside keeps the higher stamp.
+    ({"template": "{= $n.prev + 1}"}, KEEP_SCHEMA_VERSION),
+    # Not a read: a longer word; `keep` false.
+    ({"template": "$x.preview and $x.prevx"}, CURRENT_SCHEMA_VERSION),
+    ({"rules": [{"branches": [{"action": {"target_var": "n", "value": "1", "keep": False}}]}]},
+     CURRENT_SCHEMA_VERSION),
+])
+def test_keep_needs_v15(node, expected):
+    assert schema_version_for_payload(node) == expected
+    assert MAX_KNOWN_SCHEMA_VERSION >= KEEP_SCHEMA_VERSION

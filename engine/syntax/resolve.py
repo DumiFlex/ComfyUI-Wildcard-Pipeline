@@ -236,6 +236,8 @@ def _resolve_var(tok: Token, ctx: ResolveContext) -> str:
         return _resolve_bool(tok, ctx)
     if axis == NUM_ACCESSOR:
         return _resolve_num(tok, ctx)
+    if axis == PREV_ACCESSOR:
+        return _resolve_prev(tok, ctx)
     if axis:
         out = _resolve_axis(tok, ctx, str(axis))
         _note_read(ctx, name, tok.meta.get("index"), out)
@@ -276,8 +278,26 @@ BOOL_ACCESSOR = "bool"
 #: whatever text or word the slider writes. Reserved like `neg`.
 NUM_ACCESSOR = "num"
 
+#: The accessor that reads a variable's value at the end of the previous
+#: loop frame (`$name.prev`, schema v15; engine/frames.py). Reserved like
+#: `neg`.
+PREV_ACCESSOR = "prev"
+
 #: Names an `accepts` tag group may not use: they are accessors.
-RESERVED_ACCESSORS = frozenset({NEG_ACCESSOR, BOOL_ACCESSOR, NUM_ACCESSOR})
+RESERVED_ACCESSORS = frozenset({NEG_ACCESSOR, BOOL_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR})
+
+
+def _resolve_prev(tok: Token, ctx: ResolveContext) -> str:
+    """Render `$name.prev` / `$name.K.prev`: what `name` held at the end of
+    the previous loop frame. Empty without a warning on the first frame, on a
+    single image, or when the previous frame never set it. Not a read of
+    `$name` itself, so it carries no negatives along."""
+    name = str(tok.meta.get("name", ""))
+    getter: Any = getattr(ctx, "get_prev", None)
+    got: Any = getter(name) if callable(getter) else None
+    if got is None:
+        return ""
+    return deref_var_value(got, tok.meta.get("index"))
 
 
 def _resolve_num(tok: Token, ctx: ResolveContext) -> str:

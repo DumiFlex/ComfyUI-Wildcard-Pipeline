@@ -5,9 +5,9 @@ import {
   type InjectorRowsValue,
   type ModuleEntry,
 } from "../widgets/_shared";
-import { varBaseName } from "../widgets/richTokenize";
+import { BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR, varBaseName } from "../widgets/richTokenize";
 import { computePairingsFull, type ChainModule } from "./constraint-pairs";
-import { clauseActions, conditionLeaves, derivationTargets } from "./derivation-conditions";
+import { clauseActions, conditionLeaves, derivationTargets, derivationWrites, keptTargets } from "./derivation-conditions";
 import { NEGATIVES_VAR } from "./assembler-vars";
 import { exprVariables } from "../manager/parsing/subcatFilter";
 
@@ -147,6 +147,14 @@ export type ConflictType =
   // LATER module of this node sets: it is unset when the wildcard rolls, so
   // the filter or match does nothing (and backward rules can't see it).
   | "variable_set_later"
+  // Keep across frames (schema v15): this node reads a variable that only a
+  // LATER node keeps. Each node runs every loop frame before the next node
+  // starts, so the read never sees the kept value. Move the keep up.
+  | "keep_set_later"
+  // A derivation rewrites a variable a held row (seed scope "hold") of the
+  // same node writes: the loop's base pass copies the held value after the
+  // rewrite, so the change sticks to every frame. Write a copy instead.
+  | "held_rewritten"
   | "constraint_source_missing"
   | "constraint_target_missing"
   | "constraint_orphan_source"   // no source instance upstream
@@ -197,6 +205,8 @@ export function labelFor(type: ConflictType): string {
   if (type === "missing_template_variable") return "missing";
   if (type === "unknown_tag_axis") return "unknown tag axis — is that group marked 'accepts'?";
   if (type === "variable_set_later") return "set only by a later row — move that row above this one";
+  if (type === "keep_set_later") return "kept only by a later node, which runs after this one on every frame — keep it here or above";
+  if (type === "held_rewritten") return "rewrites a held pick: the change sticks to every loop frame — write a copy to another variable instead";
   if (type === "constraint_source_missing") return "source missing";
   if (type === "constraint_target_missing") return "target missing";
   if (type === "constraint_orphan_source") return "source missing — no upstream instance";
@@ -220,6 +230,8 @@ export function shortConflictLabel(type: ConflictType): string {
     case "missing_template_variable":   return "missing var";
     case "unknown_tag_axis":            return "unknown axis";
     case "variable_set_later":          return "set later";
+    case "keep_set_later":              return "kept later";
+    case "held_rewritten":              return "held rewrite";
     case "constraint_source_missing":   return "src missing";
     case "constraint_target_missing":   return "tgt missing";
     case "constraint_orphan_source":    return "no src upstream";
@@ -522,8 +534,12 @@ export function scanConflicts(
   // nothing to pick (`computeConstraintDeadEnds`, cross-node). Empty map =
   // no `constraint_excludes_all` checks (e.g. the subgraph-badge path).
   deadEndsByUid: ReadonlyMap<string, readonly string[]> = new Map(),
+  // Variables a DOWNSTREAM Context keeps across frames
+  // (`collectDownstreamKeptVars`). Feeds `keep_set_later`.
+  downstreamKeptVars: readonly string[] = [],
 ): Conflict[] {
   const upstream = new Set(upstreamVars);
+  const downstreamKept = new Set(downstreamKeptVars);
   const upstreamUuids = new Set(upstreamWildcardUuids);
   // Per-uuid downstream instance count. The SP3 reach model no longer
   // RESERVES slots (orphan is driven off `computePairingsFull`'s
@@ -727,9 +743,18 @@ export function scanConflicts(
     isUuidResolvable(uuid, i) || knownLibraryUuids.has(uuid);
   // Where each variable is first written in this node (for 1c).
   const firstWrite = new Map<string, number>();
+  // Variables this node keeps across frames: a read of one before its write
+  // sees the previous frame's value (a counter's `is_set`), so not missing.
+  const keptHere = new Set<string>();
+  // Variables a held row (seed scope "hold") of this node writes.
+  const heldHere = new Set<string>();
   value.modules.forEach((m, i) => {
     if (!isModuleEffectivelyEnabled(m, bundleEnabled)) return;
     for (const name of writesOf(m)) if (!firstWrite.has(name)) firstWrite.set(name, i);
+    if (m.type === "derivation") for (const name of keptTargets(m.payload)) keptHere.add(name);
+    if (m.type !== "derivation" && m.instance?.seed_scope === "hold") {
+      for (const name of writesOf(m)) heldHere.add(name);
+    }
   });
   for (let i = 0; i < value.modules.length; i++) {
     const m = value.modules[i];
@@ -748,10 +773,13 @@ export function scanConflicts(
     //    bare read names the same var as a template token below it.
     const seenMissing = new Set<string>();
     const flagMissing = (v: string): void => {
-      if (upstream.has(v) || written.has(v)) return;
+      if (upstream.has(v) || written.has(v) || keptHere.has(v)) return;
       if (seenMissing.has(v)) return;
       seenMissing.add(v);
-      out.push({ moduleId: m._uid ?? m.id, variable: v, type: "missing_template_variable", severity: "warning" });
+      // Set nowhere above, but a later node keeps it: name the real cause.
+      const type: ConflictType = downstreamKept.has(v) && !firstWrite.has(v)
+        ? "keep_set_later" : "missing_template_variable";
+      out.push({ moduleId: m._uid ?? m.id, variable: v, type, severity: "warning" });
     };
     for (const v of varReadsOf(m)) flagMissing(v);
     for (const tpl of templatesOf(m)) {
@@ -770,6 +798,8 @@ export function scanConflicts(
     //     warning the user cannot act on.
     const seenAxis = new Set<string>();
     const flagAxis = ({ name, axis }: AxisRef): void => {
+      // Reserved accessors (`.neg`, `.bool`, `.num`, `.prev`) are no axis.
+      if (axis === NEG_ACCESSOR || axis === BOOL_ACCESSOR || axis === NUM_ACCESSOR || axis === PREV_ACCESSOR) return;
       const producer = axisProducers.get(name);
       if (!producer) return;              // not written here — cannot judge
       if (producer.has(axis)) return;     // declared accepts, all good
@@ -798,6 +828,15 @@ export function scanConflicts(
         if ((firstWrite.get(v) ?? -1) <= i) continue;
         seenLate.add(v);
         out.push({ moduleId: m._uid ?? m.id, variable: v, type: "variable_set_later", severity: "warning" });
+      }
+    }
+
+    // 1d. A derivation rewriting a held row's variable (see `held_rewritten`).
+    if (m.type === "derivation" && heldHere.size) {
+      for (const w of derivationWrites(m.payload)) {
+        if (heldHere.has(w.name)) {
+          out.push({ moduleId: m._uid ?? m.id, variable: w.name, type: "held_rewritten", severity: "warning" });
+        }
       }
     }
 

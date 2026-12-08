@@ -97,6 +97,18 @@ CARDS: tuple[Card, ...] = (
          "actions, the template.",
          _w(r"\{=|\bmath\b|\bcalculat\w*|\bmultipl\w*|\bdivid\w*|\barithmetic\b|"
             r"\bformulas?\b|\bwork(?:s|ed)? out\b|\bplus\b|\bminus\b|\bsquare root\b")),
+    Card("keep", "Across loop frames",
+         "In a WP Context Loop each frame starts fresh. A derivation action with \"keep\": "
+         "true carries the value it writes into the next frame (counters, a story that builds "
+         "up, a mood that changes and stays). Start it with a branch: IF count exists → "
+         "replace count {= $count + 1}, keep; else_actions replace count 1, keep. "
+         "$name.prev reads a variable's value on the previous frame (empty on the first). "
+         "Without a Loop keep is a plain write.",
+         _w(r"\bacross (?:the |loop )?frames\b|\b(?:previous|last|next) frame\b|\bframe to frame\b|"
+            r"\bcounter\b|\bcount (?:up|the frames)\b|\.prev\b|\bcarr(?:y|ies) (?:it )?over\b|"
+            r"\bbuilds? up\b|\bkeeps? (?:it|the value|going) (?:across|between|over)\b"),
+         tools=("create_derivation", "add_rules", "replace_rules"),
+         offers=("create_derivation", "add_rules", "edit_rules")),
     Card("constraint", "Constraints",
          "A constraint links a SOURCE wildcard (earlier in the stack) to a TARGET wildcard and "
          "changes the target's odds when the source picks: exclude (never), reduce or boost "

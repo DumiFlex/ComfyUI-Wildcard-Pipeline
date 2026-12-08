@@ -15,6 +15,7 @@ export interface ContextConflictProps {
   readonly upstreamWildcardUuids?: string[];
   readonly downstreamWildcardUuids?: string[];
   readonly downstreamNestedReachUuids?: string[];
+  readonly downstreamKeptVars?: string[];
   readonly pairings: Map<string, RowPairings>;
   readonly chainModules?: ChainModule[];
 }
@@ -71,6 +72,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
       // time (DB-expanded catalog), so it must not read as a broken ref.
       new Set(Object.keys(libraryHashes.value ?? {})),
       deadEndsByUid.value,
+      props.downstreamKeptVars ?? [],
     );
     // Filter by user's validation-strictness preference. The accessor
     // reads from the same module-level state map the panel onChange

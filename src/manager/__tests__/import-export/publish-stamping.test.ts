@@ -14,6 +14,7 @@ import {
   BOOL_ACCESSOR_SCHEMA_VERSION,
   NUM_ACCESSOR_SCHEMA_VERSION,
   MATH_SCHEMA_VERSION,
+  KEEP_SCHEMA_VERSION,
   FILTER_VARIABLES_SCHEMA_VERSION,
   NEGATED_TESTS_SCHEMA_VERSION,
   NEGATIVES_SCHEMA_VERSION,
@@ -655,5 +656,30 @@ describe("schemaVersionForPayload: math blocks (v14)", () => {
   it("leaves unclosed and spaced braces at the chain head", () => {
     expect(schemaVersionForPayload({ template: "{= 1 + 2" })).toBe(CURRENT_SCHEMA_VERSION);
     expect(schemaVersionForPayload({ template: "{ = 1 } {word}" })).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe("schemaVersionForPayload: keep across frames (v15)", () => {
+  it("stamps KEEP (15) for a kept action, a .prev read or a .prev test", () => {
+    expect(schemaVersionForPayload({
+      rules: [{ branches: [{ action: { target_var: "n", mode: "replace", value: "1", keep: true } }] }],
+    })).toBe(KEEP_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({
+      rules: [{ branches: [{ action: { target_var: "n", value: "1" } }],
+        else: { action: { target_var: "n", value: "0" }, extra_actions: [{ target_var: "m", value: "x", keep: true }] } }],
+    })).toBe(KEEP_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ template: "same pose as $pose.prev" })).toBe(KEEP_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ template: "$list.0.prev" })).toBe(KEEP_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({
+      rules: [{ branches: [{ condition: { var: "stage.prev", op: "is_set" } }] }],
+    })).toBe(KEEP_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ template: "{= $n.prev + 1}" })).toBe(KEEP_SCHEMA_VERSION);
+  });
+
+  it("leaves look-alikes and keep: false at the chain head", () => {
+    expect(schemaVersionForPayload({ template: "$x.preview and $x.prevx" })).toBe(CURRENT_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({
+      rules: [{ branches: [{ action: { target_var: "n", value: "1", keep: false } }] }],
+    })).toBe(CURRENT_SCHEMA_VERSION);
   });
 });

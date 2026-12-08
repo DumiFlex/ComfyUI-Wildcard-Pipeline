@@ -69,6 +69,12 @@ import DocRef from "../../../components/docs/DocRef.vue";
               or a word. For any other variable, its value when that already is a number.</td>
           </tr>
           <tr>
+            <td><VarToken>$name.prev</VarToken></td>
+            <td>The variable's value on the previous WP Context Loop frame at this node. Empty on
+              the first frame and without a Loop. To carry a value on, see Keep across frames in
+              <DocRef id="derivation" />.</td>
+          </tr>
+          <tr>
             <td><VarToken kind="ref">@{…}</VarToken></td>
             <td>A fresh pick from another wildcard. Type <b>@</b> to insert one; it shows as a chip.
               It can narrow the pick to some tags (<code>warm or cool</code>) or leave out the null

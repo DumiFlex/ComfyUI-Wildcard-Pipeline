@@ -8,6 +8,7 @@ import { listenApi } from "./_listen";
 import { attachThemeDetector } from "../extension/theme-detector";
 import {
   collectDownstreamNestedReachUuids,
+  collectDownstreamKeptVars,
   collectDownstreamWildcardUuids,
   collectLocalResolvedForModule,
   collectUpstreamProducers,
@@ -356,6 +357,19 @@ export function create(node: ContextNode, inputName: string) {
         stringArrayEqual,
       );
 
+      // Variables a downstream Context keeps across frames, for the
+      // scanner's `keep_set_later`.
+      const downstreamKept = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const startGraph =
+            (node as unknown as { graph?: LiteGraphLike }).graph
+            ?? (app.graph as unknown as LiteGraphLike);
+          return collectDownstreamKeptVars(findRootGraph(startGraph), node);
+        },
+        stringArrayEqual,
+      );
+
       // Cross-node pairing badges. Flat map keyed by `${nodeId}#${_uid}`
       // so duplicate library instances + cross-node rows don't collide.
       // Polled via the same `reactiveFromGraph` machinery the other
@@ -625,6 +639,7 @@ export function create(node: ContextNode, inputName: string) {
           upstreamWildcardUuids: upstreamUuids.value,
           downstreamWildcardUuids: downstreamUuids.value,
           downstreamNestedReachUuids: downstreamNestedReach.value,
+          downstreamKeptVars: downstreamKept.value,
           pairings: pairingsRef.value,
           chainModules: chainModulesRef.value,
           nodeMode: nodeMode.value,

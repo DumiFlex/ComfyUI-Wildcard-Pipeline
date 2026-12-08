@@ -4,7 +4,7 @@
  * arrives as an argument.
  */
 import type { Atom } from "../atomicEditorModel";
-import { BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR, varAccessorParts } from "../../../widgets/richTokenize";
+import { BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR, varAccessorParts } from "../../../widgets/richTokenize";
 import { expandVarsWithAxes, type ProducerLike } from "../../utils/suggestion-rows";
 import { varColorIndex } from "../../../components/shared/var-color";
 
@@ -65,6 +65,11 @@ export function matchSuggestions(
     // `.num` reads a WP Slider variable's number: offered for those only.
     if (NUM_ACCESSOR.includes(frag) && !idx && varProducers?.get(base)?.kind === "slider") {
       out.push(`${base}.${NUM_ACCESSOR}`);
+    }
+    // `.prev` reads the value from the previous loop frame: every known
+    // variable has one, offered once a "p" is typed so a bare dot stays short.
+    if (frag && PREV_ACCESSOR.startsWith(frag) && (varSuggestions.includes(base) || axes.length)) {
+      out.push(`${base}${idx}.${PREV_ACCESSOR}`);
     }
     return out;
   }
@@ -151,7 +156,7 @@ export function axisKnownFor(atom: Atom, varProducers: AxisProducerMap | undefin
   if (atom.kind !== "var" || !atom.axis) return undefined;
   // `.neg` is not an axis: every variable has negatives to read. `.bool`
   // neither: it reads a toggle's on/off, nor `.num` (a slider's number).
-  if (atom.axis === NEG_ACCESSOR || atom.axis === BOOL_ACCESSOR || atom.axis === NUM_ACCESSOR) return true;
+  if (atom.axis === NEG_ACCESSOR || atom.axis === BOOL_ACCESSOR || atom.axis === NUM_ACCESSOR || atom.axis === PREV_ACCESSOR) return true;
   const axes = varProducers?.get(atom.name)?.axes;
   if (!axes || axes.length === 0) return undefined;
   return axes.some((a) => a.axis === atom.axis);
@@ -188,7 +193,7 @@ export function varSpanAttrsFor(
   // declared, so a perfectly valid index-first reference got the unknown-axis
   // warning. That is the wavy underline the assembler template showed.
   const { base, axis = "" } = varAccessorParts(name);
-  if (graphAware && axis && axis !== NEG_ACCESSOR && axis !== BOOL_ACCESSOR && axis !== NUM_ACCESSOR) {
+  if (graphAware && axis && axis !== NEG_ACCESSOR && axis !== BOOL_ACCESSOR && axis !== NUM_ACCESSOR && axis !== PREV_ACCESSOR) {
     // The base resolves but the axis does not: the engine renders that as an
     // empty string, so without a mark the only symptom is a missing word.
     // Only claimed when the producer declares SOME axes — see `axisKnownFor`

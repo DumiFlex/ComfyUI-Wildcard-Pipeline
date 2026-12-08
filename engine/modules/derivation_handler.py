@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from engine import negatives
+from engine import frames, negatives
 from engine.modules import build_resolve_ctx, restream
 from engine.modules._detail import module_detail
 from engine.modules._seed import derive_module_rng, instance_key, stream_key
@@ -141,9 +141,19 @@ def _ctx_get(ctx: Any, name: str) -> str:
         return _ctx_bool(ctx, base)
     if axis == NUM_ACCESSOR:
         return _ctx_num(ctx, base)
+    if axis == frames.PREV_ACCESSOR:
+        return _ctx_prev(ctx, base, index)
     if axis:
         return _ctx_axis(ctx, base, axis, index)
     return deref_var_value(_ctx_get_raw(ctx, base), index)
+
+
+def _ctx_prev(ctx: Any, base: str, index: int | None) -> str:
+    """`$name.prev` in a condition: the value `name` had at the end of the
+    previous loop frame (schema v15), else ""."""
+    table = ctx.get(frames.PREV_KEY) if isinstance(ctx, dict) else None
+    got = frames.prev_value(table, base)
+    return deref_var_value(got, index) if got is not None else ""
 
 
 def _ctx_negative(ctx: Any, base: str, index: int | None) -> str:
@@ -196,6 +206,9 @@ def _ctx_has(ctx: Any, name: str) -> bool:
         return bool(_ctx_bool(ctx, base))
     if axis == NUM_ACCESSOR:
         return bool(_ctx_num(ctx, base))
+    if axis == frames.PREV_ACCESSOR:
+        table = ctx.get(frames.PREV_KEY) if isinstance(ctx, dict) else None
+        return isinstance(table, dict) and base in table
     if axis:
         # An axis is present when the binding actually rolled it. Checked
         # against the axes bucket, not ctx: `$outfit.SHOES` can exist while
@@ -497,6 +510,7 @@ def _explain_action(
         "mode": str(action.get("mode", "replace")),
         "value": str(action.get("value", "")),
         "result": pair[1] if pair is not None else None,
+        **({"keep": True} if action.get("keep") is True else {}),
     }
 
 
@@ -549,6 +563,10 @@ def _validate_action(action: Any, where: str) -> None:
         )
     if not isinstance(action.get("value", ""), str):
         raise ValueError(f"derivation {where}.action.value must be a string")
+    # Keep across frames (schema v15): stored only as `true`.
+    keep = action.get("keep")
+    if keep is not None and not isinstance(keep, bool):
+        raise ValueError(f"derivation {where}.action.keep must be a boolean")
 
 
 def _validate_extra_actions(clause: dict[str, Any], where: str) -> None:
@@ -745,6 +763,10 @@ class DerivationHandler(ModuleHandler):
                     # reads what this one wrote.
                     base = split_var_accessor(pair[0])[0]
                     written[base] = pair[1]
+                    # Keep across frames (schema v15): the next loop frame
+                    # starts with this value (engine/frames.py).
+                    if action.get("keep") is True:
+                        frames.mark_keep(ctx, base, pair[1])
                     if isinstance(vars_view, dict):
                         vars_view[base] = pair[1]
                 shown.append(_explain_action(action, pair))

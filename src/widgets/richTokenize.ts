@@ -106,6 +106,10 @@ export const BOOL_ACCESSOR = "bool";
  *  slider writes. Reserved like `neg`. Mirrors `NUM_ACCESSOR` in
  *  `engine/syntax/resolve.py`. */
 export const NUM_ACCESSOR = "num";
+/** `$name.prev` reads the value a variable had on the previous WP Context
+ *  Loop frame at this node (empty on the first frame and on a single run).
+ *  Reserved like `neg`. Mirrors `PREV_ACCESSOR` in `engine/frames.py`. */
+export const PREV_ACCESSOR = "prev";
 
 export function varAccessorParts(
   raw: string,

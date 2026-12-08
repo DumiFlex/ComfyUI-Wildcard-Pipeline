@@ -34,6 +34,8 @@ _ACTION = obj({
     "target_var": s("variable to write, without $"),
     "mode": s("replace, append, prepend, negative or negative_replace"),
     "value": s(),
+    "keep": b("in a WP Context Loop, the next frame starts with this value (counters, "
+              "things that build up over frames)"),
 }, ("target_var", "value"))
 _COND_OP = s("equals, not_equals, contains, not_contains, matches, not_matches, exists, "
               "not_exists, is_empty, is_not_empty, is_set (set and not empty), is_unset "

@@ -24,7 +24,7 @@ import { assignCodenames, baseCodename } from "./node-codename";
 import { SLIDER_NODE, isSliderNode, SLIDER_NUMS_KEY, nodeSlidersConfig, resolveSliders, sliderNums, slidersPreviewModules, staticSliderInternals, staticSliderNegatives, staticSliderValues } from "./sliders";
 import { TOGGLES_NODE, TOGGLE_BOOLS_KEY, nodeTogglesConfig, resolveToggles, staticToggleInternals, toggleBools, staticToggleNegatives, staticToggleValues, togglesPreviewModules, type TogglesConfig } from "./toggles";
 import { MODEL_INFO_NODE, MODEL_VARS, internalModelVars, modelInfoPreviewModules, staticModelValues } from "./model-info";
-import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode } from "./derivation-conditions";
+import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode, keptTargets } from "./derivation-conditions";
 import type { SeedStrategy } from "../components/shared/seed-derive";
 import { effectiveEnabled, withFrameInstance } from "../components/context/frame-overrides";
 import { inputLinkId, outputLinkIds } from "./slot-links";
@@ -2418,6 +2418,9 @@ function expandVar(
   // `$name.neg` reads the variable's negatives, which the static preview
   // doesn't track: render nothing rather than a stray accessor.
   if (axis === "neg") return "";
+  // `$name.prev` reads the previous loop frame, which a static preview of one
+  // frame has none of: the first frame reads it as empty too.
+  if (axis === "prev") return "";
   // `$name.bool` reads a toggle's on/off: a toggle with a value holds the
   // value while on and nothing while off.
   if (axis === "bool") {
@@ -2786,6 +2789,31 @@ export function collectDownstreamContextNodes(
     }
   }
   return out;
+}
+
+/**
+ * Variables a DOWNSTREAM WP_Context keeps across loop frames (a derivation
+ * action with "Keep across frames", schema v15). Feeds the conflict
+ * scanner's `keep_set_later`: each node runs every frame before the next
+ * node starts, so a node above never sees what a node below keeps.
+ */
+export function collectDownstreamKeptVars(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+): string[] {
+  const out = new Set<string>();
+  for (const n of collectDownstreamContextNodes(rootGraph, node)) {
+    const v = parseCached<ContextWidgetValue>(
+      widgetValue(n, "wp_modules"),
+      { version: 1, modules: [] },
+    );
+    const bundleEnabled = buildBundleEnabledMap(v.bundles);
+    for (const m of v.modules) {
+      if (m.type !== "derivation" || !isModuleEffectivelyEnabled(m, bundleEnabled)) continue;
+      for (const name of keptTargets(m.payload)) out.add(name);
+    }
+  }
+  return [...out].sort();
 }
 
 /**
