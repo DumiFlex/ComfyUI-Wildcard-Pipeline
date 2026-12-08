@@ -63,15 +63,17 @@ export function inputLinkId(slot: SlotLinkLike | null | undefined): LinkId | nul
   let link: Partial<LinkRecord> | null | undefined;
   try {
     link = node.getInputLink(index);
+    if (link?.id == null) return null;
   } catch {
-    return null;
+    // A SubgraphNode whose inner graph has no wire behind this input
+    // throws here (frontend 1.5x); its own wire is still in the graph.
+    link = null;
   }
-  if (link?.id == null) return null;
   // A SubgraphNode's `getInputLink` hands back a link of its INNER graph
   // (frontend 1.5x), so walkers stepping out of a subgraph followed the
-  // wrong wire. A link that doesn't end at this slot is looked up again
-  // in the node's own graph by its target.
-  if (link.target_id === undefined || targets(link, node, index)) return link.id;
+  // wrong wire. A link that doesn't end at this slot (or a call that
+  // threw) is looked up again in the node's own graph by its target.
+  if (link && (link.target_id === undefined || targets(link, node, index))) return link.id ?? null;
   for (const raw of linkRecords(node.graph.links)) {
     const rec = raw as Partial<LinkRecord> | null;
     if (rec?.id != null && targets(rec, node, index)) return rec.id;
