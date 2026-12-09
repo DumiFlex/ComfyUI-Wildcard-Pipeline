@@ -55,7 +55,7 @@ import type {
   MatchRequest, MatchResponse,
   ModuleCreateInput, ModuleListResponse, ModuleRow, ModuleUpdateInput,
   SnapshotShape,
-  ScenarioRunRequest, ScenarioRunResponse,
+  ScenarioRunRequest, ScenarioRunResponse, ImportedStandin,
   ScenarioRow, ScenarioCreateInput, ScenarioUpdateInput, ScenarioListResponse,
   TemplateCreateInput, TemplateListResponse, TemplateRow, TemplateUpdateInput,
 } from "./types";
@@ -742,6 +742,28 @@ export const api = {
     return request<ScenarioRunResponse>("/wp/api/test/run", {
       method: "POST", body: JSON.stringify(body),
     });
+  },
+  /** The WP nodes of a saved workflow that can stand in, as ready specs. */
+  importStandins(workflow: unknown) {
+    return request<{ nodes: ImportedStandin[] }>("/wp/api/test/standins/import", {
+      method: "POST", body: JSON.stringify({ workflow }),
+    });
+  },
+  /** ComfyUI's saved workflows (its own user-data API), newest first. */
+  async savedWorkflows(): Promise<{ path: string; modified: number }[]> {
+    const rows = await request<unknown>(
+      "/api/userdata?dir=workflows&recurse=true&split=false&full_info=true", { method: "GET" },
+    );
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .map((r) => (typeof r === "string" ? { path: r, modified: 0 }
+        : { path: String((r as { path?: unknown }).path ?? ""), modified: Number((r as { modified?: unknown }).modified) || 0 }))
+      .filter((r) => r.path.toLowerCase().endsWith(".json"))
+      .sort((a, b) => b.modified - a.modified);
+  },
+  /** One saved workflow's JSON (`path` as `savedWorkflows` lists it). */
+  savedWorkflow(path: string) {
+    return request<unknown>(`/api/userdata/${encodeURIComponent(`workflows/${path}`)}`, { method: "GET" });
   },
   /** Saved Test Runner scenarios. `module` / `bundle` filter to the ones using it. */
   scenarios: {

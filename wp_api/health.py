@@ -199,7 +199,7 @@ async def variety_route(request: web.Request) -> web.Response:
     if not isinstance(count, int) or isinstance(count, bool) or not 1 <= count <= MAX_VARIETY_SEEDS:
         return json_error(f"seeds must be 1 to {MAX_VARIETY_SEEDS}", status=400)
     def _stack(conn: sqlite3.Connection):
-        modules, _layout, missing = _build_stack(conn, [{"bundle": body["bundle_id"]}])
+        modules, _layout, missing, _standins = _build_stack(conn, [{"bundle": body["bundle_id"]}])
         return modules, missing, _build_catalog(conn, modules)
 
     try:

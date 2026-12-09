@@ -1,8 +1,10 @@
 """Test Runner routes.
 
 ``/wp/api/test/run`` runs a scenario — a stack of library modules and bundles,
-optional pinned ``$var`` values and a seed spec — through the real
-``PipelineEngine`` once per seed (see ``engine/scenario.py``).
+optional pinned ``$var`` values, optional node stand-ins (a Loop, Toggles,
+Sliders, Seeds, Model Info: ``wp_nodes/standins.py``) and a seed spec —
+through the real ``PipelineEngine`` once per seed and frame (see
+``engine/scenario.py``).
 """
 from __future__ import annotations
 
@@ -25,10 +27,18 @@ from engine.scenario import (
     MAX_TRACK_LIMIT,
     MAX_TRACK_VARS,
     ScenarioError,
+    Stage,
     resolve_seeds,
     run_scenario,
 )
 from wp_api._helpers import in_db_thread, json_error, json_ok
+from wp_nodes.standins import (
+    StandinError,
+    build_frames,
+    context_payload,
+    run_between,
+    seed_from_of,
+)
 
 _MAX_SAMPLE_LIMIT = 1000
 _MAX_VALUE_LIMIT = 5000
@@ -95,28 +105,42 @@ def _bundle_entries(
     return out
 
 
-_Stack = tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, str]]]
+_Stack = tuple[
+    list[dict[str, Any]], list[dict[str, Any]], list[dict[str, str]],
+    list[tuple[int, dict[str, Any]]],
+]
 
 
 def _build_stack(conn, stack: list[Any]) -> _Stack:
     """Resolve stack items against the library.
 
-    Returns ``(modules, layout, missing)``: the flat module list the engine
-    runs, one layout row per stack item (which `_uid`s it expanded to, so a UI
-    can map trace rows back to what the user added), and the items whose
-    module or bundle no longer exists — those are skipped, not fatal, so a
-    saved scenario still runs after a module it used is deleted.
+    Returns ``(modules, layout, missing, standins)``: the flat module list
+    the engine runs, one layout row per stack item (which `_uid`s it expanded
+    to, so a UI can map trace rows back to what the user added), the items
+    whose module or bundle no longer exists — those are skipped, not fatal,
+    so a saved scenario still runs after a module it used is deleted — and
+    the stand-ins in the stack (``{"standin": spec}`` items), each with the
+    number of modules above it (0 = upstream of the whole stack).
     """
     modules_repo = ModuleRepository(conn)
     bundles_repo = BundleRepository(conn)
     modules: list[dict[str, Any]] = []
     layout: list[dict[str, Any]] = []
     missing: list[dict[str, str]] = []
+    standins: list[tuple[int, dict[str, Any]]] = []
     for i, item in enumerate(stack):
         if not isinstance(item, dict):
             raise ScenarioError(f"stack[{i}] must be an object")
         uid = f"s{i}"
-        if isinstance(item.get("module"), str):
+        if isinstance(item.get("standin"), dict):
+            spec = item["standin"]
+            if spec.get("kind") == "loop" and i != 0:
+                raise ScenarioError("a Loop stand-in must be the first item of the stack")
+            layout.append({"index": i, "kind": "standin", "id": "", "name": str(spec.get("kind")),
+                           "type": "standin", "uids": []})
+            if item.get("enabled") is not False:
+                standins.append((len(modules), spec))
+        elif isinstance(item.get("module"), str):
             try:
                 row = modules_repo.get(item["module"])
             except ModuleNotFound:
@@ -141,8 +165,8 @@ def _build_stack(conn, stack: list[Any]) -> _Stack:
                 "uids": [c["_uid"] for c in children],
             })
         else:
-            raise ScenarioError(f"stack[{i}] needs a 'module' or 'bundle' id")
-    return modules, layout, missing
+            raise ScenarioError(f"stack[{i}] needs a 'module', 'bundle' or 'standin'")
+    return modules, layout, missing, standins
 
 
 def _build_catalog(conn, modules: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
@@ -171,6 +195,24 @@ def _build_catalog(conn, modules: list[dict[str, Any]]) -> dict[str, dict[str, A
         return {}
     return cast("dict[str, dict[str, Any]]",
                 walk_transitive_refs(roots, fetch_module=_fetch).snapshots)
+
+
+def _stages(between: list[tuple[int, dict[str, Any]]]) -> list[Stage]:
+    """Stand-ins between stack modules, grouped by where they sit, as the
+    engine's stages. Each group is run once on an empty context first, so a
+    spec that can't run is a 400 rather than a failed sample per seed."""
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for at, spec in between:
+        groups.setdefault(at, []).append(spec)
+    stages: list[Stage] = []
+    for at, specs in groups.items():
+        run_between(specs, {"context": {}, "internals": {}})
+
+        def stage(ctx: dict[str, Any], specs: list[dict[str, Any]] = specs) -> dict[str, Any]:
+            return run_between(specs, context_payload(ctx))
+
+        stages.append((at, stage))
+    return stages
 
 
 def _bounded_int(body: dict, key: str, default: int, upper: int) -> int:
@@ -213,11 +255,29 @@ async def run_scenario_route(request: web.Request) -> web.Response:
         ):
             raise ScenarioError(f"track must be a list of up to {MAX_TRACK_VARS} variable names")
         def _stack(conn):
-            modules, layout, missing = _build_stack(conn, stack)
-            return modules, layout, missing, _build_catalog(conn, modules)
+            modules, layout, missing, placed = _build_stack(conn, stack)
+            return modules, layout, missing, placed, _build_catalog(conn, modules)
 
         # Reads every module the stack names plus their refs: in a worker.
-        modules, layout, missing, catalog = await in_db_thread(request, _stack)
+        modules, layout, missing, placed, catalog = await in_db_thread(request, _stack)
+        # `standins` in the body (older clients, the agent tools) sit upstream
+        # of the whole stack, before any placed at its top.
+        upstream = list(body.get("standins") or [])
+        upstream += [spec for at, spec in placed if at == 0]
+        between = [(at, spec) for at, spec in placed if at > 0]
+        try:
+            frames = build_frames(upstream) if upstream else None
+            seed_from = body.get("seed_from") or seed_from_of(
+                upstream + [spec for _at, spec in between])
+            stages = _stages(between)
+        except StandinError as exc:
+            raise ScenarioError(str(exc)) from exc
+        if not isinstance(seed_from, str) or not (
+            seed_from in ("auto", "loop", "own") or seed_from.startswith("row:")
+        ):
+            raise ScenarioError("seed_from must be auto, loop, own or row:<name>")
+        if frames is not None and len(seeds) * len(frames) > 20_000:
+            raise ScenarioError("seeds × frames must stay under 20000")
     except ScenarioError as exc:
         return json_error(str(exc), status=400)
 
@@ -227,13 +287,34 @@ async def run_scenario_route(request: web.Request) -> web.Response:
         run_scenario,
         modules, seeds=seeds, catalog=catalog, pins=pins,
         sample_limit=sample_limit, value_limit=value_limit,
-        track=track, track_limit=track_limit,
+        track=track, track_limit=track_limit, frames=frames, seed_from=seed_from,
+        stages=stages,
     )
     result["stack"] = layout
     result["missing"] = missing
     result["pins"] = pins
+    result["standins"] = upstream
     return json_ok(result)
+
+
+async def import_standins_route(request: web.Request) -> web.Response:
+    """POST /wp/api/test/standins/import ``{workflow}`` → the workflow's WP
+    nodes that can stand in for upstream nodes, each as a ready stand-in."""
+    from wp_agent.import_standins import standins_from_workflow
+    from wp_agent.workflow import WorkflowError
+
+    try:
+        body = await request.json()
+    except Exception:
+        return json_error("invalid JSON body", status=400)
+    workflow = body.get("workflow") if isinstance(body, dict) else None
+    try:
+        found = await asyncio.to_thread(standins_from_workflow, workflow)
+    except (WorkflowError, ValueError) as exc:
+        return json_error(str(exc), status=400)
+    return json_ok({"nodes": found})
 
 
 def register(router) -> None:
     router.add_post("/wp/api/test/run", run_scenario_route)
+    router.add_post("/wp/api/test/standins/import", import_standins_route)

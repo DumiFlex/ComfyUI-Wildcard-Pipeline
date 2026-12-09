@@ -526,10 +526,19 @@ export type MatchResponse =
 /* Scenario runs — POST /wp/api/test/run (mirrors engine/scenario.py)   */
 /* ------------------------------------------------------------------ */
 
-/** One entry in a scenario's stack: a library module or a whole bundle. */
-export type ScenarioStackItem =
+/** A stack entry from the library: a module or a whole bundle. */
+export type LibraryStackItem =
   | { module: string; enabled?: boolean; instance?: Record<string, unknown> }
   | { bundle: string; enabled?: boolean };
+
+/** A stack entry standing in for a WP node wired between Contexts: the
+ *  modules above it run first, it runs on what they wrote, and the modules
+ *  below see what it writes. A Loop stand-in is always the first entry. */
+export interface StandinStackItem { standin: StandinSpec; enabled?: boolean }
+
+/** One entry in a scenario's stack: a library module, a whole bundle or a
+ *  node stand-in. */
+export type ScenarioStackItem = LibraryStackItem | StandinStackItem;
 
 /** Which chain seeds to run: a consecutive range, N random seeds, or a list. */
 export type ScenarioSeedSpec =
@@ -537,8 +546,48 @@ export type ScenarioSeedSpec =
   | { random: true; count: number }
   | { list: number[] };
 
+/** A WP node the scenario pretends is wired in (`wp_nodes/standins.py`).
+ *  Each runs the real node, so the frames and variables match the canvas.
+ *  Rows are shorthands; `config` (the node's own widget JSON, copied from a
+ *  workflow or written by the AI or an agent) wins over them and keeps every
+ *  setting (negatives, words, per-frame values, templates, pads). `label`
+ *  is the node's title when it came from a workflow. */
+export interface StandinToggleRow { var: string; on: boolean }
+export interface StandinSliderRow { var: string; value: number }
+export interface StandinSeedRow { name: string; seed: number }
+type StandinBase = { label?: string; config?: Record<string, unknown> };
+export type StandinSpec = StandinBase & (
+  | { kind: "loop"; count: number; seed?: number; var?: string; values?: string[] }
+  | { kind: "toggles"; rows: StandinToggleRow[] }
+  | { kind: "slider" | "slider2d" | "slider3d"; rows: StandinSliderRow[] }
+  | { kind: "seeds"; rows: StandinSeedRow[]; use?: string; base_seed?: number }
+  | { kind: "model"; family: string; variant: string; name: string }
+  | { kind: "values"; values: Record<string, string> }
+  /** `inputs`: what each socket would carry (`input_0` → text). */
+  | { kind: "injector"; inputs: Record<string, string> }
+);
+
+/** A WP node of a saved workflow that can stand in (POST
+ *  /wp/api/test/standins/import). `off`: muted or bypassed there. */
+export interface ImportedStandin {
+  node: string;
+  title: string;
+  type: string;
+  kind: StandinKind;
+  spec: StandinSpec;
+  notes: string[];
+  off: boolean;
+}
+export type StandinKind = StandinSpec["kind"];
+
 export interface ScenarioRunRequest {
+  /** Stand-ins ride in the stack, where they sit. */
   stack: ScenarioStackItem[];
+  /** Older shape: nodes upstream of the whole stack. */
+  standins?: StandinSpec[];
+  /** "auto" (chain seed) or "row:<name>" (a Seeds row); defaults to the
+   *  Seeds stand-in's `use`. */
+  seed_from?: string;
   /** `$var` name (with or without `$`) → value, as if passed in from upstream. */
   pins?: Record<string, string>;
   /** Defaults to 100 random seeds. */
@@ -602,6 +651,8 @@ export interface ScenarioWarning {
 
 export interface ScenarioSample {
   seed: number;
+  /** 0-based Loop frame; present only when the stand-ins make several frames. */
+  frame?: number;
   vars: Record<string, ScenarioValue>;
   trace: ScenarioTraceRow[];
   warnings: ScenarioWarning[];
@@ -630,7 +681,11 @@ export interface ScenarioStackLayout {
 }
 
 export interface ScenarioRunResponse {
+  /** Seeds × frames. */
   runs: number;
+  /** Frames per seed (1 without a Loop stand-in); absent from older servers. */
+  frames?: number;
+  standins?: StandinSpec[];
   failed: number;
   elapsed_ms: number;
   seeds: { first: number | null; count: number };
@@ -1603,7 +1658,7 @@ export interface AiTestCard {
 /** What the chat's `show_test` sets up in the Test Runner. Everything past
  *  `stack` and `seeds` is optional (older stored calls carry only those). */
 export interface AiShowTestArgs {
-  stack: ScenarioStackItem[];
+  stack: LibraryStackItem[];
   seeds: number;
   /** Run consecutive seeds from here instead of random ones. */
   from?: number;
