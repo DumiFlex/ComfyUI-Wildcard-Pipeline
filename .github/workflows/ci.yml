@@ -73,7 +73,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
-      - run: pytest tests/wp_agent/test_checks.py -q
+      - run: pytest tests/wp_agent/test_checks.py tests/wp_agent/test_tools.py -q
         env:
           WP_AGENT_REQUIRE_NODE: "1"
       - name: Upload coverage report

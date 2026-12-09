@@ -27,6 +27,13 @@ dev = [
     # ComfyUI ships Pillow; chat images are checked and re-encoded with it.
     "pillow>=10.0",
     "ruff>=0.5",
+    # The agent MCP server (wp_agent/server.py) is tested in CI.
+    "mcp>=2.3",
+]
+# `python -m wp_agent mcp`: the MCP server for AI agents. ComfyUI never
+# imports it, so ComfyUI users don't need it.
+agent = [
+    "mcp>=2.3",
 ]
 
 [project.urls]

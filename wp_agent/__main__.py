@@ -7,6 +7,7 @@ Examples::
     python -m wp_agent run wf.json --set 5.count=4 --model family=SDXL
     python -m wp_agent run wf.json --library "C:/ComfyUI/user/wildcard-pipeline/library.db" --json
     python -m wp_agent check "WP Parts.json"
+    python -m wp_agent mcp --library "C:/ComfyUI/user/wildcard-pipeline/library.db"
 
 No model, sampler or image is loaded, so it needs no GPU and no ComfyUI.
 """
@@ -64,7 +65,24 @@ def main(argv: list[str] | None = None) -> int:
     chk.add_argument("--no-canvas", action="store_true",
                      help="structure checks only (skip the Node.js canvas checks)")
     chk.add_argument("--json", action="store_true", help="print JSON instead of text")
+    srv = sub.add_parser("mcp", help="serve the agent tools over MCP (stdio); needs mcp")
+    srv.add_argument("--library",
+                     help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
+    srv.add_argument("--allow-write", action="store_true",
+                     help="let the agent save modules and bundles to the library")
     args = ap.parse_args(argv)
+
+    if args.cmd == "mcp":
+        try:
+            import mcp  # noqa: F401
+        except ImportError:
+            print('error: the MCP server needs the mcp package: pip install "mcp>=2.3"',
+                  file=sys.stderr)
+            return 2
+        from wp_agent.server import main as serve
+
+        serve(args.library, args.allow_write)
+        return 0
 
     if args.library:
         os.environ["WP_DB_PATH"] = args.library
