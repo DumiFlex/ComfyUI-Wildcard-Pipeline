@@ -5,9 +5,10 @@ Examples::
     python -m wp_agent run "WP Parts.json"
     python -m wp_agent run "WP Parts.json" --runs 20 --counts
     python -m wp_agent run wf.json --set 5.count=4 --model family=SDXL
-    python -m wp_agent run wf.json --library "C:/ComfyUI/user/wildcard-pipeline/library.db" --json
+    python -m wp_agent run wf.json --library "C:/ComfyUI/user/wildcard-pipeline.db" --json
     python -m wp_agent check "WP Parts.json"
-    python -m wp_agent mcp --library "C:/ComfyUI/user/wildcard-pipeline/library.db"
+    python -m wp_agent mcp --library "C:/ComfyUI/user/wildcard-pipeline.db"
+    python -m wp_agent skill --to ~/.claude/skills
 
 No model, sampler or image is loaded, so it needs no GPU and no ComfyUI.
 """
@@ -70,7 +71,23 @@ def main(argv: list[str] | None = None) -> int:
                      help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
     srv.add_argument("--allow-write", action="store_true",
                      help="let the agent save modules and bundles to the library")
+    sk = sub.add_parser("skill", help="print the agent skill, or install it with --to")
+    sk.add_argument("--to", metavar="DIR",
+                    help="a skills folder: writes DIR/wildcard-pipeline/SKILL.md")
     args = ap.parse_args(argv)
+
+    if args.cmd == "skill":
+        from pathlib import Path
+
+        text = (Path(__file__).parent / "SKILL.md").read_text(encoding="utf-8")
+        if not args.to:
+            sys.stdout.write(text)
+            return 0
+        dest = Path(args.to).expanduser() / "wildcard-pipeline" / "SKILL.md"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text, encoding="utf-8")
+        print(f"wrote {dest}")
+        return 0
 
     if args.cmd == "mcp":
         try:

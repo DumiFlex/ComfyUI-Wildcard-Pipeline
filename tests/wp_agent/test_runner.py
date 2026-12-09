@@ -233,3 +233,27 @@ def test_cli_prints_prompts(capsys):
     assert "+ " in out
     assert main(["run", str(EXAMPLES[0]), "--json", "--runs", "2"]) == 0
     assert len(json.loads(capsys.readouterr().out)) == 2
+
+
+def test_cli_skill_prints_and_installs(tmp_path, capsys):
+    assert main(["skill"]) == 0
+    text = capsys.readouterr().out
+    assert text.startswith("---\nname: wildcard-pipeline")
+    assert main(["skill", "--to", str(tmp_path)]) == 0
+    assert (tmp_path / "wildcard-pipeline" / "SKILL.md").read_text(encoding="utf-8") == text
+
+
+def test_skill_names_only_real_tools_and_cards():
+    import re
+    from pathlib import Path
+
+    from wp_agent.guide import CARDS
+
+    root = Path(__file__).resolve().parents[2] / "wp_agent"
+    skill = (root / "SKILL.md").read_text(encoding="utf-8")
+    tools = set(re.findall(r"def (wp_\w+)\(", (root / "server.py").read_text(encoding="utf-8")))
+    named = set(re.findall(r"`(wp_[a-z_]+)", skill))
+    assert named and named <= tools, named - tools
+    for topic in re.findall(r"`(\w+)`", skill.split("## The loop")[1].split("\n2.")[0]):
+        if not topic.startswith("wp_"):
+            assert topic in CARDS, topic
