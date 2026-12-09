@@ -267,7 +267,11 @@ onMounted(() => {
     // One-time repair of any pre-existing non-8-hex module/bundle ids (a
     // `coloruni`-style id can't be nested-referenced). Gated + fire-and-forget;
     // refresh the catalogs + cascade index only if it actually rekeyed rows.
-    void repairLibraryOnce().then((repaired) => {
+    // Reuses the rows just loaded; a failed boot fetch lets it ask itself.
+    void repairLibraryOnce(catalogsLoaded.modules && catalogsLoaded.bundles ? {
+      modules: () => moduleStore.catalog,
+      bundles: () => bundleStore.catalog,
+    } : undefined).then((repaired) => {
       if (repaired <= 0) return;
       void Promise.all([
         moduleStore.fetchCatalog().catch(() => undefined),
