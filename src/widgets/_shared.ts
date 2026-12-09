@@ -194,6 +194,19 @@ export function buildInScope<T>(build: (scope: EffectScope) => T): T {
 /** LiteGraph snaps node size to this grid by default. Mirror it when
  *  we set sizes programmatically so auto-grow lands on the same grid
  *  the user gets when they drag, rather than off-by-a-pixel drift. */
+/** Whether an element cuts its text with an ellipsis, per element: that
+ *  comes from its classes, and reading every descendant's computed style
+ *  on each content resize was a style recalc per element per widget. */
+const ellipsisCache = new WeakMap<Element, boolean>();
+function cutsWithEllipsis(el: HTMLElement): boolean {
+  let hit = ellipsisCache.get(el);
+  if (hit === undefined) {
+    hit = getComputedStyle(el).textOverflow === "ellipsis";
+    ellipsisCache.set(el, hit);
+  }
+  return hit;
+}
+
 const NODE_SIZE_GRID = 10;
 
 function snapToGrid(n: number): number {
@@ -607,7 +620,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
     const cut: Array<[HTMLElement, string]> = [];
     if (typeof getComputedStyle === "function") {
       for (const el of inner.querySelectorAll<HTMLElement>("*")) {
-        if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+        if (!cutsWithEllipsis(el)) continue;
         cut.push([el, el.style.contain]);
         el.style.contain = "inline-size";
       }

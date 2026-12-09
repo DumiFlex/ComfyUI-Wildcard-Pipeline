@@ -135,6 +135,25 @@ export function allGraphs(g: CtlGraph | null | undefined): CtlGraph[] {
   return out;
 }
 
+/** What a toggle's targets depend on besides links and titles: every
+ *  group's rect and every node's place and size, across the workflow (a
+ *  node dragged into a group joins it). Numbers pushed into `out`; a poll
+ *  compares two of these before redoing the group walks. */
+export function layoutKey(g: CtlGraph | null | undefined, out: unknown[] = []): unknown[] {
+  for (const x of allGraphs(g)) {
+    out.push(x);
+    for (const gr of x._groups ?? x.groups ?? []) {
+      const r = groupRect(gr);
+      out.push(gr, gr.title);
+      if (r) out.push(r[0], r[1], r[2], r[3]);
+    }
+    for (const n of nodesOf(x)) {
+      out.push(n, n.mode, n.pos?.[0], n.pos?.[1], n.size?.[0], n.size?.[1]);
+    }
+  }
+  return out;
+}
+
 /** The nodes using subgraph `sub` (one per instance), across the workflow. */
 export function subgraphHosts(sub: CtlGraph): CtlNode[] {
   return allGraphs(sub).flatMap((g) => nodesOf(g).filter((n) => n.subgraph === sub));

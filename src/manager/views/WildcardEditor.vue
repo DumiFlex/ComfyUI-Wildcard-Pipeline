@@ -204,7 +204,15 @@ const historyEntries = ref<ModuleHistoryEntry[]>([]);
 // Unsaved-changes guard
 const baseline = ref<string>("");
 
+/** The editor's state as one string, built once per change and shared by the
+ *  dirty check and the draft autosave (each stringified all the options on
+ *  every keystroke). */
+const currentSnapshot = computed(buildSnapshot);
 function snapshot(): string {
+  return currentSnapshot.value;
+}
+
+function buildSnapshot(): string {
   return JSON.stringify({
     name: name.value,
     description: description.value,
@@ -434,6 +442,12 @@ function chipStyle(tag: string): Record<string, string> {
 }
 
 /* ── Per-option grouped multi-select (§4.3, H2) ─────────────────────── */
+
+/** What every option row's tag chips read from the editor (the memo key of
+ *  the rows, see the template): tag registry, axes and the tag filter. */
+const rowLook = computed(() => JSON.stringify([
+  subCategories.value, tagGroups.value, tagGroupKinds.value, [...matchedTagSet.value],
+]));
 
 /** Box model for the option tag picker — same axis grouping as the
  *  registry boxes but used to render the grouped checkbox sections. */
@@ -1780,9 +1794,21 @@ defineExpose({
           </tr>
         </thead>
         <tbody>
+          <!-- v-memo: a keystroke in one option re-renders that row only.
+               Every row read the whole editor's state, so typing re-built all
+               of a 500-option wildcard's rows (~90 ms a key). The list holds
+               everything a row shows; add to it when a row reads more. -->
           <tr
             v-for="{ o, i } in visibleOptionRows"
             :key="o.id"
+            v-memo="[
+              o, i, o.value, o.weight, o.negative, o.is_null, o.fallback, o.sub_categories,
+              bulkMode, bulkMode && isSelected(o.id), moveArmed, moveArmed && isSelected(o.id),
+              dragFrom === i, dragOver === i, dragFrom !== null,
+              optionFilterActive, probabilityFor(o),
+              expandedOptTags.has(o.id), openOptTagPicker === o.id,
+              rowLook, wcSuggestions, refData, props.id,
+            ]"
             :data-test="o.is_null ? 'wc-opt-row-null' : `wc-opt-row-${i}`"
             :class="{
               'wc-opt-row--null': o.is_null,

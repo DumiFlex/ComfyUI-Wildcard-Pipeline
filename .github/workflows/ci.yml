@@ -127,9 +127,9 @@ jobs:
       - name: Perf regression (single-CPU pin)
         run: |
           if command -v taskset >/dev/null 2>&1; then
-            taskset -c 0 pytest tests/syntax/test_perf.py -m perf -v --strict-markers
+            taskset -c 0 pytest tests/syntax/test_perf.py tests/perf -m perf -v --strict-markers
           else
-            pytest tests/syntax/test_perf.py -m perf -v --strict-markers
+            pytest tests/syntax/test_perf.py tests/perf -m perf -v --strict-markers
           fi
 
   # Fuzz — opt-in, non-blocking (failures are advisory)
