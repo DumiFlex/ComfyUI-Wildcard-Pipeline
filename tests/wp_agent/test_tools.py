@@ -4,6 +4,7 @@ and the MCP server that wraps them."""
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import os
 import re
@@ -181,7 +182,29 @@ def test_card_examples_pass_the_engine():
     from engine.modules.dispatcher import get_handler
 
     for kind, payload in EXAMPLES.items():
-        get_handler(kind).validate_payload(payload)
+        filled = copy.deepcopy(payload)
+        edit_mod.fill_ids(kind, filled)
+        get_handler(kind).validate_payload(filled)
+    assert set(EXAMPLES) <= set(CARDS) and "payloads" in CARDS
+    for kind in EXAMPLES:
+        assert json.dumps(EXAMPLES[kind]) in CARDS["payloads"]["text"]
+
+
+def test_tools_fill_missing_ids_and_read_workflow_rows(lib_path, ids, tmp_path):
+    wf = _workflow(tmp_path)
+    a = _agent(lib_path)
+    payload = {"var_binding": "angle", "options": [{"value": "low angle"}, {"value": "high angle"}]}
+    out = a.edit(str(wf), [{"op": "add_module", "node": "Main", "kind": "wildcard",
+                            "name": "Angle", "payload": payload, "position": "end"}])
+    edited = _read(out["written"])
+    row = next(m for m in _body(edited)["modules"] if (m.get("meta") or {}).get("name") == "Angle")
+    opt_ids = [o["id"] for o in row["payload"]["options"]]
+    assert len(set(opt_ids)) == 2 and all(re.match(r"^[0-9a-f]{8}$", i) for i in opt_ids)
+    found = a.library("read", item_id=row["_uid"], workflow=out["written"])
+    assert found["rows"][0]["name"] == "Angle" and found["rows"][0]["payload"]["options"]
+    with pytest.raises(ToolProblem, match="workflow=<file>"):
+        a.library("read", item_id="ffffffff")
+    assert a.guide(page="ids")["topic"] == "ids"
 
 
 def test_guide_cards_pages_and_search(lib_path):

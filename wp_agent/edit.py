@@ -441,6 +441,47 @@ def _check_payload(kind: str, payload: Any) -> None:
         ) from exc
 
 
+def workflow_rows(data: dict[str, Any], ref: str) -> list[dict[str, Any]]:
+    """Rows of the workflow's Contexts whose module id or `_uid` is `ref`, with payloads
+    (modules made in a workflow live only there, not in the library)."""
+    out: list[dict[str, Any]] = []
+    for n in _nodes(data):
+        if n.get("type") != "WP_Context":
+            continue
+        try:
+            body = Body(n)
+        except EditError:
+            continue
+        for i, m in enumerate(body.modules):
+            if ref in (str(m.get("id")), str(m.get("_uid"))):
+                out.append({
+                    "source": "workflow", "node": _label(n), "row": f"#{i + 1}",
+                    "name": _row_name(m), "kind": m.get("type"), "id": m.get("id"),
+                    "_uid": m.get("_uid"), "enabled": m.get("enabled", True),
+                    "payload": m.get("payload") or {},
+                })
+    return out
+
+
+_ID_LISTS = {"wildcard": "options", "fixed_values": "values", "derivation": "rules"}
+
+
+def fill_ids(kind: str, payload: Any) -> list[str]:
+    """Give every option / value / rule of a new payload that has no `id` a fresh one,
+    so an agent never has to make one up. Returns what it filled."""
+    key = _ID_LISTS.get(kind)
+    items = payload.get(key) if key and isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return []
+    taken = {str(it["id"]) for it in items if isinstance(it, dict) and it.get("id")}
+    filled: list[str] = []
+    for it in items:
+        if isinstance(it, dict) and not it.get("id"):
+            it["id"] = _module_id(taken)
+            filled.append(it["id"])
+    return filled
+
+
 def _workflow_ids(data: dict[str, Any]) -> set[str]:
     ids: set[str] = set()
     for n in _nodes(data):
@@ -464,6 +505,7 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
         row = library_row(mod, body.taken)
     else:
         kind, payload = str(op.get("kind") or ""), op.get("payload")
+        fill_ids(kind, payload)
         _check_payload(kind, payload)
         assert isinstance(payload, dict)
         taken = _workflow_ids(data) | set(lib.ids() if lib is not None else [])

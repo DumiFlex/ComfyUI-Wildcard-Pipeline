@@ -20,12 +20,12 @@ EXAMPLES: dict[str, dict[str, Any]] = {
         "var_binding": "mood",
         "sub_categories": ["soft", "bold"],
         "options": [
-            {"id": "opt00001", "value": "serene", "weight": 2, "sub_categories": ["soft"]},
-            {"id": "opt00002", "value": "furious", "weight": 1, "sub_categories": ["bold"]},
-            {"id": "opt00003", "value": "", "weight": 1, "sub_categories": [], "is_null": True},
+            {"value": "serene", "weight": 2, "sub_categories": ["soft"]},
+            {"value": "furious", "weight": 1, "sub_categories": ["bold"]},
+            {"value": "", "weight": 1, "sub_categories": [], "is_null": True},
         ],
     },
-    "fixed_values": {"values": [{"id": "val00001", "name": "style", "value": "oil painting"}]},
+    "fixed_values": {"values": [{"name": "style", "value": "oil painting"}]},
     "combine": {
         "template": "$mood $subject",
         "output_var": "scene",
@@ -34,7 +34,6 @@ EXAMPLES: dict[str, dict[str, Any]] = {
     "derivation": {
         "rules": [
             {
-                "id": "rule0001",
                 "branches": [
                     {
                         "condition": {"var": "mood", "op": "equals", "value": "furious"},
@@ -62,8 +61,14 @@ EXAMPLES: dict[str, dict[str, Any]] = {
 }
 
 
+_FILLED = {"wildcard": "option", "fixed_values": "value", "derivation": "rule"}
+
+
 def _ex(kind: str) -> str:
-    return json.dumps(EXAMPLES[kind])
+    note = (
+        f" (leave out each {_FILLED[kind]}'s id: the tools make them)" if kind in _FILLED else ""
+    )
+    return json.dumps(EXAMPLES[kind]) + note
 
 
 CARDS: dict[str, dict[str, Any]] = {
@@ -78,6 +83,7 @@ CARDS: dict[str, dict[str, Any]] = {
             "a problem, telling you why.\n"
             "5. wp_workflow_check: fix every error; warnings say what will go wrong.\n"
             "6. wp_workflow_run (or wp_test for a stack on its own): read the prompts it makes. "
+            "New modules: wp_guide topic=payloads has every kind's payload in one card. "
             "No model is loaded, so this is safe on any machine.\n"
             "Five rules that break workflows: (a) the context chain must stay wired, Loop → … "
             "→ Assembler; (b) a module reads only what is written ABOVE it; (c) a constraint "
@@ -185,6 +191,18 @@ CARDS: dict[str, dict[str, Any]] = {
         ),
         "docs": ["constraint", "constraints"],
     },
+    "payloads": {
+        "title": "Payload shapes for every module kind",
+        "text": (
+            "A new module goes in with wp_workflow_edit add_module {node, kind, name, payload, "
+            "before|after|position} (or wp_library_write create_module). Payloads, one per "
+            "kind; ids of options, values and rules are made by the tools, so leave them out:\n"
+            + "\n".join(f"- {k}: {_ex(k)}" for k in EXAMPLES)
+            + "\nTo copy the shape of a module already in a workflow: wp_library read "
+            "id=<id or _uid> workflow=<file>."
+        ),
+        "docs": ["wildcard", "combine"],
+    },
     "bundles": {
         "title": "Bundles and sub-bundles",
         "text": (
@@ -263,8 +281,13 @@ def card(topic: str) -> dict[str, Any]:
 
 def page(page_id: str, limit: int = 6000) -> dict[str, Any]:
     p = _docs().get(page_id)
+    if p is None and page_id in CARDS:
+        return card(page_id)
     if p is None:
-        raise ValueError(f"No docs page {page_id!r}. Search with wp_guide search=<words>.")
+        raise ValueError(
+            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. "
+            "Search the docs with wp_guide search=<words>."
+        )
     text = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in p.get("sections") or [])
     cut = len(text) > limit
     return {"page": page_id, "title": p.get("title"), "text": text[:limit], "truncated": cut}
