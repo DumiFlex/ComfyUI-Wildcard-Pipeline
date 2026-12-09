@@ -6,6 +6,9 @@
 
 ### Changed
 
+- **Faster runs.** A WP Context with a big library runs about 4× faster on a repeat queue, and a 16-frame WP Context Loop about 5× faster (3.2 s → 0.55 s on the 45-module test pipeline). The same seed still gives the same picks. WP Debug sends about 40% less data.
+- **A smoother canvas.** Long chains of WP Context nodes no longer keep the browser busy while you're not doing anything (an idle 40-node chain went from ~960 to ~40 ms of work a second), and panning them is smoother. The chips, conflict badges and pickers update when the graph changes instead of re-reading every chain several times a second.
+- **A snappier manager.** The first load is about a third smaller, editors with many options open and type faster, and list pages and their search filter the library already loaded instead of fetching it again on every key. A rename made in another tab shows up after a minute, or right away with Refresh. ComfyUI no longer stalls while the tag list loads, an export builds or a preview runs.
 - **A new WP Seeds starts with one seed.** Like WP Toggles and WP Slider, a fresh node now has one Follow row named Seed and opens in its clean view, instead of an empty list in the edit view. Workflows you already saved keep the rows they have.
 
 ### Fixed

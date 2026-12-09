@@ -131,3 +131,45 @@ def test_put_skips_a_foreign_catalog_and_unpicklable_ctx(library):
     memo.put({"__wp_catalog__": memo._catalog, "bad": lambda: 1})
     assert memo.get() is None
     assert ("k2",) not in context_node._BASE_CACHE
+
+
+def test_a_kept_counter_still_climbs_with_the_memo(library, monkeypatch):
+    """Keep across frames (engine/frames.py) runs on the frame's own ctx, not
+    the base pass: a memoised base pass must not freeze a kept counter."""
+    import sys
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from engine import frames as frame_memory
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "example_workflows"))
+    from packs import Bundle, branch, context_value, derivation, put, rule
+
+    def keep(var, value):
+        return {**put(var, value, "replace"), "keep": True}
+
+    counter = json.loads(context_value(Bundle("Count", "#888888", [derivation("Counter", [
+        rule("count", [branch({"var": "count", "op": "is_set", "value": ""},
+                              keep("count", "{= $count + 1}"))], keep("count", "1")),
+    ])])))["modules"]
+    held = json.dumps({"modules": with_holds(library.modules, ("w0", "w3")) + counter})
+
+    def counts():
+        frame_memory.MEMORY.clear()
+        context_node.WPContext.hidden = SimpleNamespace(unique_id="A", prompt=None)
+        try:
+            frames = WPContextLoop.execute(seed=[3], count=[4], wp_context_loop_config=[CFG]).args[0]
+            outs = [
+                context_node.WPContext.execute(seed=3, wp_modules=held, upstream=fp).args[0]
+                for fp in frames
+            ]
+        finally:
+            del context_node.WPContext.hidden
+            frame_memory.MEMORY.clear()
+        return [(p.context.get("count"), p.context.get("w0"), p.context.get("w3")) for p in outs]
+
+    with_memo = counts()
+    assert [c for c, _, _ in with_memo] == ["1", "2", "3", "4"]
+    assert len({(a, b) for _, a, b in with_memo}) == 1  # held picks stay put
+    monkeypatch.setattr(context_node, "_hold_base_key", lambda *a, **k: None)
+    assert counts() == with_memo
