@@ -263,6 +263,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           return g ? collectUpstreamVariables(g, node as unknown as LiteNodeLike) : [];
         },
         stringArrayEqual,
+        { gated: true },
       );
       // Rows of every WP Context the lock setting can pick (and the targets
       // that went missing), polled like the wiring.
@@ -286,6 +287,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
         },
         Object.is,
+        { gated: true },
       );
       const frame = computed(() => frameIndex(currentFrame.value, frames.value));
       const view = computed(() => togglesAtFrame(config.value, frame.value));
