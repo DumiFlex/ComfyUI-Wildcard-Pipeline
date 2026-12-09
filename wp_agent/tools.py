@@ -76,7 +76,13 @@ class Agent:
                 return guide.page(page)
             if search:
                 return {"results": guide.search(search)}
-            return guide.card(topic or "start") | {"topics": list(guide.CARDS)}
+            return guide.card(topic or "start") | {
+                "topics": list(guide.CARDS),
+                "next": (
+                    "Read a card with topic=<one of topics>. Payload shapes for new modules: "
+                    "topic=payloads. Built-in docs: search=<words>."
+                ),
+            }
         except ValueError as exc:
             raise ToolProblem(str(exc)) from exc
 
@@ -200,10 +206,18 @@ class Agent:
         replace: bool = False,
     ) -> dict[str, Any]:
         data, path = self._load(workflow)
-        target = Path(out).expanduser() if out else path.with_name(f"{path.stem}.edited.json")
+        chained = not out and path.stem.endswith(".edited")
+        if out:
+            target = Path(out).expanduser()
+        elif chained:
+            # Editing our own copy again: keep working on it rather than piling up
+            # <name>.edited.edited.json files. The user's original is never touched.
+            target = path
+        else:
+            target = path.with_name(f"{path.stem}.edited.json")
         if target.suffix.lower() != ".json":
             raise ToolProblem("out must be a .json path.")
-        if target.resolve() == path.resolve() and not replace:
+        if target.resolve() == path.resolve() and not (replace or chained):
             raise ToolProblem(
                 "out is the input file: pass replace=true to overwrite it, or "
                 "leave out empty to write <name>.edited.json beside it."
