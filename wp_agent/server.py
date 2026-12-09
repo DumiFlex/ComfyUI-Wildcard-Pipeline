@@ -173,7 +173,12 @@ def build(agent: Agent) -> Any:
     def wp_test(
         stack: Annotated[
             list[Any],
-            Field(description='Library ids in run order; a bundle as {"bundle": "<id>"}.'),
+            Field(
+                description=(
+                    'Library ids in run order; a bundle as {"bundle": "<id>"}; a node between '
+                    'modules as {"standin": {...}} (same shapes as standins), run where it sits.'
+                )
+            ),
         ],
         seeds: Annotated[int, Field(ge=1, le=2000)] = 200,
         seed_from: Annotated[int | None, Field(description="First seed (default 0).")] = None,
@@ -186,7 +191,10 @@ def build(agent: Agent) -> Any:
                     '{"kind":"slider","rows":[{"var":"age","value":30}]}, '
                     '{"kind":"seeds","rows":[{"name":"pose","seed":7}],"use":"pose"}, '
                     '{"kind":"model","family":"sdxl","variant":"illustrious","name":""}, '
-                    '{"kind":"values","values":{"subject":"a cat"}}. A loop goes first.'
+                    '{"kind":"values","values":{"subject":"a cat"}}, '
+                    '{"kind":"injector","config":<the node widget JSON>,'
+                    '"inputs":{"input_0":"a cat"}}. '
+                    'A loop goes first.'
                 )
             ),
         ] = None,

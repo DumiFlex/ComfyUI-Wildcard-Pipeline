@@ -225,7 +225,7 @@ class Agent:
         samples: int = 5,
     ) -> dict[str, Any]:
         from engine.scenario import run_scenario
-        from wp_api.test_runner import _build_catalog, _build_stack
+        from wp_api.test_runner import ScenarioError, _build_catalog, _build_stack, _stages
         from wp_nodes.standins import StandinError, build_frames, seed_from_of
 
         items: list[dict[str, Any]] = []
@@ -234,9 +234,13 @@ class Agent:
                 items.append({"module": s})
             elif isinstance(s, dict) and (s.get("module") or s.get("bundle")):
                 items.append(s)
+            elif isinstance(s, dict) and isinstance(s.get("standin"), dict):
+                items.append({"standin": s["standin"]})
             else:
-                raise ToolProblem('stack items are library ids or {"bundle": "<id>"}.')
-        if not items:
+                raise ToolProblem(
+                    'stack items are library ids, {"bundle": "<id>"} or {"standin": {...}}.'
+                )
+        if not any("standin" not in i for i in items):
             raise ToolProblem("stack needs at least one module or bundle id.")
         lib = self.lib(required=True)
         assert lib is not None
@@ -245,8 +249,10 @@ class Agent:
 
             conn = get_connection(lib.path)
             try:
-                modules, layout, missing = _build_stack(conn, items)
+                modules, layout, missing, placed = _build_stack(conn, items)
                 catalog = _build_catalog(conn, modules)
+            except ScenarioError as exc:
+                raise ToolProblem(str(exc)) from exc
             finally:
                 conn.close()
         finally:
@@ -258,8 +264,11 @@ class Agent:
         count = max(1, min(int(seeds), MAX_TEST_SEEDS))
         start = 0 if seed_from is None else int(seed_from)
         try:
-            frames = build_frames(standins) if standins else None
-            sf = seed_from_of(standins) if standins else "auto"
+            upstream = list(standins or []) + [spec for at, spec in placed if at == 0]
+            between = [(at, spec) for at, spec in placed if at > 0]
+            frames = build_frames(upstream) if upstream else None
+            sf = seed_from_of(upstream + [spec for _at, spec in between])
+            stages = _stages(between)
         except StandinError as exc:
             raise ToolProblem(f"standins: {exc}") from exc
         res = run_scenario(
@@ -269,6 +278,7 @@ class Agent:
             pins=pins or {},
             frames=frames,
             seed_from=sf,
+            stages=stages,
             sample_limit=max(0, min(samples, 50)),
         )
         want = {v.lstrip("$") for v in show or []}

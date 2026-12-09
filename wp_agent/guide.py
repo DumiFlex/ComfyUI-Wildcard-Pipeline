@@ -234,8 +234,10 @@ CARDS: dict[str, dict[str, Any]] = {
             "wp_workflow_run runs every WP node of a saved workflow with no model, sampler or "
             "image (no GPU, no out-of-memory): prompts per frame, warnings, and 'needs' for any "
             "input it couldn't make (pass it with set/model). wp_test runs a stack of library "
-            "modules on many seeds, with stand-ins for upstream nodes (loop, toggles, slider, "
-            "seeds, model, values), and counts every value: use it to check odds and constraints."
+            "modules on many seeds, with stand-ins for other nodes (loop, toggles, slider, "
+            "seeds, model, values, injector): upstream in standins, or between modules as a "
+            "{standin} stack item that runs where it sits. It counts every value: use it to "
+            "check odds, constraints and what a later module overwrites."
         ),
         "docs": ["test-runner"],
     },

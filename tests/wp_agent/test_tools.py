@@ -586,3 +586,16 @@ def test_mcp_server_lists_and_calls_tools(lib_path):
     }
     assert not ok.is_error and "one pass" in json.dumps(ok.structured_content)
     assert bad.is_error and "wp_library search" in bad.content[0].text
+
+
+
+def test_test_tool_runs_a_standin_between_modules(lib_path, ids):
+    a = _agent(lib_path)
+    calm = {"standin": {"kind": "values", "values": {"mood": "calm"}}}
+    out = a.test([ids["mood"], calm], seeds=20, show=["mood"])
+    assert out["runs"] == 20 and set(out["variables"]["mood"]["top"]) == {"calm"}
+    assert "standin" in out["stack"][1]
+    with pytest.raises(ToolProblem, match="Loop"):
+        a.test([ids["mood"], {"standin": {"kind": "loop", "count": 2}}], seeds=2)
+    with pytest.raises(ToolProblem, match="module or bundle"):
+        a.test([calm])
