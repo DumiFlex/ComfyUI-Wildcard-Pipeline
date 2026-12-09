@@ -153,7 +153,20 @@ describe("DerivationRuleCard.vue", () => {
     const selectComp = wrap.find('[data-test="cond-op-0-0"]')
       .findComponent({ name: "Select" });
     const opts = selectComp.props("options") as Array<{ value: string }>;
-    expect(opts.map((o) => o.value)).toEqual(["equals", "contains", "matches", "exists"]);
+    expect(opts.map((o) => o.value)).toEqual(["equals", "contains", "matches", "exists", "is_above", "is_below"]);
+  });
+
+  it("is above / is below take no NOT", () => {
+    const rule = makeRule({
+      branches: [{
+        condition: { var: "x.num", op: "is_above", value: "0.5" },
+        action: { target_var: "out", mode: "replace", value: "v" },
+      }],
+    });
+    const wrap = mountCard(rule, 0);
+    const not = wrap.find('[data-test="cond-not-0-0"]');
+    expect(not.attributes("disabled")).toBeDefined();
+    expect(not.attributes("aria-pressed")).toBe("false");
   });
 
   it.each([
@@ -757,5 +770,39 @@ describe("DerivationRuleCard — broken refs", () => {
     rule.branches[0].extra_actions = [{ target_var: "pose", mode: "negative", value: "x" }];
     const wrap = mountCard(rule);
     expect(wrap.find('[data-test="branch-peek-0-0"]').text()).toBe("$x → $out, $pose");
+  });
+});
+
+describe("DerivationRuleCard — Keep across frames", () => {
+  it("ticking the box stores keep: true on that action", async () => {
+    const wrap = mountCard(makeRule(), 0);
+    await wrap.get('[data-test="act-keep-0-0"] [role="checkbox"]').trigger("click");
+    const events = wrap.emitted("update:modelValue") ?? [];
+    const next = events[events.length - 1]?.[0] as DerivationRule;
+    expect(next.branches[0].action).toEqual({ target_var: "out", mode: "replace", value: "v", keep: true });
+  });
+
+  it("unticking drops the key and a kept action shows its note", async () => {
+    const wrap = mountCard(makeRule({
+      branches: [{
+        condition: { var: "x", op: "equals", value: "y" },
+        action: { target_var: "out", mode: "replace", value: "v", keep: true },
+      }],
+    }), 0);
+    expect(wrap.text()).toContain("the next loop frame starts with $out");
+    await wrap.get('[data-test="act-keep-0-0"] [role="checkbox"]').trigger("click");
+    const events = wrap.emitted("update:modelValue") ?? [];
+    const next = events[events.length - 1]?.[0] as DerivationRule;
+    expect("keep" in next.branches[0].action).toBe(false);
+  });
+
+  it("is not offered on a negative action", () => {
+    const wrap = mountCard(makeRule({
+      branches: [{
+        condition: { var: "x", op: "equals", value: "y" },
+        action: { target_var: "out", mode: "negative", value: "v" },
+      }],
+    }), 0);
+    expect(wrap.find('[data-test="act-keep-0-0"]').exists()).toBe(false);
   });
 });

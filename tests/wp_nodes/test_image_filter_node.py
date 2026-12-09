@@ -232,6 +232,20 @@ def test_frame_labels_carry_the_frames_variables_as_text():
     assert len(label["vars"]["long"]) == node_mod._MAX_VAR_TEXT
 
 
+def test_frame_vars_put_what_the_prompt_shows_first_so_the_cap_never_drops_it():
+    # WP Parts sets ~170 variables, most of them switches; $subject came 140th.
+    switches = {f"chip_{i}": "true" for i in range(node_mod._MAX_LABEL_VARS + 20)}
+    ctx = types.SimpleNamespace(
+        internals={},
+        context={**switches, "subject": "adult, petite, medium breasts, ", "place": "beach"},
+    )
+    prompt = "1girl, adult, medium breasts, petite, beach"
+    [label] = node_mod._frame_labels([ctx], [prompt], None, 1)
+    names = list(label["vars"])
+    assert names[:2] == ["subject", "place"]
+    assert len(names) == node_mod._MAX_LABEL_VARS
+
+
 def _fake_server(monkeypatch, reply=None, interrupt=False):
     """ComfyUI's PromptServer and interrupt check, and no preview files. The
     picker answers `reply` as soon as the request goes out."""
@@ -281,6 +295,25 @@ async def test_ask_times_out_to_the_chosen_fallback(monkeypatch):
     assert sent[-1][0] == node_mod.EVENT_DONE
 
 
+async def test_added_time_pushes_the_timeout_back(monkeypatch):
+    sent = _fake_server(monkeypatch)
+    clock = [100.0]
+    monkeypatch.setattr(node_mod.time, "monotonic", lambda: clock[0])
+
+    async def tick(_s):
+        # The picker adds a minute once, right after the request goes out.
+        if clock[0] == 100.0:
+            assert f.PENDING.extend(sent[0][1]["token"], 60) == 90
+        clock[0] += 10
+
+    monkeypatch.setattr(node_mod.asyncio, "sleep", tick)
+    answer = await WPImageFilter._ask(
+        [FakeBatch("a", [0, 1])], [{}], [2],
+        {"timeout": 30, "send_as": "list", "on_timeout": "keep_first"}, "12")
+    assert answer.picks == ((0, 0),)
+    assert clock[0] == 190.0  # 30 s + the added 60 s, not 30 s
+
+
 async def test_cancelling_the_run_ends_the_wait(monkeypatch):
     sent = _fake_server(monkeypatch, interrupt=True)
     with pytest.raises(RuntimeError, match="interrupted"):
@@ -293,3 +326,35 @@ async def test_cancelling_the_run_ends_the_wait(monkeypatch):
 def test_fingerprint_never_matches():
     fp = WPImageFilter.fingerprint_inputs()
     assert fp != fp
+
+
+def test_previews_carry_each_pictures_size(monkeypatch, tmp_path):
+    """A run may mix sizes: every ref says its picture's size, so the picker
+    lays the run out before the pictures load."""
+    np = pytest.importorskip("numpy")
+    paths = types.SimpleNamespace(get_temp_directory=lambda: str(tmp_path))
+    monkeypatch.setitem(sys.modules, "folder_paths", paths)
+
+    class Pic:
+        def __init__(self, h, w):
+            self.arr = np.zeros((h, w, 3), dtype="float32")
+
+        def cpu(self):
+            return self
+
+        def numpy(self):
+            return self.arr
+
+    class Batch:
+        def __init__(self, *pics):
+            self.pics = pics
+            self.shape = (len(pics),)
+
+        def __getitem__(self, i):
+            return self.pics[i]
+
+    frames = node_mod._save_previews([Batch(Pic(64, 32)), Batch(Pic(16, 48), Pic(20, 20))])
+    sizes = [[(r["width"], r["height"]) for r in refs] for refs in frames]
+    assert sizes == [[(32, 64)], [(48, 16), (20, 20)]]
+    refs = [r for frame in frames for r in frame]
+    assert all(r["type"] == "temp" and (tmp_path / r["filename"]).exists() for r in refs)

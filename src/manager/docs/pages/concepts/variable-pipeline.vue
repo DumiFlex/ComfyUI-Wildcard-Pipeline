@@ -64,6 +64,17 @@ import DocRef from "../../../components/docs/DocRef.vue";
               <code>false</code>, even when the toggle writes its own Value.</td>
           </tr>
           <tr>
+            <td><VarToken>$name.num</VarToken></td>
+            <td>A <DocRef id="wp-slider" /> variable's number, even when the slider writes a text
+              or a word. For any other variable, its value when that already is a number.</td>
+          </tr>
+          <tr>
+            <td><VarToken>$name.prev</VarToken></td>
+            <td>The variable's value on the previous WP Context Loop frame at this node. Empty on
+              the first frame and without a Loop. To carry a value on, see Keep across frames in
+              <DocRef id="derivation" />.</td>
+          </tr>
+          <tr>
             <td><VarToken kind="ref">@{…}</VarToken></td>
             <td>A fresh pick from another wildcard. Type <b>@</b> to insert one; it shows as a chip.
               It can narrow the pick to some tags (<code>warm or cool</code>) or leave out the null
@@ -86,6 +97,11 @@ import DocRef from "../../../components/docs/DocRef.vue";
               part twice.</td>
           </tr>
           <tr>
+            <td><VarToken kind="inline">&#123;= $w.num * 1.5&#125;</VarToken></td>
+            <td>Math: works the sum out and prints the number, here 768 when the slider says 512.
+              See <b>Math</b> below.</td>
+          </tr>
+          <tr>
             <td><VarToken kind="inline">$$</VarToken> · <VarToken kind="inline">@@</VarToken></td>
             <td>Print a plain <code>$</code> or <code>@</code>. Braces need no escape: only a closed
               <code>&#123;…&#125;</code> with a <code>|</code> (or a <code>&#123;2$$…&#125;</code> count) is a
@@ -102,6 +118,65 @@ import DocRef from "../../../components/docs/DocRef.vue";
         underscore, up to 64 characters. Names starting with two underscores are kept for the
         engine.
       </p>
+    </DocSection>
+
+    <DocSection title="Math">
+      <p>
+        Write <VarToken kind="inline">&#123;= … &#125;</VarToken> and the sum inside is worked out
+        when the prompt is built. Each <VarToken>$variable</VarToken> in it counts as one number, so
+        a slider, a toggle's <VarToken>$name.num</VarToken>, a wired number in a
+        <b>WP Context Injector</b> or a wildcard whose options are numbers all work.
+      </p>
+      <table class="wp-doc-syntax-table">
+        <thead>
+          <tr>
+            <th>Write</th>
+            <th>Gives</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>+ - * / %</code> and brackets</td>
+            <td><code>&#123;= (2 + 3) * 4&#125;</code> gives 20. <code>%</code> is the remainder.</td>
+          </tr>
+          <tr>
+            <td><code>^</code></td>
+            <td>A power: <code>&#123;= 2 ^ 10&#125;</code> gives 1024.</td>
+          </tr>
+          <tr>
+            <td><code>round(x)</code> · <code>round(x, 2)</code></td>
+            <td>Rounds to a whole number or to that many places. Halves round away from zero.</td>
+          </tr>
+          <tr>
+            <td><code>floor</code> · <code>ceil</code> · <code>abs</code> · <code>sqrt</code> · <code>pow(x, y)</code></td>
+            <td>Down, up, without its minus sign, square root, x to the power y.</td>
+          </tr>
+          <tr>
+            <td><code>min(a, b, …)</code> · <code>max(a, b, …)</code> · <code>clamp(x, low, high)</code></td>
+            <td>The smallest, the largest, or x kept between low and high.</td>
+          </tr>
+          <tr>
+            <td><code>&lt; &gt; &lt;= &gt;= == !=</code> · <code>a ? b : c</code></td>
+            <td>A comparison gives 1 or 0; <code>&#123;= $n.num &gt; 5 ? 1.2 : 0.8&#125;</code> picks one of two numbers.</td>
+          </tr>
+          <tr>
+            <td><code>pi</code> · <code>e</code></td>
+            <td>The constants.</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        A whole number prints without a point (768); others to at most six places, with no zeros at
+        the end (0.7). It works in every field that reads text, the Assembler template too. Inside
+        it you can also use a pick, a reference or another math block:
+        <code>&#123;= &#123;10|20&#125; + 1&#125;</code>.
+      </p>
+      <Banner tone="warn" note>
+        A block that can't be worked out prints nothing and WP Debug says why: a word that isn't a
+        number (<code>&#123;= $outfit * 2&#125;</code>), a variable with no value, or dividing by zero.
+        It never stops the run. Older versions print the block as written, so packs that use it ask
+        for this version or newer.
+      </Banner>
     </DocSection>
 
     <DocSection title="Which syntax works where">

@@ -1122,8 +1122,97 @@ describe("ContextWidget summaryFor — constraint", () => {
       props: { nodeId: 201, initialJson, upstreamVars: [], onChange: () => {} },
     });
     const card = wrapper.find('[data-module-id="cccccccc"]');
-    expect(card.text()).toContain("$? → $? · 0×0");
+    expect(card.text()).toContain("? → ? · no rules");
     wrapper.unmount();
+  });
+
+  it("names a source that lives in another Context node from the chain", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "bbbbbbbb", type: "wildcard", enabled: true,
+          meta: { name: "Outfit" }, entries: [],
+          payload: { options: [], var_binding: "outfit" },
+        },
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Outfit" }, entries: [],
+          payload: {
+            source_wildcard_id: "aaaaaaaa",
+            target_wildcard_id: "bbbbbbbb",
+            matrix: { man: { femme: { mode: "reduce", factor: 0.1 } }, woman: { masc: { mode: "reduce", factor: 0.2 } } },
+            exceptions: [],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const chainModules = [
+      { id: "aaaaaaaa", rowKey: "1#x", type: "wildcard", payload: { var_binding: "gender", options: [] }, displayName: "Gender" },
+    ];
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 202, initialJson, upstreamVars: [], chainModules, onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    // Two rows, and the columns ANY row rules on (not just the first row's).
+    expect(card.text()).toContain("$gender → $outfit · 2×2");
+    wrapper.unmount();
+  });
+
+  it("counts exceptions and prints a stored name for an unknown uuid", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Makeup" }, entries: [],
+          payload: {
+            source_wildcard_id: "deadbeef",
+            source_wildcard_name: "Gender",
+            target_wildcard_id: "feedbeef",
+            target_wildcard_name: "Makeup",
+            matrix: {},
+            exceptions: [{ source_value: "man", target_value: "", mode: "only", factor: 1 }],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 203, initialJson, upstreamVars: [], onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    expect(card.text()).toContain("Gender → Makeup · 1 exception");
+    expect(card.text()).not.toContain("0×0");
+    wrapper.unmount();
+  });
+
+  it("shows no conflicts while the node is muted or bypassed", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "c0000001", type: "combine", enabled: true,
+          meta: { name: "join" }, entries: [],
+          payload: { template: "$a and $b", output_var: "out", input_vars: [] },
+        },
+      ],
+    });
+    for (const nodeMode of [2, 4]) {
+      const wrapper = mount(ContextWidget, {
+        attachTo: document.body,
+        props: { nodeId: 251, initialJson, upstreamVars: [], nodeMode, onChange: () => {} },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-module-id="c0000001"] .wp-conflict-dot').exists()).toBe(false);
+      wrapper.unmount();
+    }
   });
 });
 
@@ -1395,6 +1484,73 @@ describe("ContextWidget inline actions", () => {
     ]);
     expect(wrapper.find('[data-test="row-action-lock"]').exists()).toBe(true);
     expect(wrapper.find('[data-test="row-action-internal"]').exists()).toBe(true);
+  });
+
+  it("lock steps seed → value → off, pinning the last run's pick", async () => {
+    const onChange = vi.fn();
+    const mod = {
+      id: "abc12345", _uid: "row00001", type: "wildcard", enabled: true,
+      meta: { name: "place", description: "", tags: [] }, entries: [],
+      payload: { options: [{ id: "o-bed", value: "bedroom" }, { id: "o-bath", value: "bathroom" }] },
+    };
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9050, initialJson: JSON.stringify({ version: 1, modules: [mod] }), upstreamVars: [], onChange,
+        lastUsedSeedReader: () => 42,
+        lastPickReader: (uid: string) => (uid === "row00001" ? "o-bath" : null),
+      },
+    });
+    const btn = () => wrapper.find('[data-test="row-action-lock"]');
+    const last = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    await btn().trigger("click");
+    expect(last().locked_seed).toBe(42);
+    expect(btn().attributes("data-lock")).toBe("seed");
+    await btn().trigger("click");
+    expect(last().locked_option_id).toBe("o-bath");
+    expect(last().locked_seed).toBeUndefined();
+    expect(btn().attributes("data-lock")).toBe("value");
+    expect(wrapper.find('[data-test="mod-locked-value"]').text()).toContain("bathroom");
+    await btn().trigger("click");
+    expect(last().locked_option_id).toBeUndefined();
+    expect(btn().attributes("data-lock")).toBe("off");
+  });
+
+  it("lock value on a multi-pick row pins every pick", async () => {
+    const onChange = vi.fn();
+    const mod = {
+      id: "abc12345", _uid: "row00003", type: "wildcard", enabled: true,
+      meta: { name: "place", description: "", tags: [] }, entries: [], instance: { pick_min: 2, pick_max: 2 },
+      payload: { options: [{ id: "o-bed", value: "bedroom" }, { id: "o-bath", value: "bathroom" }] },
+    };
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9052, initialJson: JSON.stringify({ version: 1, modules: [mod] }), upstreamVars: [], onChange,
+        lastUsedSeedReader: () => 4, lastPickReader: () => ["o-bath", "o-bed"],
+      },
+    });
+    const btn = () => wrapper.find('[data-test="row-action-lock"]');
+    const last = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    await btn().trigger("click");
+    await btn().trigger("click");
+    expect(last().locked_option_ids).toEqual(["o-bath", "o-bed"]);
+    expect(wrapper.find('[data-test="mod-locked-value"]').text()).toContain("bathroom, bedroom");
+    await btn().trigger("click");
+    expect(last().locked_option_ids).toBeUndefined();
+    expect(btn().attributes("data-lock")).toBe("off");
+  });
+
+  it("lock seed steps straight to off when the last run picked nothing", async () => {
+    const onChange = vi.fn();
+    const mod = { id: "abc12345", _uid: "row00002", type: "wildcard", enabled: true,
+      meta: { name: "w", description: "", tags: [] }, entries: [], payload: {} };
+    const wrapper = mount(ContextWidget, {
+      props: { nodeId: 9051, initialJson: JSON.stringify({ version: 1, modules: [mod] }), upstreamVars: [], onChange,
+        lastUsedSeedReader: () => 7, lastPickReader: () => null },
+    });
+    const btn = () => wrapper.find('[data-test="row-action-lock"]');
+    await btn().trigger("click");
+    await btn().trigger("click");
+    expect(btn().attributes("data-lock")).toBe("off");
   });
 
   it("hides both lock and internal for constraint kind (no bindings produced)", () => {

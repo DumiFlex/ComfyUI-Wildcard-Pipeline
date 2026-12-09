@@ -89,7 +89,7 @@ def _explain_options(
 ) -> None:
     """Every option of this use with its library weight, its final weight and
     why it can't be drawn (``filter`` / ``toggle`` / ``constraint`` /
-    ``weight``), so WP Debug can say why an option never comes up. Also the
+    ``backward`` / ``weight``), so WP Debug can say why an option never comes up. Also the
     pool size after each step (library → filter → toggles → drawable).
 
     Only the first ``OPTIONS_SHOWN`` options get a row (the rest are counted
@@ -98,6 +98,8 @@ def _explain_options(
     shown_ids = {o.get("id") for o in shown}
     # Last one wins on a repeated id, as a dict built over `final` would.
     final_w = {o.get("id"): _weight(o) for o in final if o.get("id") in shown_ids}
+    # Options backward rules dropped (engine/modules/_backward.py).
+    back = set((detail.get("backward") or {}).get("removed") or [])
     rows: list[dict[str, Any]] = []
     for o in shown:
         oid = o.get("id")
@@ -112,6 +114,8 @@ def _explain_options(
             cut = None
             if weight <= 0:
                 cut = "constraint" if pre > 0 else "weight"
+                if oid in back:
+                    cut = "backward"
         row: dict[str, Any] = {
             "id": oid,
             "value": str(o.get("value", ""))[:_TEXT_SHOWN],
@@ -553,6 +557,85 @@ def _record_axes(
         decl[binding] = list(_accepts_axes(payload))
 
 
+OPTION_PICKS_KEY = "__wp_option_picks__"
+
+
+def note_option_pick(ctx: dict[str, Any] | None, option_id: Any) -> None:
+    """Remember the option this wildcard use picked, by its per-use ``_uid``,
+    so the Context node can hand it to the row lock (lock the value)."""
+    if not isinstance(ctx, dict) or not isinstance(option_id, str) or not option_id:
+        return
+    uid = ctx.get("__wp_current_module_uid__")
+    if not isinstance(uid, str) or not uid:
+        return
+    ctx.setdefault(OPTION_PICKS_KEY, {})[uid] = option_id
+
+
+def note_option_picks(ctx: dict[str, Any] | None, option_ids: list[Any]) -> None:
+    """The multi-pick twin of :func:`note_option_pick`: every option the use
+    picked, in order (lock value on a multi-pick row)."""
+    if not isinstance(ctx, dict):
+        return
+    ids = [i for i in option_ids if isinstance(i, str) and i]
+    uid = ctx.get("__wp_current_module_uid__")
+    if not ids or not isinstance(uid, str) or not uid:
+        return
+    ctx.setdefault(OPTION_PICKS_KEY, {})[uid] = ids
+
+
+REF_SITES_KEY = "__wp_ref_sites__"
+
+
+def note_ref_sites(ctx: dict[str, Any] | None, seed: int, sites: dict[str, Any]) -> None:
+    """Remember the nested picks this wildcard use's text made (site →
+    option id, ``locked_refs``' shape) and the seed it rolled on, by its
+    per-use ``_uid``, so a value lock taken from this run holds them too."""
+    if not isinstance(ctx, dict):
+        return
+    uid = ctx.get("__wp_current_module_uid__")
+    if not isinstance(uid, str) or not uid:
+        return
+    ctx.setdefault(REF_SITES_KEY, {})[uid] = {"seed": int(seed), "picks": dict(sites)}
+
+
+def track_sites(resolve_ctx: Any, pins: dict[str, Any], log: dict[str, Any]) -> None:
+    """Have ``resolve_ctx`` take the held nested picks ``pins`` and record
+    what its nested sites pick into ``log`` (no-op on a context without
+    site tracking)."""
+    fn = getattr(resolve_ctx, "track_sites", None)
+    if callable(fn):
+        fn(pins, log)
+
+
+def locked_refs(instance: dict[str, Any]) -> tuple[int | None, dict[str, Any]]:
+    """A value lock's held nested picks (``locked_refs``): the seed its text
+    rolled on (None when absent) and site → option id (or ids), cleaned."""
+    raw = instance.get("locked_refs")
+    if not isinstance(raw, dict):
+        return None, {}
+    seed = raw.get("seed")
+    held_seed = int(seed) if isinstance(seed, (int, float)) and not isinstance(seed, bool) else None
+    picks = raw.get("picks")
+    sites: dict[str, Any] = {}
+    if isinstance(picks, dict):
+        for k, v in picks.items():
+            if not isinstance(k, str):
+                continue
+            if isinstance(v, str) and v:
+                sites[k] = v
+            elif isinstance(v, list):
+                ids = [i for i in v if isinstance(i, str) and i]
+                if ids:
+                    sites[k] = ids
+    return held_seed, sites
+
+
+def locked_option_ids(instance: dict[str, Any]) -> list[str]:
+    """A multi-pick row's value lock (``locked_option_ids``), cleaned."""
+    raw = instance.get("locked_option_ids")
+    return [i for i in raw if isinstance(i, str) and i] if isinstance(raw, list) else []
+
+
 def _warn_pinned_missing(ctx: dict[str, Any] | None, pinned_id: Any) -> None:
     """A ``pinned`` instance whose option the library no longer has rolls
     normally; say so (a sweep frame relies on the pin, so a deleted option
@@ -574,6 +657,82 @@ def _warn_pinned_missing(ctx: dict[str, Any] | None, pinned_id: Any) -> None:
     })
 
 
+def _warn_locked_conflict(
+    ctx: Any, pinned: dict[str, Any], payload: dict[str, Any], *, count: bool = True,
+) -> None:
+    """A locked (pinned) option skips its own constraints. Backward rules
+    keep unlocked sources compatible with it, so a constraint that still rules
+    it out means its source was locked too, or rolled in another node: say so
+    (the lock is kept). Files nothing else.
+
+    With ``count`` the constraints that reach this use still count it as a
+    hit: it is a target they reached (backward rules kept the source fitting
+    it), so `next N` counts it and it never reads as "never applied". A
+    multi-pick use counts once, on its first pick."""
+    if not isinstance(ctx, dict) or not isinstance(ctx.get("__wp_warnings__"), list):
+        return
+    my_id = ctx.get("__wp_current_module_id__")
+    if not my_id:
+        return
+    from engine.modules import _backward
+    from engine.modules._constraints import apply_constraints_for_target
+
+    scratch: list[dict[str, Any]] = []
+    hits = ctx.setdefault("__wp_constraint_hits__", {})
+    out, applied = apply_constraints_for_target(
+        [{**pinned, "weight": 1}], my_id, ctx.get("__wp_constraints__"),
+        ctx.get("__wp_picks__"), scratch,
+        hits=hits if count and isinstance(hits, dict) else dict(hits or {}),
+        firing_uid=ctx.get("__wp_current_module_uid__"),
+        firing_origin=ctx.get("__wp_current_module_bundle_origin__"),
+        target_axes=_accepts_axes(payload),
+    )
+    if applied and out and _weight(out[0]) <= 0:
+        ctx["__wp_warnings__"].append(
+            _backward.locked_conflict_warning(my_id, pinned.get("id")),
+        )
+
+
+def _editor_text(value: str, catalog: dict[str, Any]) -> str:
+    """``value`` as the editor shows it: each ``@{uuid…}`` ref as ``@Name``
+    (the referenced wildcard's name, else the name cached in the ref)."""
+    from engine.syntax.tokenize import _REF_RE
+
+    def name(m: Any) -> str:
+        row = catalog.get(m.group(1))
+        got = row.get("name") if isinstance(row, dict) else None
+        return "@" + str(got or m.group(2) or m.group(1)).strip()
+
+    return _REF_RE.sub(name, value)
+
+
+def _deep_match(
+    options: list[dict[str, Any]], wanted: str, catalog: dict[str, Any],
+) -> tuple[dict[str, Any], str, str] | None:
+    """(outer option, ref uuid, inner option id) for the first option that is
+    a lone ``@{uuid}`` ref whose wildcard has an option equal to ``wanted``
+    (stored or editor text). One level deep."""
+    from engine.syntax.tokenize import _REF_RE
+
+    for o in options:
+        m = _REF_RE.fullmatch(str(o.get("value") or "").strip())
+        if not m:
+            continue
+        row = catalog.get(m.group(1))
+        payload = row.get("payload") if isinstance(row, dict) else None
+        inner = payload.get("options") if isinstance(payload, dict) else None
+        for i in inner if isinstance(inner, list) else []:
+            if not isinstance(i, dict) or i.get("value") is None or i.get("is_null"):
+                continue
+            text = str(i.get("value", ""))
+            if text.strip().lower() == wanted or (
+                "@{" in text and _editor_text(text, catalog).strip().lower() == wanted
+            ):
+                if i.get("id") is not None:
+                    return o, m.group(1), str(i.get("id"))
+    return None
+
+
 def _match_variable_option(
     ctx: Any, options: list[dict[str, Any]], var_name: str,
 ) -> tuple[dict[str, Any] | None, str]:
@@ -586,11 +745,30 @@ def _match_variable_option(
     raw = ctx.get(name) if ctx is not None else None
     wanted = "" if raw is None else str(raw).strip().lower()
     if wanted:
+        catalog = ctx.get("__wp_catalog__") if ctx is not None else None
+        catalog = catalog if isinstance(catalog, dict) else {}
         for o in options:
             if o.get("value") is None:
                 continue
             if str(o.get("value", "")).strip().lower() == wanted:
                 return o, "match_variable"
+        # As the editor shows it: `red @Hat` for `red @{1a2b3c4d}`.
+        for o in options:
+            if o.get("value") is None or "@{" not in str(o.get("value")):
+                continue
+            if _editor_text(str(o.get("value")), catalog).strip().lower() == wanted:
+                return o, "match_variable"
+        # Deep: an option that is just a ref (`@Places`) matches when one of
+        # the referenced wildcard's options does; the ref is then told to
+        # take that option (`REF_PINS_KEY`).
+        deep = _deep_match(options, wanted, catalog)
+        if deep is not None:
+            outer, uuid, inner_id = deep
+            if isinstance(ctx, dict):
+                from engine.modules import REF_PINS_KEY
+
+                ctx[REF_PINS_KEY] = {uuid: inner_id}
+            return outer, "match_deep"
     fallback = find_fallback(options)
     if fallback is not None:
         return fallback, "match_fallback"
@@ -1055,6 +1233,15 @@ class WildcardHandler(ModuleHandler):
             pinned = next((o for o in options if o.get("id") == pinned_id), None)
             if pinned is None:
                 _warn_pinned_missing(ctx, pinned_id)
+        # A value lock (the row lock's second state) pins the option the last
+        # run picked. A sweep pin above wins over it for its frame.
+        locked_id = instance.get("locked_option_id")
+        if pinned is None and isinstance(locked_id, str) and locked_id:
+            pinned = next((o for o in options if o.get("id") == locked_id), None)
+            if pinned is None:
+                _warn_pinned_missing(ctx, locked_id)
+            else:
+                pin_mode = "locked"
         # `match_variable`: take the option whose text equals another
         # variable's value (case-insensitive), e.g. `$model_variant` from WP
         # Model Info, so this wildcard's pick can drive constraints. No match →
@@ -1062,6 +1249,18 @@ class WildcardHandler(ModuleHandler):
         match_var = instance.get("match_variable")
         if pinned is None and isinstance(match_var, str) and match_var.strip():
             pinned, pin_mode = _match_variable_option(ctx, pool, match_var.strip())
+        if pinned is not None and pin_mode != "pinned" and instance.get("seed_scope") == "hold":
+            # Held AND locked / matched: on a loop frame past the first, take
+            # frame 0's whole value from the base pass, as a held row does, so
+            # the text inside the option (its nested refs) holds too. A sweep
+            # pin ("pinned") is meant to change per frame, so it never holds.
+            _hb = ctx.get("__wp_hold_base_ctx__")
+            if isinstance(_hb, dict) and binding in _hb:
+                detail = module_detail(ctx)
+                if detail is not None:
+                    detail.update({"mode": pin_mode, "option_id": pinned.get("id"), "held": True})
+                negatives.copy_from(ctx, _hb, [binding])
+                return {binding: _hb[binding]}
         if pinned is not None:
             # A pinned option still rolls its axes: pinning fixes WHICH
             # option fires, not which of the shoes it accepts. Roll BEFORE
@@ -1081,6 +1280,9 @@ class WildcardHandler(ModuleHandler):
             # info regardless of how the source resolved its option.
             _record_pick(ctx, pinned, payload, pinned_rolled)
             _record_axes(ctx, binding, pinned_rolled, payload)
+            if pin_mode in ("pinned", "locked"):
+                _warn_locked_conflict(ctx, pinned, payload)
+            note_option_pick(ctx, pinned.get("id"))
             detail = module_detail(ctx)
             if detail is not None:
                 detail.update({"mode": pin_mode, "option_id": pinned.get("id")})
@@ -1092,17 +1294,39 @@ class WildcardHandler(ModuleHandler):
                     and ctx.get("__wp_current_module_uid__") in sweep_pins
                 ):
                     detail["swept"] = True
-                if pin_mode != "pinned":
+                if pin_mode not in ("pinned", "locked"):
+                    if pin_mode == "match_deep":
+                        detail["mode"] = "match_variable"
+                        detail["deep"] = True
                     detail["match_variable"] = match_var.strip()
                     raw_match = ctx.get(match_var.strip())
                     detail["match_value"] = "" if raw_match is None else str(raw_match)
             value = str(pinned.get("value", ""))
-            resolve_ctx = build_resolve_ctx(ctx, surface="wildcard", stream=stream_key(
-                int(ctx.get("__wp_node_seed__", 0) or 0),
-                f"{instance_key(ctx, binding)}/{pinned.get('id')}",
-            ))
+            from engine.modules import REF_PINS_KEY
+
+            if pin_mode != "match_deep":
+                ctx.pop(REF_PINS_KEY, None)
+            # A value lock also holds the picks inside its option (nested
+            # `@{}` refs at any depth, and the seed their text rolled on), so
+            # the locked text stays the same while the rules around it change.
+            held_seed, held_sites = (
+                locked_refs(instance) if pin_mode == "locked" else (None, {})
+            )
+            text_seed = (
+                held_seed if held_seed is not None
+                else int(ctx.get("__wp_node_seed__", 0) or 0)
+            )
+            try:
+                resolve_ctx = build_resolve_ctx(ctx, surface="wildcard", stream=stream_key(
+                    text_seed, f"{instance_key(ctx, binding)}/{pinned.get('id')}",
+                ))
+            finally:
+                ctx.pop(REF_PINS_KEY, None)
+            sites: dict[str, Any] = {}
+            track_sites(resolve_ctx, held_sites, sites)
             with negatives.collecting(resolve_ctx) as col:
                 out_value = resolve_text(value, resolve_ctx) if value else ""
+            note_ref_sites(ctx, text_seed, sites)
             _file_negatives(
                 ctx, binding, resolve_ctx,
                 int(ctx.get("__wp_node_seed__", 0) or 0),
@@ -1223,6 +1447,35 @@ class WildcardHandler(ModuleHandler):
             )
         if any_constraint_applied and fallback is None:
             warn_excludes_all(options, my_id or "", ctx["__wp_warnings__"])
+        # Backward rules: drop the options a NARROWED downstream target of
+        # this wildcard's constraints could not accept (locked value, Match
+        # variable, pool filter, toggles). A seed lock still rolls inside what
+        # is left, as it does under forward constraints.
+        back_removed: list[Any] = []
+        if my_id and isinstance(ctx, dict) and not pool_is_dead(options):
+            from engine.modules import _backward
+
+            pruned, back_removed, back_targets = _backward.prune(
+                ctx, payload, options, my_id,
+                str(ctx.get("__wp_current_module_bundle_origin__") or ""),
+                int(ctx.get(_backward.POS_KEY, -1)),
+                binding=binding,
+            )
+            if back_removed:
+                if pool_is_dead(pruned):
+                    ctx["__wp_warnings__"].append(_backward.no_fit_warning(
+                        my_id, back_targets, fallback=fallback is not None,
+                    ))
+                    if fallback is None:
+                        back_removed = []
+                    else:
+                        options = pruned
+                else:
+                    options = pruned
+                if back_removed and detail is not None:
+                    detail["backward"] = {
+                        "removed": back_removed, "targets": back_targets,
+                    }
         if detail is not None:
             _explain_pool(detail, options)
             _explain_constraints(detail, applied_constraints)
@@ -1305,7 +1558,26 @@ class WildcardHandler(ModuleHandler):
                 ))
                 if detail is not None:
                     detail["fallback"] = True
-            if use_fallback:
+            locked_ids = locked_option_ids(instance)
+            locked_picks = [
+                o for o in (
+                    next((x for x in options if x.get("id") == i), None) for i in locked_ids
+                ) if o is not None
+            ]
+            if locked_ids and len(locked_picks) < len(locked_ids):
+                _warn_pinned_missing(ctx, next(
+                    i for i in locked_ids if not any(o.get("id") == i for o in options)
+                ))
+            if locked_picks:
+                # Value lock on a multi-pick row: the options the last run
+                # picked, in its order, whatever the count, seed or rules.
+                picks = locked_picks
+                for o in picks:
+                    # The constraints above already counted this use.
+                    _warn_locked_conflict(ctx, o, payload, count=False)
+                if detail is not None:
+                    detail["mode"] = "locked"
+            elif use_fallback:
                 # One fallback, never repeated: it stands in for the whole
                 # pick, so a `2-3` range doesn't render "hair, hair".
                 picks = [fallback] if hi > 0 and fallback is not None else []
@@ -1327,6 +1599,13 @@ class WildcardHandler(ModuleHandler):
                 sep = ", "
             items: list[str] = []
             neg_picks: list[tuple[dict[str, Any], list[str], int | None]] = []
+            # A value lock holds each pick's nested picks too (keyed
+            # "<slot>><site>"), and the seed their text rolled on.
+            held_seed, held_sites = (
+                locked_refs(instance) if locked_picks else (None, {})
+            )
+            text_seed = held_seed if held_seed is not None else effective_seed
+            multi_sites: dict[str, Any] = {}
             saved_rng_multi = ctx.get("__wp_rng__")
             ctx["__wp_rng__"] = rng
             try:
@@ -1334,13 +1613,21 @@ class WildcardHandler(ModuleHandler):
                 for slot, opt in enumerate(picks):
                     # Each pick's text rolls on its own stream.
                     multi_ctx = build_resolve_ctx(ctx, surface="wildcard", stream=stream_key(
-                        effective_seed, f"{ikey}/{slot}:{opt.get('id')}",
+                        text_seed, f"{ikey}/{slot}:{opt.get('id')}",
                     ))
+                    prefix = f"{slot}>"
+                    slot_sites: dict[str, Any] = {}
+                    track_sites(multi_ctx, {
+                        k[len(prefix):]: v for k, v in held_sites.items()
+                        if k.startswith(prefix)
+                    }, slot_sites)
                     with negatives.collecting(multi_ctx) as col:
                         items.append(resolve_text(str(opt.get("value", "")), multi_ctx))
                     neg_picks.append((opt, col.ref_negatives, slot))
+                    multi_sites.update({prefix + k: v for k, v in slot_sites.items()})
             finally:
                 ctx["__wp_rng__"] = saved_rng_multi
+            note_ref_sites(ctx, text_seed, multi_sites)
             _file_negatives(ctx, binding, multi_ctx, effective_seed, neg_picks)
             # One roll per pick, in pick order, so `$outfit.SHOES` mirrors the
             # shape of `$outfit` and `$outfit.1.SHOES` lines up with `$outfit.1`.
@@ -1360,6 +1647,7 @@ class WildcardHandler(ModuleHandler):
                 for o in picks
             ]
             _record_pick_multi(ctx, picks, sep, payload, rolled_list)
+            note_option_picks(ctx, [o.get("id") for o in picks])
             if detail is not None:
                 detail["option_ids"] = [o.get("id") for o in picks]
                 detail["range"] = [lo, hi]
@@ -1376,6 +1664,7 @@ class WildcardHandler(ModuleHandler):
         chosen = fallback if use_fallback else _pick_weighted(options, rng)
         if chosen is None:
             return {binding: ""}
+        note_option_pick(ctx, chosen.get("id"))
         if detail is not None:
             total = sum(_weight(o) for o in options)
             detail["option_id"] = chosen.get("id")
@@ -1450,10 +1739,15 @@ class WildcardHandler(ModuleHandler):
                 set_carrier(
                     ctx.get("__wp_current_module_uid__"), chosen.get("id"),
                 )
+            # Record the nested picks, so a value lock taken from this run
+            # holds them too.
+            nested_sites: dict[str, Any] = {}
+            track_sites(resolve_ctx, {}, nested_sites)
             with negatives.collecting(resolve_ctx) as col:
                 resolved = resolve_text(value, resolve_ctx)
         finally:
             ctx["__wp_rng__"] = saved_rng
+        note_ref_sites(ctx, effective_seed, nested_sites)
         _file_negatives(
             ctx, binding, resolve_ctx, effective_seed,
             [(chosen, col.ref_negatives, None)],

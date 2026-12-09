@@ -117,8 +117,15 @@ const CUT_LABEL: Record<string, string> = {
   filter: "filtered out",
   toggle: "toggled off",
   constraint: "excluded by a constraint",
+  backward: "doesn't fit a later pick",
   weight: "weight 0",
 };
+/** "doesn't fit $place": names the narrowed targets when the run said them. */
+function cutLabel(cut: string): string {
+  const targets = d.value?.backward?.targets ?? [];
+  if (cut === "backward" && targets.length) return `doesn't fit ${targets.map((t) => "$" + t).join(", ")}`;
+  return CUT_LABEL[cut] ?? cut;
+}
 const pickedIds = computed(() => new Set<string>([d.value?.option_id, ...(d.value?.option_ids ?? [])].filter((x): x is string => typeof x === "string")));
 function isPicked(o: RawOptionRow): boolean {
   return typeof o.id === "string" && pickedIds.value.has(o.id);
@@ -209,7 +216,8 @@ function modeGlyph(mode: string | undefined): string {
         <span v-if="d.fallback" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-fallback">fallback used</span>
         <span v-if="d.mode === 'pinned' && d.swept" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-swept"><i class="pi pi-replay" /> swept: this frame's option</span>
         <span v-else-if="d.mode === 'pinned'" class="wp-dbg-fact wp-dbg-fact--accent"><i class="pi pi-thumbtack" /> pinned option</span>
-        <span v-if="d.mode === 'match_variable'" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-match-var">matched <code>${{ d.match_variable }}</code><template v-if="d.match_value != null"> = <code>{{ d.match_value || '""' }}</code></template></span>
+        <span v-else-if="d.mode === 'locked'" class="wp-dbg-fact wp-dbg-fact--accent"><i class="pi pi-lock" /> locked value</span>
+        <span v-if="d.mode === 'match_variable'" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-match-var">matched <code>${{ d.match_variable }}</code><template v-if="d.match_value != null"> = <code>{{ d.match_value || '""' }}</code></template><template v-if="d.deep">, inside its ref</template></span>
         <span v-if="d.mode === 'match_fallback'" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-match-var">no option matched <code>${{ d.match_variable }}</code>, fallback used</span>
         <span v-if="chanceText" class="wp-dbg-fact wp-dbg-fact--accent" data-test="dbg-chance">{{ chanceText }}</span>
         <span v-if="typeof d.pool === 'number'" class="wp-dbg-fact">
@@ -254,7 +262,7 @@ function modeGlyph(mode: string | undefined): string {
               <template v-else>{{ o.value }}</template>
             </span>
             <Chip v-if="o.fallback" size="xs" tone="info">fallback</Chip>
-            <Chip v-if="o.cut" size="xs" :tone="o.cut === 'constraint' ? 'warn' : 'default'" data-test="dbg-option-cut">{{ CUT_LABEL[o.cut] }}</Chip>
+            <Chip v-if="o.cut" size="xs" :tone="o.cut === 'constraint' || o.cut === 'backward' ? 'warn' : 'default'" data-test="dbg-option-cut">{{ cutLabel(o.cut) }}</Chip>
             <span class="wp-dbg-opt__weight" :title="o.override != null ? `library weight ${fmtWeight(o.base)}, this node sets ${fmtWeight(o.override)}` : 'weight'">
               <template v-if="o.override != null"><s>{{ fmtWeight(o.base) }}</s> {{ fmtWeight(o.override) }}</template>
               <template v-else>{{ fmtWeight(o.base) }}</template>
@@ -338,6 +346,12 @@ function modeGlyph(mode: string | undefined): string {
           <div class="wp-dbg-rule__action" data-test="dbg-rule-action">
             <span v-if="ai > 0" class="wp-dbg-and" data-test="dbg-rule-and">and</span>
             <code class="wp-dbg-var">${{ act.target }}</code>
+            <span
+              v-if="act.keep === true"
+              class="wp-dbg-fact wp-dbg-fact--accent"
+              title="Kept across frames: the next loop frame starts with this value"
+              data-test="dbg-rule-keep"
+            ><i class="pi pi-replay" /> kept</span>
             <span
               :class="isNegativeMode(act.mode) ? 'wp-dbg-neg-mode' : 'wp-dbg-dim'"
               data-test="dbg-rule-mode"

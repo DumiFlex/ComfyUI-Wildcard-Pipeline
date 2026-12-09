@@ -13,16 +13,20 @@ from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine import prefs
+from engine import chain_ahead, frames, prefs
 from engine.db import queries
 from engine.db.connection import get_connection, resolve_db_path
 from engine.db.migrations import migrate
+from engine.modules import _backward as backward
 from engine.modules.snapshot import ref_seed_uuids, walk_transitive_refs
+from engine.modules.wildcard_handler import OPTION_PICKS_KEY, REF_SITES_KEY
 from engine.pipeline import FRAME0_CTX_KEY, HOLD_BASE_MEMO_KEY, PipelineEngine
-from engine.seed_derive import effective_chain_seed
+from engine.seed_derive import SEED_FROM_AUTO, resolve_context_seed, seed_root
 from wp_nodes.types import (
     FRAME0_KEY,
+    GHOSTS_KEY,
     ContextModulesInput,
+    ContextPayload,
     PipelineContext,
     build_payload,
     deserialize_node_input,
@@ -450,6 +454,59 @@ def _stamp_pool_provenance(
     return True
 
 
+def _seed_from(raw: Any) -> str:
+    """The Context widget's ``seed_from`` ("auto" when absent or malformed)."""
+    data = raw
+    if isinstance(raw, str):
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return SEED_FROM_AUTO
+    value = data.get("seed_from") if isinstance(data, dict) else None
+    return value.strip() if isinstance(value, str) and value.strip() else SEED_FROM_AUTO
+
+
+def _warn_seed_source_missing(ctx: dict, seed_from: str) -> None:
+    """The picked seed source isn't upstream: the node ran on Auto."""
+    warnings = ctx.get("__wp_warnings__")
+    if not isinstance(warnings, list):
+        return
+    row = seed_from[len("row:"):] if seed_from.startswith("row:") else ""
+    what = f"WP Seeds row {row!r}" if row else "a Context Loop"
+    warnings.append({
+        "type": "seed_source_missing",
+        "severity": "warn",
+        "module_id": "",
+        "source_field": "",
+        "position": 0,
+        "token_index": None,
+        "detail": {"seed_from": seed_from},
+        "message": f"Seed from {what}, but none is upstream; used Auto",
+    })
+
+
+def _modules_ahead(cls: type) -> list[list[dict[str, Any]]]:
+    """The module lists of the WP Context nodes after this one (backward
+    rules look at their targets too). Empty in tests and without a prompt."""
+    hidden = getattr(cls, "hidden", None)
+    prompt = getattr(hidden, "prompt", None) if hidden is not None else None
+    uid = getattr(hidden, "unique_id", None) if hidden is not None else None
+    out: list[list[dict[str, Any]]] = []
+    for raw in chain_ahead.downstream_modules(prompt, uid):
+        try:
+            mods, _catalog, _order = deserialize_node_input(raw)
+        except Exception:  # noqa: BLE001 - a broken later node only ends the line
+            break
+        out.append(mods)
+    return out
+
+
+def _prompt(cls: type) -> Any:
+    """The run's prompt when ComfyUI supplied it (None in tests)."""
+    hidden = getattr(cls, "hidden", None)
+    return getattr(hidden, "prompt", None) if hidden is not None else None
+
+
 def _node_id(cls: type) -> str:
     """This node's graph id when ComfyUI supplied it (tests call `execute`
     directly and get "")."""
@@ -494,12 +551,45 @@ class WPContext(io.ComfyNode):
             ],
             outputs=[PipelineContext.Output("context")],
             # The node's graph id, so WP Debug can say which Context ran what.
-            hidden=[io.Hidden.unique_id],
+            # The prompt, so backward rules can see the WP Context nodes after
+            # this one (`engine/chain_ahead.py`).
+            hidden=[io.Hidden.unique_id, io.Hidden.prompt],
             not_idempotent=True,
         )
 
     @classmethod
     def execute(cls, seed, wp_modules, upstream=None):
+        # Frames a Loop bypassed just before this one (engine/frames.py): run
+        # them quietly first, in order, so a variable kept across frames and
+        # `$name.prev` come out as in a full run; hand their outputs on.
+        ghosts = upstream.internals.get(GHOSTS_KEY) if upstream is not None else None
+        ghost_out: list[dict[str, Any]] = []
+        if isinstance(ghosts, list) and ghosts and frames.frames_wanted(_prompt(cls)):
+            for ghost in ghosts:
+                if not isinstance(ghost, dict):
+                    continue
+                ran = cls._run_frame(seed, wp_modules, ContextPayload(
+                    context=dict(ghost.get("context") or {}),
+                    debug={},
+                    internals={
+                        k: v for k, v in dict(ghost.get("internals") or {}).items()
+                        if k != GHOSTS_KEY
+                    },
+                )).args[0]
+                ghost_out.append({
+                    "context": dict(ran.context),
+                    "internals": {k: v for k, v in ran.internals.items() if k != GHOSTS_KEY},
+                })
+        out = cls._run_frame(seed, wp_modules, upstream)
+        payload = out.args[0]
+        payload.internals.pop(GHOSTS_KEY, None)
+        if ghost_out:
+            payload.internals[GHOSTS_KEY] = ghost_out
+        return out
+
+    @classmethod
+    def _run_frame(cls, seed, wp_modules, upstream=None):
+        """One frame's run (the whole node outside a loop)."""
         upstream_ctx: dict = upstream.context if upstream is not None else {}
         upstream_debug: dict = upstream.debug if upstream is not None else {}
         upstream_internals: dict = (
@@ -522,35 +612,20 @@ class WPContext(io.ComfyNode):
         )
 
         ctx = _input_ctx(upstream_ctx, upstream_internals, catalog)
+        ctx.pop(GHOSTS_KEY, None)
 
-        # Compute the actual chain seed for THIS iteration. When no
-        # WP_ContextLoop is upstream, `upstream_internals` lacks both
-        # keys → helper returns `widget_seed` unchanged (backwards-compat).
-        # When ContextLoop is upstream with override_seed=true, the
-        # override replaces the widget seed; loop_index>0 XORs in a
-        # stable hash shift so each iteration walks a distinct seed.
+        # The chain seed for THIS iteration and the constant frame-0 hold
+        # seed, from the source this node's "Seed from" picks (auto = the
+        # Loop's seed when it overrides, else the widget shifted per frame;
+        # loop / own / a WP Seeds row). A wired seed is only the widget's
+        # value: it never wins by itself. See `resolve_context_seed`.
         loop_index = int(upstream_internals.get("__wp_loop_index__", 0))
-        chain_seed = effective_chain_seed(
+        seed_from = _seed_from(wp_modules)
+        chain_seed, hold_seed, seed_source = resolve_context_seed(
             widget_seed=int(seed),
-            seed_override=upstream_internals.get("__wp_seed_override__"),
-            loop_index=loop_index,
+            seed_from=seed_from,
+            internals=upstream_internals,
         )
-        # Hold base seed: the CONSTANT frame-0 seed so a held module resolves
-        # the SAME base-frame value on every iteration. When the loop drives
-        # seeds the per-iteration override varies, and effective_chain_seed
-        # returns an override verbatim (ignoring loop_index), so loop_index=0
-        # alone can't make it constant — read the loop's derived series head
-        # (frame 0's seed) instead. Falls back to the widget seed when no loop
-        # drives seeds (override off).
-        _loop_seeds = upstream_internals.get("__wp_loop_seeds__")
-        if isinstance(_loop_seeds, list) and _loop_seeds:
-            hold_seed = int(_loop_seeds[0])
-        else:
-            hold_seed = effective_chain_seed(
-                widget_seed=int(seed),
-                seed_override=None,
-                loop_index=0,
-            )
         # Sweep mode with "hold other picks": every frame rolls the
         # non-swept modules on the frame-0 seed, so only the swept
         # wildcards (pinned per frame) change across the grid.
@@ -578,6 +653,16 @@ class WPContext(io.ComfyNode):
             )
             if base_key is not None:
                 ctx[HOLD_BASE_MEMO_KEY] = _HoldBaseMemo(base_key, catalog)
+        ahead = _modules_ahead(cls)
+        if ahead:
+            ctx[backward.AHEAD_KEY] = ahead
+        # Keep across frames + `$name.prev` (schema v15): put back what this
+        # node kept on its last frame and file last frame's variables.
+        frame_node = _node_id(cls)
+        frame_run = upstream_internals.get(frames.LOOP_RUN_KEY)
+        frame_run = frame_run if isinstance(frame_run, str) else ""
+        if frame_run:
+            frames.start_frame(ctx, frames.MEMORY.last(frame_node, frame_run, loop_index))
         ctx = PipelineEngine().run(
             module_list,
             ctx=ctx,
@@ -585,6 +670,15 @@ class WPContext(io.ComfyNode):
             hold_seed=hold_seed,
             loop_index=loop_index,
         )
+
+        if seed_from != SEED_FROM_AUTO and seed_source == SEED_FROM_AUTO:
+            _warn_seed_source_missing(ctx, seed_from)
+
+        # Remember how this frame ended here, for the next one.
+        if frame_run:
+            frames.MEMORY.put(frame_node, frame_run, loop_index, ctx)
+        else:
+            frames.refresh_keep(ctx)
 
         # Hand downstream nodes THIS node's frame-0 output, from the base pass.
         base_ctx = ctx.get("__wp_hold_base_ctx__")
@@ -595,6 +689,7 @@ class WPContext(io.ComfyNode):
             upstream_debug=upstream_debug,
             seed=chain_seed,
             node_id=_node_id(cls),
+            seed_root=seed_root(seed_source, upstream_internals),
         )
         # Emit two seed-tracking values via the UI payload so the
         # frontend `executed` listener (widgets/context.ts) gets
@@ -624,6 +719,25 @@ class WPContext(io.ComfyNode):
             es = entry.get("seed")
             if isinstance(key, str) and key and isinstance(es, int):
                 module_seeds[key] = es
+        # The option each wildcard use of THIS node picked,
+        # by `_uid`, so the row lock's second state can pin it (lock value).
+        own_uids = {
+            e.get("_uid") for e in ctx.get("__wp_trace__", []) if isinstance(e, dict)
+        }
+        raw_picks = ctx.get(OPTION_PICKS_KEY)
+        # A multi-pick use lists every option it picked.
+        module_picks: dict[str, str | list[str]] = {
+            str(uid): oid for uid, oid in (raw_picks.items() if isinstance(raw_picks, dict) else [])
+            if uid in own_uids and (isinstance(oid, str) or isinstance(oid, list))
+        }
+        # The picks inside each picked option's text (nested `@{}` refs at
+        # any depth, by spot) and the seed that text rolled on, so a value
+        # lock holds them too (`locked_refs`).
+        raw_refs = ctx.get(REF_SITES_KEY)
+        module_refs: dict[str, dict[str, Any]] = {
+            str(uid): r for uid, r in (raw_refs.items() if isinstance(raw_refs, dict) else [])
+            if uid in module_picks and isinstance(r, dict) and r.get("picks")
+        }
         # The Loop's full derived per-iteration series (present only when the
         # Loop drives seeds via override). Captured by the frontend so the
         # per-frame seed lock pins the seed each frame ACTUALLY rolled THIS
@@ -637,5 +751,18 @@ class WPContext(io.ComfyNode):
                 "seed": [int(seed)],
                 "module_seeds": [module_seeds],
                 "loop_seeds": [loop_seeds],
+                # The seed the chain actually ran with and where it came from
+                # (auto / loop / own / row:<name>), for the Seed from chip.
+                "seed_used": [int(chain_seed)],
+                "seed_source": [seed_source],
+                # One entry per frame run (ComfyUI joins a list run's UI
+                # outputs), so the per-frame module lock pins the seed each
+                # frame actually used, whatever the source.
+                "frame_seeds": [{"frame": loop_index, "seed": int(chain_seed)}],
+                # Same for the picks: one entry per frame run.
+                "module_picks": [module_picks],
+                "frame_picks": [{"frame": loop_index, "picks": module_picks}],
+                "module_refs": [module_refs],
+                "frame_refs": [{"frame": loop_index, "refs": module_refs}],
             },
         )

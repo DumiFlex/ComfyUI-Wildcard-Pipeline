@@ -354,6 +354,8 @@ function migrateAction(raw: unknown): DerivationAction {
       ? mode
       : "replace") as DerivationAction["mode"],
     value: typeof a.value === "string" ? a.value : "",
+    // Keep across frames (schema v15): stored only as `true`.
+    ...(a.keep === true ? { keep: true } : {}),
   };
 }
 

@@ -373,6 +373,89 @@ describe("scanConflicts — derivation var/template scanning", () => {
     expect(scanConflicts(value, [])).toEqual([]);
   });
 
+  it("does not flag a read of a variable an earlier rule of the same derivation writes", () => {
+    // Rule 1 writes $key (branch or else); rule 2 tests it and prints it.
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [
+        derivation("d1", [
+          {
+            branches: [{
+              condition: { var: "iteration", op: "is_set", value: "" },
+              action: { target_var: "key", mode: "replace", value: "$iteration" },
+            }],
+            else: { action: { target_var: "key", mode: "replace", value: "none" } },
+          },
+          {
+            branches: [{
+              condition: { var: "key", op: "equals", value: "1" },
+              action: { target_var: "stage", mode: "replace", value: "at $key" },
+            }],
+          },
+        ]),
+      ],
+    };
+    expect(scanConflicts(value, ["iteration"])).toEqual([]);
+  });
+
+  it("still flags a read a LATER rule of the same derivation writes", () => {
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [
+        derivation("d1", [
+          {
+            branches: [{
+              condition: { var: "key", op: "equals", value: "1" },
+              action: { target_var: "stage", mode: "replace", value: "x" },
+            }],
+          },
+          {
+            branches: [{
+              condition: { var: "age", op: "is_set", value: "" },
+              action: { target_var: "key", mode: "replace", value: "1" },
+            }],
+          },
+        ]),
+      ],
+    };
+    expect(scanConflicts(value, ["age"])).toEqual([
+      { moduleId: "d1", variable: "key", type: "missing_template_variable", severity: "warning" },
+    ]);
+  });
+
+  it("follows the instance's rule order and leaves out negative-mode writes", () => {
+    const rules = [
+      {
+        branches: [{
+          condition: { var: "key", op: "equals", value: "1" },
+          action: { target_var: "stage", mode: "replace", value: "x" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "age", op: "is_set", value: "" },
+          action: { target_var: "key", mode: "replace", value: "1" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "age", op: "is_set", value: "" },
+          action: { target_var: "neg_only", mode: "negative", value: "blur" },
+        }],
+      },
+      {
+        branches: [{
+          condition: { var: "neg_only", op: "is_set", value: "" },
+          action: { target_var: "z", mode: "replace", value: "y" },
+        }],
+      },
+    ];
+    const d = { ...derivation("d1", rules), instance: { rule_order_override: ["r1", "r0", "r2", "r3"] } };
+    expect(scanConflicts({ version: 1, modules: [d] }, ["age"])).toEqual([
+      { moduleId: "d1", variable: "neg_only", type: "missing_template_variable", severity: "warning" },
+    ]);
+  });
+
   it("disabled derivations do not generate read/template warnings", () => {
     const value: ContextWidgetValue = {
       version: 1,
@@ -1690,6 +1773,36 @@ describe("scanConflicts — unknown_tag_axis", () => {
   });
 });
 
+describe("scanConflicts — variable_set_later", () => {
+  const place = (instance: Record<string, unknown>): ContextWidgetValue["modules"][number] => ({
+    id: "p1", _uid: "row-p", type: "wildcard", enabled: true, meta: { name: "" }, entries: [],
+    payload: { var_binding: "place", options: [{ id: "a", value: "bed", sub_categories: ["bed"] }] },
+    instance: { variable_binding: "place", ...instance },
+  } as ContextWidgetValue["modules"][number]);
+  const late = cmb("c1", "bed");
+  (late.payload as { output_var: string }).output_var = "need";
+
+  it("flags a Pool filter variable only a later row sets", () => {
+    const out = scanConflicts({ version: 1, modules: [place({ category_filter: "$need" }), late] }, []);
+    expect(out).toContainEqual(expect.objectContaining({
+      moduleId: "row-p", type: "variable_set_later", variable: "need", severity: "warning",
+    }));
+  });
+
+  it("flags a Match variable only a later row sets", () => {
+    const out = scanConflicts({ version: 1, modules: [place({ match_variable: "$need" }), late] }, []);
+    expect(out).toContainEqual(expect.objectContaining({ type: "variable_set_later", variable: "need" }));
+  });
+
+  it("stays quiet when it is set before, upstream, or nowhere in this node", () => {
+    const quiet = (modules: ContextWidgetValue["modules"], up: string[] = []) =>
+      scanConflicts({ version: 1, modules }, up).every((c) => c.type !== "variable_set_later");
+    expect(quiet([late, place({ category_filter: "$need" })])).toBe(true);
+    expect(quiet([place({ category_filter: "$need" }), late], ["need"])).toBe(true);
+    expect(quiet([place({ category_filter: "$pick_home, $pick_beach" })])).toBe(true);
+  });
+});
+
 describe("scanTemplateConflicts — Assembler negative template", () => {
   it("reports $vars missing from the negative template, never $negatives", () => {
     const out = scanTemplateConflicts("$hair", ["hair"], "lowres, not $mood, $negatives");
@@ -1727,5 +1840,85 @@ describe("scanConflicts — constraint_excludes_all", () => {
   it("stays quiet without a dead-end entry", () => {
     const out = scanConflicts(value, [], ["aaaa1111"], ["ddddeeee"]);
     expect(out.find((c) => c.type === "constraint_excludes_all")).toBeUndefined();
+  });
+});
+
+describe("scanConflicts — keep across frames", () => {
+  type Mod = ContextWidgetValue["modules"][number];
+  const deriv = (uid: string, rules: unknown[]): Mod => ({
+    id: uid, _uid: uid, type: "derivation", enabled: true, meta: { name: "" }, entries: [],
+    payload: { rules },
+  } as Mod);
+  const counter = deriv("row-count", [{
+    id: "r1",
+    branches: [{
+      condition: { var: "count", op: "is_set", value: "" },
+      action: { target_var: "count", mode: "replace", value: "{= $count + 1}", keep: true },
+    }],
+    else: { action: { target_var: "count", mode: "replace", value: "1", keep: true } },
+  }]);
+  const reader = deriv("row-read", [{
+    id: "r2",
+    branches: [{
+      condition: { var: "count", op: "equals", value: "3" },
+      action: { target_var: "stage", mode: "replace", value: "$count.prev" },
+    }],
+  }]);
+
+  it("a counter that reads its own kept variable is not missing", () => {
+    const out = scanConflicts({ version: 1, modules: [counter] }, []);
+    expect(out.filter((c) => c.type === "missing_template_variable")).toEqual([]);
+  });
+
+  it("flags a read of a variable only a later node keeps", () => {
+    const out = scanConflicts({ version: 1, modules: [reader] }, [], [], [], [], null, new Set(), new Map(), ["count"]);
+    expect(out).toContainEqual(expect.objectContaining({
+      moduleId: "row-read", type: "keep_set_later", variable: "count", severity: "warning",
+    }));
+    expect(out.some((c) => c.type === "missing_template_variable" && c.variable === "count")).toBe(false);
+  });
+
+  it("stays quiet when the kept variable is set above too", () => {
+    const out = scanConflicts({ version: 1, modules: [reader] }, ["count"], [], [], [], null, new Set(), new Map(), ["count"]);
+    expect(out.some((c) => c.type === "keep_set_later")).toBe(false);
+  });
+
+  it("never reads .prev as a tag axis", () => {
+    const wc = {
+      id: "w1", _uid: "row-w", type: "wildcard", enabled: true, meta: { name: "" }, entries: [],
+      payload: { var_binding: "count", options: [{ id: "a", value: "1" }], tag_group_kinds: { size: "accepts" } },
+      instance: {},
+    } as Mod;
+    const out = scanConflicts({ version: 1, modules: [wc, reader] }, []);
+    expect(out.some((c) => c.type === "unknown_tag_axis")).toBe(false);
+  });
+
+  it("flags a derivation rewriting a held row's variable", () => {
+    const held = {
+      id: "w2", _uid: "row-h", type: "wildcard", enabled: true, meta: { name: "" }, entries: [],
+      payload: { var_binding: "shoes", options: [{ id: "a", value: "boots" }] },
+      instance: { seed_scope: "hold" },
+    } as Mod;
+    const hide = deriv("row-hide", [{
+      id: "r3",
+      branches: [{
+        condition: { var: "iteration", op: "equals", value: "1" },
+        action: { target_var: "shoes", mode: "replace", value: "" },
+      }],
+    }]);
+    const out = scanConflicts({ version: 1, modules: [held, hide] }, ["iteration"]);
+    expect(out).toContainEqual(expect.objectContaining({
+      moduleId: "row-hide", type: "held_rewritten", variable: "shoes",
+    }));
+    // A negative action writes no value, so it is no rewrite.
+    const neg = deriv("row-neg", [{
+      id: "r4",
+      branches: [{
+        condition: { var: "iteration", op: "equals", value: "1" },
+        action: { target_var: "shoes", mode: "negative", value: "boots" },
+      }],
+    }]);
+    const quiet = scanConflicts({ version: 1, modules: [held, neg] }, ["iteration"]);
+    expect(quiet.some((c) => c.type === "held_rewritten")).toBe(false);
   });
 });

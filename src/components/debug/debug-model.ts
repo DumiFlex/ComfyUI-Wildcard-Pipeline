@@ -11,6 +11,8 @@
 
 // ── Snapshot shapes (as the engine writes them) ─────────────────────────
 
+import { runSeed, type RunSeed } from "./debug-seed";
+
 export interface RawWrite {
   variable?: string;
   value?: unknown;
@@ -48,7 +50,8 @@ export interface RawRuleDetail {
   actions?: RawRuleAction[];
 }
 
-export interface RawRuleAction { target?: string; mode?: string; value?: string; result?: string | null }
+/** `keep`: the action is kept across loop frames (schema v15). */
+export interface RawRuleAction { target?: string; mode?: string; value?: string; result?: string | null; keep?: boolean }
 
 /** The actions a fired rule ran, from either engine shape. */
 export function ruleActions(rule: RawRuleDetail): RawRuleAction[] {
@@ -71,6 +74,9 @@ export interface RawDetail {
   match_variable?: string;
   /** A Context Loop sweep pinned this frame's option. */
   swept?: boolean;
+  /** Backward rules: options dropped because no live option of these
+   *  narrowed targets (locked, filtered, toggled) accepts them. */
+  backward?: { removed: Array<string | null>; targets: string[] };
   exclude_null?: boolean;
   held?: boolean;
   /** Schema v9: nothing else was left, so the fallback option was used. */
@@ -81,6 +87,8 @@ export interface RawDetail {
   separator?: string;
   /** `match_variable`: the value the variable held. */
   match_value?: string;
+  /** Matched an option of the wildcard a lone-ref option points at. */
+  deep?: boolean;
   /** Every option of the use: library weight, final weight (null when the
    *  filter or a toggle took it out), why it can't be drawn. */
   options?: RawOptionRow[];
@@ -151,7 +159,7 @@ export interface RawOptionRow {
   weight?: number | null;
   /** Why it can't be drawn: the pool filter, the node's option toggles,
    *  a constraint, or a weight of 0. */
-  cut?: "filter" | "toggle" | "constraint" | "weight";
+  cut?: "filter" | "toggle" | "constraint" | "backward" | "weight";
   /** The node's weight override, when it differs from the library's. */
   override?: number;
   null?: boolean;
@@ -181,7 +189,9 @@ export interface RawTraceEntry {
   bool?: boolean;
   /** WP Toggles: the row wrote the toggle's value text, not true/false. */
   has_value?: boolean;
-  /** WP Toggles: the negative it filed for its variable. */
+  /** WP Slider: the slider's number (what `$name.num` reads). */
+  num?: string;
+  /** WP Toggles / WP Slider: the negative it filed for its variable. */
   negative?: string;
   error?: string | { type?: string; message?: string } | null;
   detail?: RawDetail;
@@ -202,7 +212,7 @@ export interface RawRef {
 
 // ── View model ──────────────────────────────────────────────────────────
 
-export type Kind = "wildcard" | "fixed" | "combine" | "derivation" | "constraint" | "injector" | "model" | "toggle" | "loop" | "unknown";
+export type Kind = "wildcard" | "fixed" | "combine" | "derivation" | "constraint" | "injector" | "model" | "toggle" | "slider" | "loop" | "unknown";
 export type StepStatus = "ok" | "off" | "frame" | "error" | "unknown" | "never";
 export type Severity = "info" | "warning" | "error";
 
@@ -289,6 +299,8 @@ export interface NodeInfo {
 export interface TraceGroup {
   nodeId: string;
   seed: string;
+  /** Where the node's seed came from ("loop", "Seeds · Face", "own"; "" when unknown). */
+  seedSource: string;
   steps: TraceStep[];
 }
 
@@ -347,6 +359,8 @@ export interface DebugModel {
   groups: TraceGroup[];
   warnings: WarningRow[];
   seed: string;
+  /** The seed most of the run depends on, and every Context's seed. */
+  runSeed: RunSeed;
   loopIndex: number | null;
   counts: { info: number; warning: number; error: number };
   /** How many variables carry negative words. */
@@ -378,6 +392,9 @@ export const WARNING_LABELS: Record<string, string> = {
   constraint_register_failed: "Constraint failed to register",
   constraint_excludes_all_options: "Constraint excluded every option",
   fallback_used: "Fallback used",
+  backward_no_fit: "Nothing fits a narrowed target",
+  locked_value_conflict: "Locked pick clashes with a constraint",
+  backward_late_variable: "Filter set after its source, from it",
   pinned_option_missing: "Pinned option missing",
   match_variable_no_match: "No option matches the variable",
   filter_variable_no_tag: "Filter variable left out",
@@ -402,6 +419,8 @@ export const OP_LABELS: Record<string, string> = {
   ends_with: "ends with",
   matches: "matches",
   not_matches: "doesn't match",
+  is_above: "is above",
+  is_below: "is below",
   exists: "exists",
   not_exists: "doesn't exist",
   is_set: "is set",
@@ -424,6 +443,7 @@ const KIND_LABELS: Record<Kind, string> = {
   injector: "injector",
   model: "model info",
   toggle: "toggle",
+  slider: "slider",
   loop: "loop",
   unknown: "module",
 };
@@ -439,18 +459,20 @@ export const KIND_ICONS: Record<Kind, string> = {
   injector: "pi pi-bolt",
   model: "pi pi-microchip",
   toggle: "pi pi-check-square",
+  slider: "pi pi-sliders-h",
   loop: "pi pi-replay",
   unknown: "pi pi-circle",
 };
 
 /** Kinds written by a node of their own rather than a module in a Context. */
-export const NODE_KINDS = new Set<Kind>(["injector", "model", "toggle", "loop"]);
+export const NODE_KINDS = new Set<Kind>(["injector", "model", "toggle", "slider", "loop"]);
 
 /** The node each node kind comes from, for rows the canvas can't name. */
 export const NODE_KIND_TITLES: Partial<Record<Kind, string>> = {
   injector: "WP Context Injector",
   model: "WP Model Info",
   toggle: "WP Toggles",
+  slider: "WP Slider",
   loop: "WP Context Loop",
 };
 
@@ -499,6 +521,7 @@ function kindOf(entry: RawTraceEntry): Kind {
   if (entry.node === "WP_ContextInjector") return "injector";
   if (entry.node === "WP_ModelInfo") return "model";
   if (entry.node === "WP_Toggles") return "toggle";
+  if (entry.node === "WP_Slider" || entry.node === "WP_Slider2D" || entry.node === "WP_Slider3D") return "slider";
   if (entry.node === "WP_ContextLoop") return "loop";
   switch (entry.type) {
     case "wildcard": return "wildcard";
@@ -643,6 +666,12 @@ export function sourceText(kind: Kind, entry: RawTraceEntry): string {
   if (kind === "toggle") {
     const what = type === "pick" ? "Pick one" : "switch";
     return entry.source === "upstream" ? `${what}, set upstream` : what;
+  }
+  if (kind === "slider") {
+    const mode = str(entry.detail?.mode);
+    const num = typeof entry.num === "string" && entry.num ? entry.num : "";
+    if (mode === "words" || mode === "text") return num ? `${mode}, at ${num}` : mode;
+    return "";
   }
   if (kind === "loop") {
     const d = entry.detail;
@@ -867,11 +896,15 @@ export function buildModel(snap: Record<string, unknown>): DebugModel {
   // without node ids fall into one unnamed group.
   const seedByNode = new Map<string, string>();
   for (const n of nodes) if (n && n.node_id) seedByNode.set(String(n.node_id), n.seed != null ? String(n.seed) : "");
+  const run = runSeed(snap);
+  // A source is worth showing once Contexts don't all share one root.
+  const sourceByNode = new Map<string, string>();
+  if (run.others > 0) for (const n of run.nodes) if (n.source) sourceByNode.set(n.nodeId, n.source);
   const groups: TraceGroup[] = [];
   for (const s of steps) {
     const last = groups[groups.length - 1];
     if (last && last.nodeId === s.nodeId) last.steps.push(s);
-    else groups.push({ nodeId: s.nodeId, seed: seedByNode.get(s.nodeId) ?? "", steps: [s] });
+    else groups.push({ nodeId: s.nodeId, seed: seedByNode.get(s.nodeId) ?? "", seedSource: sourceByNode.get(s.nodeId) ?? "", steps: [s] });
   }
 
   // Variables: the public ctx at the top level, plus who wrote each one.
@@ -952,6 +985,7 @@ export function buildModel(snap: Record<string, unknown>): DebugModel {
     groups,
     warnings,
     seed: typeof seedRaw === "number" || typeof seedRaw === "string" ? String(seedRaw) : "",
+    runSeed: run,
     loopIndex: typeof loopRaw === "number" ? loopRaw : null,
     counts,
     negativeCount: variables.filter((v) => v.negatives.length > 0).length,

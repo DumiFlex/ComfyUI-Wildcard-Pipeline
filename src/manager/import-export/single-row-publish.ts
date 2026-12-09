@@ -30,6 +30,9 @@ import {
 } from "./dependencies";
 import {
   BOOL_ACCESSOR_SCHEMA_VERSION,
+  NUM_ACCESSOR_SCHEMA_VERSION,
+  MATH_SCHEMA_VERSION,
+  KEEP_SCHEMA_VERSION,
   CONSTRAINT_ONLY_SCHEMA_VERSION,
   CURRENT_SCHEMA_VERSION,
   DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -45,6 +48,7 @@ import { getValidator, type ModuleSubtype } from "@/validators";
 import { exprVariables } from "../parsing/subcatFilter";
 import { version as ENGINE_VERSION } from "../../../package.json";
 import { isNegativeMode } from "../../extension/derivation-conditions";
+import { hasMathBlock } from "../../extension/math-expr";
 
 export interface PublishablePayload {
   /** Engine-row shape ready to ship: `{id, type?, name, payload|children, …}` */
@@ -313,9 +317,66 @@ export function usesBoolAccessor(node: unknown): boolean {
   return Object.values(node).some((value) => usesBoolAccessor(value));
 }
 
+/** `$name.num` / `$name.K.num` in text, and the same reference without `$`
+ *  as a condition's `var`. Mirror of the engine's `_NUM_ACCESSOR_RE` /
+ *  `_NUM_VAR_RE`. */
+const NUM_ACCESSOR_RE = /\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num(?![A-Za-z0-9_])/;
+const NUM_VAR_RE = /^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num$/;
+
+/**
+ * True when ANY text reads `$name.num`, ANY derivation test's `var` is
+ * `name.num` or ANY test is `is_above` / `is_below`, at any depth. Mirror of
+ * `engine/migrations/stamping.py:uses_num_accessor`.
+ */
+export function usesNumAccessor(node: unknown): boolean {
+  if (typeof node === "string") return NUM_ACCESSOR_RE.test(node);
+  if (Array.isArray(node)) return node.some((child) => usesNumAccessor(child));
+  if (!isPlainObject(node)) return false;
+  if (typeof node.var === "string" && NUM_VAR_RE.test(node.var.trim())) return true;
+  // The number tests came with `.num` (v13) and stamp it on any variable.
+  if ((node.op === "is_above" || node.op === "is_below") && "var" in node) return true;
+  return Object.values(node).some((value) => usesNumAccessor(value));
+}
+
+/** `$name.prev` / `$name.K.prev` in text, and the same reference without `$`
+ *  as a condition's `var`. Mirror of the engine's `_PREV_ACCESSOR_RE` /
+ *  `_PREV_VAR_RE`. */
+const PREV_ACCESSOR_RE = /\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])/;
+const PREV_VAR_RE = /^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev$/;
+
+/**
+ * True when ANY derivation action carries `keep: true`, ANY text reads
+ * `$name.prev` or ANY derivation test's `var` is `name.prev`, at any depth.
+ * Mirror of `engine/migrations/stamping.py:uses_keep`.
+ */
+export function usesKeep(node: unknown): boolean {
+  if (typeof node === "string") return PREV_ACCESSOR_RE.test(node);
+  if (Array.isArray(node)) return node.some((child) => usesKeep(child));
+  if (!isPlainObject(node)) return false;
+  if (node.keep === true && "target_var" in node) return true;
+  if (typeof node.var === "string" && PREV_VAR_RE.test(node.var.trim())) return true;
+  return Object.values(node).some((value) => usesKeep(value));
+}
+
+/** True when ANY text holds a `{= … }` math block, at any depth. Mirror of
+ *  `engine/migrations/stamping.py:uses_math`. */
+export function usesMath(node: unknown): boolean {
+  if (typeof node === "string") return hasMathBlock(node);
+  if (Array.isArray(node)) return node.some((child) => usesMath(child));
+  if (!isPlainObject(node)) return false;
+  return Object.values(node).some((value) => usesMath(value));
+}
+
 /**
  * Choose the community catalog `schema_version` to stamp for a payload — the
  * MAX version any feature in the payload requires:
+ *   - `KEEP_SCHEMA_VERSION` (15) when ANY derivation action keeps its
+ *     variable across loop frames or ANY text or condition reads `$name.prev`
+ *     (`usesKeep`).
+ *   - `MATH_SCHEMA_VERSION` (14) when ANY text holds a `{= … }` math block
+ *     (`usesMath`).
+ *   - `NUM_ACCESSOR_SCHEMA_VERSION` (13) when ANY text or condition reads
+ *     `$name.num` (`usesNumAccessor`).
  *   - `BOOL_ACCESSOR_SCHEMA_VERSION` (12) when ANY text or condition reads
  *     `$name.bool` (`usesBoolAccessor`).
  *   - `FILTER_VARIABLES_SCHEMA_VERSION` (11) when ANY pool or ref filter
@@ -350,6 +411,9 @@ export function usesBoolAccessor(node: unknown): boolean {
  * doesn't actually use a newer feature.
  */
 export function schemaVersionForPayload(payload: Record<string, unknown>): number {
+  if (usesKeep(payload)) return KEEP_SCHEMA_VERSION;
+  if (usesMath(payload)) return MATH_SCHEMA_VERSION;
+  if (usesNumAccessor(payload)) return NUM_ACCESSOR_SCHEMA_VERSION;
   if (usesBoolAccessor(payload)) return BOOL_ACCESSOR_SCHEMA_VERSION;
   if (usesFilterVariables(payload)) return FILTER_VARIABLES_SCHEMA_VERSION;
   if (usesNegatedTests(payload)) return NEGATED_TESTS_SCHEMA_VERSION;

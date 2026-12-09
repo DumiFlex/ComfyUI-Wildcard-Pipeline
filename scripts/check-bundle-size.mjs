@@ -400,10 +400,28 @@ const ENTRY_LIMIT = 30 * 1024;      // 30 KB
 // the total at ~715.6 KB. Run errors on WP nodes (the execution_error
 // listener, the strip every widget host can draw and the Var → Choice red
 // row, 14/11/2026) put it at ~717.5 KB.
-// RAISED 720 -> 724 KB on 2026-11-16 for the canvas perf pass (P3): the
-// shared poll scheduler, graph fingerprint and chain memos put boot +1.4 KB
-// and the total at ~720.6 KB.
-const TOTAL_LIMIT = 724 * 1024;     // 724 KB
+// RAISED 720 -> 740 KB on 2026-11-16 for WP Slider: its widget, edit window
+// and the kit Slider chunk (all lazy, loaded only when a WP Slider node is on
+// the canvas) put the total at ~735.9 KB; dev was already at ~718.8 KB.
+// RAISED 740 -> 760 KB on 2026-11-17 for WP Seeds (its widget, row window,
+// the seed maths mirror and the Context's Seed from chip, all lazy) landing
+// on top of WP Slider: the total sits at ~752 KB.
+// RAISED 760 -> 775 KB on 2026-11-17: WP Slider 2D (#470, the XY pad, lazy)
+// and the Image Filter's mixed sizes (#471, lazy picker chunk) put the total
+// at ~766.7 KB.
+// RAISED 775 -> 790 KB on 2026-11-17: WP Slider 3D (#474, OrbitPad) and its
+// Mix style (kit TrianglePad), all in the lazy pad chunk, put the total at
+// ~776 KB.
+// RAISED 790 -> 800 KB on 2026-11-23: dev had reached ~790 KB, and WP Seeds'
+// looks (IconPicker + ColorField in its lazy chunk), WP Debug's run seed and
+// the Base frame banner put the total at ~791 KB.
+// RAISED 800 -> 810 KB on 2026-11-25: dev sat right at ~800 KB, and the
+// AI chat activity rework (kit WorkingLine sweep + motion grow entrance)
+// put the total at ~800.8 KB.
+// RAISED 810 -> 830 KB on 2026-12-07: dev already sat at ~818 KB, and
+// per-frame values for WP Toggles / Slider / 2D / 3D (frame bar + marks)
+// put the total at ~822 KB.
+const TOTAL_LIMIT = 830 * 1024;     // 830 KB
 // The total budget is a guide, not a cap (Dumi, 2026-10-06), so the gate has
 // two bands: over TOTAL_LIMIT it warns (CI stays green and shows a
 // `::warning` annotation), and only past TOTAL_LIMIT + 5% does it fail. A

@@ -9,9 +9,12 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    KEEP_SCHEMA_VERSION,
+    MATH_SCHEMA_VERSION,
     MAX_KNOWN_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
+    NUM_ACCESSOR_SCHEMA_VERSION,
     SP2B_SCHEMA_VERSION,
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
@@ -313,3 +316,76 @@ def test_ref_filter_variables_need_v11(text, expected):
 def test_bool_accessor_needs_v12(node, expected):
     assert schema_version_for_payload(node) == expected
     assert MAX_KNOWN_SCHEMA_VERSION >= BOOL_ACCESSOR_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("node,expected", [
+    ({"template": "(details:$detail.num)"}, NUM_ACCESSOR_SCHEMA_VERSION),
+    ({"template": "a $shot.0.num b"}, NUM_ACCESSOR_SCHEMA_VERSION),
+    ({"template": "a $shot.number b"}, CURRENT_SCHEMA_VERSION),
+    ({"template": "file.num"}, CURRENT_SCHEMA_VERSION),
+    ({"template": "$rain.bool $shot.num"}, NUM_ACCESSOR_SCHEMA_VERSION),
+    (
+        {"rules": [{"branches": [
+            {"condition": {"var": "shot.num", "op": "equals", "value": "0.5"}},
+        ]}]},
+        NUM_ACCESSOR_SCHEMA_VERSION,
+    ),
+    # The number tests stamp v13 on any variable, nested groups included.
+    (
+        {"rules": [{"branches": [
+            {"condition": {"match": "all", "conditions": [
+                {"var": "age", "op": "is_above", "value": "30"}]}},
+        ]}]},
+        NUM_ACCESSOR_SCHEMA_VERSION,
+    ),
+    ({"children": [{"var": "age", "op": "is_below", "value": "3"}]}, NUM_ACCESSOR_SCHEMA_VERSION),
+])
+def test_num_accessor_needs_v13(node, expected):
+    assert schema_version_for_payload(node) == expected
+    assert MAX_KNOWN_SCHEMA_VERSION >= NUM_ACCESSOR_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("node,expected", [
+    ({"template": "{= $w.num * 1.5}px"}, MATH_SCHEMA_VERSION),
+    ({"template": "{red|{= 1 + 2}}"}, MATH_SCHEMA_VERSION),
+    (
+        {"rules": [{"branches": [
+            {"action": {"target_var": "w", "mode": "replace", "value": "{= 2 * 3}"}},
+        ]}]},
+        MATH_SCHEMA_VERSION,
+    ),
+    ({"template": "{= 1 + 2"}, CURRENT_SCHEMA_VERSION),
+    ({"template": "{ = 1 } {word}"}, CURRENT_SCHEMA_VERSION),
+])
+def test_math_block_needs_v14(node, expected):
+    assert schema_version_for_payload(node) == expected
+    assert MAX_KNOWN_SCHEMA_VERSION >= MATH_SCHEMA_VERSION
+
+
+@pytest.mark.parametrize("node,expected", [
+    (
+        {"rules": [{"branches": [
+            {"action": {"target_var": "n", "mode": "replace", "value": "1", "keep": True}},
+        ]}]},
+        KEEP_SCHEMA_VERSION,
+    ),
+    (
+        {"rules": [{"branches": [{"action": {"target_var": "n", "value": "1"}}],
+                    "else": {"action": {"target_var": "n", "value": "0"},
+                             "extra_actions": [{"target_var": "m", "value": "x", "keep": True}]}}]},
+        KEEP_SCHEMA_VERSION,
+    ),
+    ({"template": "same pose as $pose.prev"}, KEEP_SCHEMA_VERSION),
+    ({"template": "$list.0.prev"}, KEEP_SCHEMA_VERSION),
+    ({"rules": [{"branches": [{"condition": {"var": "stage.prev", "op": "is_set"}}]}]},
+     KEEP_SCHEMA_VERSION),
+    # Math alongside keeps the higher stamp.
+    ({"template": "{= $n.prev + 1}"}, KEEP_SCHEMA_VERSION),
+    # Not a read: a longer word; `keep` false.
+    ({"template": "$x.preview and $x.prevx"}, CURRENT_SCHEMA_VERSION),
+    ({"rules": [{"branches": [{"action": {"target_var": "n", "value": "1", "keep": False}}]}]},
+     CURRENT_SCHEMA_VERSION),
+])
+def test_keep_needs_v15(node, expected):
+    assert schema_version_for_payload(node) == expected
+    assert MAX_KNOWN_SCHEMA_VERSION >= KEEP_SCHEMA_VERSION

@@ -7,6 +7,7 @@ from typing import Any
 
 from engine.ai import guide as ai_guide
 from engine.ai import use as ai_use
+from engine.ai.config import THINKING
 from engine.ai.pack._common import (
     DEFAULT_FRAMES,
     MAX_COUNT,
@@ -43,11 +44,14 @@ SETTINGS: dict[str, tuple[str, ...]] = {
     # one that fits the request best (`drafts.pick_draft`); auto: a second
     # draft only when the first scores below 0; one: one draft.
     "drafts": ("auto", "one", "three"),
+    # chat: the Thinking setting of Settings › AI assistant; any other value
+    # replaces it for this pack's model calls (plan, items, review, fixes).
+    "thinking": ("chat", *THINKING),
 }
 DEFAULT_SETTINGS: dict[str, Any] = {
     "library": "inspire", "negatives": "auto", "structure": "sections", "style": "auto",
     "rating": "auto", "count": 0, "model": "any", "youth_negative": "on",
-    "planner": "graph", "drafts": "auto",
+    "planner": "graph", "drafts": "auto", "thinking": "chat",
 }
 #: Most options a sweep axis should have (the Loop sweeps every ticked one).
 MAX_SWEEP_OPTIONS = 6
@@ -230,7 +234,7 @@ adult; adult body words (petite, slim, curvy) are fine.
     + ai_guide.NODES + "\n" + ai_guide.COHERENCE
 
 
-CANVAS_SOURCES = ("injector", "loop", "model", "toggle")
+CANVAS_SOURCES = ("injector", "loop", "model", "toggle", "slider")
 MAX_CANVAS = 40
 
 
@@ -250,7 +254,8 @@ def canvas_vars(raw: Any) -> list[dict[str, str]]:
 
 
 _CANVAS_LABEL = {"injector": "a WP Context Injector row", "loop": "the WP Context Loop",
-                 "model": "WP Model Info", "toggle": "a WP Toggles switch"}
+                 "model": "WP Model Info", "toggle": "a WP Toggles switch",
+                 "slider": "a WP Slider"}
 
 
 def canvas_note(canvas: list[dict[str, str]]) -> str:

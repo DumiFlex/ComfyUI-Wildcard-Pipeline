@@ -24,6 +24,16 @@ export interface LiveAnswer {
   /** When the step was asked, while the model has sent nothing back
    *  (busy with another request, loading, or reading the prompt). */
   waitingSince?: number;
+  /** The model step being asked (1, 2 …). */
+  n?: number;
+  /** The call running now, from its own args ("Reading Hair Color"), and
+   *  its tool. */
+  doing?: string;
+  doingTool?: string;
+  /** When this answer started (ms), for the group times. */
+  startedAt?: number;
+  /** How much of the prompt the server has read (percent, llama.cpp). */
+  progress?: number;
 }
 export const EMPTY_LIVE: LiveAnswer = { text: "", status: "", thinking: false, steps: [] };
 

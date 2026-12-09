@@ -7,7 +7,7 @@ export interface TextAtom {
    *  count, `$$sep$$`, pipes, and literal arms of a `{…}` block). Drives the
    *  block-colour highlight — "alt" (amber `{a|b}`) or "multi" (green
    *  `{N$$…}`). Absent for ordinary text. Ignored by serialise. */
-  blockColor?: "alt" | "multi";
+  blockColor?: "alt" | "multi" | "math";
 }
 /** RefAtom — `@{uuid[#name][:subcat,subcat...]}` token.
  *
@@ -87,6 +87,19 @@ export function parse(text: string): Atom[] {
     if (chip) {
       flush();
       out.push(chip);
+    } else if (tok.kind === "math") {
+      // Schema v14: `{= … }` decomposes like a brace block — `{=` / `}` and
+      // the operators are math-coloured scaffolding, `$var` / `@{…}` inside
+      // stay chips. Serialise reconstructs the block exactly.
+      flush();
+      const expr = typeof tok.meta?.expr === "string" ? tok.meta.expr : "";
+      out.push({ kind: "text", text: "{=", blockColor: "math" });
+      for (const bt of tokenizeRich(expr)) {
+        const chip = bt.kind === "ref" || bt.kind === "var" ? tokenToChipAtom(bt) : null;
+        if (chip) out.push(chip);
+        else out.push({ kind: "text", text: bt.raw, blockColor: "math" });
+      }
+      out.push({ kind: "text", text: "}", blockColor: "math" });
     } else if (tok.kind === "dp-multi" || tok.kind === "dp-brace") {
       // SP2b: decompose a brace block into scaffolding-text (block-coloured) +
       // inner chip atoms instead of one opaque text atom. The scaffolding

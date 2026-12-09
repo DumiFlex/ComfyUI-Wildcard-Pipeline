@@ -5,6 +5,13 @@ A payload is stamped with the LOWEST catalog version its features need, so
 an older consumer can still install everything that doesn't use a newer
 feature:
 
+- ``KEEP_SCHEMA_VERSION`` (15): a derivation action carries ``keep: true``
+  (its variable is kept into the next loop frame), or text reads
+  ``$name.prev`` / a derivation test's ``var`` is ``name.prev``.
+- ``MATH_SCHEMA_VERSION`` (14): any text holds a ``{= expression }`` math
+  block (also inside a pick).
+- ``NUM_ACCESSOR_SCHEMA_VERSION`` (13): text reads ``$name.num`` or a
+  derivation test's ``var`` is ``name.num`` (WP Slider's number).
 - ``BOOL_ACCESSOR_SCHEMA_VERSION`` (12): text reads ``$name.bool`` or a
   derivation test's ``var`` is ``name.bool`` (WP Toggles' on/off).
 - ``FILTER_VARIABLES_SCHEMA_VERSION`` (11): a wildcard use's pool filter
@@ -47,12 +54,16 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    KEEP_SCHEMA_VERSION,
+    MATH_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
+    NUM_ACCESSOR_SCHEMA_VERSION,
     SP2B_SCHEMA_VERSION,
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
 )
+from engine.syntax.math_expr import has_math_block
 
 # SP2b nested-multi-pick marker: a `{N$$…}` whose count is a range (`N-M`)
 # or carries the `~` flag. A plain fixed-count `{N$$…}` predates SP2b.
@@ -68,6 +79,20 @@ _BOOL_ACCESSOR_RE = re.compile(
     r"\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.bool(?![A-Za-z0-9_])"
 )
 _BOOL_VAR_RE = re.compile(r"^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.bool$")
+
+# `$name.num` (and `$name.K.num`): reads a WP Slider variable's number
+# (schema v13). A condition's `var` holds the same reference without `$`.
+_NUM_ACCESSOR_RE = re.compile(
+    r"\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num(?![A-Za-z0-9_])"
+)
+_NUM_VAR_RE = re.compile(r"^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.num$")
+
+# `$name.prev` (and `$name.K.prev`): reads the previous loop frame's value
+# (schema v15). A condition's `var` holds the same reference without `$`.
+_PREV_ACCESSOR_RE = re.compile(
+    r"\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])"
+)
+_PREV_VAR_RE = re.compile(r"^\$?[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev$")
 
 # A ref whose `:filter` holds a `$name` term (schema v11).
 _REF_FILTER_VAR_RE = re.compile(
@@ -288,6 +313,53 @@ def uses_bool_accessor(node: Any) -> bool:
     return any(uses_bool_accessor(value) for value in node.values())
 
 
+def uses_num_accessor(node: Any) -> bool:
+    """Any text reading ``$name.num``, a derivation test whose ``var``
+    is ``name.num``, or an ``is_above`` / ``is_below`` test, at any depth."""
+    if isinstance(node, list):
+        return any(uses_num_accessor(child) for child in node)
+    if isinstance(node, str):
+        return _NUM_ACCESSOR_RE.search(node) is not None
+    if not isinstance(node, dict):
+        return False
+    var = node.get("var")
+    if isinstance(var, str) and _NUM_VAR_RE.match(var.strip()):
+        return True
+    # The number tests came with ``.num`` (v13) and stamp it on any variable.
+    if node.get("op") in ("is_above", "is_below") and "var" in node:
+        return True
+    return any(uses_num_accessor(value) for value in node.values())
+
+
+def uses_keep(node: Any) -> bool:
+    """A derivation action with ``keep: true``, any text reading
+    ``$name.prev``, or a derivation test whose ``var`` is ``name.prev``, at
+    any depth."""
+    if isinstance(node, list):
+        return any(uses_keep(child) for child in node)
+    if isinstance(node, str):
+        return _PREV_ACCESSOR_RE.search(node) is not None
+    if not isinstance(node, dict):
+        return False
+    if node.get("keep") is True and "target_var" in node:
+        return True
+    var = node.get("var")
+    if isinstance(var, str) and _PREV_VAR_RE.match(var.strip()):
+        return True
+    return any(uses_keep(value) for value in node.values())
+
+
+def uses_math(node: Any) -> bool:
+    """Any text holding a ``{= … }`` math block, at any depth."""
+    if isinstance(node, list):
+        return any(uses_math(child) for child in node)
+    if isinstance(node, str):
+        return has_math_block(node)
+    if isinstance(node, dict):
+        return any(uses_math(value) for value in node.values())
+    return False
+
+
 def uses_sp2b_grammar(node: Any) -> bool:
     """Range-count or ``~`` multi-pick anywhere in the serialised payload."""
     text = json.dumps(node, ensure_ascii=False, default=str)
@@ -296,7 +368,7 @@ def uses_sp2b_grammar(node: Any) -> bool:
 
 def _scan_text(text: str, found: set[int], *, dict_value: bool) -> None:
     """The text markers in one string. ``$name.neg`` only counts as a dict
-    value, as in ``uses_negatives``; the other three count anywhere."""
+    value, as in ``uses_negatives``; the others count anywhere."""
     if "$" in text:
         if dict_value and _NEG_ACCESSOR_RE.search(text) is not None:
             found.add(NEGATIVES_SCHEMA_VERSION)
@@ -306,6 +378,12 @@ def _scan_text(text: str, found: set[int], *, dict_value: bool) -> None:
             found.add(FILTER_VARIABLES_SCHEMA_VERSION)
         if "{" in text and _SP2B_MARKER_RE.search(text) is not None:
             found.add(SP2B_SCHEMA_VERSION)
+        if _NUM_ACCESSOR_RE.search(text) is not None:
+            found.add(NUM_ACCESSOR_SCHEMA_VERSION)
+        if _PREV_ACCESSOR_RE.search(text) is not None:
+            found.add(KEEP_SCHEMA_VERSION)
+    if "{=" in text and has_math_block(text):
+        found.add(MATH_SCHEMA_VERSION)
 
 
 def _scan_dict(node: dict[str, Any], found: set[int]) -> None:
@@ -315,6 +393,15 @@ def _scan_dict(node: dict[str, Any], found: set[int]) -> None:
     var = node.get("var")
     if isinstance(var, str) and _BOOL_VAR_RE.match(var.strip()):
         found.add(BOOL_ACCESSOR_SCHEMA_VERSION)
+    if isinstance(var, str) and _NUM_VAR_RE.match(var.strip()):
+        found.add(NUM_ACCESSOR_SCHEMA_VERSION)
+    if isinstance(var, str) and _PREV_VAR_RE.match(var.strip()):
+        found.add(KEEP_SCHEMA_VERSION)
+    # The number tests came with ``.num`` (v13) and stamp it on any variable.
+    if node.get("op") in ("is_above", "is_below") and "var" in node:
+        found.add(NUM_ACCESSOR_SCHEMA_VERSION)
+    if node.get("keep") is True and "target_var" in node:
+        found.add(KEEP_SCHEMA_VERSION)
     if expr_variables(node.get("category_filter")):
         found.add(FILTER_VARIABLES_SCHEMA_VERSION)
     if node.get("op") in _V10_CONDITION_OPS and "var" in node:
@@ -422,6 +509,12 @@ def schema_version_for_payload(payload: Any) -> int:
 def _schema_version_per_scan(payload: Any) -> int:
     """The answer one ``uses_*`` scan at a time, highest version first: the
     reference ``schema_version_for_payload`` is tested against."""
+    if uses_keep(payload):
+        return KEEP_SCHEMA_VERSION
+    if uses_math(payload):
+        return MATH_SCHEMA_VERSION
+    if uses_num_accessor(payload):
+        return NUM_ACCESSOR_SCHEMA_VERSION
     if uses_bool_accessor(payload):
         return BOOL_ACCESSOR_SCHEMA_VERSION
     if uses_filter_variables(payload):

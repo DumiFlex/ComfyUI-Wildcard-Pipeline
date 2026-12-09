@@ -29,6 +29,8 @@ import Select from "@/kit/Select.vue";
 import AiImagePicker from "../components/ai/AiImagePicker.vue";
 import AiSearchFound from "../components/ai/AiSearchFound.vue";
 import AiWorking from "../components/ai/AiWorking.vue";
+import PackActivity from "../components/pack/PackActivity.vue";
+import PackTrace from "../components/pack/PackTrace.vue";
 import ChatCompletions from "../components/ai/ChatCompletions.vue";
 import ChatInputMarks from "../components/ai/ChatInputMarks.vue";
 import PackFindings from "../components/pack/PackFindings.vue";
@@ -99,8 +101,10 @@ const bundleStore = useBundleStore();
 const templateStore = useTemplateStore();
 const open = ref(new Set<string>());
 const showSettings = ref(false);
-/** On the Settings step (after Describe, before the first plan). */
-const settingUp = ref(false);
+/** On the Settings step (after Describe, before the first plan): the
+ *  composable keeps it, so coming back while the first plan is asked
+ *  lands on that step, not on Describe. */
+const { settingUp } = pb;
 
 function startOver(): void {
   pb.reset();
@@ -119,8 +123,14 @@ function onSettingsKey(ev: KeyboardEvent): void {
     void pb.askPlan();
   }
 }
-onMounted(() => window.addEventListener("keydown", onSettingsKey));
-onBeforeUnmount(() => window.removeEventListener("keydown", onSettingsKey));
+onMounted(() => {
+  window.addEventListener("keydown", onSettingsKey);
+  pb.onPage.value = true;
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("keydown", onSettingsKey);
+  pb.onPage.value = false;
+});
 const editBox = ref<HTMLTextAreaElement | null>(null);
 const requestBox = ref<HTMLTextAreaElement | null>(null);
 const sampleBox = ref<HTMLTextAreaElement | null>(null);
@@ -470,6 +480,7 @@ function stopExtending(): void {
           >Plan it</Button>
         </div>
         <AiWorking v-if="convo.loading.value" class="wp-pack__status" label="Planning" data-test="pack-working" />
+        <PackActivity v-if="convo.loading.value && pb.activity.value" :activity="pb.activity.value" />
         <Banner v-if="convo.error.value" tone="danger" size="sm" class="wp-pack__error">{{ convo.error.value }}</Banner>
       </Card>
     </div>
@@ -697,7 +708,13 @@ function stopExtending(): void {
         </p>
         <p v-if="draft?.summary" class="wp-pack__summary">{{ draft.summary }}</p>
         <div v-if="draft?.design" class="wp-pack__design" data-test="pack-design"><span class="wp-pack__design-label">How it fits together</span><p>{{ draft.design }}</p></div>
-        <details v-if="pb.planThinking.value" class="wp-pack__thought" data-test="pack-thinking">
+        <PackTrace
+          v-if="pb.latestTrace.value"
+          :trace="pb.latestTrace.value"
+          :groups="draft?.applied_groups"
+          :applied="draft?.applied"
+        />
+        <details v-else-if="pb.planThinking.value" class="wp-pack__thought" data-test="pack-thinking">
           <summary>Thinking</summary>
           <p>{{ pb.planThinking.value }}</p>
         </details>
@@ -732,12 +749,13 @@ function stopExtending(): void {
           </template>
         </div>
         <AiWorking v-if="convo.loading.value || pb.searching.value" class="wp-pack__plan-working" :label="pb.searching.value ? 'Searching the web' : 'Updating the plan'" :size="34" data-test="pack-working" />
+        <PackActivity v-if="(convo.loading.value || (pb.changing.value && pb.changing.value !== 'images')) && pb.activity.value" :activity="pb.activity.value" />
         <p v-if="pb.awaitingSearch.value" class="wp-pack__waiting" data-test="pack-waiting-search"><i class="pi pi-globe" aria-hidden="true" /> Waiting for your answer on the web search; this plan may change.</p>
         <p v-if="changedCount || pb.dropped.value.length" class="wp-pack__changed" data-test="pack-changed">
           <i class="pi pi-history" aria-hidden="true" />
           <span>This round: <template v-if="changedCount">{{ changedLine }}</template><template v-if="pb.dropped.value.length"><template v-if="changedCount">; </template>removed {{ pb.dropped.value.join(", ") }}</template>.</span>
         </p>
-        <p v-if="draft?.applied?.length" class="wp-pack__changed" data-test="pack-applied">
+        <p v-if="draft?.applied?.length && !pb.latestTrace.value" class="wp-pack__changed" data-test="pack-applied">
           <i class="pi pi-cog" aria-hidden="true" />
           <span>Wired by the code: {{ draft.applied.join("; ") }}.</span>
         </p>

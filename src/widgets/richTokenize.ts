@@ -8,6 +8,7 @@
  *   $$ / @@                      literal-escape sequences (escape)
  *   {a|b|c}                      inline-choice block (dp-brace, single token)
  *   {N$$sep$$a|b|c}              multi-select with optional separator (dp-multi)
+ *   {= expression }              math block, worked out when it resolves (math, v14)
  *
  * Single-token emission for brace blocks: `{a|b|c}` produces ONE `dp-brace`
  * token whose `meta.branches` lists the raw branch strings. This mirrors the
@@ -27,6 +28,8 @@
  * no longer emits them.
  */
 
+import { matchingBrace } from "../extension/math-expr";
+
 export type TokenKind =
   | "text"
   | "var"
@@ -35,7 +38,8 @@ export type TokenKind =
   | "dp-pipe"    // retained in type only; not emitted by tokenizeRich
   | "dp-multi"
   | "dp-weight"  // retained in type only; not emitted by tokenizeRich
-  | "escape";
+  | "escape"
+  | "math";
 // REMOVED: "comment", "quantifier" - dropped in locked grammar (Tasks 3-5)
 
 export interface TokenMeta {
@@ -62,6 +66,8 @@ export interface TokenMeta {
   min?: number;
   max?: number;
   independent?: boolean;
+  /** math tokens: the inside of `{= … }`, unresolved (schema v14). */
+  expr?: string;
   // dp-weight tokens (type kept for compat; not emitted)
   weight?: number;
   range?: string;
@@ -96,6 +102,14 @@ export const NEG_ACCESSOR = "neg";
  *  toggle writes. Reserved like `neg`. Mirrors `BOOL_ACCESSOR` in
  *  `engine/syntax/resolve.py`. */
 export const BOOL_ACCESSOR = "bool";
+/** `$name.num` reads a WP Slider variable's number, whatever text or word the
+ *  slider writes. Reserved like `neg`. Mirrors `NUM_ACCESSOR` in
+ *  `engine/syntax/resolve.py`. */
+export const NUM_ACCESSOR = "num";
+/** `$name.prev` reads the value a variable had on the previous WP Context
+ *  Loop frame at this node (empty on the first frame and on a single run).
+ *  Reserved like `neg`. Mirrors `PREV_ACCESSOR` in `engine/frames.py`. */
+export const PREV_ACCESSOR = "prev";
 
 export function varAccessorParts(
   raw: string,
@@ -430,6 +444,25 @@ export function tokenizeRich(text: string): RichToken[] {
         continue;
       }
       // Not a ref -- fall through to text accumulation
+    }
+
+    // -- Math block: {= expression } (schema v14) ---------------------------
+    // Checked before picks, so a `|` inside is never a pick. Unclosed falls
+    // through to text. Mirrors the MATH branch of `engine/syntax/tokenize.py`.
+    if (ch === "{" && text[i + 1] === "=") {
+      const close = matchingBrace(text, i);
+      if (close !== -1) {
+        flushText(i);
+        out.push({
+          kind: "math",
+          raw: text.slice(i, close + 1),
+          start: i,
+          end: close + 1,
+          meta: { expr: text.slice(i + 2, close) },
+        });
+        i = close + 1;
+        continue;
+      }
     }
 
     // -- Brace block: {a|b|c} or {N$$sep$$a|b|c} ---------------------------

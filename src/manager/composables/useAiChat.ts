@@ -26,9 +26,10 @@
 import { markLibraryChanged } from "./useLibraryChanged";
 import { computed, nextTick, ref, shallowRef, triggerRef } from "vue";
 import { api, ApiError } from "../api/client";
+import { aiDone } from "./useAiDone";
 import type {
-  AiTestCard, AiCallAnswer, AiChatContext, AiChatEvent, AiChatStatusEvent, AiChatPage, AiChatProposal, AiChatResult,
-  AiChatRetry, AiChatRequest, AiChatResume, AiChatStreamEvent, AiPendingCall, AiAskAnswer, AiAskAnswered, AiAskQuestion,
+  AiChatStep, AiTestCard, AiCallAnswer, AiChatContext, AiChatEvent, AiChatStatusEvent, AiChatPage, AiChatProposal, AiChatResult,
+  AiChatRetry, AiChatRequest, AiChatResume, AiChatStreamEvent, AiPendingCall, AiAskAnswer, AiAskAnswered, AiAskQuestion, AiChatRating,
   ModuleUpdateInput,
 } from "../api/types";
 import { useModuleStore } from "../stores/moduleStore";
@@ -83,11 +84,37 @@ export interface ChatAssistantEntry {
   skip?: Record<string, string[]>;
   /** What the user answered to this answer's questions (`ask`), by call id. */
   answered?: Record<string, AiAskAnswered>;
+  /** The user's thumbs up or down. */
+  rating?: AiChatRating;
 }
 
 export type AskCall = Extract<AiPendingCall, { tool: "ask" }>;
 
 export type ChatEntry = ChatUserEntry | ChatAssistantEntry;
+
+/** Tell the user the chat answered while the drawer was closed or the tab
+ *  hidden (`useAiDone`). */
+function chatDone(): void {
+  if (error.value) {
+    aiDone({ job: "chat", summary: "The AI chat stopped", detail: error.value, severity: "error", shown: () => open.value, open: openDrawer });
+    return;
+  }
+  // A thanks that only got a reaction ends on the user's own message.
+  const last = entries.value[entries.value.length - 1];
+  if (last?.role !== "assistant") return;
+  const cards = last.result.proposals.length;
+  const asks = last.result.pending?.some((c) => c.tool === "ask") ?? false;
+  const text = last.result.message.replace(/\s+/g, " ").trim();
+  const detail = cards ? `${cards} card${cards === 1 ? "" : "s"} to review.` : text.length > 140 ? `${text.slice(0, 137)}…` : text;
+  aiDone({
+    job: "chat", summary: asks ? "The assistant has questions for you" : "The assistant answered",
+    detail, shown: () => open.value, open: openDrawer,
+  });
+}
+
+function openDrawer(): void {
+  open.value = true;
+}
 
 // Shared with the app shell (`aiChatShell.ts`), which reads them without
 // loading this module.
@@ -137,6 +164,17 @@ function record(pid: string, status: AiChatStatusEvent["status"], created?: stri
   if (id) void api.ai.patchChat(id, { events: [ev] }).catch(() => undefined);
 }
 
+/** Whether `next` (the reply so far) starts the way `note` does: the
+ *  model writing the same text again. Spaces don't count. */
+export function repeats(note: string, next: string): boolean {
+  const a = note.replace(/\s+/g, " ").trim();
+  const b = next.replace(/\s+/g, " ").trim();
+  return b.length >= 12 && a.length >= b.length && a.startsWith(b);
+}
+function longer(a: string, b: string): string {
+  return b.trim().length > a.trim().length ? b : a;
+}
+
 function onEvent(ev: AiChatStreamEvent): void {
   const cur = live.value;
   if (ev.type === "step") {
@@ -144,26 +182,43 @@ function onEvent(ev: AiChatStreamEvent): void {
     const kept = cur.text.trim() && !cur.steps.some((s) => s.say && s.note === cur.text)
       ? [...cur.steps, { tool: "say", note: cur.text, ok: true, say: true }] : cur.steps;
     live.value = { ...cur, steps: kept, text: "", thinking: false, status: "", thought: "",
-                   waitingSince: Date.now() };
+                   doing: "", doingTool: "", waitingSince: Date.now(), progress: undefined,
+                   ...(ev.n !== undefined ? { n: ev.n } : {}) };
   }
   // Typing out is a choice (Settings › AI assistant › Chat); off, the reply
   // arrives whole with the answer.
   else if (ev.type === "text") {
-    live.value = useUiStore().chatTyping
-      ? { ...cur, text: ev.v, thinking: false, waitingSince: undefined }
-      : { ...cur, waitingSince: undefined };
+    if (!useUiStore().chatTyping) live.value = { ...cur, waitingSince: undefined };
+    else {
+      // A model that wrote its answer as a working note and now writes it
+      // again as the reply: the note becomes the reply where it stands,
+      // instead of being typed a second time.
+      const last = cur.steps[cur.steps.length - 1];
+      const again = last?.say && repeats(last.note, ev.v);
+      live.value = again
+        ? { ...cur, steps: cur.steps.slice(0, -1), text: longer(last.note, ev.v), thinking: false,
+            waitingSince: undefined }
+        : { ...cur, text: cur.text && repeats(cur.text, ev.v) ? longer(cur.text, ev.v) : ev.v,
+            thinking: false, waitingSince: undefined };
+    }
   }
   else if (ev.type === "thinking") {
-    live.value = { ...cur, thinking: true, waitingSince: undefined,
+    live.value = { ...cur, thinking: true, waitingSince: undefined, progress: undefined,
                    ...(ev.v !== undefined ? { thought: ev.v } : {}) };
   }
   else if (ev.type === "status") live.value = { ...cur, status: ev.v, waitingSince: undefined };
+  else if (ev.type === "progress") live.value = { ...cur, progress: ev.v, waitingSince: undefined };
   // As soon as it is decided, not when the answer is done.
   else if (ev.type === "reaction") react(ev.emoji);
+  else if (ev.type === "doing") {
+    live.value = { ...cur, doing: ev.v, doingTool: ev.tool, waitingSince: undefined };
+  }
   else if (ev.type === "tool") {
     // A "say" step is the text that just streamed: it moves into the list.
+    // A finished call ends what was "doing".
     live.value = { ...cur, steps: [...cur.steps, ev.step], ...(ev.step.say ? { text: "" } : {}),
-                   ...(ev.step.think ? { thought: "" } : {}), waitingSince: undefined };
+                   ...(ev.step.think ? { thought: "" } : { doing: "", doingTool: "" }),
+                   waitingSince: undefined };
   }
 }
 
@@ -171,7 +226,7 @@ function onEvent(ev: AiChatStreamEvent): void {
 async function turn(
   body: AiChatRequest | AiChatResume | AiChatRetry, signal: AbortSignal,
 ): Promise<AiChatResult> {
-  live.value = { ...EMPTY_LIVE, waitingSince: Date.now() };
+  live.value = { ...EMPTY_LIVE, waitingSince: Date.now(), startedAt: Date.now() };
   try {
     const result = await api.ai.chatStream(body, onEvent, signal);
     if (result.context) context.value = result.context;
@@ -315,7 +370,7 @@ async function send(page?: AiChatPage): Promise<void> {
     if (controller === mine) {
       controller = null;
       loading.value = false;
-      running.value = "";
+      running.value = "";      chatDone();
     }
   }
 }
@@ -328,6 +383,60 @@ function lastUserIndex(): number {
     if (e.role === "user" && !e.aside) return i;
   }
   return -1;
+}
+
+/** Thumbs up or down on answer `i` (again on the same thumb clears it).
+ *  Kept with the chat on this computer only. */
+async function rate(i: number, rating: AiChatRating): Promise<void> {
+  const e = entries.value[i];
+  const id = chatId.value;
+  if (e?.role !== "assistant" || !id || !e.result.at) return;
+  const next = e.rating === rating ? "" : rating;
+  const set = (r: AiChatRating | ""): void => {
+    entries.value = entries.value.map((x, j) => {
+      if (j !== i || x.role !== "assistant") return x;
+      const copy = { ...x };
+      delete copy.rating;
+      return r ? { ...copy, rating: r } : copy;
+    });
+  };
+  const was = e.rating ?? "";
+  set(next);
+  try {
+    await api.ai.rateAnswer(id, e.result.at, next);
+  } catch (err) {
+    set(was);
+    error.value = `Couldn't save the rating: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+/** Why answer `i` can't be deleted, else "". */
+function deleteBlocked(i: number): string {
+  const e = entries.value[i];
+  if (e?.role !== "assistant" || !e.result.at || !chatId.value) return "Older answers can't be deleted";
+  if (loading.value) return "Wait for the answer to finish";
+  return "";
+}
+
+/** Delete this turn: answer `i` and the message it answered go from the
+ *  chat, for you and for the model. */
+async function deleteTurn(i: number): Promise<void> {
+  const e = entries.value[i];
+  const id = chatId.value;
+  if (deleteBlocked(i) || e?.role !== "assistant" || !id || !e.result.at) return;
+  let start = i;
+  while (start > 0 && entries.value[start - 1].role !== "user") start--;
+  if (start > 0) start--;
+  let end = i + 1;
+  while (end < entries.value.length && entries.value[end].role !== "user") end++;
+  const before = entries.value;
+  entries.value = [...before.slice(0, start), ...before.slice(end)];
+  try {
+    await api.ai.deleteTurn(id, e.result.at);
+  } catch (err) {
+    entries.value = before;
+    error.value = `Couldn't delete that turn: ${err instanceof Error ? err.message : String(err)}`;
+  }
 }
 
 /** Why the last answer can't be run again, else "". */
@@ -384,7 +493,7 @@ async function retry(page?: AiChatPage, text = ""): Promise<void> {
     if (controller === mine) {
       controller = null;
       loading.value = false;
-      running.value = "";
+      running.value = "";      chatDone();
     }
   }
 }
@@ -413,8 +522,11 @@ async function load(id: string): Promise<void> {
           ...(t.view.format ? { format: t.view.format } : {}),
           ...(t.view.tool_use ? { tool_use: t.view.tool_use } : {}),
           ...(typeof t.view.elapsed_ms === "number" ? { elapsed_ms: t.view.elapsed_ms } : {}),
+          ...(t.view.spent ? { spent: t.view.spent } : {}),
+          ...(t.view.at ? { at: t.view.at } : {}),
         },
         status: { ...t.status }, created: { ...t.created }, errors: {},
+        ...(t.view.at && chat.ratings?.[t.view.at] ? { rating: chat.ratings[t.view.at] } : {}),
         ...(t.view.answered ? { answered: { ...t.view.answered } } : {}),
       });
 }
@@ -538,6 +650,10 @@ function approval(id: string, signal: AbortSignal): Promise<SearchApproval | nul
     };
     approvals.set(id, done);
     asking.value = new Set([...asking.value, id]);
+    aiDone({
+      job: "chat", summary: "The assistant asks to search the web", detail: "It waits for your Allow or Deny.",
+      severity: "info", shown: () => open.value, open: openDrawer,
+    });
     signal.addEventListener("abort", () => done(null), { once: true });
   });
 }
@@ -615,7 +731,7 @@ async function answerAsk(callId: string, answers: AiAskAnswer[]): Promise<void> 
     if (controller === mine) {
       controller = null;
       loading.value = false;
-      running.value = "";
+      running.value = "";      chatDone();
     }
   }
 }
@@ -1182,7 +1298,7 @@ export function useAiChat() {
     context, compacting, editing,
     send, stop, reset, apply, applyAll, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
-    retry, retryBlocked, load, compact,
+    retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
     askCalls, answerAsk, editLast, editBlocked, cancelEdit,
     attachments, vision, visionModel, addFiles, removeAttachment, checkVision,
   };

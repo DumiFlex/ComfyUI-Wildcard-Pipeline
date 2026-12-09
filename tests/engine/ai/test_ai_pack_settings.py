@@ -26,8 +26,11 @@ def test_settings_hold_only_pack_wide_preferences():
     for gone in ("run", "loras", "inputs", "frames"):
         assert gone not in cfg
     assert set(pack.SETTINGS) == {"library", "negatives", "structure", "style", "rating",
-                                  "model", "youth_negative", "planner", "drafts"}
+                                  "model", "youth_negative", "planner", "drafts", "thinking"}
     assert pack.parse_settings({})["planner"] == "graph"
+    assert pack.parse_settings({})["thinking"] == "chat"
+    assert pack.parse_settings({"thinking": "medium"})["thinking"] == "medium"
+    assert pack.parse_settings({"thinking": "loud"})["thinking"] == "chat"
     for asked in ('ask (header "Subject")', 'Ask (header "Run")', "outfit_lora"):
         assert asked in pack.PLAN_SYSTEM
 

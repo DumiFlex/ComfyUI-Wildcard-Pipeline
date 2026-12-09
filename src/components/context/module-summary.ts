@@ -6,6 +6,13 @@ import {
 } from "../../extension/preview-resolver";
 import { isEnabled, type WildcardOption, type InstanceLike } from "./editors/wildcard/probability";
 
+/** The part of a cross-node chain row (`ChainModule`) the read-outs use. */
+export interface ChainModuleLike {
+  id: string;
+  payload: Record<string, unknown>;
+  displayName?: string;
+}
+
 /**
  * Row-card read-outs that only look at the module list: a sibling's display
  * name by uuid, the `#N of M` sibling badge and the summary line's tokens.
@@ -24,7 +31,11 @@ import { isEnabled, type WildcardOption, type InstanceLike } from "./editors/wil
  * neither siblings nor the cache know the uuid — caller decides what
  * to render in that dangling-ref case.
  */
-export function lookupSiblingName(modules: ModuleEntry[], uuid: string | null | undefined): string | null {
+export function lookupSiblingName(
+  modules: ModuleEntry[],
+  uuid: string | null | undefined,
+  chain: readonly ChainModuleLike[] = [],
+): string | null {
   if (!uuid) return null;
   // Touch cacheVersion so the computed re-evaluates when an async
   // fetch lands. Without this read the lookup stays stale until some
@@ -39,6 +50,16 @@ export function lookupSiblingName(modules: ModuleEntry[], uuid: string | null | 
     const binding = (sib.payload as { var_binding?: string } | undefined)?.var_binding;
     if (typeof binding === "string" && binding.trim()) return binding.trim();
     const name = sib.meta?.name?.trim();
+    if (name) return name;
+  }
+  // Another WP_Context on the chain (a constraint whose source lives in an
+  // upstream node). Workflow-only items (examples, unsaved rows) are not in
+  // the library, so the preview cache below never knows them.
+  const other = chain.find((c) => c.id === uuid);
+  if (other) {
+    const binding = (other.payload as { var_binding?: string } | undefined)?.var_binding;
+    if (typeof binding === "string" && binding.trim()) return binding.trim();
+    const name = other.displayName?.trim();
     if (name) return name;
   }
   // Fallback: dangling ref (e.g. constraint references a wildcard
@@ -95,7 +116,11 @@ export type SummaryToken =
  * (var-binding + option count for wildcards, output-var for
  * combines, rule count for derivations, etc.).
  */
-export function summaryTokens(modules: ModuleEntry[], m: ModuleEntry): SummaryToken[] {
+export function summaryTokens(
+  modules: ModuleEntry[],
+  m: ModuleEntry,
+  chain: readonly ChainModuleLike[] = [],
+): SummaryToken[] {
   // Tiny helper — wrap a binding name as a `$name` var token so the
   // colour hash is computed against the bare name (matching how
   // `varColorClass` is used elsewhere in the codebase).
@@ -188,18 +213,34 @@ export function summaryTokens(modules: ModuleEntry[], m: ModuleEntry): SummaryTo
         source_wildcard_id: string | null;
         target_wildcard_id: string | null;
         matrix: Record<string, Record<string, unknown>>;
+        exceptions: unknown[];
       }>;
-      const src = lookupSiblingName(modules, cp.source_wildcard_id) ?? "?";
-      const tgt = lookupSiblingName(modules, cp.target_wildcard_id) ?? "?";
-      const rowKeys = Object.keys(cp.matrix ?? {});
-      const colKeys = Object.keys(Object.values(cp.matrix ?? {})[0] ?? {});
-      return [v(src), lit(" → "), v(tgt), lit(` · ${rowKeys.length}×${colKeys.length}`)];
+      // A uuid nobody knows prints the payload's stored name, not a bare "?".
+      const side = (id: string | null | undefined, stored: unknown): SummaryToken => {
+        const name = lookupSiblingName(modules, id, chain);
+        if (name) return v(name);
+        return lit(typeof stored === "string" && stored.trim() ? stored.trim() : "?");
+      };
+      const p2 = p as { source_wildcard_name?: unknown; target_wildcard_name?: unknown };
+      const tokens = [side(cp.source_wildcard_id, p2.source_wildcard_name), lit(" → "), side(cp.target_wildcard_id, p2.target_wildcard_name)];
+      // Rows × the columns any row rules on (a sparse matrix's first row
+      // undercounts), then the exceptions; a constraint with only
+      // exceptions has no matrix to size.
+      const matrix = cp.matrix ?? {};
+      const rowKeys = Object.keys(matrix);
+      const colKeys = new Set(Object.values(matrix).flatMap((row) => Object.keys(row ?? {})));
+      const exceptions = Array.isArray(cp.exceptions) ? cp.exceptions.length : 0;
+      const parts: string[] = [];
+      if (rowKeys.length) parts.push(`${rowKeys.length}×${colKeys.size}`);
+      if (exceptions) parts.push(`${exceptions} exception${exceptions === 1 ? "" : "s"}`);
+      if (!parts.length) parts.push("no rules");
+      return [...tokens, lit(` · ${parts.join(" + ")}`)];
     }
     default:             return [lit(m.type)];
   }
 }
 
 /** Plain-text fallback — used for `:title` tooltip + a11y text. */
-export function summaryFor(modules: ModuleEntry[], m: ModuleEntry): string {
-  return summaryTokens(modules, m).map((t) => t.text).join("");
+export function summaryFor(modules: ModuleEntry[], m: ModuleEntry, chain: readonly ChainModuleLike[] = []): string {
+  return summaryTokens(modules, m, chain).map((t) => t.text).join("");
 }

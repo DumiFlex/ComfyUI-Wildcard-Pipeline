@@ -10,11 +10,13 @@ handler level, untouched by this node).
 """
 
 import json
+import uuid
 from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine.seed_derive import apply_seed_locks, derive_loop_seeds
+from engine.frames import GHOSTS_KEY, LOOP_RUN_KEY
+from engine.seed_derive import LOOP_SEED_KEY, MAX_SAFE_SEED, apply_seed_locks, derive_loop_seeds
 from engine.sweep import HOLD_KEY, PIN_KEY, parse_sweep, sweep_frames, sweep_total
 from wp_nodes.types import (
     FRAME0_KEY,
@@ -254,13 +256,14 @@ class WPContextLoop(io.ComfyNode):
             if not kept:
                 kept = list(range(configured_count))
             total_count = configured_count
-        derived = (
-            apply_seed_locks(
-                derive_loop_seeds(int(seed), total_count, strategy),
-                seed_locks,
-            )
-            if has_override else None
+        # The series is derived whether or not the Loop overrides Context
+        # seeds: a Context set to "Seed from: Loop" reads it either way
+        # (`__wp_loop_seed__`); only the override stamps it on every Context.
+        series = apply_seed_locks(
+            derive_loop_seeds(int(seed), total_count, strategy),
+            seed_locks,
         )
+        derived = series if has_override else None
         # Build the loop_config payload once so the same dict drives both
         # the per-iteration internals AND the side output. `count` is the
         # configured/effective total (so WP_SeedList + the seed modal
@@ -320,6 +323,12 @@ class WPContextLoop(io.ComfyNode):
             internals: dict[str, object] = {
                 "__wp_loop_index__": idx,
                 "__wp_seed_override__": (derived[idx] if has_override else None),
+                LOOP_SEED_KEY: {
+                    "seed": series[idx],
+                    "frame0": series[0],
+                    # The Loop's own seed, for WP Seeds' "From Loop".
+                    "base": int(seed) & MAX_SAFE_SEED,
+                },
             }
             # Only stamp the derived series when override is active —
             # otherwise the values would be meaningless (downstream uses
@@ -378,15 +387,34 @@ class WPContextLoop(io.ComfyNode):
                 rows.append(row)
             return rows
 
+        # One token per run: each WP Context keys its memory of the last
+        # frame by it (keep across frames + `$name.prev`, engine/frames.py).
+        run_token = uuid.uuid4().hex
+        ctx0, int0 = frame(0)
+        int0[LOOP_RUN_KEY] = run_token
+
+        def frame_payload(idx: int) -> dict[str, Any]:
+            c, i = frame(idx)
+            i[LOOP_RUN_KEY] = run_token
+            if idx != 0:
+                i[FRAME0_KEY] = {"context": dict(ctx0), "internals": dict(int0)}
+            return {"context": c, "internals": i}
+
         payloads = []
+        prev_kept = -1
         for idx in kept:
             context_vars, internals = frame(idx)
+            internals[LOOP_RUN_KEY] = run_token
             if idx != 0:
                 # Frame 0's payload rides along so a held module downstream
                 # resolves against frame 0's inputs on every frame (its
                 # $iteration, and whatever a Context derives from it).
-                ctx0, int0 = frame(0)
-                internals[FRAME0_KEY] = {"context": ctx0, "internals": int0}
+                internals[FRAME0_KEY] = {"context": dict(ctx0), "internals": dict(int0)}
+            if idx - prev_kept > 1:
+                # The frames bypassed just before this one, so a Context
+                # that keeps variables across frames can run them quietly.
+                internals[GHOSTS_KEY] = [frame_payload(g) for g in range(prev_kept + 1, idx)]
+            prev_kept = idx
             payloads.append(ContextPayload(
                 context=context_vars,
                 debug={"__wp_trace__": frame_trace(idx, context_vars)},

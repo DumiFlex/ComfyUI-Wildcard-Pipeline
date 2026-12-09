@@ -51,6 +51,9 @@ class _RuntimeResolveContext:
     # occurrence matches on. None outside any carrier option.
     _carrier_uid: str | None = None
     _carrier_option_id: str | None = None
+    # Deep Match variable (`wildcard_handler._match_variable_option`): the
+    # inner option a lone `@{uuid}` option must take, uuid → option id.
+    _ref_pins: dict[str, str] = field(default_factory=dict)
     # Rolled `accepts`-axis choices, keyed by VARIABLE BINDING (the namespace
     # `$outfit.SHOES` addresses) rather than module uuid like `_picks`. A
     # projection of `ctx["__wp_axes__"]`, built once here so the resolver stays
@@ -79,6 +82,61 @@ class _RuntimeResolveContext:
     # WP Toggles' on/off per variable (`ctx["__wp_toggle_bools__"]`), what
     # `$name.bool` reads.
     _bools: dict[str, Any] | None = None
+    # WP Slider's number per variable (`ctx["__wp_slider_nums__"]`), what
+    # `$name.num` reads.
+    _nums: dict[str, Any] | None = None
+    # `$name.prev` (schema v15): the previous loop frame's variables
+    # (engine/frames.py `__wp_prev__`). None outside a loop.
+    _prev: dict[str, Any] | None = None
+    # Value-locked nested picks (`locked_refs`). `_site_root` is the stream
+    # root this resolve started from; a nested pick site's key is its
+    # stream key below that root, so the same spot in the same option text
+    # has the same key on every run. `_site_pins` maps a site to the option
+    # id (or ids, for a `{N$$@{X}}` site) a value lock holds there;
+    # `_site_log` collects what each site picked this run (None = don't).
+    _site_root: str | None = None
+    _site_pins: dict[str, Any] = field(default_factory=dict)
+    _site_log: dict[str, Any] | None = None
+
+    def track_sites(self, pins: Any, log: dict[str, Any] | None) -> None:
+        """Pin nested picks to `pins` (site → option id) and record this
+        resolve's nested picks into `log`."""
+        self._site_root = self.stream_key
+        self._site_pins = dict(pins) if isinstance(pins, dict) else {}
+        self._site_log = log
+
+    def site_key(self) -> str | None:
+        """The current pick site's key below the root, or None outside a
+        tracked resolve (or on another stream, e.g. a quiet negative)."""
+        root, key = self._site_root, self.stream_key
+        if not root or not isinstance(key, str) or not key.startswith(root + "|"):
+            return None
+        return key[len(root) + 1:]
+
+    def site_pin(self) -> Any:
+        """The option id(s) a value lock holds at the current site, or None."""
+        key = self.site_key()
+        return self._site_pins.get(key) if key is not None else None
+
+    def note_site_pick(self, pick: Any) -> None:
+        """Record what the current site picked (an option id or a list)."""
+        if self._site_log is None:
+            return
+        key = self.site_key()
+        if key is not None and pick:
+            self._site_log[key] = pick
+
+    def get_num(self, name: str) -> str | None:
+        """`$name.num`: the number from WP Slider's table, else the
+        variable's own value when it already is a number, else None."""
+        from engine.sliders import lookup_num  # noqa: PLC0415 - import cycle
+
+        return lookup_num(self._nums, self._vars.get(name), name)
+
+    def get_prev(self, name: str) -> Any:
+        """`$name.prev`: the value at the end of the previous loop frame,
+        or None (first frame, single image, never set)."""
+        return self._prev.get(name) if isinstance(self._prev, dict) else None
 
     def get_bool(self, name: str) -> str | None:
         """`$name.bool`: "true" / "false" from WP Toggles' table, else the
@@ -215,6 +273,12 @@ class _RuntimeResolveContext:
         self._carrier_uid = carrier_uid
         self._carrier_option_id = option_id
 
+    def ref_pin(self, uuid: str) -> str | None:
+        """The option a ``@{uuid}`` ref must take (a deep Match variable),
+        or None to roll as usual."""
+        got = self._ref_pins.get(uuid)
+        return got if isinstance(got, str) and got else None
+
     def get_carrier(self) -> tuple[str | None, str | None]:
         """Return the current ``(carrier_uid, option_id)`` so the
         resolver can save it before a recursion and restore it after."""
@@ -230,6 +294,11 @@ class _RuntimeResolveContext:
         if self._carrier_uid is None and self._carrier_option_id is None:
             return None
         return {"carrier_uid": self._carrier_uid, "option_id": self._carrier_option_id}
+
+
+#: Set by a deep Match variable for the length of one resolve: uuid → the
+#: option id that ``@{uuid}`` must take.
+REF_PINS_KEY = "__wp_ref_pins__"
 
 
 def build_resolve_ctx(
@@ -252,6 +321,9 @@ def build_resolve_ctx(
     ref_log = ctx.get("__wp_ref_log__")
     negs = ctx.get("__wp_negatives__")
     bools = ctx.get("__wp_toggle_bools__")
+    nums = ctx.get("__wp_slider_nums__")
+    prev = ctx.get("__wp_prev__")
+    pins = ctx.get(REF_PINS_KEY)
     return _RuntimeResolveContext(  # type: ignore[return-value]
         rng=ctx["__wp_rng__"],
         max_ref_depth=int(ctx.get("__wp_max_ref_depth__", 8)),
@@ -281,6 +353,9 @@ def build_resolve_ctx(
         _ref_owner=ctx.get("__wp_current_module_uid__"),
         _negs=negs if isinstance(negs, dict) else None,
         _bools=bools if isinstance(bools, dict) else None,
+        _nums=nums if isinstance(nums, dict) else None,
+        _prev=prev if isinstance(prev, dict) else None,
+        _ref_pins=pins if isinstance(pins, dict) else {},
         stream_key=stream,
     )
 

@@ -8,14 +8,17 @@
  * `extension/row-outputs.ts` puts that BOOLEAN dot at the row's right edge.
  */
 import WpIconButton from "@/kit/WpIconButton.vue";
+import ToggleCtlButton from "./ToggleCtlButton.vue";
+import ToggleLockButton, { type LockSpot } from "./ToggleLockButton.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import { varColorClass } from "../shared/var-color";
 import { computed } from "vue";
-import { hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
-import { ctlInputName, type ControlState } from "../../extension/toggle-control";
+import FrameMark from "../shared/FrameMark.vue";
+import { graphWide, hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 
 interface Choice { value: string; label: string }
@@ -51,12 +54,22 @@ const props = defineProps<{
   editable: boolean;
   /** Mute / bypass icon state; null while nothing is wired. */
   controlState?: ControlState | null;
+  /** Where its mute / bypass reaches; the icon's click shows them. */
+  focusSpots?: FocusSpotView[] | undefined;
   /** Canvas group titles to offer in the edit panel. */
-  canvasGroups?: string[];
+  canvasGroups?: GroupChoice[];
   /** `$` suggestions for the Pick one Value: upstream + the toggles' own. */
   varSuggestions?: string[];
   /** Who writes each upstream `$var`, for the Value's chip hover card. */
   varProducers?: Map<string, VarProducerLike> | undefined;
+  /** Codenames of this toggle's lock targets no longer on the canvas. */
+  lockMissing?: string[] | undefined;
+  /** The rows it locks; the lock icon's click shows them. */
+  lockSpots?: LockSpot[] | undefined;
+  /** Inside a Context Loop: the frame shown (0-based, `null` Base) and the
+   *  frames with a switch of their own (`FrameMark`). */
+  frame?: number | null | undefined;
+  frameMarks?: number[] | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -64,6 +77,12 @@ const emit = defineEmits<{
   patch: [patch: Partial<ToggleRow>];
   edit: [];
   remove: [];
+  /** Glide the canvas to one of `focusSpots` (by key). */
+  "show-target": [key: string];
+  /** Glide the canvas to one of `lockSpots` (by key) and blink the row. */
+  "show-lock": [key: string];
+  /** Put the frame shown back on Base. */
+  "revert-frame": [];
 }>();
 
 /** The row's icon and name colours as CSS variables (absent: the theme's). */
@@ -115,6 +134,22 @@ function flipFromLit(e: MouseEvent): void {
   const opt = e.target instanceof Element ? e.target.closest(".wp-segmented__opt") : null;
   if (opt?.getAttribute("data-active") === "true") emit("set-on", !props.t.on);
 }
+
+const lockHint = computed(() => {
+  const n = props.t.lock_targets?.length ?? 0;
+  const what = props.t.lock === "value" ? "the value" : "the seed";
+  const rows = `${n} row${n === 1 ? "" : "s"}`;
+  const f = props.t.lock_frame;
+  if (props.effOn && f != null) return `Locks ${what} of ${rows} on frame #${f + 1} only (picked in the Loop's Edit frame when it went on)`;
+  return props.effOn
+    ? `Locks ${what} of ${rows} now`
+    : `Locks ${what} of ${rows} while on (on the frame picked in the Loop's Edit frame, if any)`;
+});
+const upstreamHint = computed(() => `Upstream can set it: a yes/no ${props.t.var ? `$${props.t.var}` : "value"} from the Context above switches it`);
+const missingHint = computed(() => {
+  const gone = props.lockMissing ?? [];
+  return `${gone.length} lock target${gone.length === 1 ? " is" : "s are"} missing (${[...new Set(gone)].join(", ")}): the node or row is gone`;
+});
 </script>
 
 <template>
@@ -147,13 +182,29 @@ function flipFromLit(e: MouseEvent): void {
           </WpSwitch>
         </span>
         <span v-if="parentName" class="wp-tgr__sub" :class="subClass()"><i class="pi pi-link" aria-hidden="true" />{{ sub() }}</span>
-        <i
+        <ToggleCtlButton
             v-if="controlState"
-            v-tooltip="controlState.hint"
-            class="pi wp-tgr__ctlicon"
-            :class="[controlState.control === 'mute' ? 'pi-volume-off' : 'pi-forward', `is-${controlState.control}`, { 'is-active': controlState.active }]"
+            :state="controlState"
+            :spots="focusSpots ?? []"
+            :toggle-id="t.id"
+            @show="(key: string) => emit('show-target', key)"
+          />
+          <ToggleLockButton
+            v-if="t.lock && t.lock_targets?.length"
+            :spots="lockSpots ?? []"
+            :hint="lockHint"
+            :active="effOn"
+            :frame="effOn ? t.lock_frame : undefined"
+            :toggle-id="t.id"
+            @show="(key: string) => emit('show-lock', key)"
+          />
+          <i
+            v-if="t.upstream"
+            v-tooltip="upstreamHint"
+            class="pi pi-arrow-down-right wp-tgr__ctlicon wp-tgr__up"
             role="img"
-            :aria-label="controlState.hint"
+            :aria-label="upstreamHint"
+            :data-test="`tg-upstream-icon-${t.id}`"
           />
       </template>
       <template v-else>
@@ -163,21 +214,44 @@ function flipFromLit(e: MouseEvent): void {
       <span class="wp-tgr__name">
         <span class="wp-tgr__title">
           <b>{{ t.name }}</b>
-          <i
+          <ToggleCtlButton
             v-if="controlState"
-            v-tooltip="controlState.hint"
-            class="pi wp-tgr__ctlicon"
-            :class="[controlState.control === 'mute' ? 'pi-volume-off' : 'pi-forward', `is-${controlState.control}`, { 'is-active': controlState.active }]"
+            :state="controlState"
+            :spots="focusSpots ?? []"
+            :toggle-id="t.id"
+            @show="(key: string) => emit('show-target', key)"
+          />
+          <ToggleLockButton
+            v-if="t.lock && t.lock_targets?.length"
+            :spots="lockSpots ?? []"
+            :hint="lockHint"
+            :active="effOn"
+            :frame="effOn ? t.lock_frame : undefined"
+            :toggle-id="t.id"
+            @show="(key: string) => emit('show-lock', key)"
+          />
+          <i
+            v-if="t.upstream"
+            v-tooltip="upstreamHint"
+            class="pi pi-arrow-down-right wp-tgr__ctlicon wp-tgr__up"
             role="img"
-            :aria-label="controlState.hint"
+            :aria-label="upstreamHint"
+            :data-test="`tg-upstream-icon-${t.id}`"
           />
         </span>
         <span v-if="parentName || !t.hide_var" class="wp-tgr__sub" :class="subClass()">
           <i v-if="parentName" class="pi pi-link" aria-hidden="true" />{{ sub() }}
-          <i v-if="t.upstream" v-tooltip="'Upstream can set it'" class="pi pi-arrow-down-right wp-tgr__up" aria-label="Upstream can set it" />
         </span>
       </span>
       </template>
+      <i
+        v-if="lockMissing?.length"
+        v-tooltip="missingHint"
+        class="pi pi-lock wp-tgr__missing"
+        role="img"
+        :aria-label="missingHint"
+        :data-test="`tg-lock-missing-${t.id}`"
+      />
       <i
         v-if="problem"
         v-tooltip="problem"
@@ -260,6 +334,14 @@ function flipFromLit(e: MouseEvent): void {
           @update:model-value="(v: boolean) => emit('set-on', v)"
         />
       </span>
+      <FrameMark
+        v-if="frame !== undefined"
+        :frames="frameMarks ?? []"
+        :current="frame"
+        :wide="graphWide(t)"
+        noun="switch"
+        @revert="emit('revert-frame')"
+      />
     </div>
 
   </div>
@@ -385,10 +467,17 @@ function flipFromLit(e: MouseEvent): void {
   box-shadow: var(--wp-shadow-sm), inset 0 0 0 1px var(--wp-accent);
 }
 .wp-tgr__ctlicon { flex: none; font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); opacity: 0.7; }
+/* A grid chip stretches to its tile's height; the icons after it stay on
+ * the chip's middle instead of riding up to the tile's top. */
+.wp-tgr__row.is-chip > :deep(.wp-tgr__ctlicon),
+.wp-tgr__row.is-chip > :deep(.wp-dropdown-anchor),
+.wp-tgr__row.is-chip > .wp-tgr__sub { align-self: center; }
 .wp-tgr__ctlicon.is-active { opacity: 1; }
 .wp-tgr__ctlicon.is-active.is-bypass { color: var(--wp-violet); }
 .wp-tgr__ctlicon.is-active.is-mute { color: var(--wp-amber, var(--wp-warn)); }
-.wp-tgr__up { font-size: 9px; color: var(--wp-text-dim, var(--wp-text3)); }
+.wp-tgr__up { font-size: 10px; opacity: 0.85; }
+.wp-tgr__ctlicon.is-active.is-lock { color: var(--wp-accent); }
+.wp-tgr__missing { font-size: 11px; color: var(--wp-red, var(--wp-danger)); }
 .wp-tgr__warn { font-size: 11px; color: var(--wp-amber, var(--wp-warn)); }
 .wp-tgr__ctl { display: inline-flex; flex: none; }
 .wp-tgr__radio {

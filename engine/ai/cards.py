@@ -87,6 +87,28 @@ CARDS: tuple[Card, ...] = (
          "literal $. $ works in combines, derivation actions and conditions, and the "
          "template, never inside wildcard options (use @{…} there).",
          _w(r"\$\w+\.\w+|\bfirst (?:one|pick) of\b|\beach pick\b|\baxis value\b")),
+    Card("math", "Math",
+         "{= expression } works out a number when the prompt resolves: {= $width.num * 1.5}, "
+         "(red:{= round($strength.num / 10, 2)}). Numbers, $vars (each one number; a word or "
+         "an empty one makes the block print nothing), + - * / % ^, brackets, < > <= >= == != "
+         "(1 or 0), cond ? a : b, round(x, places), floor, ceil, abs, min, max, "
+         "clamp(x, low, high), sqrt, pow, pi. Whole numbers print bare, others to at most 6 "
+         "places. Works wherever text resolves: options, fixed values, combines, derivation "
+         "actions, the template.",
+         _w(r"\{=|\bmath\b|\bcalculat\w*|\bmultipl\w*|\bdivid\w*|\barithmetic\b|"
+            r"\bformulas?\b|\bwork(?:s|ed)? out\b|\bplus\b|\bminus\b|\bsquare root\b")),
+    Card("keep", "Across loop frames",
+         "In a WP Context Loop each frame starts fresh. A derivation action with \"keep\": "
+         "true carries the value it writes into the next frame (counters, a story that builds "
+         "up, a mood that changes and stays). Start it with a branch: IF count exists → "
+         "replace count {= $count + 1}, keep; else_actions replace count 1, keep. "
+         "$name.prev reads a variable's value on the previous frame (empty on the first). "
+         "Without a Loop keep is a plain write.",
+         _w(r"\bacross (?:the |loop )?frames\b|\b(?:previous|last|next) frame\b|\bframe to frame\b|"
+            r"\bcounter\b|\bcount (?:up|the frames)\b|\.prev\b|\bcarr(?:y|ies) (?:it )?over\b|"
+            r"\bbuilds? up\b|\bkeeps? (?:it|the value|going) (?:across|between|over)\b"),
+         tools=("create_derivation", "add_rules", "replace_rules"),
+         offers=("create_derivation", "add_rules", "edit_rules")),
     Card("constraint", "Constraints",
          "A constraint links a SOURCE wildcard (earlier in the stack) to a TARGET wildcard and "
          "changes the target's odds when the source picks: exclude (never), reduce or boost "

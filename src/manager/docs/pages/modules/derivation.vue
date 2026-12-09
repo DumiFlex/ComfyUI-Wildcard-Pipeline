@@ -14,8 +14,9 @@ const conditionOps = [
   { term: "contains", desc: "The text appears somewhere in the value. Capitals count." },
   { term: "matches", desc: "The value fits a regular expression (a text pattern). A broken pattern never matches." },
   { term: "exists", desc: "The variable is there at all. A second switch narrows it: any, is empty (there but empty, such as a wildcard that rolled its null option) or has value." },
+  { term: "is above / is below", desc: "Both the value and your number are numbers and the value is greater or smaller, for example detail.num is above 0.5 (a WP Slider's number). Text on either side never passes, and these two take no NOT: use the other one. They need this version or newer." },
   { term: "is set / is unset", desc: "Is set: there and not empty. Is unset: missing or empty." },
-  { term: "NOT", desc: "The NOT switch turns any test around: equals becomes not equals, contains does not contain, and so on. Does not contain and does not match need this version or newer." },
+  { term: "NOT", desc: "The NOT switch turns a test around: equals becomes not equals, contains does not contain, and so on. Does not contain and does not match need this version or newer." },
 ];
 
 const actionModes = [
@@ -116,12 +117,49 @@ const instanceOptions = [
         fresh pick: <code>cinematic lighting, @{Lighting:dramatic}</code> writes "cinematic
         lighting," plus a pick from the dramatic lights.
       </p>
+      <p>
+        It can also do math: <code>(intricate details:&#123;= round($detail.num / 10, 2)&#125;)</code>
+        writes "(intricate details:0.7)" when the slider says 7, and
+        <code>&#123;= $width.num * 1.5&#125;</code> works out a size. See Math in
+        <b>The $variable pipeline</b>.
+      </p>
       <DocDetails title="What happens to negatives">
         <p>
           Replace swaps the variable's negative for those of the variables its new text read;
           Append and Prepend keep the old one and add. A reference inside Add to negative never
           changes a pick.
         </p>
+      </DocDetails>
+    </DocSection>
+
+    <DocSection title="Keep across frames">
+      <p>
+        In a WP Context Loop every frame starts fresh: a rule on frame 3 can't see what it wrote
+        on frame 2. Tick <b>Keep across frames</b> under an action and the next frame starts
+        with the value it wrote. A small loop mark shows on the rule. Use it for counters, a
+        story that builds up, or a mood that changes once and stays.
+      </p>
+      <p>
+        Start the value with a normal branch. A counter is one rule: IF
+        <VarToken>$count</VarToken> exists, replace <VarToken>$count</VarToken> with
+        <code>&#123;= $count + 1&#125;</code> (kept); ELSE replace it with 1 (kept). Frame 1
+        writes 1, frame 2 reads 1 and writes 2, and so on.
+      </p>
+      <p>
+        <VarToken>$name.prev</VarToken> reads what a variable held on the previous frame at this
+        node, kept or not: <code>was $mood.prev, now $mood</code>. It is empty on the first frame,
+        and the previews show it as written because only a run has a previous frame.
+      </p>
+      <DocDetails title="Good to know">
+        <ul>
+          <li>Without a Loop, Keep across frames is a plain write.</li>
+          <li>Frames the Loop skips (bypassed in Edit frame) still count: the node runs them
+            quietly so frame 4 continues from frame 3.</li>
+          <li>Each node runs every frame before the next node starts, so a node can't read a
+            value only a node below it keeps. The canvas warns with "kept later".</li>
+          <li>Keep does nothing on Add to negative and Replace negative, which write no value.</li>
+          <li>A pack that uses either one needs this version or newer.</li>
+        </ul>
       </DocDetails>
     </DocSection>
 

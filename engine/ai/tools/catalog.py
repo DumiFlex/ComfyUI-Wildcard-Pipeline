@@ -34,10 +34,12 @@ _ACTION = obj({
     "target_var": s("variable to write, without $"),
     "mode": s("replace, append, prepend, negative or negative_replace"),
     "value": s(),
+    "keep": b("in a WP Context Loop, the next frame starts with this value (counters, "
+              "things that build up over frames)"),
 }, ("target_var", "value"))
 _COND_OP = s("equals, not_equals, contains, not_contains, matches, not_matches, exists, "
-              "not_exists, is_empty, is_not_empty, is_set (set and not empty) or is_unset "
-              "(missing or empty)")
+              "not_exists, is_empty, is_not_empty, is_set (set and not empty), is_unset "
+              "(missing or empty), is_above or is_below (numbers only)")
 #: Text, or a bare number for a frame test ($iteration equals 1): under a
 #: JSON grammar small models garble a digit inside a string ("}]}],").
 _COND_VALUE = any_of(s(), n(integer=True), desc="text, or a number for $iteration")
@@ -289,7 +291,7 @@ TOOLS: list[Tool] = [
         '"rules": [{"summary", "branches": '
         '[{"match": "all"|"any", "conditions": [{"var", "op": equals|not_equals|contains|'
         "not_contains|matches|not_matches|exists|not_exists|is_empty|is_not_empty|is_set|"
-        "is_unset, "
+        "is_unset|is_above|is_below, "
         '"value"} or a '
         'nested group {"match", "conditions": [tests]}], "actions": [{"target_var", "mode": '
         'replace|append|prepend|negative|negative_replace, "value"}]}], "else_actions": '
@@ -690,10 +692,13 @@ TOOLS: list[Tool] = [
         "make the answer better, without being asked: a character, franchise, outfit, art "
         "style, artist, place or era you don't know well; which tags a model family (Pony, "
         "Illustrious, Flux) understands; a new model or LoRA. Search before you write the "
-        "options, not after; asking costs the user one click, guessing costs a wrong pack.",
+        "options, not after; asking costs the user one click, guessing costs a wrong pack. "
+        "Never for Wildcard Pipeline itself (its nodes, settings, features, how it works): "
+        "the web doesn't know it; read the docs.",
         '{"query": a short search, no private details}: searches the web with the user\'s '
         "own engine after the user allows the query; returns a few snippets with links. "
-        "Call it yourself when references would help; don't wait to be asked.",
+        "Call it yourself when references would help; don't wait to be asked. Never for "
+        "questions about Wildcard Pipeline itself: those are in the docs.",
         obj({"query": s("a short search")}, ("query",)),
         ("web",),
     ),

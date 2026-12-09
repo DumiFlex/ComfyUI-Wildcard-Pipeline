@@ -42,6 +42,34 @@ describe("PickerModal", () => {
     expect(again.find('[data-test="image-filter-keep-picked"]').text()).toBe("Keep 1 picked");
   });
 
+  it("a run of mixed sizes lays every tile in one cell shape and marks each size", async () => {
+    const sized = (n: string, width: number, height: number) => ({ ...ref(n), width, height });
+    const req = request([3]);
+    req.frames = [[sized("a", 832, 1216), sized("b", 832, 1216), sized("c", 1216, 832)]];
+    localStorage.setItem("wp-image-filter-tile", "m");
+    const w = mk(req);
+    const tiles = [0, 1, 2].map((i) => w.find(`[data-test="image-filter-tile-0-${i}"]`));
+    // The shape most pictures share (portrait) is every tile's cell.
+    for (const t of tiles) {
+      expect(t.classes()).toContain("is-cell");
+      expect(t.attributes("style")).toContain(`--wp-ifp-cell-w: ${832 / 1216}`);
+    }
+    expect(tiles[2]?.find('[data-test="image-filter-tile-size-mark"]').text()).toBe("1216 × 832");
+    // One size only: no marks.
+    const same = request([2]);
+    same.frames = [[sized("a", 512, 512), sized("b", 512, 512)]];
+    const w2 = mk(same);
+    expect(w2.find('[data-test="image-filter-tile-size-mark"]').exists()).toBe(false);
+  });
+
+  it("Detail knows a picture's size before it loads", async () => {
+    const req = request([1]);
+    req.frames = [[{ ...ref("a"), width: 640, height: 960 }]];
+    localStorage.setItem("wp-image-filter-mode", "detail");
+    const w = mk(req);
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("640 × 960");
+  });
+
   it("one batch shows a flat grid; keep picked sends the picks in order", async () => {
     const w = mk(request([4]));
     expect(w.findAll('[data-test^="image-filter-frame-"]')).toHaveLength(1);
@@ -147,6 +175,36 @@ describe("PickerModal", () => {
     expect(w.emitted("minimize")).toHaveLength(1);
     await root.trigger("keydown", { key: "Enter" });
     expect(w.emitted("answer")?.[0]?.[0]).toEqual({ action: "picks", picks: [[0, 1], [0, 2]], labels: { "0:1": "#1 · 2", "0:2": "#1 · 3" } });
+  });
+
+  it("has one close button: the × hides the picker from any mode, without stepping back", async () => {
+    const w = mk(request([3]));
+    await w.vm.$nextTick();
+    expect(w.find('[data-test="image-filter-minimize"]').exists()).toBe(false);
+    const root = w.find('[data-test="image-filter-picker"]');
+    await root.trigger("keydown", { key: "z" });
+    expect(w.find('[data-test="image-filter-zoom"]').exists()).toBe(true);
+    await w.find('[data-test="modal-close"]').trigger("click");
+    expect(w.emitted("minimize")).toHaveLength(1);
+    expect(w.find('[data-test="image-filter-zoom"]').exists()).toBe(true);
+  });
+
+  it("clicking the clear space beside the picture in Detail steps left or right", async () => {
+    const w = mk(request([3]));
+    await w.vm.$nextTick();
+    const root = w.find('[data-test="image-filter-picker"]');
+    await root.trigger("keydown", { key: "d" });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("1 / 3");
+    const fig = w.find('[data-test="image-filter-fig"]');
+    // jsdom lays nothing out: the figure's middle is x = 0.
+    await fig.trigger("click", { clientX: 5 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("2 / 3");
+    await fig.trigger("click", { clientX: -5 });
+    await fig.trigger("click", { clientX: -5 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("3 / 3");
+    // A click on the picture itself picks it, never steps.
+    await w.find('[data-test="image-filter-detail-img"]').trigger("click", { clientX: 5 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("3 / 3");
   });
 
   it("the strip in Detail jumps to an image; double-clicking it opens Zoom", async () => {
@@ -418,6 +476,105 @@ describe("PickerModal", () => {
     expect(w.find('[data-test="image-filter-positive"]').exists()).toBe(true);
     await w.find('[data-test="image-filter-details-frame"]').trigger("click");
     expect(w.find('[data-test="image-filter-status"]').text()).toContain("2 of 3 picked");
+  });
+
+  it("Values: the search box and the switch box narrow the list; comparing lists what differs", async () => {
+    const labels = [
+      { vars: { hair: "red hair", mood: "calm", chip_a: "true", chip_b: "off" } },
+      { vars: { hair: "blue hair", mood: "calm", chip_a: "true", chip_b: "off" } },
+    ];
+    const w = mk(request([1, 1], { labels }));
+    await w.vm.$nextTick();
+    const root = w.find('[data-test="image-filter-picker"]');
+    await root.trigger("keydown", { key: "d" });
+    await w.find('[data-test="image-filter-tab-values"]').trigger("click");
+    const rows = () => w.findAll('[data-test="image-filter-values"] .wp-ifp__value-name').map((r) => r.text());
+    expect(rows()).toEqual(["$hair", "$mood", "$chip_a", "$chip_b"]);
+    await w.find('[data-test="image-filter-hide-switches"] button').trigger("click");
+    expect(rows()).toEqual(["$hair", "$mood"]);
+    expect(localStorage.getItem("wp-image-filter-hide-switches")).toBe("1");
+    const find = w.find('input[data-test="image-filter-values-find"]');
+    await find.setValue("$ha");
+    expect(rows()).toEqual(["$hair"]);
+    expect(w.find('[data-test="image-filter-diff"]').exists()).toBe(false);
+    // Pin this frame, step to the next: the values that differ come first.
+    await root.trigger("keydown", { key: "c" });
+    await root.trigger("keydown", { key: "ArrowRight" });
+    const diff = w.find('[data-test="image-filter-diff"]');
+    expect(diff.findAll(".wp-ifp__value-name").map((r) => r.text())).toEqual(["$hair"]);
+    expect(diff.text()).toContain("red hair");
+    expect(diff.text()).toContain("blue hair");
+    expect(w.find('[data-test="image-filter-tab-values"]').text()).toContain("1 differ");
+  });
+
+  it("Picked only hides what isn't picked, once something is", async () => {
+    const w = mk(request([3]));
+    await w.vm.$nextTick();
+    const shown = () => [0, 1, 2].filter((i) => {
+      const el = w.find(`[data-test="image-filter-tile-0-${i}"]`).element.closest(".wp-ifp__tile-cell");
+      return (el as HTMLElement | null)?.style.display !== "none";
+    });
+    await w.find('[data-test="image-filter-picked-only"] button').trigger("click");
+    // Nothing picked yet: the grid stays whole.
+    expect(shown()).toEqual([0, 1, 2]);
+    await w.find('[data-test="image-filter-tile-0-1"]').trigger("click");
+    expect(shown()).toEqual([1]);
+    expect(localStorage.getItem("wp-image-filter-picked-only")).toBe("1");
+  });
+
+  it("Detail picks the same image in every frame", async () => {
+    const w = mk(request([2, 2, 1]));
+    await w.vm.$nextTick();
+    const root = w.find('[data-test="image-filter-picker"]');
+    await root.trigger("keydown", { key: "d" });
+    await root.trigger("keydown", { key: "ArrowRight" });
+    const across = w.find('[data-test="image-filter-pick-across-detail"]');
+    expect(across.text()).toBe("Image 2 in every frame");
+    await across.trigger("click");
+    expect(w.find('[data-test="image-filter-status"]').text()).toContain("2 of 5 picked");
+    await across.trigger("click");
+    expect(w.find('[data-test="image-filter-status"]').text()).toContain("0 of 5 picked");
+  });
+
+  it("the wheel steps images in Detail, one notch at a time", async () => {
+    const w = mk(request([3]));
+    await w.vm.$nextTick();
+    const root = w.find('[data-test="image-filter-picker"]');
+    await root.trigger("keydown", { key: "d" });
+    const view = w.find('[data-test="image-filter-view"]');
+    await view.trigger("wheel", { deltaY: 100 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("2 / 3");
+    // A small trackpad nudge isn't a step on its own.
+    await view.trigger("wheel", { deltaY: 20 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("2 / 3");
+    await view.trigger("wheel", { deltaY: -200 });
+    await view.trigger("wheel", { deltaY: -200 });
+    expect(w.find('[data-test="image-filter-meta"]').text()).toContain("3 / 3");
+  });
+
+  it("a countdown offers to add time", async () => {
+    const w = mk(request([1], { timeout: 90 }));
+    await w.vm.$nextTick();
+    expect(w.find('[data-test="image-filter-add-time"]').text()).toContain("1:30 left");
+    // Zoom (and its fullscreen, which hides the footer) shows it by the caption.
+    await w.find('[data-test="image-filter-picker"]').trigger("keydown", { key: "z" });
+    expect(w.find('[data-test="image-filter-zoom-left"]').text()).toContain("1:30 left");
+  });
+
+  it("Zoom takes the whole window and its edge arrows step", async () => {
+    const w = mk(request([3]));
+    await w.vm.$nextTick();
+    const root = w.find('[data-test="image-filter-picker"]');
+    expect(w.find('[data-test="modal"]').classes()).toContain("wp-modal--full");
+    await root.trigger("keydown", { key: "z" });
+    expect(w.find('[data-test="modal"]').classes()).toContain("wp-modal--screen");
+    await w.find('[data-test="imgzoom-step-next"]').trigger("click");
+    expect(w.find('[data-test="image-filter-zoom-cap"]').text()).toContain("2 / 3");
+    await w.find('[data-test="imgzoom-step-prev"]').trigger("click");
+    await w.find('[data-test="imgzoom-step-prev"]').trigger("click");
+    expect(w.find('[data-test="image-filter-zoom-cap"]').text()).toContain("3 / 3");
+    await root.trigger("keydown", { key: "d" });
+    expect(w.find('[data-test="modal"]').classes()).toContain("wp-modal--full");
   });
 
   it("tile size S / M / L / Fit (or F) sizes the grid and is remembered", async () => {

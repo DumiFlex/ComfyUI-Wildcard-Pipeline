@@ -103,7 +103,10 @@ export type DerivationOp =
   | "is_not_empty"
   // The editor's NOT toggle (schema v10).
   | "not_contains"
-  | "not_matches";
+  | "not_matches"
+  // Number tests (schema v13): false when either side isn't a number.
+  | "is_above"
+  | "is_below";
 /** `negative` (schema v8) is "Add to negative": the value is added to the
  *  target variable's negatives and the variable itself is left alone.
  *  `negative_replace` (v8) is "Replace negative": the value becomes the
@@ -120,6 +123,9 @@ export interface DerivationAction {
   target_var: string;
   mode: DerivationMode;
   value: string;
+  /** Keep across frames (schema v15): the variable starts the next loop
+   *  frame with the value this action wrote. Stored only as `true`. */
+  keep?: boolean | undefined;
 }
 
 /** A group of tests combined with AND (`all`) or OR (`any`); members may be
@@ -912,6 +918,9 @@ export interface AiConfig {
   unload_after_s: number;
   /** Most tokens of context a request may ask a local server for. */
   context_max: number;
+  /** Automatic: use the window the model reports, `context_max` when it
+   *  doesn't say. */
+  context_auto: boolean;
   /** How much the assistant asks of the model ("auto" reads the name). */
   model_size: "auto" | AiModelSize;
   /** What "auto" picks for the chosen model. */
@@ -922,6 +931,9 @@ export interface AiConfig {
   /** "off" asks the server to skip a thinking model's reasoning; a level
    *  asks for that much of it. */
   thinking: AiThinking;
+  /** Thinking levels set by hand for this model, each with the request
+   *  fields it adds (Settings › Thinking levels). Empty: the detected ones. */
+  thinking_levels?: AiThinkingHandLevel[] | undefined;
   /** Meaning search: the embedding model ("" = off). */
   embed_model: string;
   /** Where the embedding model runs ("" = the server address). */
@@ -993,9 +1005,15 @@ export type AiReaderId = "builtin" | "crawl4ai" | "firecrawl";
 export type AiModelSize = "small" | "medium" | "large";
 export type AiToolFormat = "auto" | "native" | "json";
 /** The Thinking setting: left to the model, off, on, or a reasoning level. */
-export type AiThinking = "auto" | "off" | "on" | "low" | "medium" | "high" | "xhigh" | "max";
+export type AiThinking = "auto" | "off" | "on" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 /** A reasoning level, least to most. */
-export type AiThinkingLevel = "low" | "medium" | "high" | "xhigh" | "max";
+export type AiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+
+/** One thinking level set by hand: what it adds to each request. */
+export interface AiThinkingHandLevel {
+  level: "off" | "on" | AiThinkingLevel;
+  send: Record<string, unknown>;
+}
 
 /** What the chosen model takes for Thinking (`POST /wp/api/ai/thinking`). */
 export interface AiThinkingInfo {
@@ -1016,6 +1034,10 @@ export interface AiThinkingInfo {
   /** It spent a whole reply thinking, so it answers with thinking off. */
   thought_out: boolean;
   note: string;
+  /** The request fields each choice adds (OpenAI-style servers only). */
+  fields?: Partial<Record<AiThinking, Record<string, unknown>>> | undefined;
+  /** Levels can be set by hand for this provider. */
+  hand?: boolean | undefined;
 }
 
 export interface AiConfigPatch {
@@ -1025,9 +1047,11 @@ export interface AiConfigPatch {
   model?: string;
   unload_after_s?: number;
   context_max?: number;
+  context_auto?: boolean;
   model_size?: "auto" | AiModelSize;
   tool_format?: AiToolFormat;
   thinking?: AiThinking;
+  thinking_levels?: AiThinkingHandLevel[];
   embed_model?: string;
   embed_base_url?: string;
   embed_api?: AiEmbedApi;
@@ -1067,6 +1091,9 @@ export interface AiTestResult {
   /** `null` when no model is chosen yet. */
   model_found: boolean | null;
   json_ok: boolean | null;
+  /** The model thought before answering even with thinking off, so the
+   *  test asked again with room for it. */
+  thinks_anyway?: boolean;
   /** A small model's tool step on a local server: whether the server took
    *  typed arguments and the model picked the right tool (null elsewhere). */
   tool_steps?: { typed: boolean; picked: boolean; error: string | null } | null;
@@ -1545,6 +1572,13 @@ export interface AiChatStep {
   /** What the model thought in that step (its reasoning, or a JSON-mode
    *  step's plan): shown folded as "Thinking". */
   think?: boolean;
+  /** Not the model's work: a retry or fallback the server made ("Asked
+   *  again in JSON steps"), shown as its own muted row. */
+  notice?: boolean;
+  /** When the step ended, in ms since the answer started. */
+  at?: number;
+  /** The library item a read step read, so the drawer can link it. */
+  item?: { id: string; type: string; name: string };
   card?: AiTestCard;
 }
 
@@ -1730,6 +1764,10 @@ export interface AiChatResult {
   /** How long the answer took, pauses for page tools and questions left out. */
   elapsed_ms?: number;
   usage?: AiChatUsage;
+  /** Tokens over the whole answer, and when it finished (UTC ISO): the
+   *  answer's id for Delete this turn and its rating. */
+  spent?: AiChatSpent;
+  at?: string;
   /** [[Name]] mentions in `message` that name a real item. */
   refs?: Record<string, AiChatRef>;
   /** Calls the turn waits on; answer them with `AiChatResume`. */
@@ -1753,6 +1791,8 @@ export interface AiChatContext {
   window: number;
   estimated: boolean;
   about: boolean;
+  /** What fills it, in tokens scaled to `used` (minus the reply). */
+  parts?: { instructions?: number; tools?: number; library?: number; messages?: number } | undefined;
   /** How many times older turns were summarised. */
   compactions: number;
 }
@@ -1787,16 +1827,41 @@ export interface AiChatDetail {
   /** The chat paused on a page tool or search when it was left. */
   waiting: boolean;
   context: AiChatContext;
+  /** Thumbs up / down, by the answer's `at`. */
+  ratings?: Record<string, AiChatRating>;
+}
+
+export type AiChatRating = "up" | "down";
+
+/** Tokens one answer used over all its model calls. */
+export interface AiChatSpent {
+  prompt?: number;
+  cached?: number;
+  output?: number;
+  /** Of `output`, the reasoning, where the server says. */
+  thought?: number;
+  /** Model calls the answer took. */
+  calls?: number;
+  /** Time in the model calls, ms. */
+  ms?: number;
+  /** Of `ms`, writing the answer (for the speed), ms. */
+  gen_ms?: number;
+  /** The first call's time to its first token, ms. */
+  first_ms?: number;
 }
 
 /** What a streamed chat turn sends while the model works. */
 export type AiChatStreamEvent =
   | { type: "step"; n?: number }
   | { type: "status"; v: string }
+  /** llama.cpp: percent of the prompt read so far, of `total` tokens. */
+  | { type: "progress"; v: number; total?: number }
   /** Without `v`: it started thinking; with it, the reasoning so far. */
   | { type: "thinking"; v?: string }
   | { type: "text"; v: string }
   | { type: "tool"; step: AiChatStep }
+  /** A call about to run, said from its own args ("Reading Hair Color"). */
+  | { type: "doing"; tool: string; v: string }
   /** An emoji on the user's message, sent as soon as it is decided. */
   | { type: "reaction"; emoji: string }
   | { type: "done"; result: AiChatResult }
@@ -1883,6 +1948,9 @@ export interface AiPackSettings {
   /** three: the first plan is drafted three times and the code keeps the
    *  best fit; one: one draft. */
   drafts: "auto" | "one" | "three";
+  /** chat: the Thinking setting of Settings › AI assistant; any other value
+   *  replaces it for this pack's model calls (plan, items, review, fixes). */
+  thinking: "chat" | AiThinking;
 }
 
 /** Pack settings the code (and the chat, through a plan card) recommend
@@ -1897,6 +1965,8 @@ export interface AiPackAxis {
   name: string;
   /** Tags (lowercase words). */
   values: string[];
+  /** Set by hand: how the code reads the axis. Absent = from the rules. */
+  kind?: "accepts" | "classify" | undefined;
 }
 
 /** One choice the image makes: one wildcard, one variable. */
@@ -2081,6 +2151,9 @@ export interface AiPackPlan {
   /** What the code did on this compile (settings applied, hand edits
    *  kept), one line each. */
   applied?: string[];
+  /** The same lines filed by what they did ("Matched to your request",
+   *  "Image model"), for How this plan was made. */
+  applied_groups?: Array<{ group: string; lines: string[] }>;
   /** Request words the graph says nowhere (graph plans), and the ones a refine was already asked about and left unplaced: the review asks once, then only notes them. */
   request_gaps?: string[];
   gaps_tried?: string[];
@@ -2100,7 +2173,7 @@ export interface AiPackLocks {
  *  reports it to the manager (`utils/canvas-facts.ts`). */
 export interface AiCanvasVar {
   name: string;
-  source: "injector" | "loop" | "model" | "toggle";
+  source: "injector" | "loop" | "model" | "toggle" | "slider";
   about?: string;
 }
 
@@ -2168,7 +2241,39 @@ export interface AiPackPlanResult {
   context?: Pick<AiChatContext, "used" | "window" | "estimated" | "about">;
   /** What the model thought while planning, when its server sends it. */
   thinking?: string;
+  /** How the plan was made (`_ai_progress.trace`), when it was watched. */
+  trace?: AiPackTrace;
 }
+
+/** One model call behind a plan: what it was for and how it went. */
+export interface AiPackTraceCall {
+  /** The step it ran in ("Writing the plan", "Another draft to compare (2 of 3)"). */
+  for: string;
+  seconds: number;
+  /** "stop", "length", "stopped" (it raised), "stopped early" … or "". */
+  finish: string;
+  tokens_in?: number;
+  tokens_out?: number;
+  /** No count from the server: about this many, from the text's length. */
+  tokens_out_about?: number;
+  thought_about?: number;
+  /** The tail of its reasoning. */
+  reasoning?: string;
+}
+
+export interface AiPackTrace {
+  seconds: number;
+  steps: Array<{ label: string; at: number; seconds: number }>;
+  calls: AiPackTraceCall[];
+  /** Best of several drafts: each one's score, and the one kept. */
+  drafts?: Array<{ score: number; reasons: string[]; title: string; kept: boolean }>;
+}
+
+/** What a streamed pack request (`X-WP-Stream`) sends while it works. */
+export type AiPackStreamEvent =
+  | { type: "step"; label: string; at: number }
+  | { type: "thinking"; v: string }
+  | { type: "status"; phase: "starting" | "reading" | "thinking" | "writing" | "done"; tokens: number; calls: number; seconds: number; done: boolean };
 
 export interface AiPackReview {
   findings: AiPackFinding[];
@@ -2182,6 +2287,8 @@ export interface AiPackChangeResult {
   plan: AiPackPlan;
   review: AiPackFinding[];
   model: string;
+  thinking?: string;
+  trace?: AiPackTrace;
 }
 
 /** Built items by plan key. A template's payload is

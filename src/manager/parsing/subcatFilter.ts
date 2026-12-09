@@ -247,7 +247,12 @@ export function bindVars(
     if (n.op === "not") return { op: "not", x: walk(n.x) };
     return { op: n.op, kids: n.kids.map(walk) };
   };
-  return { ast: dropVars(walk(ast)), notes };
+  const out = dropVars(walk(ast));
+  // Chips: one `$pick_x` term per toggle, most of them off. With two or more
+  // terms an unset one is expected, not news: another term narrowed, or no
+  // chip is on and every option stays in (mirror of Python `bind`).
+  const kept = cache.size > 1 ? notes.filter((n) => n.reason !== "unset") : notes;
+  return { ast: out, notes: kept };
 }
 
 /** A run's raw variable value as the list `bindVars` compares: a list var's

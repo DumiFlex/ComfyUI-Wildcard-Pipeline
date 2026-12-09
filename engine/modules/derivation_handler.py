@@ -20,13 +20,13 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from engine import negatives
+from engine import frames, negatives
 from engine.modules import build_resolve_ctx, restream
 from engine.modules._detail import module_detail
 from engine.modules._seed import derive_module_rng, instance_key, stream_key
 from engine.modules.dispatcher import ModuleHandler
 from engine.syntax import resolve_text
-from engine.syntax.resolve import BOOL_ACCESSOR, NEG_ACCESSOR
+from engine.syntax.resolve import BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR
 from engine.syntax.types import (
     deref_var_value,
     parse_var_reference,
@@ -49,7 +49,19 @@ _VALID_OPS = {
     # The editor's NOT toggle (schema v10): the negations of `contains` and
     # `matches`, the only tests that had none.
     "not_contains", "not_matches",
+    # Number tests (schema v13, with `$name.num`): both sides read as
+    # numbers; when either is not a number the test is false.
+    "is_above", "is_below",
 }
+# A plain decimal number, written the way the sliders write one. Stricter
+# than float() (no "inf", "nan", "1e3" or "1_000") so the TS preview agrees.
+_NUMBER_RE = re.compile(r"\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)\s*")
+
+
+def _as_number(text: Any) -> float | None:
+    if not isinstance(text, str) or not _NUMBER_RE.fullmatch(text):
+        return None
+    return float(text)
 _VALID_MATCHES = {"all", "any"}
 # Groups nest; the editor stops at three levels, the cap here only guards a
 # hand-built payload against runaway recursion.
@@ -127,9 +139,21 @@ def _ctx_get(ctx: Any, name: str) -> str:
         return _ctx_negative(ctx, base, index)
     if axis == BOOL_ACCESSOR:
         return _ctx_bool(ctx, base)
+    if axis == NUM_ACCESSOR:
+        return _ctx_num(ctx, base)
+    if axis == frames.PREV_ACCESSOR:
+        return _ctx_prev(ctx, base, index)
     if axis:
         return _ctx_axis(ctx, base, axis, index)
     return deref_var_value(_ctx_get_raw(ctx, base), index)
+
+
+def _ctx_prev(ctx: Any, base: str, index: int | None) -> str:
+    """`$name.prev` in a condition: the value `name` had at the end of the
+    previous loop frame (schema v15), else ""."""
+    table = ctx.get(frames.PREV_KEY) if isinstance(ctx, dict) else None
+    got = frames.prev_value(table, base)
+    return deref_var_value(got, index) if got is not None else ""
 
 
 def _ctx_negative(ctx: Any, base: str, index: int | None) -> str:
@@ -154,6 +178,15 @@ def _ctx_bool(ctx: Any, base: str) -> str:
     return word if word in ("true", "false") else ""
 
 
+def _ctx_num(ctx: Any, base: str) -> str:
+    """`$name.num` in a condition: WP Slider's number for the variable,
+    else its own value when that already is a number, else ""."""
+    from engine.sliders import NUMS_KEY, lookup_num  # noqa: PLC0415
+
+    table = ctx.get(NUMS_KEY) if isinstance(ctx, dict) else None
+    return lookup_num(table, _ctx_get_raw(ctx, base), base) or ""
+
+
 def _ctx_has(ctx: Any, name: str) -> bool:
     """Whether `name` is a known key in `ctx`, regardless of value.
 
@@ -171,6 +204,11 @@ def _ctx_has(ctx: Any, name: str) -> bool:
         return bool(_ctx_negative(ctx, base, _index))
     if axis == BOOL_ACCESSOR:
         return bool(_ctx_bool(ctx, base))
+    if axis == NUM_ACCESSOR:
+        return bool(_ctx_num(ctx, base))
+    if axis == frames.PREV_ACCESSOR:
+        table = ctx.get(frames.PREV_KEY) if isinstance(ctx, dict) else None
+        return isinstance(table, dict) and base in table
     if axis:
         # An axis is present when the binding actually rolled it. Checked
         # against the axes bucket, not ctx: `$outfit.SHOES` can exist while
@@ -250,6 +288,11 @@ def _match_condition(condition: dict[str, Any], ctx: Any) -> bool:
         return value in actual
     if op == "not_contains":
         return value not in actual
+    if op in ("is_above", "is_below"):
+        a, b = _as_number(actual), _as_number(value)
+        if a is None or b is None:
+            return False
+        return a > b if op == "is_above" else a < b
     if op in ("matches", "not_matches"):
         try:
             hit = re.search(value, actual) is not None
@@ -467,6 +510,7 @@ def _explain_action(
         "mode": str(action.get("mode", "replace")),
         "value": str(action.get("value", "")),
         "result": pair[1] if pair is not None else None,
+        **({"keep": True} if action.get("keep") is True else {}),
     }
 
 
@@ -519,6 +563,10 @@ def _validate_action(action: Any, where: str) -> None:
         )
     if not isinstance(action.get("value", ""), str):
         raise ValueError(f"derivation {where}.action.value must be a string")
+    # Keep across frames (schema v15): stored only as `true`.
+    keep = action.get("keep")
+    if keep is not None and not isinstance(keep, bool):
+        raise ValueError(f"derivation {where}.action.keep must be a boolean")
 
 
 def _validate_extra_actions(clause: dict[str, Any], where: str) -> None:
@@ -715,6 +763,10 @@ class DerivationHandler(ModuleHandler):
                     # reads what this one wrote.
                     base = split_var_accessor(pair[0])[0]
                     written[base] = pair[1]
+                    # Keep across frames (schema v15): the next loop frame
+                    # starts with this value (engine/frames.py).
+                    if action.get("keep") is True:
+                        frames.mark_keep(ctx, base, pair[1])
                     if isinstance(vars_view, dict):
                         vars_view[base] = pair[1]
                 shown.append(_explain_action(action, pair))

@@ -14,8 +14,11 @@ from engine.migrations import (
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
     FALLBACK_SCHEMA_VERSION,
     FILTER_VARIABLES_SCHEMA_VERSION,
+    KEEP_SCHEMA_VERSION,
+    MATH_SCHEMA_VERSION,
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
+    NUM_ACCESSOR_SCHEMA_VERSION,
     SP2B_SCHEMA_VERSION,
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
@@ -25,6 +28,9 @@ from engine.migrations import stamping as st
 ROOT = Path(__file__).resolve().parents[2]
 
 _SCANS = (
+    (KEEP_SCHEMA_VERSION, st.uses_keep),
+    (MATH_SCHEMA_VERSION, st.uses_math),
+    (NUM_ACCESSOR_SCHEMA_VERSION, st.uses_num_accessor),
     (BOOL_ACCESSOR_SCHEMA_VERSION, st.uses_bool_accessor),
     (FILTER_VARIABLES_SCHEMA_VERSION, st.uses_filter_variables),
     (NEGATED_TESTS_SCHEMA_VERSION, st.uses_negated_tests),
@@ -89,7 +95,8 @@ _KEYS = [
     "value", "op", "var", "category_filter", "branches", "condition", "conditions",
     "matrix", "exceptions", "extra_exceptions", "cell_mode_overrides",
     "exception_mode_overrides", "tag_group_kinds", "target_select", "count", "picks",
-    "payload", "children", "options", "template", "instance", "x", "{1-2$$k}",
+    "payload", "children", "options", "template", "instance", "x", "{1-2$$k}", "keep",
+    "{= 1 + 2 }",
 ]
 _TEXT = [
     "", " ", "plain", "$a.neg", "$a.2.neg", "$a.negx", "$x.bool", "$x.1.bool", "x.bool",
@@ -97,6 +104,8 @@ _TEXT = [
     "{1-2$$a|b}", "{3~$$, $$a|b}", "{2$$a|b}", "only", "accepts", "all", "next", "pick",
     "negative", "negative_replace", "append", "not_contains", "not_matches", "contains",
     "is_empty", "is_not_empty", "$hair", "hair | $v", "red & !$v", "café {1-3$$é|ü}",
+    "$s.num", "$s.2.num", "s.num", "$s.number", "$p.prev", "p.prev", "$p.1.prev", "$p.previous",
+    "is_above", "is_below", "{= $s.num * 2 }", "{= 1", "{=}", "x {= {a|b} } y",
 ]
 
 
@@ -113,6 +122,12 @@ def _scalar(rng: random.Random) -> Any:
     if roll < 0.93:
         # Branch lists, the one shape a flat random dict rarely hits.
         cond = rng.choice([{"conditions": []}, {"op": "is_empty"}, {"op": "equals"}, "x"])
+        if rng.random() < 0.3:
+            # The v13 / v15 dict shapes: a number test, a .num / .prev var, a keep.
+            return [rng.choice([
+                {"op": "is_above", "var": "s"}, {"var": "s.num"}, {"var": "$p.prev"},
+                {"keep": True, "target_var": "p"}, {"keep": True},
+            ])]
         return [{"condition": cond}, rng.choice(_TEXT)]
     return rng.choice([[], {}])
 

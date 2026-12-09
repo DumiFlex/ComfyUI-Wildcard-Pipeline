@@ -14,6 +14,8 @@ CORPUS = json.loads(
 @pytest.mark.parametrize("case", CORPUS, ids=[c["name"] for c in CORPUS])
 def test_corpus(case):
     parsed = toggles.parse_config(json.dumps(case["config"]))
+    if "frame" in case:
+        parsed = toggles.at_frame(parsed, case["frame"])
     cfg, _ = toggles.with_upstream(parsed, case.get("upstream"))
     assert toggles.resolve(cfg) == case["values"]
     assert toggles.bools(cfg) == case["bools"]

@@ -6,6 +6,7 @@ export const THINKING_OPTIONS: Array<{ value: AiThinking; label: string; short: 
   { value: "auto", label: "As the model does", short: "Auto" },
   { value: "off", label: "Off: answer straight away", short: "Off" },
   { value: "on", label: "On", short: "On" },
+  { value: "minimal", label: "Minimal: barely think", short: "Minimal" },
   { value: "low", label: "Low: think a little", short: "Low" },
   { value: "medium", label: "Medium", short: "Medium" },
   { value: "high", label: "High", short: "High" },
@@ -45,4 +46,48 @@ export function sendsLabel(info: AiThinkingInfo | null, choice: AiThinking): str
   if (!sent || sent === choice) return "as picked";
   if (sent === "auto") return "model's default";
   return `means ${labelOf(sent, true)}`;
+}
+
+/** What each choice means, under the chat picker's level strip. */
+const THINKING_SAY: Record<AiThinking, { short: string; hint: string }> = {
+  auto: { short: "Auto", hint: "The model decides. Quick panel answers on a local model skip thinking." },
+  off: { short: "Off", hint: "Answers straight away. Fastest, and best for small edits." },
+  on: { short: "On", hint: "Thinks before it answers. This model has no levels, only on or off." },
+  minimal: { short: "Min", hint: "A glance before it answers." },
+  low: { short: "Low", hint: "A quick think before it answers." },
+  medium: { short: "Med", hint: "Thinks it through. A good default for packs." },
+  high: { short: "High", hint: "Takes its time on hard asks. Slower, and uses more of the reply." },
+  xhigh: { short: "XHigh", hint: "Thinks at length. For the hardest plans." },
+  max: { short: "Max", hint: "Everything it has. Slowest, and a long think can cut the reply short." },
+};
+
+export interface ThinkingLevel {
+  value: AiThinking;
+  label: string;
+  short: string;
+  hint: string;
+  kind: "auto" | "off" | "level";
+  strength: number;
+}
+
+/** The chat picker's level strip for this model: the same choices as
+ *  `thinkingChoices`, each graded 0..1 among the levels that think, with a
+ *  line on what it means. */
+export function thinkingLevels(info: AiThinkingInfo | null, current: AiThinking): ThinkingLevel[] {
+  const list = thinkingChoices(info, current);
+  const graded = list.filter((o) => o.value !== "auto" && o.value !== "off");
+  return list.map((o) => {
+    const say = THINKING_SAY[o.value];
+    const kind = o.value === "auto" ? "auto" : o.value === "off" ? "off" : "level";
+    const i = graded.findIndex((g) => g.value === o.value);
+    const strength = kind !== "level" ? 0 : graded.length > 1 ? i / (graded.length - 1) : 0.5;
+    const shown = info?.shown?.length ? info.shown.includes(o.value) : true;
+    return {
+      value: o.value,
+      label: shown ? labelOf(o.value, true) : o.label,
+      short: say.short,
+      hint: shown ? say.hint : `Not one of this model's levels: ${sendsLabel(info, o.value)}.`,
+      kind, strength,
+    };
+  });
 }

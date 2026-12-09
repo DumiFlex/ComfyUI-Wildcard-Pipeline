@@ -1,4 +1,5 @@
-import { flushPromises, mount } from "@vue/test-utils";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import Select from "@/kit/Select.vue";
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -9,7 +10,7 @@ import { _resetPackBuilderForTests, relSig, usePackBuilder } from "../../composa
 import type { AiConfig, AiPackGraph, AiPackItem, AiPackPlan, AiPackPlanResult } from "../../api/types";
 
 const CONFIG = {
-  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, model_size: "auto", model_size_auto: "small",
+  enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, context_auto: false, model_size: "auto", model_size_auto: "small",
   key_set: false, key_from_env: false, keys_saved: [],
   presets: { ollama: { label: "Ollama", api: "ollama", local: true, needs_key: false, base_url: "" } },
 } as unknown as AiConfig;
@@ -36,7 +37,7 @@ const item = (key: string, kind: AiPackItem["kind"], name: string, extra: Partia
   source: "", target: "", use: "", library_id: "", library_type: "", ...extra,
 });
 
-const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "one" } as const;
+const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "one", thinking: "chat" } as const;
 
 const GRAPH: AiPackGraph = {
   title: "Heroes", summary: "", design: "", rating: "safe", style: "tags", model: "", anchor: "race",
@@ -53,6 +54,13 @@ const GRAPH: AiPackGraph = {
   ],
   template: { lead: "1girl", order: ["title", "race", "weapon"], tail: "", negative: "lowres" },
 };
+
+/** The kind picker of the first axis row. */
+function kindPicker(w: VueWrapper) {
+  const got = w.findAllComponents(Select).find((c) => c.attributes("data-test") === "pack-axis-kind");
+  if (!got) throw new Error("no axis kind picker");
+  return got;
+}
 
 function plan(): AiPackPlanResult {
   const p: AiPackPlan = {
@@ -120,6 +128,65 @@ describe("PackBuilder on a graph plan", () => {
     const sent = calls[calls.length - 1][0].plan;
     expect(sent.graph?.slots.length).toBe(1);
     expect(pb.draft.value?.warnings).toEqual(["compiled again"]);
+  });
+
+  it("shows the model's steps while it plans, then how the plan was made", async () => {
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: PackBuilder }] });
+    const w = mount(PackBuilder, { global: { plugins: [router], stubs: { Teleport: true } } });
+    await flushPromises();
+    const pb = usePackBuilder();
+    let finish: (r: AiPackPlanResult) => void = () => undefined;
+    vi.mocked(api.ai.packPlan).mockImplementation((_body, _signal, onEvent) => new Promise((resolve) => {
+      onEvent?.({ type: "step", label: "Writing the plan", at: 0 });
+      onEvent?.({ type: "thinking", v: "Race decides the title." });
+      finish = resolve;
+    }));
+    pb.convo.instruction.value = "fantasy heroes";
+    await flushPromises();
+    await w.find("[data-test='pack-next']").trigger("click");
+    await flushPromises();
+    await w.find("[data-test='pack-plan']").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-test='pack-activity']").text()).toContain("Writing the plan");
+    expect(w.find("[data-test='pack-activity-thinking']").text()).toContain("Race decides");
+    const res = plan();
+    res.trace = { seconds: 30, steps: [{ label: "Writing the plan", at: 0, seconds: 29 }], calls: [{ for: "Writing the plan", seconds: 29, finish: "stop" }] };
+    res.plan.applied = ["Picks per run: Race 1"];
+    res.plan.applied_groups = [{ group: "Matched to your request", lines: ["Picks per run: Race 1"] }];
+    finish(res);
+    await flushPromises();
+    expect(w.find("[data-test='pack-activity']").exists()).toBe(false);
+    expect(w.find("[data-test='pack-trace']").text()).toContain("1 model call · 30s · 1 code change");
+    // The grouped changes stand in for the flat "Wired by the code" line.
+    expect(w.find("[data-test='pack-applied']").exists()).toBe(false);
+  });
+
+  it("removes an axis you added and puts a slot back as planned", async () => {
+    const { w, pb } = await start();
+    await w.findAll("[data-test='pack-item-open']")[0].trigger("click");
+    expect(w.find("[data-test='pack-slot-reset']").exists()).toBe(false);
+    // The title rule reads Race's kind, so it is one rolled value: accepts.
+    expect(w.find("[data-test='pack-axis-kind']").text()).toContain("Auto (accepts)");
+    expect(w.find("[data-test='pack-axis-clash']").exists()).toBe(false);
+    // Set by hand: Classify clashes with the rule reading it, and Auto takes it off.
+    kindPicker(w).vm.$emit("update:model-value", "classify");
+    await flushPromises();
+    expect(pb.draft.value?.graph?.slots[0].axes[0].kind).toBe("classify");
+    expect(w.find("[data-test='pack-axis-clash']").text()).toContain("reads one value of kind");
+    kindPicker(w).vm.$emit("update:model-value", "");
+    await flushPromises();
+    expect(pb.draft.value?.graph?.slots[0].axes[0]).not.toHaveProperty("kind");
+    await w.find("[data-test='pack-axis-add']").trigger("click");
+    expect(pb.draft.value?.graph?.slots[0].axes.map((a) => a.name)).toEqual(["kind", "axis_2"]);
+    const remove = w.findAll("[data-test='pack-axis-remove']");
+    await remove[remove.length - 1].trigger("click");
+    expect(pb.draft.value?.graph?.slots[0].axes.map((a) => a.name)).toEqual(["kind"]);
+    pb.editSlot("race", { sometimes_none: 20, hold: true });
+    await flushPromises();
+    expect(pb.slotEdited("race")).toBe(true);
+    await w.find("[data-test='pack-slot-reset']").trigger("click");
+    expect(pb.draft.value?.graph?.slots[0]).toMatchObject({ sometimes_none: 0, hold: false });
+    expect(pb.slotEdited("race")).toBe(false);
   });
 
   it("holds a slot from a finding's patch, keeps the run on the graph and marks sweep axes", async () => {

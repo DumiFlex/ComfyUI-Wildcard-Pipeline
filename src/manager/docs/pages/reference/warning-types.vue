@@ -26,6 +26,9 @@ const runtimeWarnings: WarningRow[] = [
   { label: "Constraint source missing", severity: "warn", desc: "The constraint's source wildcard hadn't run yet when the constraint was reached." },
   { label: "Constraint excluded every option", severity: "warn", desc: "The constraint ruled out every option of the target and there was no fallback, so it printed nothing." },
   { label: "Fallback used", severity: "info", desc: "Nothing was left to pick, so the wildcard's fallback option stood in." },
+  { label: "Nothing fits a narrowed target", severity: "warn", desc: "A constraint's target was narrowed first (locked, filtered, toggled) and no option of the source fits what is left, so the source took its fallback (info) or rolled as usual (warning)." },
+  { label: "Filter set after its source, from it", severity: "warn", desc: "A target's Pool filter or Match variable reads a variable that a module between the constraint's source and the target sets from the source's own pick, so the source can't keep to it. Set that variable above the source, or from something else." },
+  { label: "Locked pick clashes with a constraint", severity: "warn", desc: "A locked pick is ruled out by a constraint whose source was locked too, or rolled in another node. The lock was kept." },
   { label: "Filter variable left out", severity: "info", desc: "A $variable in a pool or reference filter was unset, or its value is no tag on that wildcard, so that part of the filter narrowed nothing." },
   { label: "No option matches the variable", severity: "info", desc: "A wildcard set to Match variable found no option equal to the variable's value and has no fallback, so it rolled as usual." },
   { label: "Pinned option missing", severity: "warn", desc: "A sweep frame (or other pin) points at an option the wildcard no longer has, so that frame rolled instead." },
@@ -53,6 +56,8 @@ const scannerRules: WarningRow[] = [
   { label: "Rules out all (no fallback)", severity: "warn", desc: "For some source picks, every option of the target is ruled out and there's no fallback, so it would print nothing. The hover message names those picks. Allow at least one option for them, or set a fallback." },
   { label: "Injector binding unmatched", severity: "warn", desc: "A WP Context Injector row names a variable that nothing before it sets." },
   { label: "Unknown tag group", severity: "warn", desc: "A $name.GROUP read names a group that isn't an accepts group on that wildcard, so it prints nothing. Make the tag group accepts, or fix the name." },
+  { label: "Kept later", severity: "warn", desc: "This node reads a variable that only a node below it keeps across frames. Each node runs every frame before the next one starts, so the read never sees the kept value. Move the keep to this node or one above it." },
+  { label: "Held rewrite", severity: "warn", desc: "A derivation rewrites a variable that a row on Hold across run sets in the same node. The loop copies the held value after the rewrite, so the change sticks to every frame. Write the change to another variable instead (a copy such as $shoes_seen)." },
   { label: "Option missing an accepts tag", severity: "info", desc: "Some options have no tag from an accepts group, so $name.GROUP is empty when they're picked. Tag them, or leave it if empty is fine." },
 ];
 </script>

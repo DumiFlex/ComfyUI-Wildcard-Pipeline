@@ -556,3 +556,29 @@ def test_a_name_two_wildcards_share_is_refused_and_listed_by_variable():
         refs.compile_refs("@{Outfit} jacket", index)
     assert refs.compile_refs("@{$outfit_nsfw} jacket", index).startswith("@{aaaa0002#Outfit}")
     assert refs.compile_refs("@{Colors} jacket", index).startswith("@{aaaa0003#Colors}")
+
+
+def test_derivation_keeps_a_counter_across_frames():
+    cat = library_vars.build_catalog(LIBRARY)
+    out = ai_derivation.compile_rules(_drv([{
+        "summary": "Count the frames",
+        "branches": [{"match": "all", "conditions": [
+            {"var": "count", "op": "exists", "value": ""}],
+            "actions": [{"target_var": "count", "mode": "replace",
+                         "value": "{= $count + 1}", "keep": True}]}],
+        "else_actions": [
+            {"target_var": "count", "mode": "replace", "value": "1", "keep": True},
+            # keep on a negative action writes nothing, so it is dropped
+            {"target_var": "count", "mode": "negative", "value": "blurry", "keep": True},
+        ],
+    }]), catalog=cat)
+    [r] = out["rules"]
+    assert r["rule"]["branches"][0]["action"]["keep"] is True
+    assert r["rule"]["else"]["action"]["keep"] is True
+    assert "keep" not in r["rule"]["else"]["extra_actions"][0]
+    assert "(keep)" in ai_derivation.describe_rule(r["rule"])
+    DerivationHandler.validate_payload({"rules": [r["rule"]]})
+
+
+def test_prev_is_a_reserved_axis_name():
+    assert refs.valid_axis_name("prev") is False

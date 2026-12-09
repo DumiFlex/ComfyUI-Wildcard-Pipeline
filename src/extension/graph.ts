@@ -5,6 +5,7 @@ import {
   type ContextWidgetValue,
 } from "../widgets/_shared";
 import { applyVarAccessor, varAccessorParts, type ResolvedValue } from "../widgets/richTokenize";
+import { workOutMath } from "./math-text";
 import { templatePieces, templateVarReads, unescapeTemplate } from "./template-pieces";
 import { bindFilterForRun } from "@/manager/parsing/subcatFilter";
 // probability.ts is a pure (no-Vue) module despite its path — reused here so
@@ -20,9 +21,10 @@ import {
   cacheVersion as previewCacheVersion,
 } from "./preview-resolver";
 import { assignCodenames, baseCodename } from "./node-codename";
+import { SLIDER_NODE, isSliderNode, SLIDER_NUMS_KEY, nodeSlidersConfig, resolveSliders, sliderNums, slidersPreviewModules, staticSliderInternals, staticSliderNegatives, staticSliderValues } from "./sliders";
 import { TOGGLES_NODE, TOGGLE_BOOLS_KEY, nodeTogglesConfig, resolveToggles, staticToggleInternals, toggleBools, staticToggleNegatives, staticToggleValues, togglesPreviewModules, type TogglesConfig } from "./toggles";
 import { MODEL_INFO_NODE, MODEL_VARS, internalModelVars, modelInfoPreviewModules, staticModelValues } from "./model-info";
-import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode } from "./derivation-conditions";
+import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode, keptTargets } from "./derivation-conditions";
 import type { SeedStrategy } from "../components/shared/seed-derive";
 import { effectiveEnabled, withFrameInstance } from "../components/context/frame-overrides";
 import { inputLinkId, outputLinkIds } from "./slot-links";
@@ -493,12 +495,20 @@ function resolveThroughBoundaries(
  * stepping through subgraph boundaries. Returns the node WITH its containing
  * graph since the chain can leave the starting subgraph.
  */
+/** A WP Toggles / WP Slider control input (`ctl_<row id>`, toggle-control.ts). */
+function isControlInput(name: string | undefined): boolean {
+  return !!name && name.startsWith("ctl_");
+}
+
 function pipelineUpstreamOf(
   node: LiteNodeLike,
   graph: LiteGraphLike,
   parents: Map<string, SubgraphParent>,
 ): { graph: LiteGraphLike; node: LiteNodeLike } | null {
   for (const slot of node.inputs ?? []) {
+    // A Toggles / Slider level dot takes any wire: the node wired into it is
+    // driven (muted / bypassed), not read, even when its context output fed it.
+    if (isControlInput(slot.name)) continue;
     const linkId = inputLinkId(slot);
     if (linkId == null) continue;
     const link = graph.links[linkId];
@@ -597,7 +607,7 @@ export function collectLocalResolvedForModule(
   const catalog = new Map<string, MinimalWildcard>();
   for (const m of v.modules) {
     if (m.type !== "wildcard" || !m.payload) continue;
-    catalog.set(m.id, m.payload as MinimalWildcard);
+    catalog.set(m.id, { ...(m.payload as MinimalWildcard), name: m.meta?.name });
   }
 
   const bundleEnabled = buildBundleEnabledMap(v.bundles);
@@ -764,6 +774,10 @@ export function collectUpstreamInjectorBindings(
       for (const v of Object.keys(staticToggleValues(n))) out.add(v);
       continue;
     }
+    if (isSliderNode(n.type) && !isSkippedMode(n)) {
+      for (const v of Object.keys(staticSliderValues(n))) out.add(v);
+      continue;
+    }
     if (n.type !== "WP_ContextInjector") continue;
     if (isSkippedMode(n)) continue;
     const inj = parseCached<{
@@ -809,6 +823,21 @@ export function collectUpstreamInjectorNegatives(
       for (const v of Object.keys(negs)) out[v] = inheritNegatives(before, values[v] ?? "", negs[v] ?? "");
       continue;
     }
+    if (isSliderNode(n.type) && !isSkippedMode(n)) {
+      // As Toggles: a text that reads `$vars` carries theirs, then its own.
+      // In row order, as the node files them, so a later row reads an
+      // earlier one's (and its own negative's `$name.neg` resolves).
+      const values = staticSliderValues(n);
+      const negs = staticSliderNegatives(n);
+      const known = { ...out };
+      for (const v of Object.keys(negs)) delete known[v];
+      for (const v of Object.keys(negs)) {
+        const own = (negs[v] ?? "").replace(NEG_READ_RE, (_m, name: string) => known[name] ?? "");
+        known[v] = inheritNegatives(known, values[v] ?? "", own.replace(/(?:\s*,){2,}\s*/g, ", ").replace(/^[\s,]+|[\s,]+$/g, ""));
+        out[v] = known[v] ?? null;
+      }
+      continue;
+    }
     if (n.type !== "WP_ContextInjector" || isSkippedMode(n)) continue;
     const inj = parseCached<{
       version: 1;
@@ -832,6 +861,7 @@ export function collectUpstreamInjectorNegatives(
 }
 
 const READ_RE = /\$\$|\$([A-Za-z_][A-Za-z0-9_]*)/g;
+const NEG_READ_RE = /\$([A-Za-z_][A-Za-z0-9_]*)\.neg\b/g;
 const SOCKET_RE = /^input_\d+$/;
 
 /** `own` after the negatives (in `known`) of each `$var` `text` reads, or
@@ -925,7 +955,12 @@ export function collectUpstreamChain(
       continue;
     }
     if (opts.modelSteps && n.type === TOGGLES_NODE && !isSkippedMode(n)) {
-      out.push(togglesPreviewModules(n));
+      out.push(togglesPreviewModules(n, loopFrame(opts.frame)));
+      opts.seeds?.push(null);
+      continue;
+    }
+    if (opts.modelSteps && isSliderNode(n.type) && !isSkippedMode(n)) {
+      out.push(slidersPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
       continue;
     }
@@ -1045,6 +1080,14 @@ export function collectUpstreamKinds(
       const hidden = staticToggleInternals(n);
       for (const v of Object.keys(staticToggleValues(n))) {
         kinds[v] = "toggle";
+        flagInternal(v, hidden.has(v));
+      }
+      continue;
+    }
+    if (isSliderNode(n.type)) {
+      const hidden = staticSliderInternals(n);
+      for (const v of Object.keys(staticSliderValues(n))) {
+        kinds[v] = "slider";
         flagInternal(v, hidden.has(v));
       }
       continue;
@@ -1243,6 +1286,7 @@ function computeUpstreamProducers(node: LiteNodeLike, chain: LiteNodeLike[]): Re
     if (title) return title;
     if (n.type === MODEL_INFO_NODE) return "Model Info";
     if (n.type === TOGGLES_NODE) return "Toggles";
+    if (isSliderNode(n.type)) return n.type === SLIDER_NODE ? "Slider" : "Slider 2D";
     return n.type === "WP_ContextInjector" ? "Context Injector" : "Context Loop";
   };
 
@@ -1326,6 +1370,12 @@ function computeUpstreamProducers(node: LiteNodeLike, chain: LiteNodeLike[]): Re
     if (n.type === TOGGLES_NODE) {
       const hidden = staticToggleInternals(n);
       for (const v of Object.keys(staticToggleValues(n))) write(v, { kind: "toggle", nodeId, nodeLabel, internal: hidden.has(v) });
+      continue;
+    }
+
+    if (isSliderNode(n.type)) {
+      const hidden = staticSliderInternals(n);
+      for (const v of Object.keys(staticSliderValues(n))) write(v, { kind: "slider", nodeId, nodeLabel, internal: hidden.has(v) });
       continue;
     }
 
@@ -1451,7 +1501,9 @@ function computeUpstreamProducers(node: LiteNodeLike, chain: LiteNodeLike[]): Re
 const MAX_REF_DEPTH = 8;
 
 interface MinimalWildcard {
-  options?: Array<{ value?: string; weight?: number }>;
+  options?: Array<{ value?: string; weight?: number; id?: string; is_null?: boolean }>;
+  /** The module's name, for a ref shown as the editor shows it (`@Hat`). */
+  name?: string;
   var_binding?: string;
   tag_groups?: Record<string, string[]>;
   tag_group_kinds?: Record<string, string>;
@@ -1532,6 +1584,7 @@ function chainParts(chain: LiteNodeLike[]): unknown[] {
       parts.push(JSON.stringify(staticModelValues(n)), [...internalModelVars(n)].join(","));
     }
     if (n.type === TOGGLES_NODE) parts.push(widgetValue(n, "wp_toggles"));
+    if (isSliderNode(n.type)) parts.push(widgetValue(n, "wp_sliders"));
     // Wiring the Loop's `values` input adds `$<name>_value` without
     // touching a widget, so the link has to key the memo too.
     if (n.type === "WP_ContextLoop") parts.push(loopValuesWired(n));
@@ -1595,7 +1648,7 @@ function resolveChainStatic(
     const v = parseNodeWidget<ContextWidgetValue>(n, "wp_modules", { version: 1, modules: [] });
     for (const m of v.modules) {
       if (m.type !== "wildcard" || !m.payload) continue;
-      catalog.set(m.id, m.payload as MinimalWildcard);
+      catalog.set(m.id, { ...(m.payload as MinimalWildcard), name: m.meta?.name });
     }
   }
 
@@ -1684,13 +1737,29 @@ function resolveChainStatic(
     }
     if (n.type === TOGGLES_NODE) {
       const hidden = staticToggleInternals(n);
-      const cfg = nodeTogglesConfig(n);
+      const cfg = nodeTogglesConfig(n, loopFrame(view?.frame));
       // What `$name.bool` reads: the switch, not the Value it writes
       // (engine `toggles.BOOLS_KEY`, carried on across nodes). Set first, as
       // the node does, so a toggle's own value can read another's switch.
       ctx[TOGGLE_BOOLS_KEY] = JSON.stringify({ ...readToggleBools(ctx), ...toggleBools(cfg) });
       for (const [k, v] of Object.entries(resolveToggleTexts(cfg, ctx, catalog))) {
         ctx[k] = v;
+        if (hidden.has(k)) internalKeys.add(k);
+        else internalKeys.delete(k);
+      }
+      continue;
+    }
+    if (isSliderNode(n.type)) {
+      const cfg = nodeSlidersConfig(n, loopFrame(view?.frame));
+      const hidden = staticSliderInternals(n);
+      // What `$name.num` reads: the number, not the text or word written
+      // (engine `sliders.NUMS_KEY`, carried on across nodes). Set first, as
+      // the node does, so a slider's own text can read its number.
+      ctx[SLIDER_NUMS_KEY] = JSON.stringify({ ...readSliderNums(ctx), ...sliderNums(cfg) });
+      const values = resolveSliders(cfg);
+      const base = { ...ctx, ...values };
+      for (const [k, v] of Object.entries(values)) {
+        ctx[k] = hasTemplateSyntax(v) ? expandValue(v, base, catalog, 0) : v;
         if (hidden.has(k)) internalKeys.add(k);
         else internalKeys.delete(k);
       }
@@ -1762,6 +1831,12 @@ function resolveChainStatic(
   return ctx;
 }
 
+/** A loop frame for the per-frame Toggles / Slider values: `null` (Base)
+ *  without one, or for the `-1` "every module at its base state" view. */
+function loopFrame(frame: number | null | undefined): number | null {
+  return typeof frame === "number" && frame >= 0 ? frame : null;
+}
+
 /** `m` as loop frame `frame` runs it: the frame's instance patch laid
  *  over, and `enabled` the frame's own state. */
 function frameModule<M extends ContextWidgetValue["modules"][number]>(m: M, frame: number): M {
@@ -1801,6 +1876,20 @@ function chainLoopCount(chain: LiteNodeLike[]): number | null {
     if (n.type !== "WP_ContextLoop" || isSkippedMode(n)) continue;
     const raw = widgetNumber(n, "count");
     return Number.isFinite(raw) && raw >= 1 ? Math.min(Math.floor(raw), MAX_COVERAGE_FRAMES) : 1;
+  }
+  return null;
+}
+
+/**
+ * The `seed` widget of the Context Loop upstream of `node` in its context
+ * chain (WP Seeds' "Base seed from Loop" preview), or null with no Loop. A
+ * wired seed reads the widget's last value: the run uses the wire.
+ */
+export function upstreamLoopSeed(rootGraph: LiteGraphLike, node: LiteNodeLike): number | null {
+  for (const n of upstreamChain(rootGraph, node)) {
+    if (n.type !== "WP_ContextLoop" || isSkippedMode(n)) continue;
+    const raw = widgetNumber(n, "seed");
+    return Number.isFinite(raw) && raw >= 0 ? raw : 0;
   }
   return null;
 }
@@ -1896,6 +1985,41 @@ export function collectUpstreamVariablesAnyFrame(rootGraph: LiteGraphLike, node:
   const base = collectUpstreamVariables(rootGraph, node);
   if (!loop) return base;
   return [...new Set([...base, ...loop.anyFrame])];
+}
+
+/** A ref as the engine's tokenizer reads it (`_REF_RE`): uuid, `#name`. */
+const MATCH_REF_RE = /@\{([0-9a-f]{8})(?:#([^#:}@{!]*))?(?::((?:[^}!]|!(?!null\}))*))?(?:!([^}]*))?\}/g;
+
+/** `value` as the editor shows it: each `@{uuid}` ref as `@Name` (engine
+ *  `_editor_text`). */
+function editorText(value: string, catalog: Map<string, MinimalWildcard>): string {
+  return value.replace(MATCH_REF_RE, (_m, id: string, cached?: string) =>
+    `@${String(catalog.get(id)?.name || cached || id).trim()}`);
+}
+
+/** The option "Match variable" takes for `wanted` (engine
+ *  `_match_variable_option`): stored text, then editor text, then one level
+ *  deep through an option that is a lone ref, whose matching inner option's
+ *  text (`inner`) is what the row then writes. */
+function matchOption<O extends { value?: string; is_null?: boolean }>(
+  pool: O[], wanted: string, catalog: Map<string, MinimalWildcard>,
+): { option: O; inner?: string } | undefined {
+  const live = pool.filter((o) => !o.is_null && o.value != null);
+  const same = (t: string): boolean => t.trim().toLowerCase() === wanted;
+  const direct = live.find((o) => same(String(o.value)))
+    ?? live.find((o) => String(o.value).includes("@{") && same(editorText(String(o.value), catalog)));
+  if (direct) return { option: direct };
+  for (const o of live) {
+    const lone = new RegExp(`^${MATCH_REF_RE.source}$`).exec(String(o.value).trim());
+    const inner = lone ? catalog.get(lone[1] ?? "")?.options ?? [] : [];
+    for (const i of inner) {
+      if (i.value == null || i.is_null) continue;
+      if (same(i.value) || (i.value.includes("@{") && same(editorText(i.value, catalog)))) {
+        return { option: o, inner: i.value };
+      }
+    }
+  }
+  return undefined;
 }
 
 function writeBindings(
@@ -2008,6 +2132,7 @@ function writeBindings(
           ? inst.match_variable.replace(/^\$/, "").trim()
           : "";
         let chosen = options[0];
+        let deepText: string | undefined;
         if (matchVar) {
           const raw = ctx[matchVar];
           const wanted = typeof raw === "string" ? raw.trim().toLowerCase() : "";
@@ -2017,13 +2142,13 @@ function writeBindings(
           const pool = options.filter((o) =>
             isEnabled(o as unknown as WildcardOption, poolInst),
           );
-          chosen = (wanted
-            ? pool.find((o) => !o.is_null && String(o.value ?? "").trim().toLowerCase() === wanted)
-            : undefined)
+          const hit = wanted ? matchOption(pool, wanted, catalog) : undefined;
+          deepText = hit?.inner;
+          chosen = hit?.option
             ?? pool.find((o) => !o.is_null && (o as { fallback?: boolean }).fallback === true)
             ?? pool[0] ?? options[0];
         }
-        ctx[binding] = expandValue(String(chosen.value ?? ""), ctx, catalog, 0);
+        ctx[binding] = expandValue(deepText ?? String(chosen.value ?? ""), ctx, catalog, 0);
       } else {
         // SP2a multi-pick: the static resolver isn't seed-faithful (the engine
         // rolls N at random), so show a representative join of the first N
@@ -2134,11 +2259,24 @@ function matchDerivationCondition(
   if (op === "not_equals") return actual !== value;
   if (op === "contains") return actual.includes(value);
   if (op === "not_contains") return !actual.includes(value);
+  if (op === "is_above" || op === "is_below") {
+    // Mirrors engine derivation_handler: a non-number side is false.
+    const a = asNumber(actual);
+    const b = asNumber(value);
+    if (a === null || b === null) return false;
+    return op === "is_above" ? a > b : a < b;
+  }
   if (op === "matches" || op === "not_matches") {
     // A broken pattern fires neither (mirrors engine derivation_handler).
     try { return new RegExp(value).test(actual) === (op === "matches"); } catch { return false; }
   }
   return false;
+}
+
+/** A plain decimal number (engine `_NUMBER_RE`), else null. */
+const NUMBER_RE = /^\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)\s*$/;
+function asNumber(text: string): number | null {
+  return NUMBER_RE.test(text) ? Number(text) : null;
 }
 
 function applyDerivationAction(
@@ -2180,8 +2318,22 @@ function expandValue(
     if (piece.kind === "text") return piece.text;
     if (piece.kind === "pick") return piece.raw;
     if (piece.kind === "var") return expandVar(piece.raw, ctx, catalog);
+    if (piece.kind === "math") return expandMath(piece, ctx, catalog, depth);
     return expandRef(piece.raw, piece.uuid, ctx, catalog, depth);
   }).join("");
+}
+
+/** A `{= … }` block worked out as the engine does (`workOutMath`); a
+ *  block with a pick inside is kept as written (no rng here). */
+function expandMath(
+  piece: { raw: string; expr: string },
+  ctx: Record<string, ResolvedValue>,
+  catalog: Map<string, MinimalWildcard>,
+  depth: number,
+): string {
+  return workOutMath(piece.expr, (p) =>
+    p.kind === "var" ? expandVar(p.raw, ctx, catalog) : expandRef(p.raw, p.uuid, ctx, catalog, depth),
+  ) ?? piece.raw;
 }
 
 /** Whether a toggle value needs resolving (mirror of the node's
@@ -2240,6 +2392,31 @@ export function readToggleBools(ctx: Record<string, ResolvedValue>): Record<stri
   }
 }
 
+/** The slider numbers carried in a static ctx (`SLIDER_NUMS_KEY`), what
+ *  `$name.num` reads; {} when no Slider node is upstream. */
+export function readSliderNums(ctx: Record<string, ResolvedValue>): Record<string, string> {
+  const raw = ctx[SLIDER_NUMS_KEY];
+  if (typeof raw !== "string") return {};
+  try {
+    const t: unknown = JSON.parse(raw);
+    if (!t || typeof t !== "object" || Array.isArray(t)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(t)) if (typeof v === "string" && v) out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+/** `$name.num`: the slider's number, else the variable's own value when it
+ *  already is a number, else null (mirror of `sliders.lookup_num`). */
+export function numOf(ctx: Record<string, ResolvedValue>, name: string, own: string | undefined): string | null {
+  const got = readSliderNums(ctx)[name];
+  if (got) return got;
+  const text = (own ?? "").trim();
+  return text && Number.isFinite(Number(text)) ? text : null;
+}
+
 /** A `$var` read (+ optional `.K` / `.AXIS` accessor) with its ctx value;
  *  an unknown name (accessor included) stays as written. ctx values are
  *  strings in this static resolver, so applyVarAccessor treats `$s.0` as
@@ -2262,6 +2439,9 @@ function expandVar(
   // `$name.neg` reads the variable's negatives, which the static preview
   // doesn't track: render nothing rather than a stray accessor.
   if (axis === "neg") return "";
+  // `$name.prev` reads the previous loop frame, which a static preview of one
+  // frame has none of: the first frame reads it as empty too.
+  if (axis === "prev") return "";
   // `$name.bool` reads a toggle's on/off: a toggle with a value holds the
   // value while on and nothing while off.
   if (axis === "bool") {
@@ -2270,6 +2450,8 @@ function expandVar(
     const v = base.trim().toLowerCase();
     return v === "true" || v === "false" ? v : v ? "true" : "false";
   }
+  // `$name.num` reads a slider's number whatever the variable holds.
+  if (axis === "num") return numOf(ctx, name, base) ?? full;
   const tag = previewAxisTag(catalog, name, axis);
   return tag ?? full;
 }
@@ -2541,6 +2723,8 @@ function downstreamStep(
   }
   const target = graph.getNodeById(link.target_id);
   if (!target) return null;
+  // Into a level dot: the target is driven by this node, not fed by it.
+  if (isControlInput(target.inputs?.[link.target_slot]?.name)) return null;
   if (isSubgraphNode(target)) {
     // Step into subgraph — find SubgraphInputNode slot matching the input
     // slot's name and follow its first inner link.
@@ -2581,6 +2765,31 @@ export function collectDownstreamContextNodes(
 ): LiteNodeLike[] {
   return downstreamReach(rootGraph, node)
     .filter((n) => n.type === "WP_Context" && !isSkippedMode(n));
+}
+
+/**
+ * Variables a DOWNSTREAM WP_Context keeps across loop frames (a derivation
+ * action with "Keep across frames", schema v15). Feeds the conflict
+ * scanner's `keep_set_later`: each node runs every frame before the next
+ * node starts, so a node above never sees what a node below keeps.
+ */
+export function collectDownstreamKeptVars(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+): string[] {
+  const out = new Set<string>();
+  for (const n of collectDownstreamContextNodes(rootGraph, node)) {
+    const v = parseCached<ContextWidgetValue>(
+      widgetValue(n, "wp_modules"),
+      { version: 1, modules: [] },
+    );
+    const bundleEnabled = buildBundleEnabledMap(v.bundles);
+    for (const m of v.modules) {
+      if (m.type !== "derivation" || !isModuleEffectivelyEnabled(m, bundleEnabled)) continue;
+      for (const name of keptTargets(m.payload)) out.add(name);
+    }
+  }
+  return [...out].sort();
 }
 
 /**
@@ -2650,7 +2859,7 @@ export function findWildcardHomesElsewhere(
  *  (`extension/canvas-facts.ts`). */
 export interface CanvasVar {
   name: string;
-  source: "injector" | "loop" | "model" | "toggle";
+  source: "injector" | "loop" | "model" | "toggle" | "slider";
   about: string;
 }
 
@@ -2694,6 +2903,9 @@ export function collectCanvasVars(rootGraph: LiteGraphLike): CanvasVar[] {
       for (const v of MODEL_VARS) add(v, "model", "");
     } else if (n.type === TOGGLES_NODE) {
       for (const [v, val] of Object.entries(staticToggleValues(n))) add(v, "toggle", `toggle, now ${val || "nothing picked"}`);
+    } else if (isSliderNode(n.type)) {
+      const nums = sliderNums(nodeSlidersConfig(n));
+      for (const v of Object.keys(staticSliderValues(n))) add(v, "slider", `slider, now ${nums[v] ?? ""}; $${v}.num reads the number`);
     }
   }
   return out.slice(0, 40);

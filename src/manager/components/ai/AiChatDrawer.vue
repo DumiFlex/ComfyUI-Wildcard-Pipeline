@@ -29,14 +29,15 @@ import Textarea from "@/kit/Textarea.vue";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { isNavigationFailure, useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 import Button from "@/kit/Button.vue";
+import ConfirmModal from "@/kit/ConfirmModal.vue";
 import ImageGrid from "@/kit/ImageGrid.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import Chip from "@/kit/Chip.vue";
 import Drawer from "@/kit/Drawer.vue";
 import ListRow from "@/kit/ListRow.vue";
-import Select, { type SelectOption } from "@/kit/Select.vue";
-import { api } from "../../api/client";
 import AiMessage from "./AiMessage.vue";
+import AiModelPicker from "./AiModelPicker.vue";
+import AiUsage from "./AiUsage.vue";
 import AiAsk from "./AiAsk.vue";
 import { copyText } from "@/kit/clipboard";
 import { plainText } from "../../utils/chat-markdown";
@@ -49,9 +50,11 @@ import AiCardPreview from "./AiCardPreview.vue";
 import AiPointer from "./AiPointer.vue";
 import AiChatList from "./AiChatList.vue";
 import AiWorking from "./AiWorking.vue";
+import AiActivity from "./AiActivity.vue";
+import { useSmoothText } from "../../composables/useSmoothText";
 import ChatCompletions from "./ChatCompletions.vue";
 import ChatInputMarks from "./ChatInputMarks.vue";
-import { tookLabel } from "../../utils/chat-took";
+import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-took";
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
@@ -59,9 +62,6 @@ import { useBundleStore } from "../../stores/bundleStore";
 import type { AiPhase } from "../../api/ai-progress";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
 import { clearPointer, EDIT_ROUTES } from "../../composables/useAiActions";
-import { useAiConfig } from "../../composables/useAiConfig";
-import { isThinking, thinkingChoices } from "../../utils/ai-thinking";
-import { useAiThinking } from "../../composables/useAiThinking";
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
@@ -89,7 +89,6 @@ async function openTest(card: TestCard): Promise<void> {
   const out = await chat.openTest(card);
   if (out.startsWith("couldn't")) testError.value = `Couldn't open it: ${out.slice(10)}`;
 }
-const { config, save: saveConfig } = useAiConfig();
 const route = useRoute();
 const router = useRouter();
 const scroller = ref<HTMLElement | null>(null);
@@ -154,59 +153,8 @@ function deleteCount(p: AiChatProposal): number {
 }
 const size = useAiChatWidth();
 
-const modelLabel = computed(() => config.value?.model ?? "");
-const isLocal = computed(() => {
-  const c = config.value;
-  return c ? c.local ?? c.presets[c.provider].local : true;
-});
-
-/* ── Model picker ── */
-
-/** Names that look like embedding models: they can't chat. */
-const EMBED_NAME = /embed|bge|minilm|e5-|gte-|nomic|arctic/i;
-const models = ref<string[]>([]);
 /** A line under the header after the model changed (or failed to). */
 const modelNote = ref("");
-const modelOptions = computed<SelectOption[]>(() => {
-  const names = models.value.filter((m) => !EMBED_NAME.test(m));
-  const cur = modelLabel.value;
-  if (cur && !names.includes(cur)) names.unshift(cur);
-  const dot = isLocal.value ? "var(--wp-success)" : "var(--wp-warn)";
-  return names.map((m) => ({ value: m, label: m, dot }));
-});
-
-let modelsSeq = 0;
-async function loadModels(): Promise<void> {
-  const seq = ++modelsSeq;
-  try {
-    const got = (await api.ai.models()).models;
-    if (seq === modelsSeq) models.value = got;
-  } catch {
-    if (seq === modelsSeq) models.value = []; // the picker still shows the current model
-  }
-}
-// Another provider or server (Settings › AI assistant): its own models, not
-// the last one's. Cleared at once so the old list never shows meanwhile.
-watch(() => [config.value?.provider, config.value?.base_url], (now, old) => {
-  // The first load of the settings is not a change (mounting fetched them).
-  if (old[0] === undefined || (now[0] === old[0] && now[1] === old[1])) return;
-  models.value = [];
-  void loadModels();
-});
-
-async function pickModel(v: string | number | null): Promise<void> {
-  if (typeof v !== "string" || !v || v === modelLabel.value || chat.loading.value) return;
-  try {
-    await saveConfig({ model: v });
-    void chat.checkVision();
-    // The provider's cache holds this chat for the old model only.
-    modelNote.value = chat.started.value
-      ? `Now using ${v}. Its next answer reads this chat again from the start, so it may take longer. Start a new chat if it struggles.`
-      : "";
-  } catch (err) {
-    modelNote.value = `Couldn't switch the model: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
 
 watch(() => chat.entries.value.length, () => { modelNote.value = ""; });
 
@@ -221,33 +169,6 @@ function goneNames(entry: ChatAssistantEntry): string[] {
 /* ── What the chat shows (Settings › AI assistant › Chat) ── */
 
 const ui = useUiStore();
-/** The steps above a reply, without the kinds the user hid. */
-function shownSteps(steps: AiChatStep[]): AiChatStep[] {
-  return steps.filter((s) => (s.think ? ui.chatThinking : s.say ? ui.chatNotes : ui.chatSteps));
-}
-
-/* ── Thinking picker (the same setting as Settings › AI › Thinking) ── */
-
-const thinking = computed(() => config.value?.thinking ?? "auto");
-const { info: thinkingInfo, refresh: refreshThinking } = useAiThinking();
-const thinkingOptions = computed<SelectOption[]>(() =>
-  thinkingChoices(thinkingInfo.value, thinking.value, true));
-const thinkingTitle = computed(() => [
-  "Thinking: how much a thinking model reasons before it answers (also in Settings › AI assistant)",
-  thinkingInfo.value?.note ?? "",
-].filter(Boolean).join("\n"));
-// A turn can teach the server something about the model (a refused level,
-// a reply spent thinking): show it once the turn ends.
-watch(() => chat.loading.value, (busy, was) => { if (was && !busy) void refreshThinking(); });
-async function pickThinking(v: string | number | null): Promise<void> {
-  if (!isThinking(v) || v === thinking.value || chat.loading.value) return;
-  try {
-    await saveConfig({ thinking: v });
-    modelNote.value = "";
-  } catch (err) {
-    modelNote.value = `Couldn't change thinking: ${err instanceof Error ? err.message : String(err)}`;
-  }
-}
 
 /* ── Stored chats ── */
 
@@ -258,7 +179,7 @@ async function pickChat(id: string): Promise<void> {
   if (id === chat.chatId.value) return;
   try {
     await chat.load(id);
-    scrollDown();
+    scrollDown(true);
   } catch (err) {
     chat.error.value = `Couldn't open that chat: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -352,10 +273,18 @@ const waitingOnAsk = computed(() => {
   return last?.role === "assistant" && chat.askCalls(last).some((c) => !last.answered?.[c.id]);
 });
 const placeholder = computed(() => chat.editing.value ? "Edit your message…"
-  : waitingOnAsk.value ? "Or answer in your own words…" : "Ask or ask for a change…");
+  : waitingOnAsk.value ? "Or answer in your own words…"
+    : "Ask or ask for a change… Enter sends, Shift+Enter starts a new line.");
 
 /* ── Copy an answer ── */
 const copied = ref<number | null>(null);
+/** The answer whose Delete this turn is being confirmed. */
+const deleting = ref<number | null>(null);
+function confirmDeleteTurn(): void {
+  const i = deleting.value;
+  deleting.value = null;
+  if (i !== null) void chat.deleteTurn(i);
+}
 let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 async function copyAnswer(i: number, text: string, refs?: Record<string, { name: string }>): Promise<void> {
   if (!(await copyText(plainText(text, refs)))) return;
@@ -400,16 +329,25 @@ const liveStatus = computed(() => {
   const l = chat.live.value;
   if (chat.running.value) return `${chat.running.value}…`;
   if (l.status) return `${l.status}…`;
-  if (l.text) return "Writing…";
+  if (l.doing) return `${l.doing}…`;
+  if (l.text) return "Writing the answer…";
   if (l.thinking) return "Thinking…";
+  // llama.cpp says how far it has read the prompt.
+  if (l.progress !== undefined && l.progress < 100) return `Reading the prompt · ${l.progress}%`;
   if (waitedS.value >= WAIT_HINT_S) {
     return "Waiting for the model… nothing back yet: it may be busy with another request, "
       + "loading, or still reading the prompt.";
   }
-  return "Working… it may read a few items first.";
+  // Nothing back yet: the model is reading the prompt (the message, or
+  // what its last calls found).
+  return (l.n ?? 1) > 1 ? "Reading what it found…" : "Reading your message…";
 });
 /** The reasoning as it streams, while Type out replies and Show thinking are on. */
-const liveThought = computed(() => (ui.chatTyping && ui.chatThinking ? chat.live.value.thought ?? "" : ""));
+// The title previews the reasoning's last line; it shows in full only while
+// Type out replies is on.
+const liveThought = useSmoothText(() => (ui.chatThinking ? chat.live.value.thought ?? "" : ""));
+/** The reply as it types out, paced word by word (`useSmoothText`). */
+const liveText = useSmoothText(() => chat.live.value.text);
 
 /** Compact is offered from here; amber from where it happens by itself. */
 const OFFER_COMPACT = 0.5;
@@ -690,6 +628,13 @@ function fixFor(p: AiChatProposal, w: string): AiCardFix | undefined {
   return p.fixes?.find((f) => f.warning === w);
 }
 
+/** A card the user folded, or one that is done with (applied, dismissed,
+ *  replaced) and not unfolded: only its title line and buttons show. */
+function cardFolded(entry: { status: Record<string, string | undefined> }, i: number, p: AiChatProposal): boolean {
+  const done = ["applied", "dismissed", "replaced"].includes(entry.status[p.pid] ?? "");
+  return done !== expanded.value.has(`${key(i, p)}:fold`);
+}
+
 function toggle(i: number, p: AiChatProposal, part = ""): void {
   const k = part ? `${key(i, p)}:${part}` : key(i, p);
   const next = new Set(expanded.value);
@@ -755,14 +700,27 @@ function toEditor(p: AiChatProposal): boolean {
   return p.op.op === "update" && p.op.basis === "editor";
 }
 
-function scrollDown(): void {
+/** Whether the view sits at the bottom: text typing out only follows it
+ *  down from there, so scrolling up to read stays put. */
+const STICK_PX = 48;
+const stuck = ref(true);
+function onScroll(): void {
+  const el = scroller.value;
+  if (el) stuck.value = el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_PX;
+}
+function scrollDown(force = false): void {
+  if (!force && !stuck.value) return;
   void nextTick(() => {
     const el = scroller.value;
     if (el) el.scrollTop = el.scrollHeight;
+    stuck.value = true;
   });
 }
 
-watch(() => [chat.entries.value.length, chat.loading.value, chat.live.value], scrollDown);
+// A new message (yours or the answer) goes to the bottom; what streams in
+// follows only while you are there.
+watch(() => chat.entries.value.length, () => scrollDown(true));
+watch(() => [chat.loading.value, chat.live.value, liveText.value, liveThought.value], () => scrollDown());
 
 /** The kit Drawer asks to close on Escape (from anywhere on the page, as
  *  before). Esc with the card preview open closes only the preview, and a
@@ -776,9 +734,8 @@ function onDrawerOpen(open: boolean): void {
 const root = ref<HTMLElement | null>(null);
 onMounted(() => {
   root.value?.closest(".wp-drawer")?.setAttribute("aria-label", "AI assistant");
-  void loadModels();
   void chat.checkVision();
-  scrollDown();
+  scrollDown(true);
   void nextTick(() => box.value?.focus());
 });
 </script>
@@ -824,39 +781,7 @@ onMounted(() => {
       />
       <header class="wp-ai-chat__head">
         <span class="wp-ai-chat__title"><i class="pi pi-microchip-ai" aria-hidden="true" /> Assistant</span>
-        <span
-          class="wp-ai-chat__model"
-          :data-local="isLocal ? 'true' : 'false'"
-          :title="`${modelLabel} · ${isLocal ? 'runs on your machine' : 'sent to a cloud provider'}`"
-          data-test="ai-chat-model"
-        >
-          <Select
-            :model-value="modelLabel"
-            :options="modelOptions"
-            size="sm"
-            :disabled="chat.loading.value"
-            :aria-label="`Model: ${modelLabel}`"
-            @update:model-value="pickModel"
-          />
-        </span>
-        <span
-          class="wp-ai-chat__think"
-          :title="thinkingTitle"
-          data-test="ai-chat-thinking"
-        >
-          <i class="pi pi-lightbulb" aria-hidden="true" />
-          <Select
-            :model-value="thinking"
-            :options="thinkingOptions"
-            :filterable="false"
-            size="sm"
-            :disabled="chat.loading.value"
-            aria-label="Thinking"
-            @update:model-value="pickThinking"
-          />
-        </span>
         <span class="wp-ai-chat__spacer" />
-        <span class="wp-ai-chat__break" aria-hidden="true" />
         <Button
           variant="ghost"
           size="sm"
@@ -889,7 +814,7 @@ onMounted(() => {
       <div v-if="showList" class="wp-ai-chat__body" data-test="ai-chat-list-view">
         <AiChatList :current="chat.chatId.value" @pick="pickChat" @deleted="onDeleted" />
       </div>
-      <div v-show="!showList" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body">
+      <div v-show="!showList" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body" @scroll.passive="onScroll">
         <div v-if="!chat.started.value" class="wp-ai-chat__empty" data-test="ai-chat-empty">
           <p>Ask about your library, or ask for a change. The assistant reads what you have and proposes changes as cards; nothing is saved until you press Apply.</p>
           <ListRow
@@ -902,7 +827,7 @@ onMounted(() => {
         </div>
 
         <template v-for="(entry, i) in chat.entries.value" :key="i">
-          <div v-if="entry.role === 'user'" class="wp-ai-chat__user" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined">
+          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__user', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined">
             <ImageGrid
               v-if="entry.images?.length"
               class="wp-ai-chat__pics"
@@ -953,26 +878,14 @@ onMounted(() => {
             >
               <i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ rescued(i) }} tool call{{ rescued(i) === 1 ? "" : "s" }} written as text
             </p>
-            <ul v-if="shownSteps(entry.result.steps).length" class="wp-ai-chat__steps" data-test="ai-chat-steps">
-              <template v-for="(s, j) in shownSteps(entry.result.steps)" :key="j">
-                <li v-if="s.think" class="wp-ai-chat__said wp-ai-chat__thought" data-test="ai-chat-thought">
-                  <details>
-                    <summary>Thinking</summary>
-                    <p class="wp-ai-chat__thought-text">{{ s.note }}</p>
-                  </details>
-                </li>
-                <li v-else-if="s.say" v-show="s.note !== entry.result.message" class="wp-ai-chat__said" data-test="ai-chat-said">
-                  <details>
-                    <summary>Working note</summary>
-                    <AiMessage :text="s.note" :refs="entry.result.refs" />
-                  </details>
-                </li>
-                <li v-else :data-ok="s.ok ? 'true' : 'false'">
-                  <i :class="['pi', s.ok ? 'pi-check' : 'pi-exclamation-circle']" aria-hidden="true" />
-                  {{ s.note }}
-                </li>
-              </template>
-            </ul>
+            <AiActivity
+              v-if="entry.result.steps.length"
+              :steps="entry.result.steps"
+              :said="entry.result.message"
+              :refs="entry.result.refs"
+              :elapsed-ms="entry.result.elapsed_ms"
+              data-test="ai-chat-steps"
+            />
             <AiTestCard
               v-for="(card, j) in testCards(entry.result.steps)"
               :key="`t${j}`"
@@ -995,7 +908,7 @@ onMounted(() => {
               @answer="(a) => chat.answerAsk(c.id, a)"
             />
             <div
-              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms)"
+              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
               class="wp-ai-chat__msg-tools"
             >
               <Button
@@ -1013,16 +926,65 @@ onMounted(() => {
                 size="sm"
                 icon="pi-refresh"
                 :disabled="!!chat.retryBlocked()"
-                :title="chat.retryBlocked() || 'Ask the same message again for a new answer'"
+                aria-label="Try again"
+                :title="chat.retryBlocked() || undefined"
+                :hint="chat.retryBlocked() || 'Try again: ask the same message again for a new answer'"
                 data-test="ai-chat-retry"
                 @click="retry"
-              >Try again</Button>
-              <span
-                v-if="tookLabel(entry.result.elapsed_ms)"
-                class="wp-ai-chat__took"
-                title="How long this answer took (time waiting on you left out)"
-                data-test="ai-chat-took"
-              ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
+              />
+              <template v-if="entry.result.at">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-up"
+                  :pressed="entry.rating === 'up'"
+                  aria-label="Good answer"
+                  hint="Good answer (kept with this chat)"
+                  data-test="ai-chat-rate-up"
+                  @click="chat.rate(i, 'up')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-down"
+                  :pressed="entry.rating === 'down'"
+                  aria-label="Bad answer"
+                  hint="Bad answer (kept with this chat)"
+                  data-test="ai-chat-rate-down"
+                  @click="chat.rate(i, 'down')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-trash"
+                  :disabled="!!chat.deleteBlocked(i)"
+                  aria-label="Delete this turn"
+                  :hint="chat.deleteBlocked(i) || 'Delete this turn'"
+                  data-test="ai-chat-delete-turn"
+                  @click="deleting = i"
+                />
+              </template>
+              <span class="wp-ai-chat__meta">
+                <span
+                  v-if="tookLabel(entry.result.elapsed_ms)"
+                  class="wp-ai-chat__took"
+                  title="How long this answer took (time waiting on you left out)"
+                  data-test="ai-chat-took"
+                ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
+                <AiUsage
+                  v-if="spentLabel(entry.result.spent)"
+                  :spent="entry.result.spent"
+                  :elapsed-ms="entry.result.elapsed_ms"
+                  :context="entry.result.context"
+                />
+                <time
+                  v-if="entry.result.at"
+                  class="wp-ai-chat__took"
+                  :datetime="entry.result.at"
+                  :title="fullTime(entry.result.at)"
+                  data-test="ai-chat-at"
+                >{{ shortTime(entry.result.at) }}</time>
+              </span>
             </div>
 
             <article
@@ -1081,7 +1043,18 @@ onMounted(() => {
                   data-test="ai-chat-zoom"
                   @click="zoom = { i, pid: p.pid }"
                 />
+                <Button
+                  v-if="!groupFor(entry, p)"
+                  variant="ghost"
+                  size="sm"
+                  :icon="cardFolded(entry, i, p) ? 'pi-chevron-down' : 'pi-chevron-up'"
+                  :aria-label="cardFolded(entry, i, p) ? 'Show the card' : 'Fold the card'"
+                  :aria-expanded="!cardFolded(entry, i, p)"
+                  data-test="ai-chat-fold"
+                  @click="toggle(i, p, 'fold')"
+                />
               </div>
+              <template v-if="groupFor(entry, p) || !cardFolded(entry, i, p)">
               <dl v-if="cardMeta(p)" class="wp-ai-chat__meta" data-test="ai-chat-card-meta">
                 <template v-if="cardMeta(p)!.variable">
                   <dt>Variable</dt><dd><code>${{ cardMeta(p)!.variable }}</code></dd>
@@ -1190,6 +1163,7 @@ onMounted(() => {
                   <Button variant="outline" size="sm" icon="pi-wrench" class="wp-ai-chat__fix" data-test="ai-chat-fix-all" @click="chat.fixAll(entry, p)">Fix all {{ p.fixes!.length }}</Button>
                 </li>
               </ul>
+              </template>
               <Banner v-if="entry.errors[p.pid]" tone="danger" size="sm" class="wp-ai-chat__error">{{ entry.errors[p.pid] }}</Banner>
               <div v-if="groupFor(entry, p)" class="wp-ai-chat__actions">
                 <Button
@@ -1282,21 +1256,15 @@ onMounted(() => {
         </template>
 
         <div v-if="chat.loading.value && !chat.asking.value.size" class="wp-ai-chat__reply wp-ai-chat__live" data-test="ai-chat-live">
-          <ul v-if="shownSteps(chat.live.value.steps).length || liveThought" class="wp-ai-chat__steps">
-            <template v-for="(s, j) in shownSteps(chat.live.value.steps)" :key="j">
-              <li v-if="s.think" class="wp-ai-chat__said wp-ai-chat__thought"><details><summary>Thinking</summary><p class="wp-ai-chat__thought-text">{{ s.note }}</p></details></li>
-              <li v-else-if="s.say" class="wp-ai-chat__said"><details><summary>Working note</summary><AiMessage :text="s.note" /></details></li>
-              <li v-else :data-ok="s.ok ? 'true' : 'false'">
-                <i :class="['pi', s.ok ? 'pi-check' : 'pi-exclamation-circle']" aria-hidden="true" />
-                {{ s.note }}
-              </li>
-            </template>
-            <li v-if="liveThought" class="wp-ai-chat__said wp-ai-chat__thought" data-test="ai-chat-live-thought">
-              <details open><summary>Thinking</summary><p class="wp-ai-chat__thought-text">{{ liveThought }}</p></details>
-            </li>
-          </ul>
-          <AiMessage v-if="chat.live.value.text" :text="chat.live.value.text" live />
-          <AiWorking class="wp-ai-chat__status" :text="liveStatus" :phase="livePhase" :size="22" data-test="ai-chat-loading" />
+          <AiActivity
+            :steps="chat.live.value.steps"
+            running
+            :thinking="chat.live.value.thinking"
+            :thought="liveThought"
+            :typing="ui.chatTyping"
+          />
+          <AiMessage v-if="liveText" :text="liveText" live />
+          <AiWorking class="wp-ai-chat__status" :text="liveStatus" :phase="livePhase" :exact="!!(chat.running.value || chat.live.value.doing)" :size="22" data-test="ai-chat-loading" />
         </div>
       </div>
 
@@ -1339,29 +1307,23 @@ onMounted(() => {
         <ChatCompletions :target="box" />
         <input ref="picker" type="file" accept="image/*" multiple hidden aria-label="Attach images" data-test="ai-chat-file" @change="onPick" />
         <div class="wp-ai-chat__controls">
-          <span v-if="meter && chat.started.value" class="wp-ai-chat__meter" :data-high="meter.high || undefined" :title="meter.why" data-test="ai-chat-meter">
-            <span
-              class="wp-ai-chat__meter-bar"
-              role="meter"
-              aria-label="Context used"
-              :aria-valuenow="Math.round(meter.ratio * 100)"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              :aria-valuetext="meter.label"
-            ><span :style="{ width: `${Math.max(2, meter.ratio * 100)}%` }" /></span>
-            <span class="wp-ai-chat__meter-label">{{ meter.label }}</span>
-            <Button
-              v-if="meter.offer && !chat.loading.value"
-              variant="link"
-              size="sm"
-              class="wp-ai-chat__compact"
-              :disabled="chat.compacting.value"
-              data-test="ai-chat-compact"
-              hint="Summarise the older messages now to make room"
-              @click="compact"
-            >{{ chat.compacting.value ? "Summarising…" : "Compact" }}</Button>
-          </span>
-          <span v-else class="wp-ai-chat__hint">Enter sends, Shift+Enter starts a new line. Changes wait for your Apply.</span>
+          <AiModelPicker
+            class="wp-ai-chat__model"
+            :busy="chat.loading.value"
+            :started="chat.started.value"
+            @note="(t: string) => (modelNote = t)"
+            @model="() => void chat.checkVision()"
+          />
+          <AiUsage
+            v-if="meter && chat.started.value"
+            variant="ring"
+            :context="chat.context.value"
+            :high="meter.high"
+            :offer="meter.offer && !chat.loading.value"
+            :compacting="chat.compacting.value"
+            @compact="compact"
+          />
+          <span class="wp-ai-chat__spacer" />
           <Button
             variant="ghost"
             icon="pi-image"
@@ -1398,6 +1360,15 @@ onMounted(() => {
         @open-test="zoomTest && openTest(zoomTest); zoomTest = null"
       />
     </div>
+    <ConfirmModal
+      :open="deleting !== null"
+      title="Delete this turn?"
+      body="Your message and this answer go from the chat, for you and for the assistant. Changes you applied from it stay. This can't be undone."
+      confirm-label="Delete"
+      tone="danger"
+      @confirm="confirmDeleteTurn"
+      @cancel="deleting = null"
+    />
   </Drawer>
 </template>
 
@@ -1432,27 +1403,14 @@ onMounted(() => {
   display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   padding: 10px 12px; border-bottom: 1px solid var(--wp-border);
 }
-/* One row when it all fits. Narrower, two planned rows instead of a loose
-   wrap: the title and the buttons on top, the model and thinking pickers
-   sharing the second row (the model takes what is left). */
-.wp-ai-chat__break { display: none; }
 .wp-ai-chat__title { font-weight: 600; color: var(--wp-accent-text); display: inline-flex; gap: 6px; align-items: center; }
-/* The picker keeps room to read and click; on a narrow drawer the buttons
-   drop their words first. */
-.wp-ai-chat__model { min-width: 150px; flex: 1 1 160px; max-width: 260px; }
+/* The header is the title and its buttons, which drop their words on a
+   narrow drawer. The model chip sits in the composer, by Send. */
 @container wp-ai-chat (max-width: 440px) {
   .wp-ai-chat__btn-label { display: none; }
 }
-.wp-ai-chat__model :deep(.wp-select) { width: 100%; }
-.wp-ai-chat__model :deep(button) { font-family: var(--wp-font-mono, monospace); font-size: 11px; }
-.wp-ai-chat__think { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--wp-text-muted); }
-.wp-ai-chat__think :deep(.wp-select) { width: 92px; }
-.wp-ai-chat__think :deep(button) { font-size: 11px; }
-@container wp-ai-chat (max-width: 599px) {
-  .wp-ai-chat__break { display: block; order: 9; flex: 0 0 100%; height: 0; }
-  .wp-ai-chat__model { order: 10; flex: 1 1 0; max-width: none; min-width: 0; }
-  .wp-ai-chat__think { order: 11; }
-}
+/* The chip shortens its model name first, so Send never moves. */
+.wp-ai-chat__model { min-width: 0; flex: 0 1 auto; }
 .wp-ai-chat__model-note { margin: 6px 12px; }
 .wp-ai-chat__spacer { flex: 1; }
 .wp-ai-chat__meta {
@@ -1520,15 +1478,6 @@ onMounted(() => {
   border: 1px solid var(--wp-border); box-shadow: var(--wp-shadow-sm);
 }
 .wp-ai-chat__reply { display: flex; flex-direction: column; gap: 8px; }
-.wp-ai-chat__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.wp-ai-chat__steps li { font-size: 11px; color: var(--wp-text-dim); display: flex; gap: 6px; align-items: baseline; overflow-wrap: anywhere; }
-.wp-ai-chat__steps li[data-ok="false"] { color: var(--wp-warn); }
-.wp-ai-chat__steps .pi { font-size: 10px; }
-/* Text the model wrote before acting: a normal-size paragraph between the steps. */
-.wp-ai-chat__steps li.wp-ai-chat__said { display: block; font-size: 12px; color: var(--wp-text-muted); margin: 2px 0; }
-.wp-ai-chat__said summary { cursor: pointer; font-style: italic; }
-.wp-ai-chat__said details[open] { border-left: 2px solid var(--wp-border); padding-left: 8px; }
-.wp-ai-chat__thought-text { white-space: pre-wrap; margin: 4px 0 0; max-height: 320px; overflow-y: auto; }
 .wp-ai-chat__card {
   border: 1px solid color-mix(in oklab, var(--wp-accent-500) 35%, var(--wp-border));
   border-radius: min(8px, var(--wp-radius-cap, 999px)); padding: 10px; display: flex; flex-direction: column; gap: 6px;
@@ -1548,8 +1497,11 @@ onMounted(() => {
 .wp-ai-chat__edit { position: absolute; left: -28px; bottom: 2px; opacity: 0.5; }
 .wp-ai-chat__user:hover .wp-ai-chat__edit, .wp-ai-chat__edit:focus-visible { opacity: 1; }
 .wp-ai-chat__editing { margin: 0 0 4px; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 8px; }
-.wp-ai-chat__msg-tools { display: flex; align-items: center; gap: 4px; margin-top: -4px; }
-.wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); }
+.wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: -4px; }
+.wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); white-space: nowrap; }
+/* Actions on the left; how long, tokens and when at the right end. */
+.wp-ai-chat__meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.wp-ai-chat__meta .wp-ai-chat__took { margin-left: 0; }
 .wp-ai-chat__took .pi { font-size: 10px; }
 .wp-ai-chat__card-summary { font-size: 12px; color: var(--wp-text-muted); }
 .wp-ai-chat__card-parts { margin: 0; font-size: 11.5px; color: var(--wp-text-muted); }
@@ -1591,8 +1543,7 @@ onMounted(() => {
 .wp-ai-chat__status { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 6px; align-items: center; }
 .wp-ai-chat__foot { border-top: 1px solid var(--wp-border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .wp-ai-chat__input { width: 100%; resize: vertical; font-size: 13px; max-height: 40vh; }
-.wp-ai-chat__controls { display: flex; align-items: center; gap: 10px; }
-.wp-ai-chat__hint { flex: 1; font-size: 11px; color: var(--wp-text-dim); }
+.wp-ai-chat__controls { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wp-ai-chat__error { margin: 0; }
 .wp-ai-chat__drop {
   position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 8px;
@@ -1616,19 +1567,6 @@ onMounted(() => {
 .wp-ai-chat__vision-note { font-size: 11px; color: var(--wp-text-dim); flex: 1; min-width: 120px; }
 .wp-ai-chat__image-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
 .wp-ai-chat__live :deep(.wp-ai-msg) { opacity: 0.92; }
-.wp-ai-chat__meter {
-  flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px;
-  font-size: 11px; color: var(--wp-text-dim);
-}
-.wp-ai-chat__meter-bar {
-  flex: 0 0 72px; height: 5px; border-radius: min(3px, var(--wp-radius-cap, 999px)); overflow: hidden; background: var(--wp-bg-2);
-  border: 1px solid var(--wp-border);
-}
-.wp-ai-chat__meter-bar > span { display: block; height: 100%; background: var(--wp-accent-500); transition: width 200ms; }
-.wp-ai-chat__meter[data-high] .wp-ai-chat__meter-bar > span { background: var(--wp-warn); }
-.wp-ai-chat__meter[data-high] .wp-ai-chat__meter-label { color: var(--wp-warn); }
-.wp-ai-chat__meter-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wp-ai-chat .wp-ai-chat__compact { font-size: 11px; }
 </style>
 
 <style>

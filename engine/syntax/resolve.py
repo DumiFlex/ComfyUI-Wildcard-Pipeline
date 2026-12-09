@@ -43,6 +43,7 @@ def _resolve_tokens(
     ctx: ResolveContext,
     depth: int,
     visited: tuple[str, ...],
+    var_hook: Any = None,
 ) -> str:
     parts: list[str] = []
     empty_refs: list[int] = []
@@ -63,7 +64,8 @@ def _resolve_tokens(
         elif tok.kind == TokenKind.ESCAPE:
             parts.append(tok.meta.get("literal", ""))
         elif tok.kind == TokenKind.VAR:
-            parts.append(_resolve_var(tok, ctx))
+            value = _resolve_var(tok, ctx)
+            parts.append(var_hook(tok, value) if var_hook is not None else value)
         elif tok.kind == TokenKind.REF:
             with site(i):
                 resolved = _resolve_ref(tok, ctx, depth, visited)
@@ -76,6 +78,9 @@ def _resolve_tokens(
         elif tok.kind == TokenKind.DP_MULTI:
             with site(i):
                 parts.append(_resolve_multi_pick(tok, ctx, depth, visited))
+        elif tok.kind == TokenKind.MATH:
+            with site(i):
+                parts.append(_resolve_math(tok, ctx, depth, visited))
         elif tok.kind == TokenKind.DP_PIPE:
             # DP_PIPE is never emitted as a top-level token by the current
             # tokenizer (pipes are absorbed into branch boundaries). If one
@@ -141,6 +146,46 @@ def _strip_trail(text: str) -> str:
 _VAR_SURFACES_ALLOWED = frozenset(["combine", "derivation", "assembler"])
 
 
+def _resolve_math(
+    tok: Token, ctx: ResolveContext, depth: int, visited: tuple[str, ...],
+) -> str:
+    """Render a `{= expression }` block (schema v14): resolve its inside
+    like any text (variables, refs, picks, nested math), then work the
+    result out as arithmetic. A block that can't be worked out prints
+    nothing and leaves a `math_error` warning; it never stops the run."""
+    from engine.syntax.math_expr import MathError, evaluate_text  # noqa: PLC0415
+
+    expr = str(tok.meta.get("expr", ""))
+    empty: list[str] = []
+
+    def as_operand(var: Token, value: str) -> str:
+        # A variable is one operand: bracketed, so `2 - $x` with x = -3 is
+        # `2 - (-3)`. An empty read would otherwise vanish (`$x + 1` -> 1).
+        if not value.strip():
+            empty.append(var.raw)
+            return "()"
+        return f"({value.strip()})"
+
+    filled = _resolve_tokens(tokenize_text(expr), ctx, depth, visited, as_operand)
+    try:
+        if empty:
+            raise MathError("empty_variable", f"{', '.join(empty)} has no value")
+        return evaluate_text(filled)
+    except MathError as exc:
+        _push_warning(
+            ctx,
+            type="math_error",
+            severity="warn",
+            module_id="",
+            source_field="",
+            position=tok.start,
+            token_index=None,
+            detail={"expr": expr.strip(), "filled": filled.strip(), "code": exc.code},
+            message=f"Math {tok.raw} can't be worked out: {exc} (read as {filled.strip()!r})",
+        )
+        return ""
+
+
 def _resolve_var(tok: Token, ctx: ResolveContext) -> str:
     """Look up a variable in ctx. Returns empty string for missing or
     internal-key vars. Missing vars also emit an `unknown_var` warning so
@@ -189,6 +234,10 @@ def _resolve_var(tok: Token, ctx: ResolveContext) -> str:
         return _resolve_negative(tok, ctx)
     if axis == BOOL_ACCESSOR:
         return _resolve_bool(tok, ctx)
+    if axis == NUM_ACCESSOR:
+        return _resolve_num(tok, ctx)
+    if axis == PREV_ACCESSOR:
+        return _resolve_prev(tok, ctx)
     if axis:
         out = _resolve_axis(tok, ctx, str(axis))
         _note_read(ctx, name, tok.meta.get("index"), out)
@@ -225,8 +274,56 @@ NEG_ACCESSOR = "neg"
 #: whatever value the toggle writes. Reserved like `neg`.
 BOOL_ACCESSOR = "bool"
 
+#: The accessor that reads a WP Slider variable's number (`$name.num`),
+#: whatever text or word the slider writes. Reserved like `neg`.
+NUM_ACCESSOR = "num"
+
+#: The accessor that reads a variable's value at the end of the previous
+#: loop frame (`$name.prev`, schema v15; engine/frames.py). Reserved like
+#: `neg`.
+PREV_ACCESSOR = "prev"
+
 #: Names an `accepts` tag group may not use: they are accessors.
-RESERVED_ACCESSORS = frozenset({NEG_ACCESSOR, BOOL_ACCESSOR})
+RESERVED_ACCESSORS = frozenset({NEG_ACCESSOR, BOOL_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR})
+
+
+def _resolve_prev(tok: Token, ctx: ResolveContext) -> str:
+    """Render `$name.prev` / `$name.K.prev`: what `name` held at the end of
+    the previous loop frame. Empty without a warning on the first frame, on a
+    single image, or when the previous frame never set it. Not a read of
+    `$name` itself, so it carries no negatives along."""
+    name = str(tok.meta.get("name", ""))
+    getter: Any = getattr(ctx, "get_prev", None)
+    got: Any = getter(name) if callable(getter) else None
+    if got is None:
+        return ""
+    return deref_var_value(got, tok.meta.get("index"))
+
+
+def _resolve_num(tok: Token, ctx: ResolveContext) -> str:
+    """Render `$name.num`: the slider's number. Not a read of `$name`
+    itself, so it carries no negatives along."""
+    name = str(tok.meta.get("name", ""))
+    getter: Any = getattr(ctx, "get_num", None)
+    got: Any = getter(name) if callable(getter) else None
+    if got is None:
+        own = ctx.get_var(name)
+        if own is None:
+            _push_warning(
+                ctx,
+                type="unknown_var",
+                severity="warn",
+                module_id="",
+                source_field="",
+                position=tok.start,
+                token_index=None,
+                detail={"name": name, "surface": ctx.surface},
+                message=f"Unknown variable ${name}",
+            )
+            return ""
+        from engine.sliders import lookup_num  # noqa: PLC0415 - keep syntax light
+        return lookup_num(None, own, name) or ""
+    return str(got)
 
 
 def _resolve_bool(tok: Token, ctx: ResolveContext) -> str:
@@ -547,13 +644,20 @@ def _resolve_multi_pick(
             ref_uuid = ref_tok.meta.get("uuid", "")
             # Weight 0 is how a constraint (or the user) shuts an option
             # out: it stays out of the multi-pick too. A missing weight is 1.
-            pool = [o for o in ref_option_pool(ref_tok, ctx)
-                    if float(1 if o.get("weight") is None else o["weight"]) > 0]
-            if not pool:
-                return ""
-            values = [str(o.get("value", "")) for o in pool]
-            weights = [float(1 if o.get("weight") is None else o["weight"]) for o in pool]
-            chosen = pick_k_unique(values, weights, count, ctx.rng)
+            held = _site_pinned(ctx, ref_uuid)
+            if held:
+                # A value lock holds this site's picks: take them, whatever
+                # the filters and rules say now.
+                pool = held
+                chosen = [str(o.get("value", "")) for o in held]
+            else:
+                pool = [o for o in ref_option_pool(ref_tok, ctx)
+                        if float(1 if o.get("weight") is None else o["weight"]) > 0]
+                if not pool:
+                    return ""
+                values = [str(o.get("value", "")) for o in pool]
+                weights = [float(1 if o.get("weight") is None else o["weight"]) for o in pool]
+                chosen = pick_k_unique(values, weights, count, ctx.rng)
             # The multi-picked ref is the carrier of any `@{X}` inside the
             # values it resolves. We pick on VALUES (not option dicts) so a
             # specific option id isn't tracked here — set carrier to
@@ -572,6 +676,8 @@ def _resolve_multi_pick(
                 parts: list[str] = []
                 id_of = {str(o.get("value", "")): o.get("id") for o in pool}
                 opt_of = {str(o.get("value", "")): o for o in pool}
+                _note_site_pick(ctx, [i for i in (id_of.get(v) for v in chosen)
+                                      if isinstance(i, str) and i])
                 for i, v in enumerate(chosen):
                     _note_ref_negative(ctx, opt_of.get(v))
                     logged = _log_ref_pick(ctx, ref_uuid, id_of.get(v), depth, v)
@@ -746,6 +852,15 @@ def ref_option_pool(tok: Token, ctx: ResolveContext) -> list[dict]:
     # rolls normally and returns as the whole pool when the constraints below
     # leave nothing to pick.
     from engine.modules._fallback import fallback_warning, find_fallback, pool_is_dead
+    # A deep Match variable chose this ref's option already: take it.
+    ref_pin: Any = getattr(ctx, "ref_pin", None)
+    if callable(ref_pin):
+        want = ref_pin(uuid)
+        hit = next(
+            (o for o in options if isinstance(o, dict) and want and o.get("id") == want), None,
+        )
+        if hit is not None:
+            return [{**hit, "weight": 1}]
     fallback = find_fallback(options)
     any_applied = False
 
@@ -791,6 +906,58 @@ def ref_option_pool(tok: Token, ctx: ResolveContext) -> list[dict]:
         ctx.warnings.append(fallback_warning(uuid, fallback, constrained=any_applied))
         return [{**fallback, "weight": 1}]
     return options
+
+
+def _note_site_pick(ctx: ResolveContext, pick: Any) -> None:
+    """Record what this nested pick site took, for a later value lock."""
+    note: Any = getattr(ctx, "note_site_pick", None)
+    if callable(note):
+        note(pick)
+
+
+def _site_pinned(ctx: ResolveContext, uuid: str) -> list[dict[str, Any]] | None:
+    """The option(s) a value lock holds at the current `@{uuid}` site, or
+    None to roll as usual. A held option the wildcard no longer has rolls
+    the site again, with a warning."""
+    site_pin: Any = getattr(ctx, "site_pin", None)
+    want = site_pin() if callable(site_pin) else None
+    if isinstance(want, str):
+        ids = [want] if want else []
+    elif isinstance(want, list):
+        ids = [w for w in want if isinstance(w, str) and w]
+    else:
+        ids = []
+    if not ids:
+        return None
+    module = ctx.get_module(uuid)
+    if module is None:
+        return None
+    payload = module.get("payload")
+    raw = payload.get("options") if isinstance(payload, dict) else module.get("options")
+    options = [o for o in (raw if isinstance(raw, list) else []) if isinstance(o, dict)]
+    found = [next((o for o in options if o.get("id") == i), None) for i in ids]
+    held = [o for o in found if o is not None]
+    if len(held) < len(ids):
+        name = module.get("name") or uuid
+        _push_warning(
+            ctx,
+            type="locked_ref_missing",
+            severity="warn",
+            module_id="",
+            source_field="",
+            position=0,
+            token_index=None,
+            detail={
+                "uuid": uuid,
+                "option_ids": [i for i, o in zip(ids, found, strict=True) if o is None],
+            },
+            message=(
+                f"a locked pick inside @{{{name}}} is no longer in that wildcard; "
+                "rolled again"
+            ),
+        )
+        return None
+    return held
 
 
 def _log_ref_pick(
@@ -886,13 +1053,20 @@ def _resolve_ref(
     # Catalog lookup + `:expr`/`!null` filter + chain constraints, factored
     # into ref_option_pool (shared with the SP2b lone-ref multi-pick path).
     # The strict-unknown raise + the unknown / empty-pool warnings live there.
-    options = ref_option_pool(tok, ctx)
-    if not options:
-        return ""
-
-    chosen = _pick_weighted(options, ctx.rng)
+    held = _site_pinned(ctx, uuid)
+    if held:
+        # A value lock holds this spot's pick (`locked_refs`): take it as the
+        # top-level locked option is taken, past filters and rules.
+        chosen: dict[str, Any] | None = held[0]
+    else:
+        options = ref_option_pool(tok, ctx)
+        if not options:
+            return ""
+        chosen = _pick_weighted(options, ctx.rng)
     if chosen is None:
         return ""
+    if isinstance(chosen.get("id"), str):
+        _note_site_pick(ctx, chosen.get("id"))
 
     # Send-to-negative: the picked option's negative belongs to whatever this
     # text resolves into (the carrier binding). Noted even for an empty pick,

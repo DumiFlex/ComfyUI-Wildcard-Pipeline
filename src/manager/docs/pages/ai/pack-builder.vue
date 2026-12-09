@@ -53,6 +53,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         :items="[
           { term: 'Planner', desc: 'Pack graph (the default): the model plans the picks and how they relate, and the code writes every rule and the template from that. Items one by one: the older planner, where the model writes each rule itself.' },
           { term: 'Plan drafts', desc: 'When needed (the default) drafts the plan once, and once more only when the code sees a problem in the first, keeping the better one. Best of three drafts the first plan three times and keeps the one that fits your request best; about three times as long, helps small local models most. One: a single draft.' },
+          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Same as the chat (the default) uses Settings › AI assistant › Thinking; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking.' },
           { term: 'Your library', desc: 'New, in its style (the default), Reuse what fits (your existing wildcards and fixed values, marked yours), or Everything new.' },
           { term: 'Negatives', desc: 'Standing + per option, Template only, or None.' },
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
@@ -143,6 +144,21 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Leaving the page while it works">
+      <p>
+        A plan, a build, a review or a fix keeps going when you open another page. Come back and
+        the Pack builder is where you left it, on the same step with its working line and
+        <b>Stop</b>, even while the first plan is still being asked from the Settings step.
+      </p>
+      <p>
+        When a job ends with the page closed, a note in the corner says how it went ("Pack plan
+        ready", "Pack built: 9 built, 1 to look at", or what went wrong), and <b>Open</b> brings you
+        back. In a background tab a dot goes in front of the tab's title, and with <b>Notify when
+        AI work finishes</b> on (<b>Settings › AI assistant › Chat</b>) the browser shows a
+        notification too. A job you stopped says nothing.
+      </p>
+    </DocSection>
+
     <DocSection title="Good to know">
       <DocDetails title="How the pack graph planner works">
         <p>
@@ -164,13 +180,25 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             them.</li>
           <li>What the run and settings need is wired by the code, not asked of the model: the
             story beat derivation from <code>$iteration</code>, sweep axes, holds, and the per-model
-            quality rule. "Wired by the code" above the plan lists what it did. Those rules can't be
+            quality rule. <b>How this plan was made</b> on the plan lists what it did, grouped by
+            what each change was for ("Matched to your request", "Image model"). Those rules can't be
             changed with AI; change the run or the setting instead.</li>
           <li>Settings land on the plan without an AI call: Options per wildcard caps every slot,
             Style and Rating replace the planner's, One bundle folds the sections. <b>Runs as</b>
             stays as you set it.</li>
           <li>The code asks its own questions when the graph has an open fork, marked "applied by
             the code": <b>Story or single</b> and <b>Sweep axes</b>. Their answers apply at once.</li>
+          <li>Editing a slot by hand: each axis row has an <b>×</b> to remove it. Once you change a
+            slot, a note at its top says so, and <b>Put back as planned</b> there puts the whole slot
+            back as the model planned it. The picker beside an
+            axis name says how the code reads it: <b>Accepts</b> rolls one value per pick (what an
+            only, agree, accepts, derive or append rule needs), <b>Classify</b> lets an option be
+            several values. <b>Auto</b> follows the rules; pick one to set it by hand. A Classify
+            axis a rule reads one value from gets a warning, since an option with two values could
+            fire both rows or none.</li>
+          <li>Variables your canvas sets at run time (a WP Slider, Toggles, Context Injector, Loop or
+            Model Info output) are never made into a wildcard or asked for as an input; the plan
+            notes "Left out … sets it at run time".</li>
           <li>"Change with AI" on an item changes just that slot, value, rule or the template. An
             image added after the plan is read on its own. <b>Fix all with AI</b> sends each finding
             about one item as a change to that item.</li>
@@ -227,7 +255,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             applies, a variable nothing sets, a prompt showing what a rule keeps out, like snow in a
             desert) is rebuilt with the problem as a note, up to twice.</li>
           <li>An item or review cut off at the output limit is asked once more for a shorter
-            answer.</li>
+            answer. A plan or item that was all thinking (Thinking on a high level) is asked once
+            more with thinking off.</li>
           <li>An item that takes longer than 4 minutes is stopped; <b>Skip this item</b> moves on. If
             the template fails twice, a plain one that reads every pick is written for you.</li>
           <li>Findings are known by what they're about, not their wording, so a dismissal holds. One
@@ -240,8 +269,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>A meter under the request shows how much context the last plan request took; every
             update sends the whole conversation again. A thinking model that spends its whole
             output reasoning is asked once more with thinking off, and the plan, item and Draft with
-            AI calls stay that way for that model. The plan and each item have a folded
-            <b>Thinking</b>, so you can see whether the model misread the request.</li>
+            AI calls stay that way for that model.</li>
+          <li>While a plan is made or updated, a panel under the working line lists each step as it
+            happens ("Writing the plan", "Another draft to compare (2 of 3)", "Checking the
+            plan") and shows the model's reasoning as it arrives. It follows the chat's <b>Show
+            thinking</b> and <b>Type out replies</b> settings.</li>
+          <li>Once it lands, <b>How this plan was made</b> on the plan keeps the steps with their
+            times, each model call (what it was for, seconds, tokens, whether it ran out of room)
+            with its reasoning folded, the drafts and their scores when it wrote more than one, and
+            the code's changes. Each item still has a folded <b>Thinking</b>, so you can see whether
+            the model misread the request.</li>
           <li>Pack builder suggestions use your tag list and LoRA files when their autocomplete is
             on; tags your list doesn't have get a note, never an error.</li>
         </ul>

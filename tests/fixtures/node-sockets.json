@@ -389,6 +389,239 @@
       }
     ]
   },
+  "WP_Seeds": {
+    "inputs": [
+      {
+        "name": "upstream",
+        "type": "PIPELINE_CONTEXT",
+        "optional": true
+      },
+      {
+        "name": "base_seed",
+        "type": "INT",
+        "optional": false
+      },
+      {
+        "name": "wp_seeds",
+        "type": "WP_SEEDS",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "context",
+        "type": "PIPELINE_CONTEXT"
+      },
+      {
+        "name": "seed_1",
+        "type": "INT"
+      },
+      {
+        "name": "seed_2",
+        "type": "INT"
+      },
+      {
+        "name": "seed_3",
+        "type": "INT"
+      },
+      {
+        "name": "seed_4",
+        "type": "INT"
+      },
+      {
+        "name": "seed_5",
+        "type": "INT"
+      },
+      {
+        "name": "seed_6",
+        "type": "INT"
+      },
+      {
+        "name": "seed_7",
+        "type": "INT"
+      },
+      {
+        "name": "seed_8",
+        "type": "INT"
+      },
+      {
+        "name": "seed_9",
+        "type": "INT"
+      },
+      {
+        "name": "seed_10",
+        "type": "INT"
+      },
+      {
+        "name": "seed_11",
+        "type": "INT"
+      },
+      {
+        "name": "seed_12",
+        "type": "INT"
+      },
+      {
+        "name": "seed_13",
+        "type": "INT"
+      },
+      {
+        "name": "seed_14",
+        "type": "INT"
+      },
+      {
+        "name": "seed_15",
+        "type": "INT"
+      },
+      {
+        "name": "seed_16",
+        "type": "INT"
+      }
+    ]
+  },
+  "WP_Slider": {
+    "inputs": [
+      {
+        "name": "upstream",
+        "type": "PIPELINE_CONTEXT",
+        "optional": true
+      },
+      {
+        "name": "wp_sliders",
+        "type": "WP_SLIDERS",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "context",
+        "type": "PIPELINE_CONTEXT"
+      },
+      {
+        "name": "value_1",
+        "type": "*"
+      },
+      {
+        "name": "value_2",
+        "type": "*"
+      },
+      {
+        "name": "value_3",
+        "type": "*"
+      },
+      {
+        "name": "value_4",
+        "type": "*"
+      },
+      {
+        "name": "value_5",
+        "type": "*"
+      },
+      {
+        "name": "value_6",
+        "type": "*"
+      },
+      {
+        "name": "value_7",
+        "type": "*"
+      },
+      {
+        "name": "value_8",
+        "type": "*"
+      },
+      {
+        "name": "value_9",
+        "type": "*"
+      },
+      {
+        "name": "value_10",
+        "type": "*"
+      },
+      {
+        "name": "value_11",
+        "type": "*"
+      },
+      {
+        "name": "value_12",
+        "type": "*"
+      },
+      {
+        "name": "value_13",
+        "type": "*"
+      },
+      {
+        "name": "value_14",
+        "type": "*"
+      },
+      {
+        "name": "value_15",
+        "type": "*"
+      },
+      {
+        "name": "value_16",
+        "type": "*"
+      }
+    ]
+  },
+  "WP_Slider2D": {
+    "inputs": [
+      {
+        "name": "upstream",
+        "type": "PIPELINE_CONTEXT",
+        "optional": true
+      },
+      {
+        "name": "wp_sliders",
+        "type": "WP_SLIDER_PAD",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "context",
+        "type": "PIPELINE_CONTEXT"
+      },
+      {
+        "name": "x",
+        "type": "*"
+      },
+      {
+        "name": "y",
+        "type": "*"
+      }
+    ]
+  },
+  "WP_Slider3D": {
+    "inputs": [
+      {
+        "name": "upstream",
+        "type": "PIPELINE_CONTEXT",
+        "optional": true
+      },
+      {
+        "name": "wp_sliders",
+        "type": "WP_SLIDER_3D",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "context",
+        "type": "PIPELINE_CONTEXT"
+      },
+      {
+        "name": "x",
+        "type": "*"
+      },
+      {
+        "name": "y",
+        "type": "*"
+      },
+      {
+        "name": "z",
+        "type": "*"
+      }
+    ]
+  },
   "WP_Toggles": {
     "inputs": [
       {
