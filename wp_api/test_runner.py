@@ -1,8 +1,10 @@
 """Test Runner routes.
 
 ``/wp/api/test/run`` runs a scenario — a stack of library modules and bundles,
-optional pinned ``$var`` values and a seed spec — through the real
-``PipelineEngine`` once per seed (see ``engine/scenario.py``).
+optional pinned ``$var`` values, optional node stand-ins (a Loop, Toggles,
+Sliders, Seeds, Model Info: ``wp_nodes/standins.py``) and a seed spec —
+through the real ``PipelineEngine`` once per seed and frame (see
+``engine/scenario.py``).
 """
 from __future__ import annotations
 
@@ -29,6 +31,7 @@ from engine.scenario import (
     run_scenario,
 )
 from wp_api._helpers import in_db_thread, json_error, json_ok
+from wp_nodes.standins import StandinError, build_frames, seed_from_of
 
 _MAX_SAMPLE_LIMIT = 1000
 _MAX_VALUE_LIMIT = 5000
@@ -205,6 +208,18 @@ async def run_scenario_route(request: web.Request) -> web.Response:
         sample_limit = _bounded_int(body, "sample_limit", DEFAULT_SAMPLE_LIMIT, _MAX_SAMPLE_LIMIT)
         value_limit = _bounded_int(body, "value_limit", DEFAULT_VALUE_LIMIT, _MAX_VALUE_LIMIT)
         track_limit = _bounded_int(body, "track_limit", DEFAULT_TRACK_LIMIT, MAX_TRACK_LIMIT)
+        standins = body.get("standins") or []
+        try:
+            frames = build_frames(standins) if standins else None
+            seed_from = body.get("seed_from") or seed_from_of(standins)
+        except StandinError as exc:
+            raise ScenarioError(str(exc)) from exc
+        if not isinstance(seed_from, str) or not (
+            seed_from in ("auto", "loop", "own") or seed_from.startswith("row:")
+        ):
+            raise ScenarioError("seed_from must be auto, loop, own or row:<name>")
+        if frames is not None and len(seeds) * len(frames) > 20_000:
+            raise ScenarioError("seeds × frames must stay under 20000")
         track = body.get("track") or []
         if (
             not isinstance(track, list)
@@ -227,11 +242,12 @@ async def run_scenario_route(request: web.Request) -> web.Response:
         run_scenario,
         modules, seeds=seeds, catalog=catalog, pins=pins,
         sample_limit=sample_limit, value_limit=value_limit,
-        track=track, track_limit=track_limit,
+        track=track, track_limit=track_limit, frames=frames, seed_from=seed_from,
     )
     result["stack"] = layout
     result["missing"] = missing
     result["pins"] = pins
+    result["standins"] = standins
     return json_ok(result)
 
 

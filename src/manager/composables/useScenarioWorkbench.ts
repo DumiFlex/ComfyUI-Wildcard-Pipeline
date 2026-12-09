@@ -14,7 +14,9 @@ import type {
   ScenarioRunResponse,
   ScenarioSeedSpec,
   ScenarioStackItem,
+  StandinSpec,
 } from "../api/types";
+import { standinWrites, standinsForRun } from "../utils/standins";
 import { useToast } from "@/kit/useToast";
 import { readTestRunnerDefaults } from "../stores/uiStore";
 import {
@@ -40,6 +42,8 @@ export interface ScenarioDraft {
   is_pinned: boolean;
   stack: ScenarioStackItem[];
   pins: Record<string, string>;
+  /** Upstream node stand-ins (a Context Loop makes frames). */
+  standins: StandinSpec[];
   seeds: ScenarioSeedSpec;
   /** null = follow the stack (last combine's output). */
   output_var: string | null;
@@ -55,20 +59,21 @@ function defaultSeeds(): ScenarioSeedSpec {
 }
 
 function emptyDraft(name = "Quick run"): ScenarioDraft {
-  return { id: null, name, is_pinned: false, stack: [], pins: {}, seeds: defaultSeeds(), output_var: null };
+  return { id: null, name, is_pinned: false, stack: [], pins: {}, standins: [], seeds: defaultSeeds(), output_var: null };
 }
 
 function draftFromRow(row: ScenarioRow): ScenarioDraft {
   return {
     id: row.id, name: row.name, is_pinned: row.is_pinned,
     stack: row.stack.map((i) => ({ ...i })), pins: { ...row.pins },
+    standins: JSON.parse(JSON.stringify(row.standins ?? [])) as StandinSpec[],
     seeds: { ...row.seeds } as ScenarioSeedSpec, output_var: row.output_var,
   };
 }
 
 /** The fields that make a draft differ from its saved row. */
 function editable(d: ScenarioDraft) {
-  return { name: d.name, is_pinned: d.is_pinned, stack: d.stack, pins: d.pins, seeds: d.seeds, output_var: d.output_var };
+  return { name: d.name, is_pinned: d.is_pinned, stack: d.stack, pins: d.pins, standins: d.standins, seeds: d.seeds, output_var: d.output_var };
 }
 
 export function useScenarioWorkbench() {
@@ -96,7 +101,10 @@ export function useScenarioWorkbench() {
 
   /** Per stack item, the `$vars` it reads that nothing earlier sets. */
   const unset = computed(() =>
-    unsetReads(draft.value.stack, modules.value, bundles.value, draft.value.pins),
+    unsetReads(draft.value.stack, modules.value, bundles.value, {
+      ...Object.fromEntries(standinWrites(draft.value.standins).map((v) => [v, ""])),
+      ...draft.value.pins,
+    }),
   );
 
   const outputVar = computed(() => draft.value.output_var ?? defaultOutputVar(stackViews.value));
@@ -165,7 +173,7 @@ export function useScenarioWorkbench() {
   }
 
   function runRequest(
-    d: Pick<ScenarioDraft, "stack" | "pins" | "seeds">,
+    d: Pick<ScenarioDraft, "stack" | "pins" | "seeds"> & { standins?: StandinSpec[] | undefined },
     out: string | null,
     base: ScenarioBaseline | null,
     seeds: ScenarioSeedSpec,
@@ -173,6 +181,7 @@ export function useScenarioWorkbench() {
     return api.testRun({
       stack: d.stack,
       pins: d.pins,
+      ...(d.standins?.length ? { standins: standinsForRun(d.standins) } : {}),
       seeds,
       sample_limit: SAMPLE_LIMIT,
       track: trackVars(out, base),

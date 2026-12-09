@@ -14,8 +14,9 @@ import Input from "@/kit/Input.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import Popover from "@/kit/Popover.vue";
 import ModulePicker from "./ModulePicker.vue";
+import StandinsPanel from "./StandinsPanel.vue";
 import { KIND_META } from "./kinds";
-import type { BundleRow, ModuleRow, ScenarioStackItem } from "../../api/types";
+import type { BundleRow, ModuleRow, ScenarioStackItem, StandinSpec } from "../../api/types";
 import type { StackItemView } from "../../utils/scenario";
 
 const props = defineProps<{
@@ -24,6 +25,8 @@ const props = defineProps<{
   /** Per item, the `$vars` it reads that nothing earlier in the stack sets. */
   unset: string[][];
   pins: Record<string, string>;
+  /** Upstream node stand-ins (Loop, Toggles, Slider, Seeds, Model Info, values). */
+  standins?: StandinSpec[] | undefined;
   modules: ModuleRow[];
   bundles: BundleRow[];
   /** The card whose inspector is open. */
@@ -33,6 +36,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: "update:stack", v: ScenarioStackItem[]): void;
   (e: "update:pins", v: Record<string, string>): void;
+  (e: "update:standins", v: StandinSpec[]): void;
   (e: "inspect", index: number): void;
 }>();
 
@@ -223,6 +227,8 @@ function removePin(name: string): void {
       </form>
       <Button v-else variant="ghost" size="sm" icon="pi-plus" data-test="pin-open" @click="pinFormOpen = true">Pin a value</Button>
     </div>
+
+    <StandinsPanel :standins="standins ?? []" @update:standins="(v) => emit('update:standins', v)" />
   </section>
 </template>
 
@@ -300,7 +306,6 @@ function removePin(name: string): void {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--wp-space-4);
   padding: var(--wp-space-4) var(--wp-space-6); font-size: var(--wp-text-sm);
   border-top: 1px solid var(--wp-border); background: var(--wp-bg-1);
-  border-radius: 0 0 var(--wp-radius) var(--wp-radius);
 }
 .wp-trs__pins-label {
   font-size: var(--wp-text-xs); font-weight: var(--wp-weight-semibold);

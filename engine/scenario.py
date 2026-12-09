@@ -30,9 +30,11 @@ import time
 from collections import Counter
 from typing import Any
 
+from engine import frames as frames_mod
 from engine import negatives as neg
 from engine.context import strip_engine_internals
-from engine.pipeline import PipelineEngine
+from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
+from engine.seed_derive import resolve_context_seed
 from engine.syntax.types import ListVar
 
 MAX_SEEDS = 10_000
@@ -236,6 +238,71 @@ def _option_id_by_value(modules: list[dict[str, Any]]) -> dict[str, dict[str, st
     return table
 
 
+FRAME0_KEY = "__wp_frame0__"  # wp_nodes.types.FRAME0_KEY (engine can't import it)
+
+
+def _input_ctx(frame: dict[str, Any], catalog: dict[str, Any],
+               pins: dict[str, str]) -> dict[str, Any]:
+    """What a WP Context starts a frame from: the upstream variables, the
+    pins (values given by hand win over the stand-ins'), the catalog, and
+    copies of the upstream internals."""
+    ctx: dict[str, Any] = {**dict(frame.get("context") or {}), **pins}
+    ctx["__wp_catalog__"] = catalog
+    for key, value in (frame.get("internals") or {}).items():
+        if key == FRAME0_KEY or key == frames_mod.GHOSTS_KEY:
+            continue
+        ctx[key] = copy.deepcopy(value) if isinstance(value, (dict, list, set)) else value
+    ctx["__wp_ref_log__"] = []
+    return ctx
+
+
+def _frame_runs(
+    modules: list[dict[str, Any]], seeds: list[int], frames: list[dict[str, Any]] | None,
+    catalog: dict[str, Any], pins: dict[str, str], seed_from: str = "auto",
+) -> Any:
+    """Yield ``(seed, frame index, ctx or the exception)`` for every run."""
+    if not frames:
+        for seed in seeds:
+            ctx: dict[str, Any] = dict(pins)
+            ctx["__wp_catalog__"] = catalog
+            # Ask the resolver to record nested @{ref} picks for the trace.
+            ctx["__wp_ref_log__"] = []
+            try:
+                # The engine mutates module dicts in places (coercion, per-run
+                # stamps); a deep copy keeps every seed starting from the same
+                # stack.
+                yield seed, 0, PipelineEngine().run(copy.deepcopy(modules), ctx=ctx, seed=seed)
+            except Exception as exc:  # noqa: BLE001
+                yield seed, 0, exc
+        return
+    for seed in seeds:
+        # Each seed is its own Loop run: its own frame memory.
+        memory = frames_mod.FrameMemory(cap=4)
+        run_token = f"scenario-{seed}"
+        for frame in frames:
+            internals = frame.get("internals") or {}
+            index = int(internals.get("__wp_loop_index__", 0) or 0)
+            try:
+                chain_seed, hold_seed, _source = resolve_context_seed(
+                    widget_seed=seed, seed_from=seed_from, internals=internals,
+                )
+                ctx = _input_ctx(frame, catalog, pins)
+                frame0 = internals.get(FRAME0_KEY)
+                if index != 0 and isinstance(frame0, dict):
+                    ctx[FRAME0_CTX_KEY] = _input_ctx(frame0, catalog, pins)
+                if internals.get(frames_mod.LOOP_RUN_KEY):
+                    ctx[frames_mod.LOOP_RUN_KEY] = run_token
+                    frames_mod.start_frame(ctx, memory.last("stack", run_token, index))
+                ctx = PipelineEngine().run(
+                    copy.deepcopy(modules), ctx=ctx, seed=chain_seed,
+                    hold_seed=hold_seed, loop_index=index,
+                )
+                memory.put("stack", run_token, index, ctx)
+                yield seed, index, ctx
+            except Exception as exc:  # noqa: BLE001
+                yield seed, index, exc
+
+
 def run_scenario(
     modules: list[dict[str, Any]],
     *,
@@ -246,8 +313,18 @@ def run_scenario(
     value_limit: int = DEFAULT_VALUE_LIMIT,
     track: list[str] | None = None,
     track_limit: int = DEFAULT_TRACK_LIMIT,
+    frames: list[dict[str, Any]] | None = None,
+    seed_from: str = "auto",
 ) -> dict[str, Any]:
     """Run ``modules`` once per seed and summarise the results.
+
+    ``frames`` (from node stand-ins, ``wp_nodes/standins.py``) is what an
+    upstream chain hands the stack, one ``{"context", "internals"}`` per Loop
+    frame: each seed then runs every frame in order, the way a WP Context
+    does (Loop seed, frame-0 hold pass, keep across frames), and counts and
+    samples cover every frame (each sample says its ``frame``). ``seed_from``
+    is the Context's "Seed from" (``auto`` / ``loop`` / ``own`` /
+    ``row:<name>`` for a WP Seeds stand-in's row).
 
     ``pins`` are written into the context before each run, exactly like
     values arriving from an upstream Context node; a module in the stack that
@@ -298,26 +375,20 @@ def run_scenario(
                 tracked_neg[name].append(_joined_negative(run_ctx, name))
 
     started = time.perf_counter()
-    for seed in seeds:
-        ctx: dict[str, Any] = dict(pins)
-        ctx["__wp_catalog__"] = catalog
-        # Ask the resolver to record nested @{ref} picks for the trace.
-        ctx["__wp_ref_log__"] = []
-        try:
-            # The engine mutates module dicts in places (coercion, per-run
-            # stamps); a deep copy keeps every seed starting from the same
-            # stack.
-            ctx = PipelineEngine().run(copy.deepcopy(modules), ctx=ctx, seed=seed)
-        except Exception as exc:  # noqa: BLE001 - one bad seed must not sink the run
+    multi = frames is not None and len(frames) > 1
+    for seed, frame_i, ran in _frame_runs(modules, seeds, frames, catalog, pins, seed_from):
+        where = {"frame": frame_i} if multi else {}
+        if isinstance(ran, Exception):  # one bad seed must not sink the run
             failed += 1
             record(seed, None)
             if len(samples) < sample_limit:
                 samples.append({
-                    "seed": seed, "vars": {}, "trace": [], "warnings": [],
+                    "seed": seed, **where, "vars": {}, "trace": [], "warnings": [],
                     "negatives": {},
-                    "error": f"{type(exc).__name__}: {exc}",
+                    "error": f"{type(ran).__name__}: {ran}",
                 })
             continue
+        ctx = ran
 
         resolved = strip_engine_internals(ctx)
         record(seed, resolved, ctx)
@@ -368,6 +439,7 @@ def run_scenario(
         if len(samples) < sample_limit:
             samples.append({
                 "seed": seed,
+                **where,
                 "vars": {k: _json_value(v) for k, v in resolved.items()},
                 "trace": _slim_trace(
                     ctx.get("__wp_trace__"), names, _refs_by_owner(ctx.get("__wp_ref_log__")),
@@ -390,7 +462,8 @@ def run_scenario(
         }
 
     return {
-        "runs": len(seeds),
+        "runs": len(seeds) * max(1, len(frames or [])),
+        "frames": len(frames) if frames else 1,
         "failed": failed,
         "elapsed_ms": elapsed_ms,
         "seeds": {"first": seeds[0] if seeds else None, "count": len(seeds)},

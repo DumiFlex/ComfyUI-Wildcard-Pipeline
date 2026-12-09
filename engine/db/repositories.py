@@ -1137,6 +1137,13 @@ def _json_or_none(raw: str | None) -> Any:
     return json.loads(raw) if raw else None
 
 
+def _scenario_standins(row: sqlite3.Row) -> list[Any]:
+    try:
+        return json.loads(row["standins"] or "[]")
+    except (IndexError, KeyError):  # a library from before migration 024
+        return []
+
+
 def _row_to_scenario(row: sqlite3.Row) -> dict[str, Any]:
     return {
         "id": row["id"],
@@ -1146,6 +1153,7 @@ def _row_to_scenario(row: sqlite3.Row) -> dict[str, Any]:
         "stack": json.loads(row["stack"]),
         "pins": json.loads(row["pins"]),
         "seeds": json.loads(row["seeds"]),
+        "standins": _scenario_standins(row),
         "output_var": row["output_var"],
         "baseline": _json_or_none(row["baseline"]),
         "last_run": _json_or_none(row["last_run"]),
@@ -1181,6 +1189,7 @@ class ScenarioRepository:
         output_var: str | None = None,
         baseline: dict[str, Any] | None = None,
         last_run: dict[str, Any] | None = None,
+        standins: list[Any] | None = None,
     ) -> dict[str, Any]:
         sid = self._gen_id()
         now = _now()
@@ -1188,15 +1197,15 @@ class ScenarioRepository:
             self._conn.execute(
                 "INSERT INTO test_scenarios("
                 "id, name, description, is_pinned, stack, pins, seeds, "
-                "output_var, baseline, last_run, created_at, updated_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                "output_var, baseline, last_run, created_at, updated_at, standins"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
                 (
                     sid, name, description, int(is_pinned),
                     json.dumps(stack or []), json.dumps(pins or {}),
                     json.dumps(seeds or _DEFAULT_SCENARIO_SEEDS), output_var,
                     None if baseline is None else json.dumps(baseline),
                     None if last_run is None else json.dumps(last_run),
-                    now, now,
+                    now, now, json.dumps(standins or []),
                 ),
             )
         return self.get(sid)
@@ -1211,7 +1220,7 @@ class ScenarioRepository:
 
     _UPDATABLE = (
         "name", "description", "is_pinned", "stack", "pins", "seeds",
-        "output_var", "baseline", "last_run",
+        "output_var", "baseline", "last_run", "standins",
     )
 
     def update(self, scenario_id: str, **fields: Any) -> dict[str, Any]:
@@ -1230,14 +1239,14 @@ class ScenarioRepository:
             self._conn.execute(
                 "UPDATE test_scenarios SET "
                 "name = ?, description = ?, is_pinned = ?, stack = ?, pins = ?, "
-                "seeds = ?, output_var = ?, baseline = ?, last_run = ?, updated_at = ? "
-                "WHERE id = ?;",
+                "seeds = ?, output_var = ?, baseline = ?, last_run = ?, standins = ?, "
+                "updated_at = ? WHERE id = ?;",
                 (
                     new["name"], new["description"], int(bool(new["is_pinned"])),
                     json.dumps(new["stack"]), json.dumps(new["pins"]),
                     json.dumps(new["seeds"]), new["output_var"],
                     _opt(new["baseline"]), _opt(new["last_run"]),
-                    _now(), scenario_id,
+                    json.dumps(new.get("standins") or []), _now(), scenario_id,
                 ),
             )
         return self.get(scenario_id)

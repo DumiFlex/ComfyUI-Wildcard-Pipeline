@@ -76,11 +76,14 @@ registerPageNote(() => {
 type Tab = "variables" | "outputs" | "samples" | "warnings" | "compare";
 const tab = ref<Tab>("variables");
 const traceSeed = ref<number | null>(null);
+/** The Loop frame of the open trace (null = the seed's first sample). */
+const traceFrame = ref<number | null>(null);
 
 const uuidToName = computed(() => buildUuidToName(wb.modules.value));
 
 const traceSample = computed(() =>
-  traceSeed.value === null ? null : result.value?.samples.find((s) => s.seed === traceSeed.value) ?? null,
+  traceSeed.value === null ? null : result.value?.samples.find((s) =>
+    s.seed === traceSeed.value && (traceFrame.value === null || s.frame === traceFrame.value)) ?? null,
 );
 
 const warningCount = computed(() => result.value?.warnings.reduce((n, w) => n + w.count, 0) ?? 0);
@@ -101,9 +104,10 @@ const TABS = computed<TabItem<Tab>[]>(() => [
   },
 ]);
 
-function openTrace(seed: number): void {
+function openTrace(seed: number, frame?: number): void {
   inspectIndex.value = null;
   traceSeed.value = seed;
+  traceFrame.value = frame ?? null;
 }
 
 /* ---------------------------- inspector ---------------------------- */
@@ -373,6 +377,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         <StackBuilder
           v-model:stack="draft.stack"
           v-model:pins="draft.pins"
+          v-model:standins="draft.standins"
           data-ai-anchor="stack"
           data-ai-label="Stack: the modules and bundles to run"
           :views="wb.stackViews.value"
@@ -429,7 +434,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
                     @open="openTrace"
                     @update:output-var="(v) => (draft.output_var = v)"
                   />
-                  <SamplesPanel v-else-if="tab === 'samples'" :result="result" :views="wb.stackViews.value" :output-var="wb.outputVar.value" :selected-seed="traceSeed" @open="openTrace" />
+                  <SamplesPanel v-else-if="tab === 'samples'" :result="result" :views="wb.stackViews.value" :output-var="wb.outputVar.value" :selected-seed="traceSeed" :selected-frame="traceFrame" @open="openTrace" />
                   <WarningsPanel v-else-if="tab === 'warnings'" :result="result" :uuid-to-name="uuidToName" @open="openTrace" />
                   <ComparePanel
                     v-else

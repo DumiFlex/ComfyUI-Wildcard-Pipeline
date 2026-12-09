@@ -1,6 +1,7 @@
 """Test Runner scenarios CRUD — saved stacks the runner re-runs on demand.
 
-A scenario stores what to run (`stack`, `pins`, `seeds`, `output_var`) plus
+A scenario stores what to run (`stack`, `pins`, `standins`, `seeds`,
+`output_var`) plus
 two opaque JSON blobs the Test Runner writes: `baseline` (a run to compare
 against) and `last_run` (the latest summary). Running happens in
 wp_api/test_runner.py (`/wp/api/test/run`); nothing here touches the engine.
@@ -16,6 +17,7 @@ from engine.db.repositories import ScenarioNotFound, ScenarioRepository
 from engine.scenario import ScenarioError, resolve_seeds
 from wp_api._helpers import db_session, json_error, json_ok
 from wp_api._validators import validate_body_size
+from wp_nodes.standins import StandinError, check_standins
 
 _UPDATABLE_FIELDS = ScenarioRepository._UPDATABLE
 _MAX_STACK = 200
@@ -50,6 +52,14 @@ def _validate(body: dict[str, Any], *, partial: bool) -> str | None:
             isinstance(k, str) and k and isinstance(v, str) for k, v in pins.items()
         ):
             return "pins must be an object of $var name to string value"
+    if "standins" in body:
+        standins = body["standins"]
+        if not isinstance(standins, list) or not all(isinstance(x, dict) for x in standins):
+            return "standins must be a list of objects"
+        try:
+            check_standins(standins)
+        except StandinError as exc:
+            return str(exc)
     if "seeds" in body:
         try:
             resolve_seeds(body["seeds"])

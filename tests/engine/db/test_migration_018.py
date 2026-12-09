@@ -16,6 +16,7 @@ def test_table_has_expected_columns(tmp_path):
     assert set(cols) == {
         "id", "name", "description", "is_pinned", "stack", "pins", "seeds",
         "output_var", "baseline", "last_run", "created_at", "updated_at",
+        "standins",  # migration 024
     }
     conn.close()
 

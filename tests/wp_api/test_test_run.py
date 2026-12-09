@@ -183,3 +183,57 @@ async def test_bad_track_is_rejected(wp_client):
             "stack": [{"module": color["id"]}], "seeds": {"from": 0, "count": 1}, **bad,
         })
         assert resp.status == 400
+
+
+async def test_standins_run_every_frame(wp_client):
+    color, *_ = _seed_library()
+    resp = await wp_client.post("/wp/api/test/run", json={
+        "stack": [{"module": color["id"]}],
+        "seeds": {"from": 0, "count": 5},
+        "standins": [
+            {"kind": "loop", "count": 3},
+            {"kind": "toggles", "rows": [{"var": "rain", "on": True}]},
+        ],
+    })
+    assert resp.status == 200
+    body = await resp.json()
+    assert body["runs"] == 15 and body["frames"] == 3
+    assert body["variables"]["rain"]["counts"] == {"true": 15}
+    assert body["variables"]["iteration"]["counts"] == {"1": 5, "2": 5, "3": 5}
+    assert [s["frame"] for s in body["samples"][:3]] == [0, 1, 2]
+    assert body["standins"][0]["kind"] == "loop"
+
+
+async def test_bad_standin_is_a_400(wp_client):
+    color, *_ = _seed_library()
+    resp = await wp_client.post("/wp/api/test/run", json={
+        "stack": [{"module": color["id"]}], "standins": [{"kind": "toggles"}, {"kind": "loop"}],
+    })
+    assert resp.status == 400
+    assert "must come first" in (await resp.json())["error"]
+
+
+async def test_seeds_standin_use_sets_seed_from(wp_client):
+    color, *_ = _seed_library()
+    req = {
+        "stack": [{"module": color["id"]}],
+        "seeds": {"from": 0, "count": 20},
+        "standins": [{"kind": "seeds", "rows": [{"name": "pose", "seed": 7}], "use": "pose"}],
+    }
+    body = await (await wp_client.post("/wp/api/test/run", json=req)).json()
+    # Every seed runs on the row's seed, so every run picks the same color.
+    assert len(body["variables"]["color"]["counts"]) == 1
+
+
+async def test_scenarios_save_their_standins(wp_client):
+    standins = [{"kind": "loop", "count": 2}, {"kind": "toggles", "rows": [{"var": "rain"}]}]
+    resp = await wp_client.post("/wp/api/test/scenarios", json={
+        "name": "with stand-ins", "standins": standins,
+    })
+    assert resp.status in (200, 201)
+    created = (await resp.json())["data"] if "data" in await resp.json() else await resp.json()
+    assert created["standins"] == standins
+    bad = await wp_client.post("/wp/api/test/scenarios", json={
+        "name": "bad", "standins": [{"kind": "loop", "count": 0}],
+    })
+    assert bad.status == 400

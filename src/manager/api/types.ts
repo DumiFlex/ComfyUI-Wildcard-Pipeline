@@ -537,8 +537,29 @@ export type ScenarioSeedSpec =
   | { random: true; count: number }
   | { list: number[] };
 
+/** A WP node the scenario pretends sits upstream of the stack
+ *  (`wp_nodes/standins.py`). Each runs the real node, so the frames and
+ *  variables match the canvas. Rows are shorthands; `config` (the node's own
+ *  widget JSON, set by the AI or an agent) wins over them. A loop comes first. */
+export interface StandinToggleRow { var: string; on: boolean }
+export interface StandinSliderRow { var: string; value: number }
+export interface StandinSeedRow { name: string; seed: number }
+export type StandinSpec =
+  | { kind: "loop"; count: number; seed?: number; var?: string; config?: Record<string, unknown> }
+  | { kind: "toggles"; rows: StandinToggleRow[]; config?: Record<string, unknown> }
+  | { kind: "slider" | "slider2d" | "slider3d"; rows: StandinSliderRow[]; config?: Record<string, unknown> }
+  | { kind: "seeds"; rows: StandinSeedRow[]; use?: string; config?: Record<string, unknown> }
+  | { kind: "model"; family: string; variant: string; name: string }
+  | { kind: "values"; values: Record<string, string> };
+export type StandinKind = StandinSpec["kind"];
+
 export interface ScenarioRunRequest {
   stack: ScenarioStackItem[];
+  /** Nodes upstream of the stack: a Loop runs every seed on each frame. */
+  standins?: StandinSpec[];
+  /** "auto" (chain seed) or "row:<name>" (a Seeds row); defaults to the
+   *  Seeds stand-in's `use`. */
+  seed_from?: string;
   /** `$var` name (with or without `$`) → value, as if passed in from upstream. */
   pins?: Record<string, string>;
   /** Defaults to 100 random seeds. */
@@ -602,6 +623,8 @@ export interface ScenarioWarning {
 
 export interface ScenarioSample {
   seed: number;
+  /** 0-based Loop frame; present only when the stand-ins make several frames. */
+  frame?: number;
   vars: Record<string, ScenarioValue>;
   trace: ScenarioTraceRow[];
   warnings: ScenarioWarning[];
@@ -630,7 +653,11 @@ export interface ScenarioStackLayout {
 }
 
 export interface ScenarioRunResponse {
+  /** Seeds × frames. */
   runs: number;
+  /** Frames per seed (1 without a Loop stand-in); absent from older servers. */
+  frames?: number;
+  standins?: StandinSpec[];
   failed: number;
   elapsed_ms: number;
   seeds: { first: number | null; count: number };
@@ -663,6 +690,8 @@ export interface ScenarioRow {
   is_pinned: boolean;
   stack: ScenarioStackItem[];
   pins: Record<string, string>;
+  /** Upstream node stand-ins; absent from older servers. */
+  standins?: StandinSpec[];
   seeds: ScenarioSeedSpec;
   output_var: string | null;
   /** Opaque snapshot of the run to compare against; written by the Test Runner. */
