@@ -19,6 +19,7 @@ import {
   groupChoices,
   sameGroupChoices,
   isCtlInput,
+  layoutKey,
   releaseTargets,
   toggleTargets,
   wantedCtlInputs,
@@ -26,7 +27,8 @@ import {
 } from "../extension/toggle-control";
 import { createDomWidgetHost, isMirrorBuild, serializeWidgetJson, type MountTargetNode } from "./_shared";
 import { nodeEditors } from "../extension/_stashes";
-import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
+import { graphRevision, reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
+import { sameFingerprint } from "../extension/graph-revision";
 import {
   effectiveToggles,
   defaultTogglesConfig,
@@ -231,9 +233,22 @@ export function create(node: TogglesHostNode, inputName: string) {
       // What each controlled toggle drives, polled: links to the control
       // dots don't reliably raise onConnectionsChange on V3 nodes. A target
       // that appears gets the toggle's mode; one that goes runs again.
+      // Redone only when the graph revision (links, modes, widget values)
+      // or the layout (group rects, node places) moved: the group walks
+      // were most of an idle canvas's cost with a Toggles node on it.
+      let drivesKey: unknown[] = [];
+      let drivesCfg: unknown = null;
+      let drivesLast: Map<string, CtlNode[]> | null = null;
       const drives = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => wiring(node, config.value),
+        () => {
+          const key = layoutKey((node as unknown as CtlNode).graph, [graphRevision()]);
+          if (drivesLast && drivesCfg === config.value && sameFingerprint(drivesKey, key)) return drivesLast;
+          drivesKey = key;
+          drivesCfg = config.value;
+          drivesLast = wiring(node, config.value);
+          return drivesLast;
+        },
         sameWiring,
       );
       if (!mirrored) watch(drives, (now, was) => {
