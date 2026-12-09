@@ -49,9 +49,8 @@ import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiPointer from "./AiPointer.vue";
 import AiChatList from "./AiChatList.vue";
-import AiWorking from "./AiWorking.vue";
 import AiActivity from "./AiActivity.vue";
-import { useSmoothText } from "../../composables/useSmoothText";
+import AiLiveReply from "./AiLiveReply.vue";
 import ChatCompletions from "./ChatCompletions.vue";
 import ChatInputMarks from "./ChatInputMarks.vue";
 import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-took";
@@ -59,7 +58,6 @@ import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
-import type { AiPhase } from "../../api/ai-progress";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
 import { clearPointer, EDIT_ROUTES } from "../../composables/useAiActions";
 import { useUiStore } from "../../stores/uiStore";
@@ -304,50 +302,6 @@ function retry(): void {
   void chat.retry(page());
 }
 
-const livePhase = computed<AiPhase>(() => {
-  const l = chat.live.value;
-  return l.text ? "writing" : l.thinking ? "thinking" : "reading";
-});
-
-/** Seconds since the model was asked with nothing back yet. A server
- *  sends nothing while it is busy with another request, loads the model or
- *  reads the prompt, and can't say which; past WAIT_HINT_S the line says so. */
-const WAIT_HINT_S = 10;
-const now = ref(Date.now());
-let clock: ReturnType<typeof setInterval> | null = null;
-watch(() => chat.loading.value, (on) => {
-  if (clock) clearInterval(clock);
-  clock = on ? setInterval(() => { now.value = Date.now(); }, 1000) : null;
-}, { immediate: true });
-onBeforeUnmount(() => { if (clock) clearInterval(clock); });
-const waitedS = computed(() => {
-  const since = chat.live.value.waitingSince;
-  return since === undefined ? 0 : Math.max(0, Math.floor((now.value - since) / 1000));
-});
-
-const liveStatus = computed(() => {
-  const l = chat.live.value;
-  if (chat.running.value) return `${chat.running.value}…`;
-  if (l.status) return `${l.status}…`;
-  if (l.doing) return `${l.doing}…`;
-  if (l.text) return "Writing the answer…";
-  if (l.thinking) return "Thinking…";
-  // llama.cpp says how far it has read the prompt.
-  if (l.progress !== undefined && l.progress < 100) return `Reading the prompt · ${l.progress}%`;
-  if (waitedS.value >= WAIT_HINT_S) {
-    return "Waiting for the model… nothing back yet: it may be busy with another request, "
-      + "loading, or still reading the prompt.";
-  }
-  // Nothing back yet: the model is reading the prompt (the message, or
-  // what its last calls found).
-  return (l.n ?? 1) > 1 ? "Reading what it found…" : "Reading your message…";
-});
-/** The reasoning as it streams, while Type out replies and Show thinking are on. */
-// The title previews the reasoning's last line; it shows in full only while
-// Type out replies is on.
-const liveThought = useSmoothText(() => (ui.chatThinking ? chat.live.value.thought ?? "" : ""));
-/** The reply as it types out, paced word by word (`useSmoothText`). */
-const liveText = useSmoothText(() => chat.live.value.text);
 
 /** Compact is offered from here; amber from where it happens by itself. */
 const OFFER_COMPACT = 0.5;
@@ -720,7 +674,7 @@ function scrollDown(force = false): void {
 // A new message (yours or the answer) goes to the bottom; what streams in
 // follows only while you are there.
 watch(() => chat.entries.value.length, () => scrollDown(true));
-watch(() => [chat.loading.value, chat.live.value, liveText.value, liveThought.value], () => scrollDown());
+watch(() => chat.loading.value, () => scrollDown());
 
 /** The kit Drawer asks to close on Escape (from anywhere on the page, as
  *  before). Esc with the card preview open closes only the preview, and a
@@ -1255,17 +1209,14 @@ onMounted(() => {
           </div>
         </template>
 
-        <div v-if="chat.loading.value && !chat.asking.value.size" class="wp-ai-chat__reply wp-ai-chat__live" data-test="ai-chat-live">
-          <AiActivity
-            :steps="chat.live.value.steps"
-            running
-            :thinking="chat.live.value.thinking"
-            :thought="liveThought"
-            :typing="ui.chatTyping"
-          />
-          <AiMessage v-if="liveText" :text="liveText" live />
-          <AiWorking class="wp-ai-chat__status" :text="liveStatus" :phase="livePhase" :exact="!!(chat.running.value || chat.live.value.doing)" :size="22" data-test="ai-chat-loading" />
-        </div>
+        <AiLiveReply
+          v-if="chat.loading.value && !chat.asking.value.size"
+          :live="chat.live"
+          :running="chat.running"
+          :typing="ui.chatTyping"
+          :show-thinking="ui.chatThinking"
+          @grow="scrollDown()"
+        />
       </div>
 
       <footer class="wp-ai-chat__foot">
@@ -1540,7 +1491,6 @@ onMounted(() => {
 /* Why a card waits gets a row of its own above the buttons, so Dismiss
  * stays with Open in editor and Apply instead of wrapping beside it. */
 .wp-ai-chat__blocked { flex: 1 0 100%; }
-.wp-ai-chat__status { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 6px; align-items: center; }
 .wp-ai-chat__foot { border-top: 1px solid var(--wp-border); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .wp-ai-chat__input { width: 100%; resize: vertical; font-size: 13px; max-height: 40vh; }
 .wp-ai-chat__controls { display: flex; align-items: center; gap: 6px; min-width: 0; }
