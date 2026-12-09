@@ -1,7 +1,7 @@
 """Test Runner scenarios CRUD — saved stacks the runner re-runs on demand.
 
-A scenario stores what to run (`stack`, `pins`, `standins`, `seeds`,
-`output_var`) plus
+A scenario stores what to run (`stack`, `pins`, `seeds`, `output_var`; the
+stack may hold node stand-ins, `{"standin": spec}`) plus
 two opaque JSON blobs the Test Runner writes: `baseline` (a run to compare
 against) and `last_run` (the latest summary). Running happens in
 wp_api/test_runner.py (`/wp/api/test/run`); nothing here touches the engine.
@@ -17,10 +17,21 @@ from engine.db.repositories import ScenarioNotFound, ScenarioRepository
 from engine.scenario import ScenarioError, resolve_seeds
 from wp_api._helpers import db_session, json_error, json_ok
 from wp_api._validators import validate_body_size
-from wp_nodes.standins import StandinError, check_standins
 
 _UPDATABLE_FIELDS = ScenarioRepository._UPDATABLE
 _MAX_STACK = 200
+
+
+def _standin_problem(standins: list[Any]) -> str | None:
+    """Each stand-in must run (on its own, as it would at the top)."""
+    from wp_nodes.standins import StandinError, build_frames
+
+    try:
+        for spec in standins:
+            build_frames([spec])
+    except StandinError as exc:
+        return str(exc)
+    return None
 
 
 def _validate(body: dict[str, Any], *, partial: bool) -> str | None:
@@ -37,29 +48,32 @@ def _validate(body: dict[str, Any], *, partial: bool) -> str | None:
         stack = body["stack"]
         if not isinstance(stack, list) or len(stack) > _MAX_STACK:
             return f"stack must be a list of at most {_MAX_STACK} items"
+        standins: list[Any] = []
         for i, item in enumerate(stack):
             if not isinstance(item, dict):
                 return f"stack[{i}] must be an object"
-            if not isinstance(item.get("module"), str) and not isinstance(item.get("bundle"), str):
-                return f"stack[{i}] needs a 'module' or 'bundle' id"
+            if isinstance(item.get("standin"), dict):
+                spec = item["standin"]
+                if spec.get("kind") == "loop" and i != 0:
+                    return "a Loop stand-in must be the first item of the stack"
+                standins.append(spec)
+            elif not isinstance(item.get("module"), str) and not isinstance(
+                item.get("bundle"), str
+            ):
+                return f"stack[{i}] needs a 'module', 'bundle' or 'standin'"
             if "enabled" in item and not isinstance(item["enabled"], bool):
                 return f"stack[{i}].enabled must be a boolean"
             if "instance" in item and not isinstance(item["instance"], dict):
                 return f"stack[{i}].instance must be an object"
+        problem = _standin_problem(standins)
+        if problem:
+            return problem
     if "pins" in body:
         pins = body["pins"]
         if not isinstance(pins, dict) or not all(
             isinstance(k, str) and k and isinstance(v, str) for k, v in pins.items()
         ):
             return "pins must be an object of $var name to string value"
-    if "standins" in body:
-        standins = body["standins"]
-        if not isinstance(standins, list) or not all(isinstance(x, dict) for x in standins):
-            return "standins must be a list of objects"
-        try:
-            check_standins(standins)
-        except StandinError as exc:
-            return str(exc)
     if "seeds" in body:
         try:
             resolve_seeds(body["seeds"])

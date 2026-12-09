@@ -34,9 +34,10 @@ import { registerAiAction } from "../composables/useAiActions";
 import { useDeleteConfirm } from "../composables/useDeleteConfirm";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
 import { buildUuidToName } from "../utils/wildcardSyntax";
-import { seedLabel } from "../utils/scenario";
+import { itemId, seedLabel } from "../utils/scenario";
 import { inspectItem } from "../utils/inspect";
-import type { ScenarioRow, ScenarioStackItem } from "../api/types";
+import type { LibraryStackItem, ScenarioRow, ScenarioStackItem } from "../api/types";
+import { isStandinItem } from "../utils/standins";
 
 const route = useRoute();
 const router = useRouter();
@@ -54,9 +55,10 @@ registerPageNote(() => {
   // The same stack in run_test's words, so the chat can re-run it as is.
   const runStack = draft.value.stack
     .filter((item) => item.enabled !== false)
-    .map((item) => "bundle" in item ? { item: item.bundle }
-      : item.instance && Object.keys(item.instance).length
-        ? { item: item.module, instance: item.instance } : { item: item.module });
+    .flatMap((item) => isStandinItem(item) ? []
+      : "bundle" in item ? [{ item: item.bundle }]
+        : item.instance && Object.keys(item.instance).length
+          ? [{ item: item.module, instance: item.instance }] : [{ item: item.module }]);
   const pins = Object.fromEntries(Object.entries(draft.value.pins ?? {}).filter(([, v]) => v !== ""));
   bits.push(`run_test args: ${JSON.stringify({ stack: runStack, ...(Object.keys(pins).length ? { pins } : {}) })}`);
   const r = result.value;
@@ -191,7 +193,7 @@ async function openFirst(): Promise<void> {
   await wb.loadLibrary();
   const item = deepLinkItem();
   const using = usesId.value
-    ? wb.scenarios.value.find((s) => s.stack.some((i) => ("module" in i ? i.module : i.bundle) === usesId.value))
+    ? wb.scenarios.value.find((s) => s.stack.some((i) => itemId(i) === usesId.value))
     : undefined;
   if (using) {
     wb.openScenario(using);
@@ -209,12 +211,12 @@ async function openFirst(): Promise<void> {
 // named, and tell the chat what came out (the same text as the page note).
 registerAiAction("show_test", async (args) => {
   await ready;
-  const stack = (Array.isArray(args.stack) ? args.stack : []) as ScenarioStackItem[];
+  const stack = (Array.isArray(args.stack) ? args.stack : []) as LibraryStackItem[];
   if (!stack.length) return "couldn't: the stack is empty";
   const count = Math.min(500, Math.max(1, Number(args.seeds) || 20));
   /** Add / remove keep the open run's seeds and pins unless given. */
   const editing = args.change === "add" || args.change === "remove";
-  const idOf = (i: ScenarioStackItem): string => ("module" in i ? i.module : i.bundle);
+  const idOf = (i: ScenarioStackItem): string => itemId(i);
   if (editing) {
     // Edit the open stack in place (saved scenario or quick run alike):
     // the user asked for this change, so nothing of theirs is lost.
@@ -377,7 +379,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKeydown));
         <StackBuilder
           v-model:stack="draft.stack"
           v-model:pins="draft.pins"
-          v-model:standins="draft.standins"
           data-ai-anchor="stack"
           data-ai-label="Stack: the modules and bundles to run"
           :views="wb.stackViews.value"

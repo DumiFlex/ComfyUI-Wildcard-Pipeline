@@ -28,6 +28,7 @@ import copy
 import random
 import time
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from engine import frames as frames_mod
@@ -256,12 +257,46 @@ def _input_ctx(frame: dict[str, Any], catalog: dict[str, Any],
     return ctx
 
 
+#: Nodes standing between two parts of the stack: the number of stack modules
+#: above them, and what they make of one frame: the ctx the part above left
+#: → the payload (``{"context", "internals"}``) the part below starts from,
+#: as a WP Context hands its run on to the next node
+#: (``wp_nodes.standins.run_between`` over ``context_payload``).
+Stage = tuple[int, Callable[[dict[str, Any]], dict[str, Any]]]
+
+#: Per-run rows each part of a split stack writes; the parts' rows are joined
+#: so the trace, warnings and refs cover the whole stack.
+_RUN_LOGS = ("__wp_trace__", "__wp_warnings__", "__wp_ref_log__")
+
+
+def _parts(
+    modules: list[dict[str, Any]], stages: list[Stage] | None,
+) -> list[tuple[list[dict[str, Any]], list[Callable[[dict[str, Any]], dict[str, Any]]]]]:
+    """Split the stack at its stages: ``(modules, nodes after them)`` each."""
+    cuts: dict[int, list[Callable[[dict[str, Any]], dict[str, Any]]]] = {}
+    for at, fn in stages or []:
+        cuts.setdefault(max(1, min(int(at), len(modules))), []).append(fn)
+    parts = []
+    start = 0
+    for at in sorted(cuts):
+        parts.append((modules[start:at], cuts[at]))
+        start = at
+    parts.append((modules[start:], []))
+    return parts
+
+
 def _frame_runs(
     modules: list[dict[str, Any]], seeds: list[int], frames: list[dict[str, Any]] | None,
     catalog: dict[str, Any], pins: dict[str, str], seed_from: str = "auto",
+    stages: list[Stage] | None = None,
 ) -> Any:
-    """Yield ``(seed, frame index, ctx or the exception)`` for every run."""
-    if not frames:
+    """Yield ``(seed, frame index, ctx or the exception)`` for every run.
+
+    With ``stages`` the stack runs in parts, as if each part were its own
+    WP Context and each stage the node wired between them: the part's ctx
+    becomes the payload a Context hands on, the stage runs on it, and the
+    next part starts from what the stage hands over."""
+    if not frames and not stages:
         for seed in seeds:
             ctx: dict[str, Any] = dict(pins)
             ctx["__wp_catalog__"] = catalog
@@ -275,29 +310,53 @@ def _frame_runs(
             except Exception as exc:  # noqa: BLE001
                 yield seed, 0, exc
         return
+    parts = _parts(modules, stages)
     for seed in seeds:
         # Each seed is its own Loop run: its own frame memory.
-        memory = frames_mod.FrameMemory(cap=4)
+        memory = frames_mod.FrameMemory(cap=4 * len(parts))
         run_token = f"scenario-{seed}"
-        for frame in frames:
+        # Each part's frame-0 input, for its held rows on later frames.
+        part_frame0: dict[int, dict[str, Any]] = {}
+        for frame in frames or [{"context": {}, "internals": {}}]:
             internals = frame.get("internals") or {}
             index = int(internals.get("__wp_loop_index__", 0) or 0)
             try:
-                chain_seed, hold_seed, _source = resolve_context_seed(
-                    widget_seed=seed, seed_from=seed_from, internals=internals,
-                )
-                ctx = _input_ctx(frame, catalog, pins)
-                frame0 = internals.get(FRAME0_KEY)
-                if index != 0 and isinstance(frame0, dict):
-                    ctx[FRAME0_CTX_KEY] = _input_ctx(frame0, catalog, pins)
-                if internals.get(frames_mod.LOOP_RUN_KEY):
-                    ctx[frames_mod.LOOP_RUN_KEY] = run_token
-                    frames_mod.start_frame(ctx, memory.last("stack", run_token, index))
-                ctx = PipelineEngine().run(
-                    copy.deepcopy(modules), ctx=ctx, seed=chain_seed,
-                    hold_seed=hold_seed, loop_index=index,
-                )
-                memory.put("stack", run_token, index, ctx)
+                payload = frame
+                logs: dict[str, list[Any]] = {key: [] for key in _RUN_LOGS}
+                ctx = {}
+                for p, (part, nodes) in enumerate(parts):
+                    p_int = payload.get("internals") or {}
+                    chain_seed, hold_seed, _source = resolve_context_seed(
+                        widget_seed=seed, seed_from=seed_from, internals=p_int,
+                    )
+                    ctx = _input_ctx(payload, catalog, pins if p == 0 else {})
+                    if p == 0:
+                        frame0 = p_int.get(FRAME0_KEY)
+                    else:
+                        frame0 = part_frame0.get(p)
+                        if index == 0:
+                            part_frame0[p] = payload
+                    if index != 0 and isinstance(frame0, dict):
+                        ctx[FRAME0_CTX_KEY] = _input_ctx(frame0, catalog, pins if p == 0 else {})
+                    if internals.get(frames_mod.LOOP_RUN_KEY):
+                        ctx[frames_mod.LOOP_RUN_KEY] = run_token
+                        frames_mod.start_frame(ctx, memory.last(f"stack{p}", run_token, index))
+                    if part:
+                        ctx = PipelineEngine().run(
+                            copy.deepcopy(part), ctx=ctx, seed=chain_seed,
+                            hold_seed=hold_seed, loop_index=index,
+                        )
+                        memory.put(f"stack{p}", run_token, index, ctx)
+                    for key in _RUN_LOGS:
+                        rows = ctx.get(key)
+                        if isinstance(rows, list):
+                            logs[key].extend(rows)
+                    if nodes:
+                        for fn in nodes:
+                            payload = fn(ctx)
+                            ctx = _input_ctx(payload, catalog, {})
+                for key in _RUN_LOGS:
+                    ctx[key] = logs[key]
                 yield seed, index, ctx
             except Exception as exc:  # noqa: BLE001
                 yield seed, index, exc
@@ -315,6 +374,7 @@ def run_scenario(
     track_limit: int = DEFAULT_TRACK_LIMIT,
     frames: list[dict[str, Any]] | None = None,
     seed_from: str = "auto",
+    stages: list[Stage] | None = None,
 ) -> dict[str, Any]:
     """Run ``modules`` once per seed and summarise the results.
 
@@ -325,6 +385,11 @@ def run_scenario(
     samples cover every frame (each sample says its ``frame``). ``seed_from``
     is the Context's "Seed from" (``auto`` / ``loop`` / ``own`` /
     ``row:<name>`` for a WP Seeds stand-in's row).
+
+    ``stages`` are nodes that sit between modules of the stack (see
+    :data:`Stage`): the stack then runs in parts, each like its own WP
+    Context, so a stand-in placed after a module sees what it wrote and the
+    modules after it see what the stand-in writes.
 
     ``pins`` are written into the context before each run, exactly like
     values arriving from an upstream Context node; a module in the stack that
@@ -376,7 +441,7 @@ def run_scenario(
 
     started = time.perf_counter()
     multi = frames is not None and len(frames) > 1
-    for seed, frame_i, ran in _frame_runs(modules, seeds, frames, catalog, pins, seed_from):
+    for seed, frame_i, ran in _frame_runs(modules, seeds, frames, catalog, pins, seed_from, stages):
         where = {"frame": frame_i} if multi else {}
         if isinstance(ran, Exception):  # one bad seed must not sink the run
             failed += 1

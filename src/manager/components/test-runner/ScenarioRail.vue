@@ -10,7 +10,7 @@ import Button from "@/kit/Button.vue";
 import ListRow from "@/kit/ListRow.vue";
 import Skeleton from "@/kit/Skeleton.vue";
 import type { ScenarioRow } from "../../api/types";
-import { seedLabel, type LastRunSummary } from "../../utils/scenario";
+import { itemId, seedLabel, type LastRunSummary } from "../../utils/scenario";
 
 const props = defineProps<{
   scenarios: ScenarioRow[];
@@ -43,7 +43,7 @@ const filtered = computed(() => {
   const uses = props.uses?.id;
   return props.scenarios.filter((s) =>
     (!q || s.name.toLowerCase().includes(q))
-    && (!uses || s.stack.some((i) => ("module" in i ? i.module : i.bundle) === uses)));
+    && (!uses || s.stack.some((i) => itemId(i) === uses)));
 });
 const pinned = computed(() => filtered.value.filter((s) => s.is_pinned));
 const others = computed(() => filtered.value.filter((s) => !s.is_pinned));

@@ -22,6 +22,14 @@ or a shorthand):
   "Seed from: pose"; see ``seed_from_of``)
 - ``{"kind": "model", "family": "sdxl", "variant": "illustrious", "name": "x.safetensors"}``
 - ``{"kind": "values", "values": {"subject": "a cat"}}``
+- ``{"kind": "injector", "config": {...wp_rows}, "inputs": {"input_0": "a cat"}}``
+  (``inputs``: what each socket would carry; a template, negative or general
+  row works as on the canvas)
+
+A stand-in can also sit BETWEEN modules of the stack, where a node would sit
+between two WP Contexts: ``run_between`` runs it on the context the modules
+above it left (``context_payload``), and the modules below it go on from what
+it hands over. A Loop always comes first.
 """
 from __future__ import annotations
 
@@ -32,7 +40,9 @@ from typing import Any
 
 MAX_STANDINS = 12
 MAX_FRAMES = 999
-KINDS = ("loop", "toggles", "slider", "slider2d", "slider3d", "seeds", "model", "values")
+KINDS = (
+    "loop", "toggles", "slider", "slider2d", "slider3d", "seeds", "model", "values", "injector",
+)
 
 
 class StandinError(ValueError):
@@ -128,6 +138,7 @@ def loop_config(spec: dict[str, Any]) -> dict[str, Any]:
 
 def _node(type_name: str) -> Any:
     from wp_nodes.context_loop import WPContextLoop
+    from wp_nodes.injector_node import WPContextInjector
     from wp_nodes.model_info_node import WPModelInfo
     from wp_nodes.seeds_node import WPSeeds
     from wp_nodes.slider2d_node import WPSlider2D
@@ -138,6 +149,7 @@ def _node(type_name: str) -> Any:
     cls = {
         "loop": WPContextLoop, "toggles": WPToggles, "slider": WPSlider,
         "slider2d": WPSlider2D, "slider3d": WPSlider3D, "seeds": WPSeeds, "model": WPModelInfo,
+        "injector": WPContextInjector,
     }[type_name]
     # Nodes read `cls.hidden` (unique_id / prompt) the way the executor sets it.
     return type(cls.__name__, (cls,), {
@@ -145,7 +157,7 @@ def _node(type_name: str) -> Any:
     })
 
 
-def _validate(standins: Any) -> list[dict[str, Any]]:
+def _validate(standins: Any, *, first: bool = True) -> list[dict[str, Any]]:
     if standins is None:
         return []
     if not isinstance(standins, list) or not all(isinstance(s, dict) for s in standins):
@@ -155,7 +167,7 @@ def _validate(standins: Any) -> list[dict[str, Any]]:
     for i, s in enumerate(standins):
         if s.get("kind") not in KINDS:
             raise StandinError(f"stand-in {i + 1}: kind must be one of {', '.join(KINDS)}")
-        if s["kind"] == "loop" and i != 0:
+        if s["kind"] == "loop" and (i != 0 or not first):
             raise StandinError("a loop stand-in must come first (a Loop has no context input)")
     return standins
 
@@ -165,10 +177,71 @@ def _args(ret: Any) -> Any:
     return args[0] if isinstance(args, (tuple, list)) else args
 
 
-def build_frames(standins: Any) -> list[dict[str, Any]]:
-    """Run the stand-ins in order; one ``{context, internals}`` per frame."""
+def injector_rows(spec: dict[str, Any]) -> str:
+    cfg = _cfg(spec)
+    return json.dumps(cfg if cfg is not None else {"version": 1, "rows": []})
+
+
+def run_one(spec: dict[str, Any], up: Any) -> Any:
+    """Run one (non-Loop) stand-in on one upstream payload (or None)."""
     from wp_nodes.types import ContextPayload
 
+    kind = spec["kind"]
+    if kind == "values":
+        vals = spec.get("values") or {}
+        if not isinstance(vals, dict):
+            raise StandinError("values: values must be an object of $var → text")
+        base = up if up is not None else ContextPayload()
+        ctx = {**base.context, **{str(k).lstrip("$"): "" if v is None else str(v)
+                                  for k, v in vals.items()}}
+        return dataclasses.replace(base, context=ctx)
+    if kind == "toggles":
+        return _args(_node("toggles").execute(
+            upstream=up, wp_toggles=json.dumps(toggles_config(spec))))
+    if kind in ("slider", "slider2d", "slider3d"):
+        return _args(_node(kind).execute(upstream=up, wp_sliders=json.dumps(slider_config(spec))))
+    if kind == "seeds":
+        return _args(_node("seeds").execute(
+            upstream=up, base_seed=int(spec.get("base_seed", 0) or 0),
+            wp_seeds=json.dumps(seeds_config(spec))))
+    if kind == "model":
+        return _args(_node("model").execute(
+            upstream=up, model=None,
+            family=str(spec.get("family") or ""), variant=str(spec.get("variant") or ""),
+            name=str(spec.get("name") or ""), wp_model_info=""))
+    if kind == "injector":
+        inputs = spec.get("inputs") or {}
+        if not isinstance(inputs, dict) or not all(isinstance(k, str) for k in inputs):
+            raise StandinError("injector: inputs must be an object of socket name → value")
+        slots = {k: v for k, v in inputs.items() if v is not None}
+        return _args(_node("injector").execute(wp_rows=injector_rows(spec), upstream=up, **slots))
+    raise StandinError(f"a {kind} stand-in can't run here")
+
+
+def context_payload(ctx: dict[str, Any]) -> dict[str, Any]:
+    """What a WP Context hands the next node, from its run's ctx."""
+    from wp_nodes.types import frame0_payload
+
+    return frame0_payload(ctx)
+
+
+def run_between(standins: Any, payload: dict[str, Any]) -> dict[str, Any]:
+    """Run stand-ins that sit between stack modules on one frame's payload
+    (``{"context", "internals"}``, see ``context_payload``)."""
+    from wp_nodes.types import ContextPayload
+
+    specs = _validate(standins, first=False)
+    up: Any = ContextPayload(context=dict(payload.get("context") or {}), debug={},
+                             internals=dict(payload.get("internals") or {}))
+    for spec in specs:
+        if spec["kind"] == "loop":
+            raise StandinError("a Loop has no context input, so it must come first")
+        up = run_one(spec, up)
+    return {"context": dict(up.context), "internals": dict(up.internals)}
+
+
+def build_frames(standins: Any) -> list[dict[str, Any]]:
+    """Run the stand-ins in order; one ``{context, internals}`` per frame."""
     specs = _validate(standins)
     frames: list[Any] = [None]
     for spec in specs:
@@ -190,32 +263,7 @@ def build_frames(standins: Any) -> list[dict[str, Any]]:
             out = _args(ret)
             frames = list(out) if isinstance(out, list) else [out]
             continue
-        nxt: list[Any] = []
-        for up in frames:
-            if kind == "values":
-                vals = spec.get("values") or {}
-                if not isinstance(vals, dict):
-                    raise StandinError("values: values must be an object of $var → text")
-                base = up if up is not None else ContextPayload()
-                ctx = {**base.context, **{str(k).lstrip("$"): "" if v is None else str(v)
-                                          for k, v in vals.items()}}
-                nxt.append(dataclasses.replace(base, context=ctx))
-            elif kind == "toggles":
-                nxt.append(_args(_node("toggles").execute(
-                    upstream=up, wp_toggles=json.dumps(toggles_config(spec)))))
-            elif kind in ("slider", "slider2d", "slider3d"):
-                nxt.append(_args(_node(kind).execute(
-                    upstream=up, wp_sliders=json.dumps(slider_config(spec)))))
-            elif kind == "seeds":
-                nxt.append(_args(_node("seeds").execute(
-                    upstream=up, base_seed=int(spec.get("base_seed", 0) or 0),
-                    wp_seeds=json.dumps(seeds_config(spec)))))
-            elif kind == "model":
-                nxt.append(_args(_node("model").execute(
-                    upstream=up, model=None,
-                    family=str(spec.get("family") or ""), variant=str(spec.get("variant") or ""),
-                    name=str(spec.get("name") or ""), wp_model_info="")))
-        frames = nxt
+        frames = [run_one(spec, up) for up in frames]
     out: list[dict[str, Any]] = []
     for f in frames:
         if f is None:
