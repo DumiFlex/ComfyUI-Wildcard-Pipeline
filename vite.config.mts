@@ -57,6 +57,45 @@ export default defineConfig(({ mode }) => {
     },
   };
 
+  // `pnpm build:agent` → wp_agent/checks.mjs: the canvas checks as one Node
+  // script, for the headless workflow checks (`python -m wp_agent check`) and
+  // the agent MCP server. Runs after build:extension (which empties js/).
+  if (mode === "agent") {
+    return {
+      ...common,
+      // Bare `vue` only: the runtime build, without the template compiler.
+      resolve: {
+        alias: [
+          { find: /^@\/kit\//, replacement: `${KIT_DIR}/` },
+          { find: /^@\//, replacement: `${resolve(__dirname, "./src")}/` },
+          { find: /^vue$/, replacement: "vue/dist/vue.runtime.esm-bundler.js" },
+        ],
+      },
+      // The checks never draw: every `.vue` import (all lazy, from widget
+      // glue the walkers share a file with) becomes an empty module.
+      plugins: [{
+        name: "wp-agent-no-ui",
+        enforce: "pre" as const,
+        resolveId: (id: string) => (id.endsWith(".vue") ? "\0wp-agent-empty-vue" : null),
+        load: (id: string) => (id === "\0wp-agent-empty-vue" ? "export default {};" : null),
+      }],
+      build: {
+        target: "node20",
+        ssr: resolve(__dirname, "src/agent/cli.ts"),
+        outDir: "wp_agent",
+        emptyOutDir: false,
+        minify: false,
+        sourcemap: false,
+        rollupOptions: {
+          output: { entryFileNames: "checks.mjs", format: "es" as const, inlineDynamicImports: true },
+        },
+      },
+      ssr: { noExternal: true },
+      // No public/ copy into wp_agent/.
+      publicDir: false as const,
+    };
+  }
+
   if (isExtension) {
     return {
       ...common,
