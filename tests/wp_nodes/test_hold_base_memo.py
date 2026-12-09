@@ -158,7 +158,9 @@ def test_a_kept_counter_still_climbs_with_the_memo(library, monkeypatch):
         frame_memory.MEMORY.clear()
         context_node.WPContext.hidden = SimpleNamespace(unique_id="A", prompt=None)
         try:
-            frames = WPContextLoop.execute(seed=[3], count=[4], wp_context_loop_config=[CFG]).args[0]
+            frames = WPContextLoop.execute(
+                seed=[3], count=[4], wp_context_loop_config=[CFG],
+            ).args[0]
             outs = [
                 context_node.WPContext.execute(seed=3, wp_modules=held, upstream=fp).args[0]
                 for fp in frames
