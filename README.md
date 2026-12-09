@@ -208,14 +208,15 @@ workflows and library through the built-in MCP server, with no ComfyUI running:
 
 ```
 pip install "mcp>=2.3"
-python -m wp_agent mcp            # from the extension's folder
-python -m wp_agent skill --to ~/.claude/skills
+# from the extension's folder, with the Python ComfyUI uses
+python wp_agent mcp
+python wp_agent skill --to ~/.claude/skills
 ```
 
 The agent sees what the canvas would flag, runs the WP nodes for real without a
 model or GPU, tests modules on many seeds, and changes a workflow only through
 operations that keep ids, bundles and the context chain whole (it writes a copy).
-`python -m wp_agent check` and `run` do the same from the command line. Setup for
+`python wp_agent check` and `run` do the same from the command line. Setup for
 each agent is in the built-in docs under **AI assistant › AI agents (MCP)**.
 
 ## Checking a run

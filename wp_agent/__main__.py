@@ -3,6 +3,7 @@
 Examples::
 
     python -m wp_agent run "WP Parts.json"
+    python <extension folder>/wp_agent run "WP Parts.json"   (from anywhere)
     python -m wp_agent run "WP Parts.json" --runs 20 --counts
     python -m wp_agent run wf.json --set 5.count=4 --model family=SDXL
     python -m wp_agent run wf.json --library "C:/ComfyUI/user/wildcard-pipeline.db" --json
@@ -19,6 +20,11 @@ import json
 import os
 import sys
 from typing import Any
+
+if not __package__:
+    # Run as a folder or file (`python .../wp_agent mcp`), not with -m: put the extension
+    # folder on sys.path ourselves, since ComfyUI's embedded Python ignores PYTHONPATH.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
 def _value(raw: str) -> Any:

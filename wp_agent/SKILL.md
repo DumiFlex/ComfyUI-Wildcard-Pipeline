@@ -5,7 +5,7 @@ description: Build, check, test or change Wildcard Pipeline (WP) workflows and l
 
 # Wildcard Pipeline
 
-Work through the `wp_*` MCP tools (`python -m wp_agent mcp`). They read the
+Work through the `wp_*` MCP tools (the `wildcard-pipeline` MCP server). They read the
 real library, run the real WP nodes without ComfyUI or a GPU, show what the
 canvas would flag, and make every edit safely. If the tools are missing, tell
 the user how to add them (see "Setup" below) instead of editing files by hand.
@@ -76,11 +76,10 @@ user before saving anything they didn't ask for.
 
 ```
 pip install "mcp>=2.3"
-python -m wp_agent mcp
+python <ComfyUI>/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent mcp
 ```
 
-Run it from the extension's folder (`custom_nodes/ComfyUI-Wildcard-Pipeline`)
-with ComfyUI's Python. It finds the library the way ComfyUI does
-(`<ComfyUI>/user/wildcard-pipeline.db`); `--library <file>` picks another. Add `--allow-write` to let the agent save to the
-library. Node.js on the PATH adds the canvas checks; without it the structure
+Use the Python ComfyUI uses (the portable build's `python_embeded\python.exe`).
+It uses the same library as ComfyUI; `--library <file>` picks another. Add
+`--allow-write` to let the agent save to the library. Node.js on the PATH adds the canvas checks; without it the structure
 checks still run.

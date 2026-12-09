@@ -11,15 +11,14 @@ const CONFIG = `{
   "mcpServers": {
     "wildcard-pipeline": {
       "command": "C:/ComfyUI/python_embeded/python.exe",
-      "args": ["-m", "wp_agent", "mcp"],
-      "env": { "PYTHONPATH": "C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline" }
+      "args": ["C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent", "mcp"]
     }
   }
 }
 `;
-const CLI = `python -m wp_agent check "My workflow.json"
-python -m wp_agent run "My workflow.json" --runs 5 --counts
-python -m wp_agent skill --to ~/.claude/skills
+const CLI = `python wp_agent check "My workflow.json"
+python wp_agent run "My workflow.json" --runs 5 --counts
+python wp_agent skill --to ~/.claude/skills
 `;
 </script>
 
@@ -54,12 +53,12 @@ python -m wp_agent skill --to ~/.claude/skills
       <CodeBlock :code="INSTALL" title="Install" size="sm" />
       <p>
         Then add the server to your agent. Most clients take a JSON entry like this one; use your
-        own paths. <code>PYTHONPATH</code> points at the extension's folder so Python finds it from
-        anywhere.
+        own paths: Python runs the <code>wp_agent</code> folder inside the extension, so it works from
+        anywhere, the portable build's Python included.
       </p>
       <CodeBlock :code="CONFIG" title="MCP config" size="sm" />
       <p>
-        It finds your library the way ComfyUI does (<code>ComfyUI/user/wildcard-pipeline.db</code>);
+        It uses the same library as ComfyUI;
         add <code>"--library", "&lt;file&gt;"</code> to the args to use another one. Add
         <code>"--allow-write"</code> to let the agent save modules and bundles to the library; without
         it the library is read-only and the agent can only change workflow files. With Node.js on
@@ -67,7 +66,7 @@ python -m wp_agent skill --to ~/.claude/skills
         still run.
       </p>
       <Banner tone="info" note>
-        Give the agent the skill too: <code>python -m wp_agent skill --to &lt;skills folder&gt;</code>
+        Give the agent the skill too: <code>python wp_agent skill --to &lt;skills folder&gt;</code>
         writes <code>wildcard-pipeline/SKILL.md</code> there (Claude Code reads
         <code>~/.claude/skills</code>). It tells the agent to use the tools instead of editing JSON, the
         order to work in, and the five rules that break workflows.
@@ -93,7 +92,7 @@ python -m wp_agent skill --to ~/.claude/skills
     <DocSection title="From the command line">
       <p>
         The same runner and checks work without an agent, handy before you load a workflow someone
-        sent you. Run them from the extension's folder:
+        sent you. Run them from the extension's folder, with the Python ComfyUI uses:
       </p>
       <CodeBlock :code="CLI" title="Commands" size="sm" />
     </DocSection>

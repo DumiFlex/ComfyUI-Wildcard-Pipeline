@@ -933,7 +933,7 @@
     },
     {
      "title": "Set it up",
-     "text": "Install the mcp package into the Python ComfyUI uses (the portable build: python_embeded\\python.exe -m pip …):\nInstall:\npip install \"mcp>=2.3\"\nThen add the server to your agent. Most clients take a JSON entry like this one; use your own paths. PYTHONPATH points at the extension's folder so Python finds it from anywhere.\nMCP config:\n{\n\"mcpServers\": {\n\"wildcard-pipeline\": {\n\"command\": \"C:/ComfyUI/python_embeded/python.exe\",\n\"args\": [\"-m\", \"wp_agent\", \"mcp\"],\n\"env\": { \"PYTHONPATH\": \"C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline\" }\n}\n}\n}\nIt finds your library the way ComfyUI does (ComfyUI/user/wildcard-pipeline.db); add \"--library\", \"<file>\" to the args to use another one. Add \"--allow-write\" to let the agent save modules and bundles to the library; without it the library is read-only and the agent can only change workflow files. With Node.js on the PATH the checks include everything the canvas flags; without it the structure checks still run.\nGive the agent the skill too: python -m wp_agent skill --to <skills folder> writes wildcard-pipeline/SKILL.md there (Claude Code reads ~/.claude/skills). It tells the agent to use the tools instead of editing JSON, the order to work in, and the five rules that break workflows."
+     "text": "Install the mcp package into the Python ComfyUI uses (the portable build: python_embeded\\python.exe -m pip …):\nInstall:\npip install \"mcp>=2.3\"\nThen add the server to your agent. Most clients take a JSON entry like this one; use your own paths: Python runs the wp_agent folder inside the extension, so it works from anywhere, the portable build's Python included.\nMCP config:\n{\n\"mcpServers\": {\n\"wildcard-pipeline\": {\n\"command\": \"C:/ComfyUI/python_embeded/python.exe\",\n\"args\": [\"C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent\", \"mcp\"]\n}\n}\n}\nIt uses the same library as ComfyUI; add \"--library\", \"<file>\" to the args to use another one. Add \"--allow-write\" to let the agent save modules and bundles to the library; without it the library is read-only and the agent can only change workflow files. With Node.js on the PATH the checks include everything the canvas flags; without it the structure checks still run.\nGive the agent the skill too: python wp_agent skill --to <skills folder> writes wildcard-pipeline/SKILL.md there (Claude Code reads ~/.claude/skills). It tells the agent to use the tools instead of editing JSON, the order to work in, and the five rules that break workflows."
     },
     {
      "title": "The tools",
@@ -941,7 +941,7 @@
     },
     {
      "title": "From the command line",
-     "text": "The same runner and checks work without an agent, handy before you load a workflow someone sent you. Run them from the extension's folder:\nCommands:\npython -m wp_agent check \"My workflow.json\"\npython -m wp_agent run \"My workflow.json\" --runs 5 --counts\npython -m wp_agent skill --to ~/.claude/skills"
+     "text": "The same runner and checks work without an agent, handy before you load a workflow someone sent you. Run them from the extension's folder, with the Python ComfyUI uses:\nCommands:\npython wp_agent check \"My workflow.json\"\npython wp_agent run \"My workflow.json\" --runs 5 --counts\npython wp_agent skill --to ~/.claude/skills"
     },
     {
      "title": "Works with",

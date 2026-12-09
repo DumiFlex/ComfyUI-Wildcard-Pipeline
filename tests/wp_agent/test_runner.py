@@ -257,3 +257,35 @@ def test_skill_names_only_real_tools_and_cards():
     for topic in re.findall(r"`(\w+)`", skill.split("## The loop")[1].split("\n2.")[0]):
         if not topic.startswith("wp_"):
             assert topic in CARDS, topic
+
+
+def test_input_spec_reads_comfyuis_own_slots():
+    """Under ComfyUI's embedded Python the real comfy_api is imported, whose slots have
+    io_type / get_io_type() and socketless=None instead of the stub's type_name."""
+    from wp_agent.nodes import _input_spec, _type_of
+
+    class _Input:
+        io_type = "STRING"
+
+        def __init__(self, id: str, **kw: Any) -> None:
+            self.id = id
+            self.optional = kw.get("optional", False)
+            self.socketless = None
+            self.force_input = kw.get("force_input")
+            self.control_after_generate = kw.get("control_after_generate")
+
+        def get_io_type(self) -> str:
+            return self.io_type
+
+    class _Int(_Input):
+        io_type = "INT"
+
+    class _Context(_Input):
+        io_type = "PIPELINE_CONTEXT"
+
+    spec, names = _input_spec(_Int("seed", control_after_generate=True))
+    assert spec.type == "INT" and spec.widget and names == ["seed", "control_after_generate"]
+    assert _input_spec(_Input("wp_modules"))[1] == ["wp_modules"]
+    assert _input_spec(_Context("upstream", optional=True))[1] == []
+    assert _input_spec(_Int("count", force_input=True))[1] == []
+    assert _type_of(_Context("x")) == "PIPELINE_CONTEXT"

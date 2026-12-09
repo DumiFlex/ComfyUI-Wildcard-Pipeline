@@ -71,9 +71,22 @@ class NodeSpec:
     hidden: tuple[str, ...]
 
 
+def _type_of(slot: Any) -> str:
+    """A slot's type: the stub's `type_name`, or ComfyUI's own `get_io_type()` / `io_type`
+    (when ComfyUI's comfy_api is the one importable, e.g. under its embedded Python)."""
+    found = getattr(slot, "type_name", "") or getattr(slot, "_io_type", "")
+    if not found:
+        get = getattr(slot, "get_io_type", None)
+        try:
+            found = get() if callable(get) else getattr(slot, "io_type", "")
+        except Exception:
+            found = getattr(slot, "io_type", "")
+    return str(found or "")
+
+
 def _input_spec(slot: Any) -> tuple[InputSpec, list[str]]:
     name = getattr(slot, "id", None) or getattr(slot, "name", "")
-    type_name = str(getattr(slot, "type_name", "") or getattr(slot, "_io_type", ""))
+    type_name = _type_of(slot)
     optional = bool(getattr(slot, "optional", False))
     socketless = getattr(slot, "socketless", None)
     force = bool(getattr(slot, "force_input", False))
@@ -98,7 +111,7 @@ def _spec(cls: Any) -> NodeSpec:
     outputs = tuple(
         OutputSpec(
             str(getattr(o, "name", "") or getattr(o, "id", "")),
-            str(getattr(o, "type_name", "")),
+            _type_of(o),
             bool(getattr(o, "is_output_list", False)),
         )
         for o in schema.outputs
