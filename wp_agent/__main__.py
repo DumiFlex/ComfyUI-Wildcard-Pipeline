@@ -6,6 +6,7 @@ Examples::
     python -m wp_agent run "WP Parts.json" --runs 20 --counts
     python -m wp_agent run wf.json --set 5.count=4 --model family=SDXL
     python -m wp_agent run wf.json --library "C:/ComfyUI/user/wildcard-pipeline/library.db" --json
+    python -m wp_agent check "WP Parts.json"
 
 No model, sampler or image is loaded, so it needs no GPU and no ComfyUI.
 """
@@ -56,6 +57,13 @@ def main(argv: list[str] | None = None) -> int:
                      help="also print Assemblers whose text goes on through a Prompt Cleaner")
     run.add_argument("--counts", action="store_true", help="print value counts across runs")
     run.add_argument("--json", action="store_true", help="print JSON instead of text")
+    chk = sub.add_parser("check", help="check the workflow: structure + what the canvas would flag")
+    chk.add_argument("workflow", help="a workflow saved from ComfyUI (not the API export)")
+    chk.add_argument("--library",
+                     help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
+    chk.add_argument("--no-canvas", action="store_true",
+                     help="structure checks only (skip the Node.js canvas checks)")
+    chk.add_argument("--json", action="store_true", help="print JSON instead of text")
     args = ap.parse_args(argv)
 
     if args.library:
@@ -69,6 +77,16 @@ def main(argv: list[str] | None = None) -> int:
     except (WorkflowError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
+    if args.cmd == "check":
+        from wp_agent.checks import check_text, check_workflow
+
+        result = check_workflow(graph, canvas=not args.no_canvas)
+        if args.json:
+            json.dump(result.as_dict(), sys.stdout, ensure_ascii=False, indent=1)
+            print()
+        else:
+            print(check_text(result))
+        return 1 if result.errors else 0
     runs = max(1, min(args.runs, 1000))
     overrides = _pairs(args.set, "--set")
     model = {k: str(v) for k, v in _pairs(args.model, "--model").items()}

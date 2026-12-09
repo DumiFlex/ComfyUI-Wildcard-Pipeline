@@ -62,7 +62,7 @@ requires-comfyui = ">=0.11.0"
 # js/ + web/ are the Vite output trees that the extension + manager
 # SPA load at runtime; without them the canvas widgets fail to mount
 # and the sidebar SPA route 404s.
-includes = ["js", "web"]
+includes = ["js", "web", "wp_agent/checks.mjs"]
 
 [tool.ruff]
 line-length = 100
