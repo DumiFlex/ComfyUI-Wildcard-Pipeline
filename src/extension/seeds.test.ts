@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import corpus from "../../tests/fixtures/seeds-corpus.json";
 import {
+  defaultSeedsConfig,
   nextMode,
   withLastSeed,
   withMode,
@@ -66,8 +67,17 @@ describe("parseSeedsConfig", () => {
     expect(cfg.rows[2]).toMatchObject({ icon: "star", icon_color: "#112233", tint: "#445566" });
     expect(cfg.rows[2]).not.toHaveProperty("text_color");
   });
+  it("starts a new node with one Follow row", () => {
+    const cfg = defaultSeedsConfig();
+    expect(cfg.rows).toHaveLength(1);
+    expect(cfg.rows[0]).toMatchObject({ kind: "seed", mode: "follow", name: "Seed", per_frame: "new", pin: false });
+  });
   it("never throws and drops junk", () => {
-    for (const raw of [null, "", "{", "[]", 5, { rows: "x" }]) expect(parseSeedsConfig(raw).rows).toEqual([]);
+    // Nothing readable: a new node's config, one Follow row (like Toggles).
+    for (const raw of [null, "", "{", "[]", 5]) expect(parseSeedsConfig(raw).rows).toMatchObject([{ kind: "seed", mode: "follow", name: "Seed" }]);
+    // A saved config keeps what it has, even no rows.
+    expect(parseSeedsConfig({ rows: "x" }).rows).toEqual([]);
+    expect(parseSeedsConfig('{"version":1,"rows":[]}').rows).toEqual([]);
     const cfg = parseSeedsConfig({ rows: [
       { id: "a", kind: "label", name: "Contexts" },
       { id: "b", kind: "seed", name: "Act", mode: "nope", value: "12", locks: { "1": 5, x: 3 }, pin: true, out: 2 },

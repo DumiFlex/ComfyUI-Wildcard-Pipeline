@@ -68,7 +68,13 @@ export interface SeedsConfig {
   base_from_loop?: true | undefined;
 }
 
-export const defaultSeedsConfig = (): SeedsConfig => ({ version: 1, rows: [] });
+/** A new node's config: one Follow row, like Toggles and WP Slider start
+ *  with one row (so the node opens in its clean view, not edit mode). */
+export function defaultSeedsConfig(): SeedsConfig {
+  const cfg: SeedsConfig = { version: 1, rows: [] };
+  cfg.rows.push(newSeedRow(cfg));
+  return cfg;
+}
 
 /** How a row name is matched: trimmed, inner spaces collapsed, case-folded. */
 export function nameKey(name: string): string {
@@ -223,9 +229,9 @@ export function parseSeedsConfig(raw: unknown): SeedsConfig {
   let data: unknown = raw;
   if (typeof raw === "string") {
     try {
-      data = raw.trim() ? JSON.parse(raw) : {};
+      data = raw.trim() ? JSON.parse(raw) : null;
     } catch {
-      data = {};
+      data = null;
     }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return defaultSeedsConfig();
