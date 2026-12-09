@@ -28,7 +28,7 @@ import { computed, nextTick, ref, shallowRef, triggerRef } from "vue";
 import { api, ApiError } from "../api/client";
 import { aiDone } from "./useAiDone";
 import type {
-  AiChatStep, AiTestCard, AiCallAnswer, AiChatContext, AiChatEvent, AiChatStatusEvent, AiChatPage, AiChatProposal, AiChatResult,
+  AiTestCard, AiCallAnswer, AiChatContext, AiChatEvent, AiChatStatusEvent, AiChatPage, AiChatProposal, AiChatResult,
   AiChatRetry, AiChatRequest, AiChatResume, AiChatStreamEvent, AiPendingCall, AiAskAnswer, AiAskAnswered, AiAskQuestion, AiChatRating,
   ModuleUpdateInput,
 } from "../api/types";

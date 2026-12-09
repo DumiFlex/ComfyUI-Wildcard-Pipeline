@@ -8,6 +8,7 @@ objects. Outputs must be identical with and without it.
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -35,12 +36,15 @@ def _frames(syn, seed=3, count=5):
     held = json.dumps({"modules": with_holds(syn.modules, ("w0", "w3", "w7"))})
     frames = WPContextLoop.execute(seed=[seed], count=[count], wp_context_loop_config=[CFG]).args[0]
     out = []
+    # Each loop queue gets its own random run token (engine/frames.py); two
+    # queues compare equal apart from it.
+    run = re.compile(r'"__wp_loop_run__": "[0-9a-f]+"')
     for fp in frames:
         p = context_node.WPContext.execute(seed=seed, wp_modules=held, upstream=fp).args[0]
         prompt = WPPromptAssembler.execute(p, syn.template(), "$negatives").args
         out.append({
             "context": {k: str(v) for k, v in p.context.items()},
-            "internals": json.dumps(p.internals, sort_keys=True, default=str),
+            "internals": run.sub("RUN", json.dumps(p.internals, sort_keys=True, default=str)),
             "debug": json.dumps(p.debug, sort_keys=True, default=str),
             "prompt": list(prompt),
         })
