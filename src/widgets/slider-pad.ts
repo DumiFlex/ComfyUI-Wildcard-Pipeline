@@ -204,6 +204,7 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
           return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
         },
         Object.is,
+        { gated: true },
       );
       const frame = computed(() => frameIndex(currentFrame.value, frames.value));
       const view = computed(() => slidersAtFrame(config.value, frame.value));

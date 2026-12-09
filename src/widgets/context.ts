@@ -381,6 +381,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectDownstreamKeptVars(findRootGraph(startGraph), node);
         },
         stringArrayEqual,
+        { gated: true },
       );
 
       // Cross-node pairing badges. Flat map keyed by `${nodeId}#${_uid}`
@@ -510,6 +511,7 @@ export function create(node: ContextNode, inputName: string) {
           return { loop: live.some((n) => n.type === "WP_ContextLoop"), rows };
         },
         (a, b) => a.loop === b.loop && stringArrayEqual(a.rows, b.rows),
+        { gated: true },
       );
       // Toggle the `seed` stock widget's `disabled` flag in lockstep
       // with the upstream-override state. Using a render-side effect
