@@ -210,15 +210,31 @@ function release(row: HTMLElement): boolean {
   return true;
 }
 
-function syncVue(entry: Entry): void {
+/** One dot row's move, read before any of the frame's writes. */
+type RowOp =
+  | { kind: "release"; row: HTMLElement }
+  | { kind: "attach"; row: HTMLElement; host: HTMLElement | null }
+  | { kind: "place"; row: HTMLElement; hot: boolean; top: number; left: number };
+
+interface VuePlan {
+  nodeEl: HTMLElement;
+  ops: RowOp[];
+}
+
+/** Read where each dot row of `entry` goes (Nodes 2.0). Reads only: every
+ *  entry is read before any is written, so a frame lays the page out once
+ *  instead of once per node (40 nodes on a load were half a second of
+ *  forced layouts). A row not yet out of the flow is only attached here and
+ *  placed on the next frame, once the panel has settled without it. */
+function readVue(entry: Entry): VuePlan | null {
   const { node } = entry;
   const nodeEl = entry.root.closest<HTMLElement>("[data-node-id]");
-  if (!nodeEl || !nodeEl.offsetWidth) return;
+  if (!nodeEl || !nodeEl.offsetWidth) return null;
   const nodeRect = nodeEl.getBoundingClientRect();
   const scale = nodeRect.width / nodeEl.offsetWidth;
-  if (!(scale > 0)) return;
+  if (!(scale > 0)) return null;
   const id = nodeEl.dataset.nodeId ?? String(node.id);
-  let moved = false;
+  const ops: RowOp[] = [];
   (node.inputs ?? []).forEach((slot, i) => {
     if (!entry.names.includes(slot.name)) return;
     const dot = nodeEl.querySelector<HTMLElement>(`[data-slot-key="${id}-in-${i}"]`);
@@ -226,26 +242,57 @@ function syncVue(entry: Entry): void {
     if (!row) return;
     const y0 = measure(entry, [slot.name], 0, scale).get(slot.name);
     if (y0 == null) {
-      if (release(row)) moved = true;
+      if (row.hasAttribute(ROW_ATTR)) ops.push({ kind: "release", row });
       return;
     }
-    // Out of the flow first, so `offsetParent` is the one `top` lands in.
-    // Attributes only when they change: each write is a mutation that other
-    // observers on the page (ours and other extensions') wake up for.
-    if (!row.hasAttribute(ROW_ATTR)) row.setAttribute(ROW_ATTR, "");
-    const hot = entry.hot.has(slot.name);
-    if (row.hasAttribute(HOT_ATTR) !== hot) row.toggleAttribute(HOT_ATTR, hot);
     // A widget's own dot sits in a wrapper of the widget row that hides it
     // until the row is hovered.
     const host = row.closest("[data-widget-name]") ? row.parentElement : null;
-    if (host && !host.hasAttribute(HOST_ATTR)) host.setAttribute(HOST_ATTR, "");
+    // Out of the flow first, so `offsetParent` is the one `top` lands in.
+    if (!row.hasAttribute(ROW_ATTR) || (host && !host.hasAttribute(HOST_ATTR))) {
+      ops.push({ kind: "attach", row, host });
+      return;
+    }
     const parent = row.offsetParent as HTMLElement | null;
     if (!parent) return;
     const pRect = parent.getBoundingClientRect();
     const y = y0 - pRect.top / scale;
-    if (place(row, y - row.offsetHeight / 2, (nodeRect.left - pRect.left) / scale)) moved = true;
+    ops.push({
+      kind: "place",
+      row,
+      hot: entry.hot.has(slot.name),
+      top: y - row.offsetHeight / 2,
+      left: (nodeRect.left - pRect.left) / scale,
+    });
   });
-  if (moved) remeasure(nodeEl);
+  return { nodeEl, ops };
+}
+
+/** Apply a plan. Attributes only when they change: each write is a mutation
+ *  that other observers on the page (ours and other extensions') wake up
+ *  for. Returns whether a row still has to be placed next frame. */
+function writeVue(plan: VuePlan): boolean {
+  let moved = false;
+  let again = false;
+  for (const op of plan.ops) {
+    if (op.kind === "release") {
+      if (release(op.row)) moved = true;
+    } else if (op.kind === "attach") {
+      if (!op.row.hasAttribute(ROW_ATTR)) op.row.setAttribute(ROW_ATTR, "");
+      if (op.host && !op.host.hasAttribute(HOST_ATTR)) op.host.setAttribute(HOST_ATTR, "");
+      again = true;
+    } else {
+      if (op.row.hasAttribute(HOT_ATTR) !== op.hot) op.row.toggleAttribute(HOT_ATTR, op.hot);
+      if (place(op.row, op.top, op.left)) moved = true;
+    }
+  }
+  if (moved) remeasure(plan.nodeEl);
+  return again;
+}
+
+function syncVue(entry: Entry): void {
+  const plan = readVue(entry);
+  if (plan && writeVue(plan)) queue();
 }
 
 function sync(entry: Entry): void {
@@ -263,6 +310,8 @@ function sync(entry: Entry): void {
 
 function flush(): void {
   queued = false;
+  const vue = isVueNodes();
+  const plans: VuePlan[] = [];
   for (const entry of [...registry]) {
     // litegraph nulls `graph` when a node is removed.
     if (entry.node.graph === null) {
@@ -270,8 +319,22 @@ function flush(): void {
       continue;
     }
     entry.hot = hoveredNames(entry);
-    sync(entry);
+    if (!vue) {
+      sync(entry);
+      continue;
+    }
+    // Nodes 2.0: read every entry first, then write them all.
+    const plan = readVue(entry);
+    if (plan) plans.push(plan);
   }
+  if (!vue) return;
+  let again = false;
+  for (const entry of registry) {
+    entry.root.classList.toggle(LEGACY_CLASS, false);
+    unbindLegacy(entry);
+  }
+  for (const plan of plans) if (writeVue(plan)) again = true;
+  if (again) queue();
 }
 
 function queue(): void {

@@ -197,7 +197,10 @@ describe("attachFieldSockets — Nodes 2.0", () => {
     };
     attach(node, root, "wp_label_grid", ["title"]);
     vi.runOnlyPendingTimers();
+    // First frame takes the row out of the flow; the next one places it.
     expect(row.hasAttribute("data-wp-field-socket")).toBe(true);
+    expect(row.style.top).toBe("");
+    vi.runOnlyPendingTimers();
     // field centre 210, node top 50, half a row 10.
     expect(row.style.top).toBe("150px");
     expect(row.style.left).toBe("0px");

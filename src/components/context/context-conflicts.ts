@@ -38,7 +38,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
     const out = new Map<string, string[]>();
     if (!props.chainModules?.length || !props.pairings?.size) return out;
     const prefix = `${props.nodeId}#`;
-    for (const [rowKey, d] of computeConstraintDeadEnds(props.chainModules, props.pairings)) {
+    for (const [rowKey, d] of computeConstraintDeadEnds(props.chainModules, props.pairings, prefix)) {
       if (rowKey.startsWith(prefix)) out.set(rowKey.slice(prefix.length), d.sourceValues);
     }
     return out;

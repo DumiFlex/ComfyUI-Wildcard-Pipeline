@@ -454,6 +454,17 @@ def _stamp_pool_provenance(
     return True
 
 
+def _parse_widget(raw: Any) -> Any:
+    """The widget value as parsed JSON (a dict when well formed); a string
+    that isn't JSON comes back as None, which both readers treat as empty."""
+    if not isinstance(raw, str):
+        return raw
+    try:
+        return json.loads(raw)
+    except (TypeError, ValueError):
+        return None
+
+
 def _seed_from(raw: Any) -> str:
     """The Context widget's ``seed_from`` ("auto" when absent or malformed)."""
     data = raw
@@ -601,7 +612,10 @@ class WPContext(io.ComfyNode):
         # synthesised on the fly. Then we expand that catalog with
         # any transitive nested wildcards by hitting the live library
         # — picker no longer auto-walks at pick time (issue #2).
-        module_list, catalog, _pick_order = deserialize_node_input(wp_modules)
+        # Parse the widget once: the module list and `seed_from` both read it,
+        # and on a big body the second json.loads was a third of a warm run.
+        widget_data = _parse_widget(wp_modules)
+        module_list, catalog, _pick_order = deserialize_node_input(widget_data)
         # `module_list` (not just the wildcard catalog) so a `@{}` ref written
         # on a derivation action — or in its per-instance override — pulls its
         # target in too. See `ref_seed_uuids`.
@@ -620,7 +634,7 @@ class WPContext(io.ComfyNode):
         # loop / own / a WP Seeds row). A wired seed is only the widget's
         # value: it never wins by itself. See `resolve_context_seed`.
         loop_index = int(upstream_internals.get("__wp_loop_index__", 0))
-        seed_from = _seed_from(wp_modules)
+        seed_from = _seed_from(widget_data)
         chain_seed, hold_seed, seed_source = resolve_context_seed(
             widget_seed=int(seed),
             seed_from=seed_from,
