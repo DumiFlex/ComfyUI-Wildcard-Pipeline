@@ -89,7 +89,15 @@ class Agent:
         var: str | None = None,
         full: bool = False,
         limit: int = 30,
+        workflow: str | None = None,
     ) -> dict[str, Any]:
+        if action == "read" and item_id and workflow:
+            from wp_agent.edit import workflow_rows
+
+            data, _ = self._load(workflow)
+            rows = workflow_rows(data, item_id)
+            if rows:
+                return {"rows": rows}
         lib = self.lib(required=True)
         assert lib is not None
         try:
@@ -98,7 +106,13 @@ class Agent:
             if action == "read":
                 if not item_id:
                     raise ToolProblem("read needs id (from search).")
-                return lib.read(item_id, full=full)
+                try:
+                    return lib.read(item_id, full=full)
+                except LibraryError as exc:
+                    raise ToolProblem(
+                        f"{exc} A module made inside a workflow is not in the library: pass "
+                        "workflow=<file> to read that row, or wp_workflow_inspect with full=true."
+                    ) from exc
             if action == "vars":
                 return {"vars": lib.vars(var)}
         except LibraryError as exc:
@@ -335,6 +349,9 @@ class Agent:
                     raise ToolProblem("needs kind and payload (wp_guide topic=<kind> shows one).")
                 if action == "update_module" and not item_id:
                     raise ToolProblem("update_module needs id.")
+                from wp_agent.edit import fill_ids
+
+                fill_ids(kind, payload)
                 return write_module(
                     self.library_path,
                     kind=kind,

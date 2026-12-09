@@ -28,7 +28,10 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 2. `wp_workflow_inspect` to see the chain in run order, every node's rows and
    bundles.
 3. `wp_library search / read / vars` to find modules and see which module
-   writes and which reads each `$variable`.
+   writes and which reads each `$variable`. A module made inside the workflow
+   isn't in the library: `wp_library read id=<id> workflow=<file>` shows it.
+   For a new module, `wp_guide topic=payloads` has every kind's payload; leave
+   option, value and rule ids out (the tools make them).
 4. Plan where each change goes. `wp_order_explain` on a row says where its
    reads are written, where its writes are read, and which rows it may move to.
 5. `wp_workflow_edit` with all the ops for one step. It re-checks the

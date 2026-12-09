@@ -30,6 +30,7 @@ Topic = Literal[
     "combine",
     "derivation",
     "constraint",
+    "payloads",
     "bundles",
     "frames",
     "nodes",
@@ -77,10 +78,14 @@ def build(agent: Agent) -> Any:
         id: Annotated[str | None, Field(description="read: the module or bundle id.")] = None,
         var: Annotated[str | None, Field(description="vars: one variable, e.g. hair.")] = None,
         full: Annotated[bool, Field(description="read: include the whole payload.")] = False,
+        workflow: Annotated[
+            str | None,
+            Field(description="read: also look for the id (or _uid) among this workflow's rows."),
+        ] = None,
     ) -> dict[str, Any]:
-        """The user's library: search modules and bundles, read one, or see which modules write
-        and read each $variable."""
-        return call(agent.library, action, query, kind, id, var, full)
+        """The user's library: search modules and bundles, read one (or a workflow row's
+        payload with workflow=), or see which modules write and read each $variable."""
+        return call(agent.library, action, query, kind, id, var, full, 30, workflow)
 
     @mcp.tool()
     def wp_workflow_inspect(
