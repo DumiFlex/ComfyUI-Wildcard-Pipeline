@@ -7,6 +7,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 from typing import Any
@@ -252,6 +253,13 @@ def test_second_copy_gets_its_own_binding(lib_path, ids, tmp_path):
     assert "hair_2" in res["done"][1]
 
 
+# The order mistake is a canvas warning (Node checks); CI's frontend job builds
+# them and runs this with WP_AGENT_REQUIRE_NODE so it can't skip there.
+@pytest.mark.skipif(
+    not (shutil.which("node") and (ROOT / "wp_agent" / "checks.mjs").is_file())
+    and not os.environ.get("WP_AGENT_REQUIRE_NODE"),
+    reason="needs node + wp_agent/checks.mjs (pnpm build:agent)",
+)
 def test_edit_that_breaks_order_is_refused(lib_path, ids, tmp_path):
     a = _agent(lib_path)
     wf = os.fspath(_workflow(tmp_path))
