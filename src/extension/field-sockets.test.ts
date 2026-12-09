@@ -165,15 +165,15 @@ describe("attachFieldSockets — legacy canvas", () => {
 });
 
 describe("attachFieldSockets — Nodes 2.0", () => {
-  function vueNode(): { nodeEl: HTMLElement; row: HTMLElement; root: HTMLElement; grid: HTMLElement } {
+  function vueNode(id = "7"): { nodeEl: HTMLElement; row: HTMLElement; root: HTMLElement; grid: HTMLElement } {
     const nodeEl = document.createElement("div");
-    nodeEl.dataset.nodeId = "7";
+    nodeEl.dataset.nodeId = id;
     Object.defineProperty(nodeEl, "offsetWidth", { value: 400 });
     place(nodeEl, 50, 500, 10, 400);
     const row = document.createElement("div");
     row.className = "lg-slot lg-slot--input";
     const dot = document.createElement("div");
-    dot.dataset.slotKey = "7-in-1";
+    dot.dataset.slotKey = `${id}-in-1`;
     row.appendChild(dot);
     Object.defineProperty(row, "offsetParent", { value: nodeEl });
     Object.defineProperty(row, "offsetHeight", { value: 20 });
@@ -207,6 +207,37 @@ describe("attachFieldSockets — Nodes 2.0", () => {
     expect(grid.style.marginBottom).toBe("-1px");
     flushFrames();
     expect(grid.style.marginBottom).toBe("");
+  });
+
+  it("reads every node's layout before it moves any row", () => {
+    g.LiteGraph = { vueNodesMode: true, NODE_SLOT_HEIGHT: 20 };
+    const log: string[] = [];
+    const nodes = ["7", "8"].map((id) => {
+      const v = vueNode(id);
+      const read = v.nodeEl.getBoundingClientRect.bind(v.nodeEl);
+      v.nodeEl.getBoundingClientRect = () => { log.push(`read ${id}`); return read(); };
+      const style = v.row.style;
+      Object.defineProperty(style, "top", {
+        configurable: true,
+        get: () => style.getPropertyValue("top"),
+        set: (val: string) => { log.push(`write ${id}`); style.setProperty("top", val); },
+      });
+      const node: FieldSocketNode = {
+        id: Number(id),
+        graph: {},
+        inputs: [{ name: "images", link: null }, { name: "title", link: null }],
+        widgets: [{ name: "wp_label_grid" }],
+      };
+      attach(node, v.root, "wp_label_grid", ["title"]);
+      return v;
+    });
+    vi.runOnlyPendingTimers();
+    log.length = 0;
+    vi.runOnlyPendingTimers();
+    expect(nodes.every((v) => v.row.style.top === "150px")).toBe(true);
+    const firstWrite = log.findIndex((e) => e.startsWith("write"));
+    expect(firstWrite).toBeGreaterThan(0);
+    expect(log.slice(firstWrite).some((e) => e.startsWith("read"))).toBe(false);
   });
 
   it("releases a widget's own dot when its field is not on screen", async () => {
