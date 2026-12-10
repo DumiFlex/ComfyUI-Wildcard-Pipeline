@@ -165,7 +165,13 @@ def build(agent: Agent) -> Any:
             ),
         ],
         out: Annotated[
-            str | None, Field(description="Where to write; default <name>.edited.json.")
+            str | None,
+            Field(
+                description=(
+                    "Where to write; default <name>.edited.json (editing that copy again "
+                    "updates it)."
+                )
+            ),
         ] = None,
         force: Annotated[bool, Field(description="Write even if the edits add problems.")] = False,
         replace: Annotated[bool, Field(description="Allow out to be the input file.")] = False,

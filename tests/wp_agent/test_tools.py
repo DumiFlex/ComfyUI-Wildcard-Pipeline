@@ -211,6 +211,7 @@ def test_guide_cards_pages_and_search(lib_path):
     a = _agent(lib_path)
     start = a.guide()
     assert start["topic"] == "start" and set(start["topics"]) == set(CARDS)
+    assert "topic=payloads" in start["next"]
     for topic, c in CARDS.items():
         for pid in c["docs"]:
             assert a.guide(page=pid)["text"], (topic, pid)
@@ -260,6 +261,12 @@ def test_add_module_writes_a_new_file(lib_path, ids, tmp_path):
     assert rows[0]["payload"]["var_binding"] == "mood" and rows[0]["payload_hash"]
     out = run_workflow(load_workflow(res["written"]))
     assert not out.errors
+    again = a.edit(
+        res["written"], [{"op": "add_module", "node": "Main", "id": ids["mood"]}]
+    )
+    assert again["written"] == res["written"]  # chained edits keep one copy
+    assert len(_body(_read(res["written"]))["modules"]) == 4
+    assert not (tmp_path / "wf.edited.edited.json").exists() and wf.read_text() == before
 
 
 def test_second_copy_gets_its_own_binding(lib_path, ids, tmp_path):
