@@ -117,3 +117,14 @@ def test_negatives_add_up_and_read_earlier_rows():
     assert negs["tilt"] == ["cropped, tilted"]
     assert negs["phrase"] == ["blurry, cropped", "cropped, tilted"]
     assert negs["copy"] == ["blurry, cropped, extra"]
+
+
+def test_loop_frame_takes_its_own_value():
+    from wp_nodes.types import ContextPayload
+    cfg = json.loads(json.dumps(CFG))
+    cfg["rows"][1]["frames"] = {"3": 0.4}
+    up = ContextPayload(context={}, debug={}, internals={"__wp_loop_index__": 3})
+    payload, first, *_ = _run(cfg, upstream=up).values
+    assert first == 0.4
+    assert payload.context["char_lora"] == "0.40"
+    assert _run(cfg).values[1] == 0.85

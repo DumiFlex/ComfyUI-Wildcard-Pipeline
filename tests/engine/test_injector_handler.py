@@ -472,3 +472,27 @@ def test_trace_detail_names_the_input_and_how_a_template_filled():
         "input": "input_0", "template": "hi $input_0 $nope",
         "reads": {"input_0": "x", "nope": None},
     }
+
+
+def test_template_math_block_works_out_slot_number():
+    rows = json.dumps({
+        "version": 1,
+        "rows": [_row_with_template("input_0", "size", "{= $input_0 * 1.5 }px")],
+    })
+    out = WPContextInjector.execute(wp_rows=rows, upstream=None, input_0=512)
+    assert out.values[0].context["size"] == "768px"
+
+
+def test_template_math_block_on_text_or_unwired_prints_nothing():
+    rows = json.dumps({
+        "version": 1,
+        "rows": [
+            _row_with_template("input_0", "a", "[{= $input_0 * 2 }]"),
+            _row_with_template("input_1", "b", "[{= $nope + 1 }] {red|blue}"),
+        ],
+    })
+    out = WPContextInjector.execute(
+        wp_rows=rows, upstream=None, input_0="red", input_1="x",
+    )
+    assert out.values[0].context["a"] == "[]"
+    assert out.values[0].context["b"] == "[] {red|blue}"

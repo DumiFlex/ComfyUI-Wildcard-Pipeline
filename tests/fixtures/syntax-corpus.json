@@ -769,6 +769,109 @@
           "meta": {}
         }
       ]
+    },
+    {
+      "name": "math_block",
+      "input": "a {= $w.num * 1.5 } b",
+      "expected_tokens": [
+        {
+          "kind": "text",
+          "raw": "a ",
+          "start": 0,
+          "end": 2,
+          "meta": {}
+        },
+        {
+          "kind": "math",
+          "raw": "{= $w.num * 1.5 }",
+          "start": 2,
+          "end": 19,
+          "meta": {
+            "expr": " $w.num * 1.5 "
+          }
+        },
+        {
+          "kind": "text",
+          "raw": " b",
+          "start": 19,
+          "end": 21,
+          "meta": {}
+        }
+      ]
+    },
+    {
+      "name": "math_with_pipe_is_not_pick",
+      "input": "{= 1 | 2}",
+      "expected_tokens": [
+        {
+          "kind": "math",
+          "raw": "{= 1 | 2}",
+          "start": 0,
+          "end": 9,
+          "meta": {
+            "expr": " 1 | 2"
+          }
+        }
+      ]
+    },
+    {
+      "name": "math_inside_pick",
+      "input": "{red|{= 2*3}}",
+      "expected_tokens": [
+        {
+          "kind": "dp_brace",
+          "raw": "{red|{= 2*3}}",
+          "start": 0,
+          "end": 13,
+          "meta": {
+            "branches": [
+              "red",
+              "{= 2*3}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "pick_inside_math",
+      "input": "{= {1|2} * 10}",
+      "expected_tokens": [
+        {
+          "kind": "math",
+          "raw": "{= {1|2} * 10}",
+          "start": 0,
+          "end": 14,
+          "meta": {
+            "expr": " {1|2} * 10"
+          }
+        }
+      ]
+    },
+    {
+      "name": "math_unclosed_is_text",
+      "input": "x {= 1 + 2",
+      "expected_tokens": [
+        {
+          "kind": "text",
+          "raw": "x {= 1 + 2",
+          "start": 0,
+          "end": 10,
+          "meta": {}
+        }
+      ]
+    },
+    {
+      "name": "brace_space_equals_is_text",
+      "input": "{ = 1}",
+      "expected_tokens": [
+        {
+          "kind": "text",
+          "raw": "{ = 1}",
+          "start": 0,
+          "end": 6,
+          "meta": {}
+        }
+      ]
     }
   ]
 }

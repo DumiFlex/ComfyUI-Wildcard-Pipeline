@@ -127,6 +127,10 @@ export const DOC_PAGES: DocPageMeta[] = [
     blurb: "Fixes for common assistant problems, and how it helps small local models.",
     keywords: ["ai", "troubleshooting", "problem", "slow", "cut off", "small model", "9b", "connect", "error"],
     ...page(() => import("./pages/ai/troubleshooting.vue")) },
+  { id: "ai-agents", title: "AI agents (MCP)", group: "ai", icon: "pi pi-server", tone: "neutral",
+    blurb: "Let a coding agent read, check, run and safely change workflows and the library, without ComfyUI.",
+    keywords: ["agent", "agents", "mcp", "claude code", "deepseek", "harness", "skill", "headless", "cli", "command line", "wp_agent"],
+    ...page(() => import("./pages/ai/agents.vue")) },
   // Guides
   { id: "pack-structure", title: "Recommended pack structure", group: "guides", icon: "pi pi-th-large", tone: "neutral",
     blurb: "Plan a pack, pick the right feature for each job, and copy a blueprint.",

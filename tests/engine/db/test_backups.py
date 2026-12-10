@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -329,6 +330,10 @@ def test_scheduler_runs_check_at_start_and_is_idempotent(db):
     try:
         assert bk.start_daily_scheduler(period=3600) is True
         assert bk.start_daily_scheduler(period=3600) is False
+        # The first check runs on the thread, off ComfyUI's startup path.
+        deadline = time.monotonic() + 5
+        while not bk.list_backups(db) and time.monotonic() < deadline:
+            time.sleep(0.02)
         assert [e["reason"] for e in bk.list_backups(db)] == ["daily"]
     finally:
         bk.stop_daily_scheduler()

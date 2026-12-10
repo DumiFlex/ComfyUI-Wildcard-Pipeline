@@ -154,3 +154,10 @@ def test_empty_wildcard_and_leading_hash() -> None:
     assert out.file_texts()["p/w.txt"] == "heading\n"
     e = _wc("aaaaaaa4", "E", "e", [])
     assert wx.export_items([e], "p").file_texts()["p/e.txt"] == "# (empty)\n"
+
+
+def test_math_block_kept_as_written_and_noted() -> None:
+    w = _wc("eeeeeeee", "W", "w", [_opt("(red:{= 1 + 0.2})")])
+    out = wx.export_items([w], "p")
+    assert out.file_texts()["p/w.txt"] == "(red:{= 1 + 0.2})\n"
+    assert any("math" in n for n in out.files[0].notes)

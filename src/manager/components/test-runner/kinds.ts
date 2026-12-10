@@ -8,4 +8,5 @@ export const KIND_META: Record<StackKind, { label: string; color: string; icon: 
   derivation:   { label: "Derivation", color: "var(--wp-kind-derivation)", icon: "pi-arrow-right-arrow-left" },
   fixed_values: { label: "Fixed",      color: "var(--wp-kind-fixed)",      icon: "pi-tag" },
   bundle:       { label: "Bundle",     color: "var(--wp-bundle-default, #6366f1)", icon: "pi-box" },
+  standin:      { label: "Stand-in",   color: "var(--wp-text-muted)",      icon: "pi-share-alt" },
 };

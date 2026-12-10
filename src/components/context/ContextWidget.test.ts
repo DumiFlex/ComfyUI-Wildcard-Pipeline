@@ -1122,8 +1122,97 @@ describe("ContextWidget summaryFor — constraint", () => {
       props: { nodeId: 201, initialJson, upstreamVars: [], onChange: () => {} },
     });
     const card = wrapper.find('[data-module-id="cccccccc"]');
-    expect(card.text()).toContain("$? → $? · 0×0");
+    expect(card.text()).toContain("? → ? · no rules");
     wrapper.unmount();
+  });
+
+  it("names a source that lives in another Context node from the chain", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "bbbbbbbb", type: "wildcard", enabled: true,
+          meta: { name: "Outfit" }, entries: [],
+          payload: { options: [], var_binding: "outfit" },
+        },
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Outfit" }, entries: [],
+          payload: {
+            source_wildcard_id: "aaaaaaaa",
+            target_wildcard_id: "bbbbbbbb",
+            matrix: { man: { femme: { mode: "reduce", factor: 0.1 } }, woman: { masc: { mode: "reduce", factor: 0.2 } } },
+            exceptions: [],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const chainModules = [
+      { id: "aaaaaaaa", rowKey: "1#x", type: "wildcard", payload: { var_binding: "gender", options: [] }, displayName: "Gender" },
+    ];
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 202, initialJson, upstreamVars: [], chainModules, onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    // Two rows, and the columns ANY row rules on (not just the first row's).
+    expect(card.text()).toContain("$gender → $outfit · 2×2");
+    wrapper.unmount();
+  });
+
+  it("counts exceptions and prints a stored name for an unknown uuid", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Makeup" }, entries: [],
+          payload: {
+            source_wildcard_id: "deadbeef",
+            source_wildcard_name: "Gender",
+            target_wildcard_id: "feedbeef",
+            target_wildcard_name: "Makeup",
+            matrix: {},
+            exceptions: [{ source_value: "man", target_value: "", mode: "only", factor: 1 }],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 203, initialJson, upstreamVars: [], onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    expect(card.text()).toContain("Gender → Makeup · 1 exception");
+    expect(card.text()).not.toContain("0×0");
+    wrapper.unmount();
+  });
+
+  it("shows no conflicts while the node is muted or bypassed", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "c0000001", type: "combine", enabled: true,
+          meta: { name: "join" }, entries: [],
+          payload: { template: "$a and $b", output_var: "out", input_vars: [] },
+        },
+      ],
+    });
+    for (const nodeMode of [2, 4]) {
+      const wrapper = mount(ContextWidget, {
+        attachTo: document.body,
+        props: { nodeId: 251, initialJson, upstreamVars: [], nodeMode, onChange: () => {} },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-module-id="c0000001"] .wp-conflict-dot').exists()).toBe(false);
+      wrapper.unmount();
+    }
   });
 });
 

@@ -44,7 +44,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   <aside class="wp-trd" :data-open="sample ? 'true' : 'false'" aria-label="Seed trace" data-test="trace-drawer">
     <template v-if="sample">
       <header class="wp-trd__head">
-        <h3>Seed <span class="wp-trd__seed">{{ sample.seed }}</span></h3>
+        <h3>Seed <span class="wp-trd__seed">{{ sample.seed }}</span><template v-if="sample.frame !== undefined"> · frame {{ sample.frame + 1 }}</template></h3>
         <span class="wp-trd__sp" />
         <Button variant="ghost" size="sm" icon="pi-copy" data-test="copy-seed" @click="copySeed">{{ copied ? "Copied" : "Copy seed" }}</Button>
         <Button variant="ghost" icon="times" size="sm" aria-label="Close trace" data-test="close-trace" @click="emit('close')" />

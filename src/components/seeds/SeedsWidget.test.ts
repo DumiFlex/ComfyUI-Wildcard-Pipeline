@@ -27,6 +27,26 @@ describe("SeedsWidget", () => {
     w.unmount();
   });
 
+  it("leaves the edit view once a loaded workflow's rows arrive", async () => {
+    // A node mounts empty (edit view) and its saved rows land after.
+    const w = mount(SeedsWidget, { props: { modelValue: cfg(), baseSeed: 1 } });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(true);
+    await w.setProps({ modelValue: cfg(row()) });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(false);
+    expect(w.find('[data-test="seeds-row-aaaa0001"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("keeps the edit view open while the user adds the first seed", async () => {
+    const w = mount(SeedsWidget, { props: { modelValue: cfg(), baseSeed: 1 } });
+    await w.find('[data-test="seeds-add"]').trigger("click");
+    const next = emittedConfig(w);
+    expect(next?.rows).toHaveLength(1);
+    await w.setProps({ modelValue: next });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("marks a pinned row for its output dot", async () => {
     const w = mount(SeedsWidget, { props: { modelValue: cfg(row({ pin: true, out: 2 })), baseSeed: 1 } });
     await flushPromises();

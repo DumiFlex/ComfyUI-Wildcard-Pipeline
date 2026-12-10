@@ -1,7 +1,7 @@
 """Root conftest — lets pytest import engine/wp_nodes without installing the package.
 
 If ``comfy_api`` is not importable (running outside ComfyUI), inject the
-``tests/stubs/comfy_api_stub`` module into ``sys.modules`` as both
+``wp_agent/comfy_stub`` module into ``sys.modules`` as both
 ``comfy_api`` and ``comfy_api.latest`` so production code that does
 ``from comfy_api.latest import ComfyExtension, io`` succeeds in tests.
 """
@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 if importlib.util.find_spec("comfy_api") is None:
-    from tests.stubs import comfy_api_stub as _stub
+    from wp_agent import comfy_stub as _stub
 
     sys.modules.setdefault("comfy_api", _stub)
     sys.modules.setdefault("comfy_api.latest", _stub)

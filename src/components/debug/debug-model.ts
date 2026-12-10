@@ -50,7 +50,8 @@ export interface RawRuleDetail {
   actions?: RawRuleAction[];
 }
 
-export interface RawRuleAction { target?: string; mode?: string; value?: string; result?: string | null }
+/** `keep`: the action is kept across loop frames (schema v15). */
+export interface RawRuleAction { target?: string; mode?: string; value?: string; result?: string | null; keep?: boolean }
 
 /** The actions a fired rule ran, from either engine shape. */
 export function ruleActions(rule: RawRuleDetail): RawRuleAction[] {

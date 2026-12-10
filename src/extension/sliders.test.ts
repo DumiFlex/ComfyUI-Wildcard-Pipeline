@@ -3,6 +3,7 @@ import corpus from "../../tests/fixtures/sliders-corpus.json";
 import {
   MAX_OUTPUTS,
   defaultSlidersConfig,
+  slidersAtFrame,
   dropSliderRow,
   fineStepOf,
   fmtSlider,
@@ -52,7 +53,7 @@ import {
 describe("sliders corpus (shared with engine/sliders.py)", () => {
   for (const c of corpus.cases) {
     it(c.name, () => {
-      const parsed = parseSlidersConfig(JSON.stringify(c.config));
+      const parsed = slidersAtFrame(parseSlidersConfig(JSON.stringify(c.config)), "frame" in c ? (c.frame ?? null) : null);
       const cfg = "dims" in c && (c.dims === 2 || c.dims === 3) ? padRunConfig(parsed, c.dims) : parsed;
       expect(resolveSliders(cfg)).toEqual(c.values);
       expect(sliderNums(cfg)).toEqual(c.nums);

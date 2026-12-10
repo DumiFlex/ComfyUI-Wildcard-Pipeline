@@ -1,6 +1,7 @@
 import { computed, defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import {
+  collectLoopFrames,
   collectUpstreamProducers,
   collectUpstreamVariables,
   findRootGraph,
@@ -37,10 +38,16 @@ import {
   normalizeOuts,
   parseSlidersConfig,
   planOutputs,
+  revertSliderFrame,
+  routeSliderFrameEdit,
+  sliderFrameMarks,
   sliderOutputType,
   sliderRows,
+  slidersAtFrame,
   type SlidersConfig,
 } from "../extension/sliders";
+import { currentFrame } from "../components/context-loop/frame-cursor";
+import { frameIndex } from "../extension/frame-values";
 
 const SlidersWidget = defineAsyncComponent(
   () => import("../components/sliders/SlidersWidget.vue"),
@@ -223,6 +230,23 @@ export function create(node: SlidersHostNode, inputName: string) {
         () => groupChoices(ctlNode),
         sameGroupChoices,
       );
+      // Inside a Context Loop the node shows the frame picked in the Loop's
+      // Edit frame; a value moved there goes into that frame only.
+      const frames = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const g = rootGraph();
+          return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
+        },
+        Object.is,
+        { gated: true },
+      );
+      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      const view = computed(() => slidersAtFrame(config.value, frame.value));
+      const onWidgetUpdate = (next: SlidersConfig): void => {
+        const k = frame.value;
+        onUpdate(k === null ? next : routeSliderFrameEdit(config.value, view.value, next, k));
+      };
       const varProducers = computed(() => {
         void upstreamVars.value;
         const g = rootGraph();
@@ -239,7 +263,13 @@ export function create(node: SlidersHostNode, inputName: string) {
           spots[s.id] = focusSpots(ctlNode, s.id, levelGroups(s), hasSliderDot(s)).map(({ key, label, kind, count }) => ({ key, label, kind, count }));
         }
         return h(SlidersWidget, {
-        modelValue: config.value,
+        modelValue: view.value,
+        frameCount: frames.value,
+        frame: frame.value,
+        frameMarks: sliderFrameMarks(config.value, frames.value),
+        onRevertFrame: (id: string) => {
+          if (frame.value !== null) onUpdate(revertSliderFrame(config.value, id, frame.value));
+        },
         controls,
         focusSpots: spots,
         canvasGroups: canvasGroups.value,
@@ -249,7 +279,7 @@ export function create(node: SlidersHostNode, inputName: string) {
         nodeTitle: (node as { title?: string }).title ?? "",
         upstreamVars: upstreamVars.value,
         varProducers: varProducers.value,
-        "onUpdate:modelValue": onUpdate,
+        "onUpdate:modelValue": onWidgetUpdate,
         });
       };
     },

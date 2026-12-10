@@ -80,3 +80,14 @@ def test_zone_words_write_the_pad_variable():
     payload, *_ = _run({"rows": rows, "pad": pad}).values
     assert payload.context["pad_zone"] == "landscape"
     assert payload.internals[sliders.NUMS_KEY]["pad_zone"] == "0"
+
+
+def test_loop_frame_takes_its_own_point():
+    from wp_nodes.types import ContextPayload
+    cfg = json.loads(json.dumps(CFG))
+    cfg["rows"][1]["frames"] = {"1": 0.2}
+    up = ContextPayload(context={}, debug={}, internals={"__wp_loop_index__": 1})
+    payload, _x, y = _run(cfg, upstream=up).values
+    assert y == 0.2
+    assert payload.context["mood"] == "calm"
+    assert _run(cfg).values[2] == 0.8

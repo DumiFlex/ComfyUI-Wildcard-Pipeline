@@ -1,6 +1,6 @@
 import { computed } from "vue";
 import { scanConflicts, labelFor as conflictLabelFor, shortConflictLabel, type Conflict } from "../../extension/conflicts";
-import { computeConstraintDeadEnds } from "../../extension/constraint-dead-ends";
+import { deadEndsForNode, pairOrphanByUid as pairOrphan } from "../../extension/context-scan";
 import type { ChainModule, PairingBadge, RowPairings } from "../../extension/constraint-pairs";
 import { filterByValidation } from "../../extension/settings";
 import { hashes as libraryHashes } from "./drift-store";
@@ -15,8 +15,11 @@ export interface ContextConflictProps {
   readonly upstreamWildcardUuids?: string[];
   readonly downstreamWildcardUuids?: string[];
   readonly downstreamNestedReachUuids?: string[];
+  readonly downstreamKeptVars?: string[];
   readonly pairings: Map<string, RowPairings>;
   readonly chainModules?: ChainModule[];
+  /** Litegraph mode of this node: 2 (mute) / 4 (bypass) never run. */
+  readonly nodeMode?: number;
 }
 
 /**
@@ -31,35 +34,24 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
   // Cross-node: reads the flattened chain + reach coverage, keyed back to this
   // node's `_uid`s. Its own computed so a conflict-free edit elsewhere in the
   // widget doesn't redo the option × option walk.
-  const deadEndsByUid = computed<Map<string, string[]>>(() => {
-    const out = new Map<string, string[]>();
-    if (!props.chainModules?.length || !props.pairings?.size) return out;
-    const prefix = `${props.nodeId}#`;
-    for (const [rowKey, d] of computeConstraintDeadEnds(props.chainModules, props.pairings)) {
-      if (rowKey.startsWith(prefix)) out.set(rowKey.slice(prefix.length), d.sourceValues);
-    }
-    return out;
-  });
+  const deadEndsByUid = computed<Map<string, string[]>>(() =>
+    deadEndsForNode(props.chainModules, props.pairings, props.nodeId));
 
   const conflicts = computed<Conflict[]>(() => {
+    // A muted or bypassed node never runs, so nothing here can misfire. Its
+    // upstream walk also skips the muted nodes around it (a whole section
+    // switched off by WP Toggles), which would flag every cross-node source
+    // as missing. Show it clean; it is scanned again once it runs.
+    if (props.nodeMode === 2 || props.nodeMode === 4) return [];
     // scanConflicts internally skips per-module via isModuleEffectivelyEnabled
     // (handles both child.enabled=false AND bundle.enabled=false). Passing the
     // full modules array preserves position semantics for constraint-target /
     // nested-ref lookups that need to know where every module sits regardless
     // of run state.
-    // Build the per-uid orphan map from the cross-node pairings prop.
-    // Cross-node-pairings keys are `${nodeId}#${_uid}` — strip the
-    // node-id prefix so the scanner can lookup by local `_uid`. Only
-    // constraint rows in this Context node carry meaningful pair data;
-    // wildcard / carrier rows have no `direct` of their own here.
-    const pairOrphanByUid = new Map<string, boolean>();
-    const nodeIdPrefix = `${props.nodeId}#`;
-    for (const [rowKey, rp] of props.pairings) {
-      if (!rp.direct) continue;
-      if (!rowKey.startsWith(nodeIdPrefix)) continue;
-      const uid = rowKey.slice(nodeIdPrefix.length);
-      pairOrphanByUid.set(uid, rp.direct.isOrphan);
-    }
+    // Cross-node pairings are keyed `${nodeId}#${_uid}`; the scanner wants
+    // this node's constraint rows by local `_uid` (shared with the agent
+    // checks, `extension/context-scan.ts`).
+    const pairOrphanByUid = pairOrphan(props.pairings, props.nodeId);
     const all = scanConflicts(
       value.value,
       props.upstreamVars,
@@ -71,6 +63,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
       // time (DB-expanded catalog), so it must not read as a broken ref.
       new Set(Object.keys(libraryHashes.value ?? {})),
       deadEndsByUid.value,
+      props.downstreamKeptVars ?? [],
     );
     // Filter by user's validation-strictness preference. The accessor
     // reads from the same module-level state map the panel onChange
@@ -167,7 +160,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
       // to the bare uuid only when the resolver can't find a name —
       // matches the card label's contract.
       if (c.type.startsWith("constraint_")) {
-        const name = lookupSiblingName(value.value.modules, c.variable);
+        const name = lookupSiblingName(value.value.modules, c.variable, props.chainModules);
         const display = name ?? c.variable;
         if (c.type === "constraint_excludes_all" && c.detail) {
           return `${conflictLabelFor(c.type)}: $${display} when the source picks ${c.detail}`;

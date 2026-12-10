@@ -7,7 +7,7 @@ import Popover from "@/kit/Popover.vue";
 import { varColorIndex } from "../../components/shared/var-color";
 import { KIND_ICON_MAP } from "../../components/shared/kind-icons";
 import { parse, readsAs, matches } from "@/manager/parsing/subcatFilter";
-import { splitRefFilter } from "@/widgets/richTokenize";
+import { BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR, splitRefFilter } from "@/widgets/richTokenize";
 // Live library lookup — the hover card's "N of M options match" count reads
 // the referenced wildcard's CURRENT option list from here, so adding an option
 // in the library moves the count (the propagation signal issue #3 asked for).
@@ -165,7 +165,18 @@ const props = withDefaults(defineProps<Props>(), {
   graphAware: false,
   remappable: false,
   cardAnchor: undefined,
+  // Absent means "can't tell". Without this default Vue casts a missing
+  // Boolean prop to false, which marked every axis read in a preview
+  // (`$count.prev`) as an unknown tag axis.
+  axisKnown: undefined,
 });
+
+/** The accessor names no tag group (`.neg`, `.bool`, `.num`, `.prev`). */
+const RESERVED_AXES = new Set([NEG_ACCESSOR, BOOL_ACCESSOR, NUM_ACCESSOR, PREV_ACCESSOR]);
+/** An axis read we KNOW names no accepts group on its producer. */
+const axisUnknown = computed(
+  () => props.axisKnown === false && !RESERVED_AXES.has(props.axis ?? ""),
+);
 
 
 const emit = defineEmits<{
@@ -616,12 +627,12 @@ onBeforeUnmount(() => {
         v-if="accessorAxis"
         class="wp-refchip__accessor"
         :class="{
-          'wp-refchip__accessor--unknown': axisKnown === false && axis !== 'neg',
+          'wp-refchip__accessor--unknown': axisUnknown,
           'wp-refchip__accessor--neg': axis === 'neg',
         }"
         :title="axis === 'neg'
           ? 'This variable\'s negatives'
-          : axisKnown === false
+          : axisUnknown
             ? `No '${axis}' axis on this variable — is that tag group marked 'accepts'?`
             : undefined"
       >{{ accessorAxis }}</span></span>

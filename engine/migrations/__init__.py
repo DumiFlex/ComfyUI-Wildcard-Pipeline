@@ -30,7 +30,7 @@ CURRENT_SCHEMA_VERSION = 2
 # MAINTENANCE CONTRACT: bump this whenever the TS `schemaVersionForPayload()`
 # learns to stamp a new (higher) version — otherwise this commit-side
 # re-validate will reject the very shapes the runtime just learned to produce.
-MAX_KNOWN_SCHEMA_VERSION = 13
+MAX_KNOWN_SCHEMA_VERSION = 15
 
 # Feature stamps (mirror of the TS constants beside MAX_KNOWN). Each is the
 # catalog version a payload needs once it uses that feature; see
@@ -55,6 +55,11 @@ FILTER_VARIABLES_SCHEMA_VERSION = 11
 BOOL_ACCESSOR_SCHEMA_VERSION = 12
 # WP Slider numbers: text or a condition reading `$name.num`
 NUM_ACCESSOR_SCHEMA_VERSION = 13
+# math blocks: text holding `{= expression }`
+MATH_SCHEMA_VERSION = 14
+# frame-to-frame variables: a derivation action with `keep: true`, or text or
+# a condition reading `$name.prev`
+KEEP_SCHEMA_VERSION = 15
 
 _CHAIN = {
     0: migrate_v0_to_v1,

@@ -630,12 +630,16 @@ def _safe_daily() -> None:
 
 
 def _scheduler_loop(period: float) -> None:
+    # The first check runs here, not in `start_daily_scheduler`: a due
+    # backup of a big library took its copy on ComfyUI's startup path.
+    _safe_daily()
     while not _scheduler_stop.wait(period):
         _safe_daily()
 
 
 def start_daily_scheduler(period: float = SCHEDULER_PERIOD_S) -> bool:
-    """Check for a due daily backup now, then hourly on a daemon thread.
+    """Check for a due daily backup now (on the thread, so startup doesn't
+    wait for the copy), then hourly on a daemon thread.
 
     Hourly checks against a 24h interval, rather than one 24h timer, so a
     machine that sleeps or a ComfyUI that restarts often still gets its
@@ -646,7 +650,6 @@ def start_daily_scheduler(period: float = SCHEDULER_PERIOD_S) -> bool:
         if _scheduler is not None and _scheduler.is_alive():
             return False
         _scheduler_stop.clear()
-        _safe_daily()
         _scheduler = threading.Thread(
             target=_scheduler_loop, args=(period,),
             name="wp-daily-backup", daemon=True,

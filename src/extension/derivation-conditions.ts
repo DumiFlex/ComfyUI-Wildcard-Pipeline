@@ -192,6 +192,32 @@ export function derivationTargets(payload: unknown): string[] {
   return out;
 }
 
+/** The variables a derivation payload writes with "Keep across frames" on
+ *  (schema v15): the next WP Context Loop frame starts with their value.
+ *  Negative modes write no value, so their `keep` does nothing. */
+export function keptTargets(payload: unknown): string[] {
+  return derivationWrites(payload).filter((w) => w.keep).map((w) => w.name);
+}
+
+/** Every value write of a derivation payload (negative modes left out), with
+ *  whether it is kept across frames. One entry per name; kept wins. */
+export function derivationWrites(payload: unknown): { name: string; keep: boolean }[] {
+  const rules = (payload as { rules?: unknown } | null)?.rules;
+  const out = new Map<string, boolean>();
+  if (!Array.isArray(rules)) return [];
+  for (const rule of rules as Array<{ branches?: unknown; else?: unknown }>) {
+    const clauses = [...(Array.isArray(rule?.branches) ? rule.branches : []), rule?.else];
+    for (const clause of clauses) {
+      for (const a of clauseActions<{ target_var?: string; mode?: string; keep?: boolean }>(clause)) {
+        if (isNegativeMode(a.mode)) continue;
+        const name = (a.target_var ?? "").replace(/^\$/, "").trim();
+        if (name) out.set(name, out.get(name) === true || a.keep === true);
+      }
+    }
+  }
+  return [...out].map(([name, keep]) => ({ name, keep }));
+}
+
 /** Whether a derivation action mode files its value under the target's
  *  negatives instead of writing the variable (schema v8): `negative` ("Add to
  *  negative") or `negative_replace` ("Replace negative"). */

@@ -14,6 +14,7 @@
  * every higher `out` drops by one; a new pin takes the next free slot.
  */
 import { stepDots } from "@/kit/xy-pad";
+import { frameKeys, parseFrameMap, withFrameValue, withoutFrame, type FrameMap } from "./frame-values";
 import { SIZE_SET_IDS } from "./pad-sizes";
 
 /** Number outputs the node declares. Never lower it (saved links). */
@@ -92,6 +93,10 @@ export interface SliderRow {
   levels?: SliderLevel[];
   /** No wire dot: the levels drive only their groups. */
   hide_dot?: true;
+  /** Inside a Context Loop: 0-based frame (as a string) → the value on that
+   *  frame (`slidersAtFrame`); other frames use `value`. Never on a row
+   *  whose value mutes or bypasses nodes (`sliderGraphWide`). */
+  frames?: FrameMap<number>;
   /** The value can't be moved on the canvas. */
   lock?: true;
   style: SliderStyle;
@@ -307,6 +312,92 @@ export function drivesNodes(s: Pick<SliderRow, "levels">): boolean {
   return (s.levels ?? []).some((l) => l.mode !== "run");
 }
 
+/** Rows whose value mutes or bypasses nodes act on the whole graph, so
+ *  they have one value for every frame: a level that isn't Run, or on a
+ *  WP Slider 2D / 3D any zone that isn't Run (then every axis). */
+export function sliderGraphWide(cfg: SlidersConfig, s: SliderRow): boolean {
+  if (cfg.pad) return (cfg.pad.zones ?? []).some((z) => z.mode !== "run");
+  return drivesNodes(s);
+}
+
+/** `cfg` as Context Loop frame `index` (0-based; `null`: Base) sees it:
+ *  each slider with a value of its own there takes it (`at_frame`). */
+export function slidersAtFrame(cfg: SlidersConfig, index: number | null): SlidersConfig {
+  if (index === null) return cfg;
+  const key = String(index);
+  if (!sliderRows(cfg).some((s) => s.frames && key in s.frames)) return cfg;
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) =>
+      r.kind === "slider" && r.frames && key in r.frames ? { ...r, value: r.frames[key] ?? r.value } : r,
+    ),
+  };
+}
+
+/**
+ * An edit made while frame `index` is shown, back onto the stored config
+ * (`routeToggleFrameEdit`'s twin). `view` is `slidersAtFrame(base, index)`.
+ * A value that moved goes into that frame only; a row whose value mutes or
+ * bypasses changes its Base and keeps no frames. Everything else passes
+ * through.
+ */
+export function routeSliderFrameEdit(
+  base: SlidersConfig,
+  view: SlidersConfig,
+  next: SlidersConfig,
+  index: number,
+): SlidersConfig {
+  const was = new Map(sliderRows(base).map((s) => [s.id, s]));
+  const shown = new Map(sliderRows(view).map((s) => [s.id, s]));
+  return {
+    ...next,
+    rows: next.rows.map((r) => {
+      if (r.kind !== "slider") return r;
+      if (sliderGraphWide(next, r)) {
+        if (!r.frames) return r;
+        const rest: SliderRow = { ...r };
+        delete rest.frames;
+        return rest;
+      }
+      const old = was.get(r.id);
+      if (!old) return r;
+      const before = shown.get(r.id)?.value ?? old.value;
+      let frames = old.frames;
+      if (r.value !== before) frames = withFrameValue(old.frames, index, r.value, old.value);
+      const out: SliderRow = { ...r, value: old.value };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** `cfg` with slider `id`'s frame `index` back on Base. */
+export function revertSliderFrame(cfg: SlidersConfig, id: string, index: number): SlidersConfig {
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) => {
+      if (r.kind !== "slider" || r.id !== id || !r.frames) return r;
+      const frames = withoutFrame(r.frames, index);
+      const out: SliderRow = { ...r };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** Slider id → the frames (0-based, under `count`) with a value of their
+ *  own. */
+export function sliderFrameMarks(cfg: SlidersConfig, count: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const s of sliderRows(cfg)) {
+    const keys = frameKeys(s.frames, count);
+    if (keys.length) out[s.id] = keys;
+  }
+  return out;
+}
+
 /** Every canvas group any level names, in order. */
 export function levelGroups(s: Pick<SliderRow, "levels">): string[] {
   return [...new Set((s.levels ?? []).flatMap((l) => l.groups ?? []))];
@@ -413,6 +504,8 @@ export function parseSlidersConfig(raw: unknown): SlidersConfig {
     if (hex(o.icon_color)) s.icon_color = hex(o.icon_color);
     if (hex(o.text_color)) s.text_color = hex(o.text_color);
     if (hex(o.tint)) s.tint = hex(o.tint);
+    const frames = parseFrameMap(o.frames, (v): v is number => typeof v === "number" && Number.isFinite(v));
+    if (frames) s.frames = frames;
     rows.push(s);
   }
   const cfg: SlidersConfig = { version: 1, rows };
@@ -1232,9 +1325,11 @@ interface SlidersNodeLike {
   widgets?: { name: string; value?: unknown }[];
 }
 
-/** The node's config, read off its widget (graph walkers). */
-export function nodeSlidersConfig(node: SlidersNodeLike): SlidersConfig {
-  const cfg = parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? "");
+/** The node's config, read off its widget (graph walkers), as Context Loop
+ *  frame `frame` (0-based; `null`: Base) runs it. The frame's values go
+ *  in before a pad's axes, as the engine's `at_frame` does. */
+export function nodeSlidersConfig(node: SlidersNodeLike, frame: number | null = null): SlidersConfig {
+  const cfg = slidersAtFrame(parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? ""), frame);
   // A pad runs its axes, zone variable and template (`axes_and_phrase`).
   if (node.type === SLIDER_2D_NODE) return padRunConfig(cfg, 2);
   if (node.type === SLIDER_3D_NODE) return padRunConfig(cfg, 3);
@@ -1267,8 +1362,8 @@ export function staticSliderNums(node: SlidersNodeLike): Record<string, string> 
 
 /** fixed_values steps standing in for the node (preview API): one for the
  *  variables that show in the prompt, one internal one for the rest. */
-export function slidersPreviewModules(node: SlidersNodeLike): Record<string, unknown>[] {
-  const cfg = nodeSlidersConfig(node);
+export function slidersPreviewModules(node: SlidersNodeLike, frame: number | null = null): Record<string, unknown>[] {
+  const cfg = nodeSlidersConfig(node, frame);
   const hidden = internalSliderVars(cfg);
   const negs = ownSliderNegatives(cfg);
   const all = Object.entries(resolveSliders(cfg)).map(([variable_name, value]) => ({

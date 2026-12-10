@@ -11,7 +11,8 @@
     "dev": "vite build --watch --mode extension",
     "build:extension": "vite build --mode extension && pnpm docs:copy && pnpm fonts:copy && node scripts/write-asset-manifest.mjs js",
     "build:manager": "vite build --mode manager && node scripts/write-asset-manifest.mjs web",
-    "build": "pnpm build:extension && pnpm build:manager",
+    "build:agent": "vite build --mode agent",
+    "build": "pnpm build:extension && pnpm build:manager && pnpm build:agent",
     "docs:copy": "node scripts/copy-help-docs.mjs",
     "fonts:copy": "node scripts/copy-fonts.mjs",
     "docs:figures": "node scripts/build-flow-figures.mjs",
@@ -35,7 +36,7 @@
     "announce": "node scripts/discord-announce.mjs"
   },
   "dependencies": {
-    "@dumiflex/wp-kit": "^0.27.1",
+    "@dumiflex/wp-kit": "^0.27.2",
     "pinia": "^2.2.6",
     "primeicons": "^8.0.2",
     "vue": "^3.5.45",

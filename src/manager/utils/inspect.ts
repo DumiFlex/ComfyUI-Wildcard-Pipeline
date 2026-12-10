@@ -226,6 +226,11 @@ function describeAction(a: unknown): string {
   const mode = str(act.mode);
   const value = str(act.value);
   if (!target) return "no change";
+  const kept = act.keep === true && mode !== "negative" && mode !== "negative_replace" ? " (kept across frames)" : "";
+  return writeText(mode, target, value) + kept;
+}
+
+function writeText(mode: string, target: string, value: string): string {
   if (mode === "append") return `$${target} += "${value}"`;
   if (mode === "prepend") return `$${target} = "${value}" + …`;
   if (mode === "negative") return `negative($${target}) += "${value}"`;

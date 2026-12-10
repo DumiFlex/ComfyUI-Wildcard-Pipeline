@@ -8,6 +8,7 @@ import { listenApi } from "./_listen";
 import { attachThemeDetector } from "../extension/theme-detector";
 import {
   collectDownstreamNestedReachUuids,
+  collectDownstreamKeptVars,
   collectDownstreamWildcardUuids,
   collectLocalResolvedForModule,
   collectUpstreamProducers,
@@ -206,10 +207,18 @@ function chainModulesEqual(a: ChainModule[], b: ChainModule[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
+    // Entries are reused while their node's body is unedited
+    // (`collectFullChainModules`), so most compare by reference.
+    if (a[i] === b[i]) continue;
     if (chainModuleSig(a[i]) !== chainModuleSig(b[i])) return false;
   }
   return true;
 }
+
+/** Chain walkers recompute only when the graph revision moves
+ *  (`reactiveFromGraph` `gated`): ten of them per node, each walking the
+ *  whole chain, were what saturated a long chain's idle canvas. */
+const GATED = { gated: true } as const;
 
 const ContextWidget = defineAsyncComponent(() => import("../components/context/ContextWidget.vue"));
 
@@ -272,6 +281,7 @@ export function create(node: ContextNode, inputName: string) {
           return result;
         },
         stringArrayEqual,
+        GATED,
       );
       // Per-module seed reader. For each module we snapshot the
       // seed it ACTUALLY rolled with on the last queue:
@@ -303,6 +313,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectUpstreamWildcardUuids(rootGraph, node);
         },
         stringArrayEqual,
+        GATED,
       );
 
       // WHO writes each upstream `$var` — module + owning node, last-write-wins.
@@ -320,7 +331,8 @@ export function create(node: ContextNode, inputName: string) {
         },
         // Cheap structural compare — the walker rebuilds the object each poll,
         // so identity comparison would re-render on every tick.
-        (a, b) => JSON.stringify(a) === JSON.stringify(b),
+        (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b),
+        GATED,
       );
 
       // Same idea, downstream — lets the scanner distinguish
@@ -338,6 +350,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectDownstreamWildcardUuids(rootGraph, node);
         },
         stringArrayEqual,
+        GATED,
       );
 
       // Cross-node nested-reach set — pairs the pair-badge `↪×N` carrier
@@ -354,6 +367,21 @@ export function create(node: ContextNode, inputName: string) {
           return collectDownstreamNestedReachUuids(rootGraph, node);
         },
         stringArrayEqual,
+        GATED,
+      );
+
+      // Variables a downstream Context keeps across frames, for the
+      // scanner's `keep_set_later`.
+      const downstreamKept = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const startGraph =
+            (node as unknown as { graph?: LiteGraphLike }).graph
+            ?? (app.graph as unknown as LiteGraphLike);
+          return collectDownstreamKeptVars(findRootGraph(startGraph), node);
+        },
+        stringArrayEqual,
+        { gated: true },
       );
 
       // Cross-node pairing badges. Flat map keyed by `${nodeId}#${_uid}`
@@ -373,6 +401,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectCrossNodePairingsFull(rootGraph, node);
         },
         pairingMapEqual,
+        GATED,
       );
 
       // Flattened cross-node module chain (upstream + own + downstream
@@ -400,6 +429,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectFullChainModules(rootGraph, node);
         },
         chainModulesEqual,
+        GATED,
       );
 
       // Per-name resolved snapshot — drives the combine modal's
@@ -420,6 +450,7 @@ export function create(node: ContextNode, inputName: string) {
           return collectUpstreamResolved(rootGraph, node);
         },
         stringMapEqual,
+        GATED,
       );
 
       // Litegraph mode poll — when the user mutes (mode 2) or bypasses
@@ -453,6 +484,7 @@ export function create(node: ContextNode, inputName: string) {
           return hasUpstreamLoopOverridingSeed(rootGraph, node);
         },
         Object.is,
+        GATED,
       );
       // What this node's "Seed from" can pick: a Loop upstream, and the rows
       // of every WP Seeds node upstream (muted / bypassed ones left out).
@@ -479,6 +511,7 @@ export function create(node: ContextNode, inputName: string) {
           return { loop: live.some((n) => n.type === "WP_ContextLoop"), rows };
         },
         (a, b) => a.loop === b.loop && stringArrayEqual(a.rows, b.rows),
+        { gated: true },
       );
       // Toggle the `seed` stock widget's `disabled` flag in lockstep
       // with the upstream-override state. Using a render-side effect
@@ -625,6 +658,7 @@ export function create(node: ContextNode, inputName: string) {
           upstreamWildcardUuids: upstreamUuids.value,
           downstreamWildcardUuids: downstreamUuids.value,
           downstreamNestedReachUuids: downstreamNestedReach.value,
+          downstreamKeptVars: downstreamKept.value,
           pairings: pairingsRef.value,
           chainModules: chainModulesRef.value,
           nodeMode: nodeMode.value,

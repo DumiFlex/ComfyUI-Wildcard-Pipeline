@@ -32,6 +32,8 @@ import SortableList from "@/kit/SortableList.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import ToggleRowView from "./ToggleRow.vue";
+import FrameBar from "../shared/FrameBar.vue";
+import { setFrame } from "../context-loop/frame-cursor";
 import { varColorClass } from "../shared/var-color";
 import {
   MAX_OUTPUTS,
@@ -95,10 +97,18 @@ const props = withDefaults(
     lockChoices?: LockChoice[];
     /** Toggle id → codenames of its lock targets that are gone. */
     missingLocks?: Record<string, string[]>;
+    /** Frames the upstream Context Loop runs (1 without one). */
+    frameCount?: number;
+    /** 0-based frame shown (the Loop's Edit frame), `null` for Base;
+     *  `modelValue` is already that frame's view. */
+    frame?: number | null;
+    /** Toggle id → frames with a switch of their own. */
+    frameMarks?: Record<string, number[]>;
   }>(),
   {
     nodeMode: 0, controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [], editRequest: 0, upstreamVars: () => [],
     varProducers: undefined, nodeTitle: "", lockChoices: () => [], missingLocks: () => ({}),
+    frameCount: 1, frame: null, frameMarks: () => ({}),
   },
 );
 const emit = defineEmits<{
@@ -108,6 +118,8 @@ const emit = defineEmits<{
   "focus-target": [toggleId: string, key: string];
   /** Glide the canvas to the locked row `key` (`codename|uid`) and blink it. */
   "focus-lock": [key: string];
+  /** Put toggle `id`'s frame shown back on Base. */
+  "revert-frame": [id: string];
 }>();
 const missingCount = computed(() => Object.values(props.missingLocks).reduce((n, l) => n + l.length, 0));
 const choiceByKey = computed(() => new Map(props.lockChoices.map((c) => [targetKey(c), c])));
@@ -395,6 +407,9 @@ function rowProps(t: ToggleRow) {
     lockMissing: props.missingLocks[t.id],
     lockSpots: lockSpots(t),
     onShowLock: (key: string) => emit("focus-lock", key),
+    frame: props.frameCount > 1 ? props.frame : undefined,
+    frameMarks: props.frameMarks[t.id],
+    onRevertFrame: () => emit("revert-frame", t.id),
   };
 }
 
@@ -498,6 +513,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 
 <template>
   <div ref="root" class="wp-tg" data-wp-reveal :class="{ 'wp-tg--skipped': isSkipped, 'wp-tg--edit': editMode }" @wp-reveal="onReveal">
+    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" :marks="frameMarks" noun="switch" @select="setFrame" />
     <div v-if="editMode" class="wp-tg__bar">
       <WpSegmented
         :model-value="cfg.mode"

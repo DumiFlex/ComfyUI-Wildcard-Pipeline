@@ -109,6 +109,20 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Per frame in a Context Loop">
+      <p>
+        Put WP Slider after a WP Context Loop and a <b>Frame</b> bar shows on top, like WP Seeds'.
+        Empty (<b>Base</b>) is what every frame uses. Pick a frame there, or in the Loop's
+        <b>Edit frame</b> (the two follow each other), and the rows show that frame: a value you set
+        now goes into that frame only. Each row ends with a small frame icon, like the lock at the
+        end of a WP Seeds row: amber means this frame has its own value (click it to put the frame
+        back on Base), dim means the frame uses Base, and on Base it stays quietly amber on rows
+        that have a value of their own on some frame. The bar counts those rows. The number output, <code>$name.num</code> and words all follow the frame.
+        A slider whose levels mute or bypass nodes has one value for every frame (node modes can't
+        change per frame): on a frame it shows a globe and a change moves Base.
+      </p>
+    </DocSection>
+
     <DocSection title="Works with">
       <CrossLinks
         :links="[

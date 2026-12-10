@@ -49,7 +49,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       />
       <ol style="margin-top: 14px;">
         <li>Wire the Loop's context output into WP Seeds, and WP Seeds' context output into your first WP Context.</li>
-        <li>Select WP Seeds and press the pencil above it. <b>Add seed</b> for each seed you need, and name it in its window.</li>
+        <li>A new WP Seeds starts with one Follow row named Seed. Select the node and press the pencil above it to rename it in its window, and <b>Add seed</b> for each other seed you need.</li>
         <li>On each WP Context, click the <b>Seed from</b> chip at the top and pick the row.</li>
         <li>For a sampler, tick <b>INT output</b> in the row's window and wire the dot into the sampler's seed.</li>
       </ol>

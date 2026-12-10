@@ -169,6 +169,25 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Per frame in a Context Loop">
+      <p>
+        Put WP Toggles after a WP Context Loop and a <b>Frame</b> bar shows on top, like WP Seeds'.
+        Empty (<b>Base</b>) is what every frame uses. Pick a frame there, or in the Loop's
+        <b>Edit frame</b> (the two follow each other), and the rows show that frame: a switch you
+        flip now goes into that frame only. Each row ends with a small frame icon, like the lock at
+        the end of a WP Seeds row: amber means this frame has its own switch (click it to put the
+        frame back on Base), dim means the frame uses Base. The bar counts the rows with their own
+        switch on the frame shown. On Base, the icon stays quietly amber on rows that have a switch
+        of their own on some frame (its tooltip names the frames), since a change on Base doesn't
+        reach them. Pick one works
+        the same: picking a toggle on frame 3 picks it for frame 3 only.
+      </p>
+      <p>
+        A toggle that mutes, bypasses or locks acts on the whole graph, which can't change per frame,
+        so it has one switch for every frame: on a frame it shows a globe and a flip changes Base.
+      </p>
+    </DocSection>
+
     <DocSection title="Rows or a grid">
       <p>
         The <b>Layout</b> switch in the edit bar draws the node as Rows (one row per toggle, the

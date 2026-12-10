@@ -5,6 +5,7 @@ import { varColorClass } from "../shared/var-color";
 import { modelSyntaxHtml } from "../../widgets/richTokenize";
 import { buildNegativePreview, type NegativesTable } from "../../extension/negatives";
 import { templatePieces, templateVarReads } from "../../extension/template-pieces";
+import { workOutMath } from "../../extension/math-text";
 import ContextMenu, { type ContextMenuItem } from "@/kit/ContextMenu.vue";
 import { kindIcon, type WpKind } from "../shared/kind-icons";
 import {
@@ -222,7 +223,7 @@ watch(
 // ---------------------------------------------------------------------------
 
 /** `off`: a name a loop sets on other frames, empty on the frame shown. */
-interface PreviewToken { kind: "literal" | "var" | "off"; text: string; varName?: string }
+interface PreviewToken { kind: "literal" | "var" | "off" | "prev"; text: string; varName?: string }
 
 /** An axis read resolves to a TAG. Falling through to the value is what
  *  rendered "a white t-shirt and denim skirt.SHOES". An axis the chain does not
@@ -260,6 +261,23 @@ function numText(name: string, value: ResolvedValue | undefined): string {
   return v && Number.isFinite(Number(v)) ? v : "";
 }
 
+/** What a `$var` inside a math block reads, from the preview run (empty
+ *  when the variable has no value, which fails the block as in the engine). */
+function varText(raw: string): string {
+  const map = props.resolvedMap ?? {};
+  const { base: name, index, axis } = varAccessorParts(raw);
+  const has = Object.prototype.hasOwnProperty.call(map, name);
+  if (axis === "bool") return boolText(name, has ? map[name] : undefined);
+  if (axis === "num") return numText(name, has ? map[name] : undefined);
+  // The previous frame only exists in a run.
+  if (axis === "prev") return "";
+  if (axis) {
+    const out = axisText(name, axis, index, raw);
+    return out === raw ? "" : out;
+  }
+  return has ? applyVarAccessor(map[name], index) : "";
+}
+
 const previewTokens = computed<PreviewToken[]>(() => {
   if (!props.template) return [];
 
@@ -269,6 +287,11 @@ const previewTokens = computed<PreviewToken[]>(() => {
     // `$$` / `@@` print one `$` / `@`, as the engine prints them.
     const tokens: PreviewToken[] = [];
     for (const piece of templatePieces(props.template)) {
+      if (piece.kind === "math") {
+        const out = workOutMath(piece.expr, (p) => (p.kind === "var" ? varText(p.raw) : p.raw));
+        tokens.push(out === null ? { kind: "literal", text: piece.raw } : { kind: "var", text: out, varName: "" });
+        continue;
+      }
       if (piece.kind !== "var") {
         tokens.push({ kind: "literal", text: piece.kind === "text" ? piece.text : piece.raw });
         continue;
@@ -278,6 +301,12 @@ const previewTokens = computed<PreviewToken[]>(() => {
       const has = Object.prototype.hasOwnProperty.call(props.resolvedMap, name);
       if (!has && partialFrames(name)) {
         tokens.push({ kind: "off", text: raw, varName: name });
+        continue;
+      }
+      // `$name.prev` reads the previous loop frame, which only a run has:
+      // show it as written, marked, rather than guess.
+      if (axis === "prev") {
+        tokens.push({ kind: "prev", text: raw, varName: name });
         continue;
       }
       tokens.push({
@@ -350,6 +379,9 @@ function renderVarsRaw(text: string): string {
   const map = props.resolvedMap ?? {};
   return templatePieces(text).map((p) => {
     if (p.kind === "text") return p.text;
+    if (p.kind === "math") {
+      return workOutMath(p.expr, (q) => (q.kind === "var" ? varText(q.raw) : q.raw)) ?? p.raw;
+    }
     if (p.kind !== "var") return p.raw;
     const { base, index, axis } = varAccessorParts(p.raw);
     if (axis) {
@@ -750,6 +782,12 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
                 class="wp-asm-preview__off"
                 data-test="asm-preview-off"
               >{{ tok.text }}</span>
+              <span
+                v-else-if="tok.kind === 'prev'"
+                v-tooltip="'The previous frame\'s value, filled in when the loop runs (empty on the first frame).'"
+                class="wp-asm-preview__prev"
+                data-test="asm-preview-prev"
+              >{{ tok.text }}</span>
               <span v-else :class="['res', varColorClass(tok.varName ?? '')]">{{ tok.text }}</span>
             </template>
           </div>
@@ -868,6 +906,11 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
   border-style: dashed;
   border-color: color-mix(in oklab, var(--wp-info) 55%, transparent);
   background: color-mix(in oklab, var(--wp-info) 10%, transparent);
+}
+.wp-asm-preview__prev {
+  color: var(--wp-info);
+  font-style: italic;
+  opacity: 0.85;
 }
 .wp-asm-section-stat.is-ok { color: var(--wp-green); }
 .wp-asm-vars__none {

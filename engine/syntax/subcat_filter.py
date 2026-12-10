@@ -332,9 +332,10 @@ def bind(
         return {"op": n["op"], "kids": [walk(k) for k in n["kids"]]}
 
     out = _drop_vars(walk(ast))
-    # Chips: one `$pick_x` term per toggle, most of them off. When another
-    # term narrowed, an unset one is expected, not news.
-    if len(notes) < len(cache):
+    # Chips: one `$pick_x` term per toggle, most of them off. With two or
+    # more terms an unset one is expected, not news: another term narrowed,
+    # or no chip is on and every option stays in, as meant.
+    if len(cache) > 1:
         notes = [n for n in notes if n.get("reason") != "unset"]
     return out, notes
 

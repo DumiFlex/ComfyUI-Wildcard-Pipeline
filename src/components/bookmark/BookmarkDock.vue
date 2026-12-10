@@ -15,6 +15,7 @@ import WpSwitch from "@/kit/WpSwitch.vue";
 import DockRow from "./DockRow.vue";
 import DockTile from "./DockTile.vue";
 import SpotGrid from "./SpotGrid.vue";
+import { startAdaptivePoll } from "../../extension/reactive";
 import {
   addBookmarkHere,
   canGoBack,
@@ -61,34 +62,50 @@ function signature(list: BookmarkEntry[]): string {
   return list.map((b) => [b.node.id, b.title, b.disabled, b.nested, JSON.stringify(b.config)].join("|")).join("\n");
 }
 let lastSig = "";
-function refresh(): void {
+function refresh(): "changed" | "quiet" {
   const list = listBookmarks();
   const sig = signature(list);
-  if (sig !== lastSig) {
+  const changed = sig !== lastSig;
+  if (changed) {
     lastSig = sig;
     entries.value = list;
   }
   current.value = lastJumpedNode();
   back.value = canGoBack();
-  // Keep the screen scan fresh while idle, so a jump never waits for it.
-  warmFreeArea(canvasElement());
-  // The side or bottom panel opened, the minimap came or went: move with it.
-  const layout = dockLayoutKey();
-  if (layout !== lastLayout) {
-    lastLayout = layout;
-    place();
-  }
+  queueLayoutCheck();
+  return changed ? "changed" : "quiet";
+}
+
+/** The layout reads go in the next frame, where the browser lays the page
+ *  out anyway: read from the poll's timer they forced a layout of their own
+ *  twice a second. */
+let layoutQueued = false;
+function queueLayoutCheck(): void {
+  if (layoutQueued) return;
+  layoutQueued = true;
+  requestAnimationFrame(() => {
+    layoutQueued = false;
+    // Keep the screen scan fresh while idle, so a jump never waits for it.
+    warmFreeArea(canvasElement());
+    // The side or bottom panel opened, the minimap came or went: move with it.
+    const layout = dockLayoutKey();
+    if (layout !== lastLayout) {
+      lastLayout = layout;
+      place();
+    }
+  });
 }
 let lastLayout = "";
 
 // Nodes come and go (add, delete, workflow switch) without telling us, so
 // also poll, like the widgets' `reactiveFromGraph`.
-let timer = 0;
+let stopPoll: (() => void) | null = null;
 let stop: (() => void) | null = null;
 onMounted(() => {
   refresh();
   stop = onBookmarksChanged(refresh);
-  timer = window.setInterval(refresh, 500);
+  // Backs off while the canvas is still and skips a hidden tab.
+  stopPoll = startAdaptivePoll(500, refresh);
   window.addEventListener("resize", place);
   requestAnimationFrame(place);
   if (typeof ResizeObserver !== "undefined") {
@@ -98,7 +115,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   stop?.();
-  window.clearInterval(timer);
+  stopPoll?.();
   window.removeEventListener("resize", place);
   observer?.disconnect();
 });

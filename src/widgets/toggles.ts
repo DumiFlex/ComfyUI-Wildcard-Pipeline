@@ -1,6 +1,7 @@
 import { computed, defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import {
+  collectLoopFrames,
   collectUpstreamProducers,
   collectUpstreamVariables,
   findRootGraph,
@@ -18,6 +19,7 @@ import {
   groupChoices,
   sameGroupChoices,
   isCtlInput,
+  layoutKey,
   releaseTargets,
   toggleTargets,
   wantedCtlInputs,
@@ -25,7 +27,8 @@ import {
 } from "../extension/toggle-control";
 import { createDomWidgetHost, isMirrorBuild, serializeWidgetJson, type MountTargetNode } from "./_shared";
 import { nodeEditors } from "../extension/_stashes";
-import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
+import { graphRevision, reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
+import { sameFingerprint } from "../extension/graph-revision";
 import {
   effectiveToggles,
   defaultTogglesConfig,
@@ -33,12 +36,17 @@ import {
   normalizeOuts,
   parseTogglesConfig,
   planOutputs,
+  revertToggleFrame,
+  routeToggleFrameEdit,
+  toggleFrameMarks,
+  togglesAtFrame,
   toggleRows,
   type TogglesConfig,
 } from "../extension/toggles";
 import { ctlInputName } from "../extension/toggle-control";
 import { lockPlan, missingByToggle, withLockFrames, withoutMissingTargets, type LockChoice } from "../extension/toggle-lock";
 import { currentFrame } from "../components/context-loop/frame-cursor";
+import { frameIndex } from "../extension/frame-values";
 import { applyLockActions, findLockContext, lockChoices, setMissingBadge, type LockOutcome } from "./toggle-lock-canvas";
 import { revealNode } from "./debug";
 export { missingLocksOnCanvas } from "./toggle-lock-canvas";
@@ -225,9 +233,22 @@ export function create(node: TogglesHostNode, inputName: string) {
       // What each controlled toggle drives, polled: links to the control
       // dots don't reliably raise onConnectionsChange on V3 nodes. A target
       // that appears gets the toggle's mode; one that goes runs again.
+      // Redone only when the graph revision (links, modes, widget values)
+      // or the layout (group rects, node places) moved: the group walks
+      // were most of an idle canvas's cost with a Toggles node on it.
+      let drivesKey: unknown[] = [];
+      let drivesCfg: unknown = null;
+      let drivesLast: Map<string, CtlNode[]> | null = null;
       const drives = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
-        () => wiring(node, config.value),
+        () => {
+          const key = layoutKey((node as unknown as CtlNode).graph, [graphRevision()]);
+          if (drivesLast && drivesCfg === config.value && sameFingerprint(drivesKey, key)) return drivesLast;
+          drivesKey = key;
+          drivesCfg = config.value;
+          drivesLast = wiring(node, config.value);
+          return drivesLast;
+        },
         sameWiring,
       );
       if (!mirrored) watch(drives, (now, was) => {
@@ -257,6 +278,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           return g ? collectUpstreamVariables(g, node as unknown as LiteNodeLike) : [];
         },
         stringArrayEqual,
+        { gated: true },
       );
       // Rows of every WP Context the lock setting can pick (and the targets
       // that went missing), polled like the wiring.
@@ -271,6 +293,23 @@ export function create(node: TogglesHostNode, inputName: string) {
         return m;
       });
       if (!mirrored) watch(missing, (now) => setMissingBadge(node, Object.values(now).reduce((n, l) => n + l.length, 0)), { immediate: true });
+      // Inside a Context Loop the node shows the frame picked in the Loop's
+      // Edit frame; a switch moved there goes into that frame only.
+      const frames = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const g = rootGraph();
+          return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
+        },
+        Object.is,
+        { gated: true },
+      );
+      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      const view = computed(() => togglesAtFrame(config.value, frame.value));
+      const onWidgetUpdate = (next: TogglesConfig): void => {
+        const k = frame.value;
+        onUpdate(k === null ? next : routeToggleFrameEdit(config.value, view.value, next, k));
+      };
       const varProducers = computed(() => {
         void upstreamVars.value;
         const g = rootGraph();
@@ -290,7 +329,13 @@ export function create(node: TogglesHostNode, inputName: string) {
         }
         void drives.value;
         return h(TogglesWidget, {
-          modelValue: config.value,
+          modelValue: view.value,
+          frameCount: frames.value,
+          frame: frame.value,
+          frameMarks: toggleFrameMarks(config.value, frames.value),
+          onRevertFrame: (id: string) => {
+            if (frame.value !== null) onUpdate(revertToggleFrame(config.value, id, frame.value));
+          },
           nodeMode: nodeMode.value,
           controls,
           focusSpots: spots,
@@ -303,7 +348,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           varProducers: varProducers.value,
           lockChoices: choices.value,
           missingLocks: missing.value,
-          "onUpdate:modelValue": onUpdate,
+          "onUpdate:modelValue": onWidgetUpdate,
           onRemoveMissing: () => onUpdate(withoutMissingTargets(config.value, choices.value)),
         });
       };

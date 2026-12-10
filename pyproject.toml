@@ -27,6 +27,13 @@ dev = [
     # ComfyUI ships Pillow; chat images are checked and re-encoded with it.
     "pillow>=10.0",
     "ruff>=0.5",
+    # The agent MCP server (wp_agent/server.py) is tested in CI.
+    "mcp>=2.3",
+]
+# `python -m wp_agent mcp`: the MCP server for AI agents. ComfyUI never
+# imports it, so ComfyUI users don't need it.
+agent = [
+    "mcp>=2.3",
 ]
 
 [project.urls]
@@ -62,7 +69,7 @@ requires-comfyui = ">=0.11.0"
 # js/ + web/ are the Vite output trees that the extension + manager
 # SPA load at runtime; without them the canvas widgets fail to mount
 # and the sidebar SPA route 404s.
-includes = ["js", "web"]
+includes = ["js", "web", "wp_agent/checks.mjs"]
 
 [tool.ruff]
 line-length = 100
@@ -82,9 +89,9 @@ ignore = []
 # conftest.py prepends the project root to sys.path; mirror that for Pyright
 # so `from engine.template import ...` resolves in tests and editor.
 extraPaths = ["."]
-include = ["engine", "wp_nodes", "wp_api", "tests", "conftest.py"]
+include = ["engine", "wp_nodes", "wp_api", "wp_agent", "tests", "conftest.py"]
 exclude = ["node_modules", "js", "web", ".venv", "**/__pycache__"]
-# CI runs `pyright engine wp_nodes wp_api` (see .github/workflows/ci.yml).
+# CI runs `pyright engine wp_nodes wp_api wp_agent` (see .github/workflows/ci.yml).
 # ComfyUI and torch aren't installed there; their imports stay unresolved.
 reportMissingImports = "none"
 # The code reads untrusted JSON as `x.get(k) if isinstance(x.get(k), dict)

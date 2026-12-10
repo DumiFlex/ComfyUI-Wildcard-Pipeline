@@ -8,6 +8,8 @@ import {
   collectDownstreamContextNodes,
   collectUpstreamRenderableVariables,
   collectUpstreamResolved,
+  collectUpstreamResolvedAtFrame,
+  collectUpstreamChain,
   readToggleBools,
   collectUpstreamVariables,
   collectUpstreamWildcardUuids,
@@ -414,6 +416,54 @@ describe("collectUpstreamProducers", () => {
     const pov = ctxWriting(2, "Other", "unused", 100);
     const out = collectUpstreamProducers(chain([up, pov], { 100: { origin_id: 1, target_id: 2 } }), pov);
     expect(out.outfit).toBeUndefined();
+  });
+
+  it("a loop frame reads the WP Slider / WP Toggles value set for that frame", () => {
+    const loop: LiteNodeLike = {
+      id: 1,
+      type: "WP_ContextLoop",
+      outputs: [{ name: "context", links: [100], type: "PIPELINE_CONTEXT" }],
+      widgets: [{ name: "count", value: 4 }, { name: "wp_context_loop_config", value: "{}" }],
+    };
+    const sl: LiteNodeLike = {
+      id: 2,
+      type: "WP_Slider",
+      inputs: [{ name: "upstream", link: 100 }],
+      outputs: [{ name: "context", links: [200], type: "PIPELINE_CONTEXT" }],
+      widgets: [{
+        name: "wp_sliders",
+        value: JSON.stringify({ version: 1, rows: [{
+          kind: "slider", id: "w", name: "Width", var: "width", min: 0, max: 100, step: 1, decimals: 0,
+          style: "row", mode: "number", value: 10, frames: { "2": 40 },
+        }] }),
+      }],
+    };
+    const tg: LiteNodeLike = {
+      id: 3,
+      type: "WP_Toggles",
+      inputs: [{ name: "upstream", link: 200 }],
+      outputs: [{ name: "context", links: [300], type: "PIPELINE_CONTEXT" }],
+      widgets: [{
+        name: "wp_toggles",
+        value: JSON.stringify({ version: 1, rows: [{
+          id: "r", kind: "toggle", name: "Rain", var: "rain", on: false, pin: false, out: 0, style: "switch",
+          value: "in the rain", visible: true, frames: { "1": true },
+        }] }),
+      }],
+    };
+    const pov = ctxWriting(4, "Other", "unused", 300);
+    const g = chain([loop, sl, tg, pov], {
+      100: { origin_id: 1, target_id: 2 },
+      200: { origin_id: 2, target_id: 3 },
+      300: { origin_id: 3, target_id: 4 },
+    });
+    const at = (f: number) => collectUpstreamResolvedAtFrame(g, pov, f);
+    expect([0, 1, 2, 3].map((f) => at(f).width)).toEqual(["10", "10", "40", "10"]);
+    expect([0, 1, 2].map((f) => at(f).rain)).toEqual(["", "in the rain", ""]);
+    // The server preview gets the frame's values too.
+    const steps = collectUpstreamChain(g, pov, { modelSteps: true, frame: 2 });
+    expect(JSON.stringify(steps)).toContain('"value":"40"');
+    expect(JSON.stringify(collectUpstreamChain(g, pov, { modelSteps: true, frame: 0 }))).not.toContain('"value":"40"');
   });
 });
 

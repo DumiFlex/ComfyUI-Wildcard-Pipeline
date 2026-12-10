@@ -44,7 +44,10 @@ import { vToggleRow } from "@/kit/toggle-row";
 import { varColorClass } from "../shared/var-color";
 import ToggleCtlButton from "../toggles/ToggleCtlButton.vue";
 import { ctlInputName, withSavedGroups, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
-import { MAX_PAD_ZONES, VAR_RE, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
+import { MAX_PAD_ZONES, VAR_RE, sliderGraphWide, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
+import FrameBar from "../shared/FrameBar.vue";
+import FrameMark from "../shared/FrameMark.vue";
+import { setFrame } from "../context-loop/frame-cursor";
 import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneEnds, zoneHas, zoneLanes, zoneShare, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
@@ -95,10 +98,25 @@ const props = withDefaults(
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles a zone can mute or bypass. */
     canvasGroups?: GroupChoice[];
+    /** Frames the upstream Context Loop runs (1 without one). */
+    frameCount?: number;
+    /** 0-based frame shown (the Loop's Edit frame), `null` for Base;
+     *  `modelValue` is already that frame's view. */
+    frame?: number | null;
+    /** Axis id → frames with a value of their own. */
+    frameMarks?: Record<string, number[]>;
   }>(),
-  { dims: 2, nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [] },
+  {
+    dims: 2, nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [],
+    frameCount: 1, frame: null, frameMarks: () => ({}),
+  },
 );
-const emit = defineEmits<{ "update:modelValue": [next: SlidersConfig]; "focus-target": [zoneId: string, key: string] }>();
+const emit = defineEmits<{
+  "update:modelValue": [next: SlidersConfig];
+  "focus-target": [zoneId: string, key: string];
+  /** Put axis `id`'s frame shown back on Base. */
+  "revert-frame": [id: string];
+}>();
 
 const STYLES = [
   { value: "pad", label: "Pad", icon: "pi-stop", hint: "The plain pad" },
@@ -516,6 +534,7 @@ function applyWindow(next: SliderRow): void {
 
 <template>
   <div class="wp-pad" :class="{ 'wp-pad--skipped': isSkipped }" data-wp-reveal>
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="setFrame" />
     <div class="wp-pad__read" :data-dims="dims">
       <template v-for="(s, i) in axes" :key="s.id">
         <span
@@ -535,6 +554,13 @@ function applyWindow(next: SliderRow): void {
             </span>
           </span>
           <span class="wp-pad__num">{{ fmtSlider(s) }}</span>
+          <FrameMark
+            v-if="frameCount > 1"
+            :frames="frameMarks[s.id] ?? []"
+            :current="frame"
+            :wide="sliderGraphWide(modelValue, s)"
+            @revert="emit('revert-frame', s.id)"
+          />
           <WpIconButton v-if="editMode" icon="pi-pencil" :pressed="editing === i" :label="`Edit ${s.name}`" :data-test="`pad-edit-${i}`" @click="editing = editing === i ? null : i" />
           <WpIconButton
             v-if="editMode && s.var"

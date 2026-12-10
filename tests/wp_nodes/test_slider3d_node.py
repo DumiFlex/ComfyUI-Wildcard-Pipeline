@@ -90,3 +90,12 @@ def test_mix_weights_and_the_phrase():
         "(watercolor:0.40), (ink sketch:0.30), (oil painting:0.30)"
     )
     assert payload.context["mix_a"] == "0.40"
+
+
+def test_loop_frame_takes_its_own_axis_value():
+    from wp_nodes.types import ContextPayload
+    cfg = json.loads(json.dumps(CFG))
+    cfg["rows"][0]["frames"] = {"2": 90}
+    up = ContextPayload(context={}, debug={}, internals={"__wp_loop_index__": 2})
+    assert _run(cfg, upstream=up).values[1] == 90
+    assert _run(cfg).values[1] == -45
