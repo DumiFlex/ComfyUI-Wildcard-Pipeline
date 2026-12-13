@@ -12,6 +12,7 @@ import {
   dropRedundantFrameLockNulls,
   toggleFrameEnabled,
 } from "./frame-overrides";
+import { withFrameRolls, type LastRun } from "../../extension/toggle-lock";
 import { lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
 import {
   animateEnterBatch,
@@ -32,6 +33,8 @@ export interface ModuleOpsProps {
    *  is active; null when unknown or a multi-pick. */
   readonly lastPickReader?: (uid: string, frame: number | null) => LockPick | null;
   readonly lastRefsReader?: (uid: string, frame: number | null) => LockedRefs | null;
+  /** What the last run left, per frame: a Base lock keeps each frame's roll. */
+  readonly lastRunReader?: () => LastRun;
 }
 
 /**
@@ -50,6 +53,8 @@ export function createModuleOps(
   editingIdx: Ref<number | null>,
 ) {
   const { value, commitModules, modulesContainer } = state;
+  /** The frame this node shows (its own pick, else the Loop's Edit frame). */
+  const viewFrame = (): number | null => (state.frame ? state.frame.value : currentFrame.value);
 
   /** In-card lock: one click steps off → lock seed → lock value → off.
    *  Lock seed captures the seed THIS use rolled last run, by its own `_uid`
@@ -61,7 +66,7 @@ export function createModuleOps(
   function toggleLockOnCard(idx: number) {
     const m = value.value.modules[idx];
     if (!m) return;
-    const k = currentFrame.value;
+    const k = viewFrame();
     const key = m._uid ?? m.id;
     const pick = m.type === "wildcard" ? (props.lastPickReader?.(key, k) ?? null) : null;
     // The picks inside it (nested refs), so the value lock holds those too.
@@ -100,7 +105,11 @@ export function createModuleOps(
     // toggle every sibling at once. Unlocking the base makes any frame
     // `null` lock override redundant: sweep it so the row stops showing a
     // stale "override #k".
-    list[idx] = dropRedundantFrameLockNulls({ ...m, instance: nextInst });
+    // Base acts on every frame: with a run over several frames each frame
+    // keeps its own roll (seed or pick), since each frame rolled differently.
+    const run = props.lastRunReader?.();
+    const based: ModuleEntry = { ...m, instance: nextInst };
+    list[idx] = dropRedundantFrameLockNulls(run ? withFrameRolls(based, next, run) : based);
     commitModules(list);
   }
 
@@ -524,7 +533,7 @@ export function createModuleOps(
 
   function toggleEnabled(idx: number) {
     if (idx < 0 || idx >= value.value.modules.length) return;
-    const k = currentFrame.value;
+    const k = viewFrame();
     if (k != null) {
       // Frame-active: flip the module's per-frame enable override (symmetric —
       // base-off turns ON for this frame, base-on turns OFF). Pure logic lives in
@@ -565,7 +574,7 @@ export function createModuleOps(
   // re-checked here so a stray call can't stamp seed_scope on a kind
   // (constraint/derivation) whose handler ignores it.
   function toggleHold(idx: number): void {
-    if (currentFrame.value != null) return;
+    if (viewFrame() != null) return;
     const target = value.value.modules[idx];
     if (!target || !isHoldable(target)) return;
     const held = target.instance?.seed_scope === "hold";
@@ -656,9 +665,14 @@ export function createModuleOps(
     delete (cleaned as { _originalId?: string })._originalId;
     delete (cleaned as { _relinkFrom?: string })._relinkFrom;
     const list = [...value.value.modules];
-    const k = currentFrame.value;
+    const k = viewFrame();
     if (k == null) {
-      list[targetIdx] = cleaned;                                   // base edit — unchanged behavior
+      // Base edit. A Base lock changed in the modal locks every frame, each
+      // with its own roll (seed or pick) from the last run.
+      const before = lockStateOf(value.value.modules[targetIdx]?.instance);
+      const after = lockStateOf(cleaned.instance);
+      const run = before !== after ? props.lastRunReader?.() : undefined;
+      list[targetIdx] = run ? withFrameRolls(cleaned, after, run) : cleaned;
     } else {
       const baseModule = value.value.modules[targetIdx];           // base: payload + base instance intact
       // base payload + base instance preserved; the frame's override = the instance delta (replace, not merge)
@@ -701,7 +715,7 @@ export function createModuleOps(
    *  Called from the frame banner's "Revert to base" button in ModuleEditModal. */
   function revertEditingFrame(): void {
     const idx = editingIdx.value;
-    const k = currentFrame.value;
+    const k = viewFrame();
     if (idx == null || k == null) return;
     const list = [...value.value.modules];
     list[idx] = clearFrameOverride(value.value.modules[idx], k);

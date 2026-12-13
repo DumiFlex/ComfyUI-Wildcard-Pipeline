@@ -43,7 +43,7 @@ import {
   slidersAtFrame,
   type SlidersConfig,
 } from "../extension/sliders";
-import { currentFrame } from "../components/context-loop/frame-cursor";
+import { useNodeFrame } from "../components/context-loop/frame-cursor";
 import { frameIndex } from "../extension/frame-values";
 
 const SliderPadWidget = defineAsyncComponent(
@@ -206,7 +206,10 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
         Object.is,
         { gated: true },
       );
-      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      // This node's own frame bar picks a frame for it alone; picking one in
+      // the Loop's Edit frame moves every node.
+      const nodeFrame = useNodeFrame();
+      const frame = computed(() => frameIndex(nodeFrame.frame.value, frames.value));
       const view = computed(() => slidersAtFrame(config.value, frame.value));
       const onWidgetUpdate = (raw: SlidersConfig): void => {
         const next = padConfig(raw, dims);
@@ -228,6 +231,7 @@ export function create(node: SliderPadHostNode, inputName: string, dims: 2 | 3 =
         modelValue: view.value,
         frameCount: frames.value,
         frame: frame.value,
+        onPickFrame: nodeFrame.pick,
         frameMarks: sliderFrameMarks(config.value, frames.value),
         onRevertFrame: (id: string) => {
           if (frame.value !== null) store(revertSliderFrame(config.value, id, frame.value));

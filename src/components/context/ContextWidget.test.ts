@@ -1515,6 +1515,57 @@ describe("ContextWidget inline actions", () => {
     expect(btn().attributes("data-lock")).toBe("off");
   });
 
+  it("a Base lock keeps each frame's own seed and pick, and unlocking frees them all", async () => {
+    const onChange = vi.fn();
+    const mod = {
+      id: "abc12345", _uid: "row00001", type: "wildcard", enabled: true,
+      meta: { name: "place", description: "", tags: [] }, entries: [],
+      payload: { options: [{ id: "o-bed", value: "bedroom" }, { id: "o-bath", value: "bathroom" }] },
+    };
+    const lastRun = () => ({
+      seeds: { row00001: 11 }, chainSeed: 11, picks: { row00001: "o-bed" },
+      framePicks: new Map([[0, { row00001: "o-bed" }], [1, { row00001: "o-bath" }]]),
+      frameSeeds: new Map([[0, 11], [1, 40]]),
+      refs: {}, frameRefs: new Map(),
+    });
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9051, initialJson: JSON.stringify({ version: 1, modules: [mod] }), upstreamVars: [], onChange,
+        lastUsedSeedReader: () => 11,
+        lastPickReader: (uid: string, k: number | null) => (uid === "row00001" ? (k === 1 ? "o-bath" : "o-bed") : null),
+        lastRunReader: lastRun,
+        frameCount: 2,
+        frame: null,
+      },
+    });
+    const btn = () => wrapper.find('[data-test="row-action-lock"]');
+    const row = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0];
+    await btn().trigger("click");
+    expect(row().instance.locked_seed).toBe(11);
+    expect(row().iteration_overrides).toEqual({ "1": { locked_seed: 40 } });
+    await btn().trigger("click");
+    expect(row().instance.locked_option_id).toBe("o-bed");
+    expect(row().iteration_overrides).toEqual({ "1": { locked_option_id: "o-bath" } });
+    await btn().trigger("click");
+    expect(row().instance.locked_option_id).toBeUndefined();
+    expect(row().iteration_overrides).toBeUndefined();
+    expect(wrapper.find('[data-test="frame-bar"]').exists()).toBe(true);
+  });
+
+  it("its frame bar shows the frame it is given and asks for its own pick", async () => {
+    const picked: (number | null)[] = [];
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9052, initialJson: JSON.stringify({ version: 1, modules: [] }), upstreamVars: [], onChange: vi.fn(),
+        frameCount: 3, frame: 1, onPickFrame: (k: number | null) => picked.push(k),
+      },
+    });
+    const bar = wrapper.findComponent({ name: "FrameBar" });
+    expect(bar.props("frame")).toBe(1);
+    bar.vm.$emit("select", 2);
+    expect(picked).toEqual([2]);
+  });
+
   it("lock value on a multi-pick row pins every pick", async () => {
     const onChange = vi.fn();
     const mod = {

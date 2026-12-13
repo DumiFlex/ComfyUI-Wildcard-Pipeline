@@ -29,8 +29,13 @@
     gap: 0 !important;
   }
   .lg-node:has(.wp-frameless) .lg-node-widget { gap: 0 !important; width: 100% !important; padding: 0 !important; }
-  /* The widget row's reorder handle column. */
+  /* The widget row's first column: the reorder handle, and from frontend
+     1.61 the socket column of a `[min-content, 1fr]` grid. Hidden, the
+     widget would auto-place into that min-content column (0 px wide), so
+     the row gets one column and every child spans it. */
   .lg-node:has(.wp-frameless) .lg-node-widget > *:first-child:not(:last-child) { display: none !important; }
+  .lg-node:has(.wp-frameless) .lg-node-widget { grid-template-columns: minmax(0, 1fr) !important; }
+  .lg-node:has(.wp-frameless) .lg-node-widget > * { grid-column: 1 / -1; }
   .lg-node:has(.wp-frameless) [class*="component-node-background"] {
     padding: 0 !important;
     gap: 0 !important;

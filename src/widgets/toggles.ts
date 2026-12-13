@@ -44,8 +44,8 @@ import {
   type TogglesConfig,
 } from "../extension/toggles";
 import { ctlInputName } from "../extension/toggle-control";
-import { lockPlan, missingByToggle, withLockFrames, withoutMissingTargets, type LockChoice } from "../extension/toggle-lock";
-import { currentFrame } from "../components/context-loop/frame-cursor";
+import { lockPlan, missingByToggle, withoutMissingTargets, type LockChoice } from "../extension/toggle-lock";
+import { useNodeFrame } from "../components/context-loop/frame-cursor";
 import { frameIndex } from "../extension/frame-values";
 import { applyLockActions, findLockContext, lockChoices, setMissingBadge, type LockOutcome } from "./toggle-lock-canvas";
 import { revealNode } from "./debug";
@@ -211,12 +211,8 @@ export function create(node: TogglesHostNode, inputName: string) {
     }
     fitCtlInputs(node, plan.config, ctlNames);
     const locks = lockPlan(config.value, plan.config);
-    let cfg = plan.config;
-    if (locks.length) {
-      const outcome = applyLockActions(rootGraph(), node.id ?? "", locks, currentFrame.value);
-      tellLocks(outcome);
-      cfg = withLockFrames(cfg, outcome.frames);
-    }
+    const cfg = plan.config;
+    if (locks.length) tellLocks(applyLockActions(rootGraph(), node.id ?? "", locks));
     store(cfg);
     applyControl(ctlNode, cfg);
     node.setDirtyCanvas?.(true, true);
@@ -304,7 +300,10 @@ export function create(node: TogglesHostNode, inputName: string) {
         Object.is,
         { gated: true },
       );
-      const frame = computed(() => frameIndex(currentFrame.value, frames.value));
+      // This node's own frame bar picks a frame for it alone; picking one in
+      // the Loop's Edit frame moves every node.
+      const nodeFrame = useNodeFrame();
+      const frame = computed(() => frameIndex(nodeFrame.frame.value, frames.value));
       const view = computed(() => togglesAtFrame(config.value, frame.value));
       const onWidgetUpdate = (next: TogglesConfig): void => {
         const k = frame.value;
@@ -332,6 +331,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           modelValue: view.value,
           frameCount: frames.value,
           frame: frame.value,
+        onPickFrame: nodeFrame.pick,
           frameMarks: toggleFrameMarks(config.value, frames.value),
           onRevertFrame: (id: string) => {
             if (frame.value !== null) onUpdate(revertToggleFrame(config.value, id, frame.value));

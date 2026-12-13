@@ -33,11 +33,11 @@ import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import ToggleRowView from "./ToggleRow.vue";
 import FrameBar from "../shared/FrameBar.vue";
-import { setFrame } from "../context-loop/frame-cursor";
 import { varColorClass } from "../shared/var-color";
 import {
   MAX_OUTPUTS,
   effectiveToggles,
+  graphWide,
   groupsOf,
   needsDepth,
   needsLoop,
@@ -120,6 +120,8 @@ const emit = defineEmits<{
   "focus-lock": [key: string];
   /** Put toggle `id`'s frame shown back on Base. */
   "revert-frame": [id: string];
+  /** Show frame `k` (null: Base) on this node only. */
+  "pick-frame": [k: number | null];
 }>();
 const missingCount = computed(() => Object.values(props.missingLocks).reduce((n, l) => n + l.length, 0));
 const choiceByKey = computed(() => new Map(props.lockChoices.map((c) => [targetKey(c), c])));
@@ -142,6 +144,12 @@ const eff = computed(() => effectiveToggles(cfg.value));
 const problems = computed(() => toggleProblems(cfg.value));
 const groups = computed(() => groupsOf(cfg.value));
 const toggles = computed(() => toggleRows(cfg.value));
+/** On Base, rows-layout groups keep a frame cell on every row once any row
+ *  shows one (frames of its own, or the globe), so the controls line up;
+ *  with none, no row keeps the empty cell. */
+const baseCells = computed(() =>
+  toggles.value.some((t) => graphWide(t) || (props.frameMarks[t.id]?.length ?? 0) > 0),
+);
 const byId = computed(() => new Map(toggles.value.map((t) => [t.id, t])));
 const pinCount = computed(() => toggles.value.filter((t) => t.pin).length);
 
@@ -409,6 +417,7 @@ function rowProps(t: ToggleRow) {
     onShowLock: (key: string) => emit("focus-lock", key),
     frame: props.frameCount > 1 ? props.frame : undefined,
     frameMarks: props.frameMarks[t.id],
+    frameReserve: baseCells.value,
     onRevertFrame: () => emit("revert-frame", t.id),
   };
 }
@@ -513,7 +522,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 
 <template>
   <div ref="root" class="wp-tg" data-wp-reveal :class="{ 'wp-tg--skipped': isSkipped, 'wp-tg--edit': editMode }" @wp-reveal="onReveal">
-    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" :marks="frameMarks" noun="switch" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" :marks="frameMarks" noun="switch" @select="(k: number | null) => emit('pick-frame', k)" />
     <div v-if="editMode" class="wp-tg__bar">
       <WpSegmented
         :model-value="cfg.mode"

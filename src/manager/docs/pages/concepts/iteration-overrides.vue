@@ -68,9 +68,13 @@ const overridable = [
         under Edit frame to edit it.
       </p>
       <p>
-        Picking a frame moves the other per-frame views with it: <b>WP Seeds</b> shows that frame's
-        seeds, <b>WP Debug</b> shows that frame's run, and the <b>WP Prompt Assembler</b> previews
-        it. Stepping the frame in any of them picks it under Edit frame too.
+        Picking a frame under the Loop's Edit frame moves every per-frame view with it: each WP
+        Context shows that frame, <b>WP Toggles</b> and <b>WP Slider</b> show its switches and
+        values, <b>WP Seeds</b> its seeds, <b>WP Debug</b> its run, and the <b>WP Prompt
+        Assembler</b> previews it. Each of those nodes also has a frame picker of its own (a
+        <b>Frame</b> bar on top of a WP Context, WP Toggles, WP Slider and WP Seeds; arrows in the
+        Assembler preview and WP Debug): stepping it shows that frame on that node only and
+        leaves the others alone, until you pick a frame under Edit frame again.
       </p>
     </DocSection>
 
@@ -115,7 +119,7 @@ const overridable = [
         blue dotted line, and pointing at it says which frames set it and which render it empty.
         The preview shows one frame at a time: the one picked under <b>Edit frame</b> (frame 1
         while <code>base</code> is picked), or step through them with the
-        <b>‹ 1/4 ›</b> arrows above it, which move the Edit frame pick too. On a frame that
+        <b>‹ 1/4 ›</b> arrows above it, which step the preview only. On a frame that
         doesn't set the variable, the preview strikes it through and says it is empty there. Run
         only warns about a variable that no frame sets.
       </p>
@@ -125,7 +129,12 @@ const overridable = [
       <p>
         Lock a row while a frame chip is active and only that frame keeps its pick; the others
         still change. Lock it on <code>base</code> to keep it on every frame. Unlocking on one frame
-        while the base is locked frees just that frame.
+        while the base is locked frees just that frame. Locking on <code>base</code> after a run
+        over several frames keeps each frame's own roll: a seed lock stores the seed each frame
+        rolled, a value lock the option each frame picked, so the frames stay as they were rather
+        than all taking frame 1's. Unlocking <code>base</code> frees every frame. A bundle's lock button works the same way:
+        with a frame chip active it locks (or frees) its rows on that frame only. A WP Toggles lock
+        toggle locks its rows on the frames it is switched on for.
       </p>
       <Banner tone="info" note>
         <b>Hide from prompt</b> and <b>Hold across run</b> apply to every frame, so they're greyed

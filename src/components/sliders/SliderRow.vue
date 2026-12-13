@@ -43,6 +43,9 @@ const props = defineProps<{
   frame?: number | null | undefined;
   frameMarks?: number[] | undefined;
   frameWide?: boolean | undefined;
+  /** On Base: keep an empty frame cell so the rows line up, because some
+   *  row of the node shows one (`SlidersWidget`). */
+  frameReserve?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -63,6 +66,14 @@ const looks = computed(() => {
   return st;
 });
 /** `tint` stands in for the accent the track and thumb are drawn with. */
+/** The frame cell: always on a frame; on Base only for a row with
+ *  something to show (frames of its own, the globe), or to line the rows
+ *  up when another row shows one. */
+const showFrameCell = computed(() => {
+  if (props.frame === undefined) return false;
+  if (props.frame !== null) return true;
+  return !!props.frameWide || (props.frameMarks?.length ?? 0) > 0 || !!props.frameReserve;
+});
 const tintStyle = computed(() => (props.s.tint ? { "--wp-accent": props.s.tint } : undefined));
 /** What the variable holds now, beside `$var`: the word in Words mode. */
 const holds = computed(() => {
@@ -184,9 +195,9 @@ function internalHint(): string {
         <WpIconButton icon="pi-trash" tone="danger" :label="`Remove ${s.name}`" :data-test="`sl-remove-${s.id}`" @click="emit('remove')" />
       </span>
       <FrameMark
-        v-if="frame !== undefined"
+        v-if="showFrameCell"
         :frames="frameMarks ?? []"
-        :current="frame"
+        :current="frame ?? null"
         :wide="frameWide"
         @revert="emit('revert-frame')"
       />

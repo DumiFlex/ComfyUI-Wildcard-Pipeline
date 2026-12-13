@@ -82,6 +82,20 @@ describe("toggle frames", () => {
     const next = routeToggleFrameEdit(base, view, setOn(view, { day: false, night: true }), 2);
     expect(toggleRows(next).map((t) => [t.on, t.frames])).toEqual([[true, { "2": false }], [false, { "2": true }]]);
   });
+  it("Pick one counts a frame once, on the row it picks, and revert puts the whole pick back", () => {
+    const base = tcfg([tog("auto", true), tog("portrait", false)], "one");
+    const view = togglesAtFrame(base, 1);
+    const next = routeToggleFrameEdit(base, view, setOn(view, { auto: false, portrait: true }), 1);
+    expect(toggleFrameMarks(next, 4)).toEqual({ portrait: [1] });
+    const back = revertToggleFrame(next, "portrait", 1);
+    expect(toggleRows(back).map((t) => [t.on, t.frames])).toEqual([[true, undefined], [false, undefined]]);
+  });
+  it("a lock toggle keeps a switch per frame", () => {
+    const base = tcfg([tog("a", false, { lock: "seed", lock_targets: [{ node: "n", uid: "u" }] })]);
+    const view = togglesAtFrame(base, 1);
+    const next = routeToggleFrameEdit(base, view, setOn(view, { a: true }), 1);
+    expect(toggleRows(next)[0]).toMatchObject({ on: false, frames: { "1": true } });
+  });
   it("a toggle that mutes changes Base and keeps no frames", () => {
     const base = tcfg([tog("a", false, { control: "mute", frames: { "1": true } })]);
     const view = togglesAtFrame(base, 1);

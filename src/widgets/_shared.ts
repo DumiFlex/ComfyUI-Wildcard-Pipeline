@@ -1563,8 +1563,10 @@ export interface ModuleEntry {
        *  `lockOwner`). Switching it off unlocks only rows it marked; a
        *  hand click on the lock drops the mark. */
       locked_by?: string;
-      /** The one loop frame `locked_by` locked (it was picked in the Loop's
-       *  Edit frame when the toggle went on); absent: the whole row. */
+      /** The loop frames `locked_by` locked on their own (the toggle is off
+       *  at Base and on for these frames); absent: the whole row. */
+      locked_frames?: number[];
+      /** Older one-frame form of `locked_frames`; read, never written. */
       locked_frame?: number;
     };
   };

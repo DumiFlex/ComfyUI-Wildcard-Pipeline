@@ -34,6 +34,7 @@ import {
   rowSeed,
   seedRows,
   withLock,
+  withoutFrameLocks,
   type PerFrame,
   type SeedMode,
   type SeedRow,
@@ -129,9 +130,7 @@ function lockLastRun(): void {
   d.value = next;
 }
 function unlockAll(): void {
-  const next = { ...d.value };
-  delete next.locks;
-  d.value = next;
+  d.value = withoutFrameLocks(d.value);
 }
 function cellHint(c: FrameCell): string {
   const lines = [c.locked ? `Frame ${c.index + 1} is locked: click to unlock` : `Click to lock frame ${c.index + 1}`];
@@ -169,7 +168,7 @@ function onKey(ev: KeyboardEvent): void {
     </template>
     <div class="wp-sdw__preview" data-test="seeds-window-preview">
       <span class="wp-sdw__cap">ON THE NODE</span>
-      <SeedRowView :r="d" :seed="rowSeed(d, baseSeed, 0)" :frame="1" :locked="lockOf(d, 0) !== undefined" no-dot :last-seed="lastSeed" @lock="toggleFrame(frameCells[0] as FrameCell)" @cycle="setMode(nextMode(d.mode))" @last="lastSeed !== undefined && patch({ mode: 'fixed', value: lastSeed })" />
+      <SeedRowView :r="d" :seed="rowSeed(d, baseSeed, 0)" :frame="1" :locked="lockOf(d, 0) !== undefined" no-dot :last-seed="frameCells[0]?.last" :at-last="frameCells[0]?.last !== undefined && lockOf(d, 0) === frameCells[0]?.last" @lock="toggleFrame(frameCells[0] as FrameCell)" @cycle="setMode(nextMode(d.mode))" @last="frameCells[0]?.last !== undefined && (d = withLock(d, 0, frameCells[0].last))" />
     </div>
     <div class="wp-sdw__body">
       <label class="wp-sdw__field">

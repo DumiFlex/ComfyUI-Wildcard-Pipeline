@@ -3,7 +3,9 @@
  * One WP Seeds row as the node draws it, in WP Toggles' row look: the name
  * over a mono line with the seed for the frame shown (in the row's name
  * colour) and its mode. Both views: the mode button (Follow → Random →
- * Fixed), "Use last run's seed" and a lock for that frame. Edit view
+ * Fixed, one setting for every frame), "Use last run's seed" and the lock.
+ * On a frame those two act on that frame only; on Base inside a Loop
+ * (`frame` null) they lock every frame, each on its own seed. Edit view
  * (`editable`) adds the pencil (the row's window) and the bin. A pinned row
  * carries `data-wp-out` so its INT dot sits level with it.
  */
@@ -17,8 +19,9 @@ const props = withDefaults(defineProps<{
   r: SeedRow;
   /** The seed the row gives the frame shown. */
   seed: number;
-  /** 1-based frame shown, for the lock's label. */
-  frame: number;
+  /** 1-based frame shown; null on Base inside a Loop (the buttons act on
+   *  every frame). */
+  frame: number | null;
   locked: boolean;
   /** Tooltip on the seed line (frame, last run, readers). */
   hint?: string | undefined;
@@ -27,9 +30,15 @@ const props = withDefaults(defineProps<{
   editing?: boolean | undefined;
   /** No output dot (the window's preview). */
   noDot?: boolean | undefined;
-  /** The seed the row started from last run (none before a run). */
+  /** The seed the frame shown ran with last run (none before a run). */
   lastSeed?: number | undefined;
-}>(), { hint: undefined, problem: undefined, editable: false, editing: false, noDot: false, lastSeed: undefined });
+  /** Last run left a seed to lock (on Base: for some frame). */
+  hasLast?: boolean | undefined;
+  /** Already locked on last run's seed (on Base: every frame). */
+  atLast?: boolean | undefined;
+  /** Inside a Context Loop (frames > 1): a frame view acts on that frame only. */
+  allFrames?: boolean | undefined;
+}>(), { hint: undefined, problem: undefined, editable: false, editing: false, noDot: false, lastSeed: undefined, allFrames: false, hasLast: undefined, atLast: false });
 const emit = defineEmits<{ lock: []; edit: []; remove: []; cycle: []; last: [] }>();
 
 /** The row's looks as CSS variables (absent: the theme's), like WP Toggles:
@@ -46,13 +55,25 @@ const MODE_TEXT: Record<SeedRow["mode"], string> = { follow: "follows base seed"
 const MODE_NAME: Record<SeedRow["mode"], string> = { follow: "Follow base seed", random: "Random", fixed: "Fixed" };
 const MODE_ICON: Record<SeedRow["mode"], string> = { follow: "pi-link", random: "pi-sync", fixed: "pi-equals" };
 
-const modeHint = computed(() => `${MODE_NAME[props.r.mode]}. Click for ${MODE_NAME[nextMode(props.r.mode)]}`);
-/** Already on last run's seed: nothing to restore. */
-const onLast = computed(() => props.lastSeed !== undefined && props.r.mode === "fixed" && props.r.value === props.lastSeed);
+const modeHint = computed(() => {
+  const all = props.allFrames ? " (one setting for every frame)" : "";
+  return `${MODE_NAME[props.r.mode]}${all}. Click for ${MODE_NAME[nextMode(props.r.mode)]}`;
+});
+const canLast = computed(() => props.hasLast ?? props.lastSeed !== undefined);
 const lastHint = computed(() => {
-  if (props.lastSeed === undefined) return "Use last run's seed: queue once first";
-  if (onLast.value) return `On last run's seed (${formatSeed(props.lastSeed)})`;
-  return `Use last run's seed: ${formatSeed(props.lastSeed)} (sets the row to Fixed)`;
+  if (!canLast.value) return "Use last run's seed: queue once first";
+  if (props.frame === null) {
+    return props.atLast
+      ? "Every frame is locked on the seed it ran with last run"
+      : "Use last run's seeds: lock every frame on the seed it ran with last run";
+  }
+  const seed = props.lastSeed !== undefined ? ` ${formatSeed(props.lastSeed)}` : "";
+  if (props.atLast) return `Frame ${props.frame} is locked on last run's seed${seed}`;
+  return `Use last run's seed:${seed} (locks frame ${props.frame})`;
+});
+const lockLabel = computed(() => {
+  if (props.frame === null) return props.locked ? "Unlock every frame" : "Lock every frame, each on its own seed";
+  return props.locked ? `Unlock frame ${props.frame}` : `Lock frame ${props.frame}`;
 });
 </script>
 
@@ -86,13 +107,13 @@ const lastHint = computed(() => {
         icon="pi-history"
         label="Use last run's seed"
         :hint="lastHint"
-        :disabled="lastSeed === undefined || onLast"
+        :disabled="!canLast || atLast"
         :data-test="`seeds-last-${r.id}`"
         @click="emit('last')"
       />
       <WpIconButton
         :icon="locked ? 'pi-lock' : 'pi-lock-open'"
-        :label="locked ? `Unlock frame ${frame}` : `Lock frame ${frame}`"
+        :label="lockLabel"
         :pressed="locked"
         :tone="locked ? 'accent' : 'neutral'"
         :data-test="`seeds-lock-${r.id}`"

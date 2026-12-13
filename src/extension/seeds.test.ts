@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import corpus from "../../tests/fixtures/seeds-corpus.json";
 import {
+  everyFrameLocked,
+  withEveryFrameLocked,
+  withoutFrameLocks,
   defaultSeedsConfig,
   nextMode,
   withLastSeed,
@@ -134,5 +137,17 @@ describe("helpers", () => {
   it("keeps base_from_loop only as true", () => {
     expect(parseSeedsConfig({ rows: [], base_from_loop: true }).base_from_loop).toBe(true);
     expect("base_from_loop" in parseSeedsConfig({ rows: [], base_from_loop: false })).toBe(false);
+  });
+});
+
+describe("locking every frame", () => {
+  const r: SeedRow = { id: "r1", kind: "seed", name: "Hero", mode: "follow", value: 5, per_frame: "new", pin: false, out: 0 };
+
+  it("locks every frame on its own seed and frees them all", () => {
+    const all = withEveryFrameLocked(withLock(r, 1, 8), 3, (k) => 100 + k);
+    expect(all.locks).toEqual({ "0": 100, "1": 101, "2": 102 });
+    expect(everyFrameLocked(all, 3)).toBe(true);
+    expect(everyFrameLocked(withLock(all, 2, null), 3)).toBe(false);
+    expect(withoutFrameLocks(all).locks).toBeUndefined();
   });
 });

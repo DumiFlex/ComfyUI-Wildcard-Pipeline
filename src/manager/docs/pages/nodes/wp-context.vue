@@ -73,6 +73,13 @@ import VarToken from "../../../components/docs/VarToken.vue";
           wins. See <DocRef id="context-chaining" />.</li>
         <li><b>Keep a pick steady:</b> Lock pick / Lock seed keeps it for good, Hold across run for
           one Generate. See <DocRef id="seeds-and-loops" />.</li>
+        <li><b>Inside a Context Loop</b> a <b>Frame</b> bar shows under the node's name, like WP
+          Toggles' and WP Seeds'. It follows the Loop's Edit frame; stepping it shows that frame on
+          this node only, so you can edit frame 2 here while the rest of the graph stays on Base.
+          The note at its right counts the rows with a change of their own on that frame. See
+          <DocRef id="iteration-overrides" />.</li>
+        <li><b>A lock on Base</b> after a run over several frames keeps each frame's own seed or
+          pick, so the frames stay as they rolled. A bundle's lock button works the same way.</li>
         <li><b>Duplicate</b> renames the copy's variable (<code>$hair</code> becomes
           <code>$hair_2</code>) so the copy rolls on its own.</li>
         <li><b>Rows are copies.</b> Editing a module in the library doesn't change the workflow until

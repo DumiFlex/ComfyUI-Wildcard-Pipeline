@@ -47,7 +47,6 @@ import { ctlInputName, withSavedGroups, type ControlState, type FocusSpotView, t
 import { MAX_PAD_ZONES, VAR_RE, sliderGraphWide, uniqueVar, zoneRow, type PadZone, type PadZoneRange } from "../../extension/sliders";
 import FrameBar from "../shared/FrameBar.vue";
 import FrameMark from "../shared/FrameMark.vue";
-import { setFrame } from "../context-loop/frame-cursor";
 import { ZONE_AXES, ZONE_COLOURS, hasZoneDot, newPadZone, padZones, stickZoneLabel, withZones, zoneColor, zoneEnds, zoneHas, zoneLanes, zoneShare, zoneSpan, zoneSummary, zoneZOut } from "../../extension/pad-zones";
 import { SIZE_SETS, guidesFor, pointsFor, sizeSetsOf } from "../../extension/pad-sizes";
 import {
@@ -116,6 +115,8 @@ const emit = defineEmits<{
   "focus-target": [zoneId: string, key: string];
   /** Put axis `id`'s frame shown back on Base. */
   "revert-frame": [id: string];
+  /** Show frame `k` (null: Base) on this node only. */
+  "pick-frame": [k: number | null];
 }>();
 
 const STYLES = [
@@ -534,7 +535,7 @@ function applyWindow(next: SliderRow): void {
 
 <template>
   <div class="wp-pad" :class="{ 'wp-pad--skipped': isSkipped }" data-wp-reveal>
-    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="(k: number | null) => emit('pick-frame', k)" />
     <div class="wp-pad__read" :data-dims="dims">
       <template v-for="(s, i) in axes" :key="s.id">
         <span

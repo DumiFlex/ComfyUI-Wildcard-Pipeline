@@ -7,7 +7,7 @@
  * - On a frame where the row has a value of its own: an amber frame icon;
  *   a click puts the frame back on Base.
  * - On a frame, for a row that follows Base: the same icon, dim.
- * - For a row that mutes, bypasses or locks other nodes (`wide`): a globe,
+ * - For a row that mutes or bypasses other nodes (`wide`): a globe,
  *   since those can't change per frame (a change on a frame moves Base).
  * - On Base: the icon, quietly amber, when frames hold values of their own
  *   (its tooltip names them; a Base change doesn't reach them), else an
@@ -40,7 +40,7 @@ const followHint = computed(() =>
   props.current === null ? "" : `Frame ${props.current + 1} uses the Base ${noun.value}. A change here gives it its own`,
 );
 const wideHint = computed(
-  () => `It mutes, bypasses or locks other nodes, which can't change per frame: it has one ${noun.value} for every frame, and a change here changes Base.`,
+  () => `It mutes or bypasses other nodes, which can't change per frame: it has one ${noun.value} for every frame, and a change here changes Base.`,
 );
 </script>
 

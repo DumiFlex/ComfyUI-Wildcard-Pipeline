@@ -3,8 +3,9 @@
  * SeedsWidget — DOM widget for WP_Seeds, laid out like WP Toggles.
  *
  * Clean view: the seed rows (`SeedRow.vue`) under their labels, each with
- * the seed it gives the frame shown, a mode button (Follow → Random → Fixed),
- * "Use last run's seed" and a lock for that frame; a Frame stepper and
+ * the seed it gives the frame shown, a mode button, "Use last run's seed" and
+ * a lock (on Base they lock every frame, on a frame that frame only; the
+ * mode is one setting for the row, `SeedRow.vue`); a Frame bar (Base / n, like WP Toggles') and
  * "Base seed from Loop" on top inside a Context Loop. The pencil in ComfyUI's selection
  * toolbar (`editRequest`) opens the edit view: grips to reorder, the row
  * pencil (its window, `SeedEditWindow.vue`) and bin, Add seed / Add label,
@@ -19,16 +20,16 @@ import { computed, defineAsyncComponent, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
 import Input from "@/kit/Input.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
-import WpNumber from "@/kit/WpNumber.vue";
 import SortableList from "@/kit/SortableList.vue";
 import ColorField from "@/kit/ColorField.vue";
 import IconPicker from "@/kit/IconPicker.vue";
-import { currentFrame, setFrame } from "../context-loop/frame-cursor";
+import { useNodeFrame } from "../context-loop/frame-cursor";
+import FrameBar from "../shared/FrameBar.vue";
+import { frameIndex } from "../../extension/frame-values";
 import SeedRowView from "./SeedRow.vue";
 import { varColorIndex } from "../shared/var-color";
 import {
   formatSeed,
-  lockOf,
   nameKey,
   newSeedId,
   newSeedRow,
@@ -37,9 +38,12 @@ import {
   seedProblems,
   seedRows,
   nextMode,
-  withLastSeed,
+  everyFrameLocked,
+  lockOf,
+  withEveryFrameLocked,
   withLock,
   withMode,
+  withoutFrameLocks,
   type SeedGroup,
   type SeedLabel,
   type SeedRow,
@@ -79,25 +83,25 @@ const emit = defineEmits<{
   "reroll-base": [];
 }>();
 
-/** The frame shown (1-based). It follows the Context Loop's Edit frame
- *  (`frame-cursor.ts`, shared with the Context rows, Assembler and Debug)
- *  while one is picked, and stepping it picks that frame there too; on
- *  Base the node keeps its own. */
-const ownFrame = ref(1);
-const frame = computed<number>({
-  get: () => {
-    const k = currentFrame.value;
-    if (k !== null && props.frames > 1 && k < props.frames) return k + 1;
-    return Math.min(ownFrame.value, Math.max(1, props.frames));
-  },
-  set: (v: number) => {
-    const n = Math.min(Math.max(1, Math.trunc(Number(v) || 1)), Math.max(1, props.frames));
-    ownFrame.value = n;
-    if (props.frames > 1) setFrame(n - 1);
-  },
+/** The frame shown: Base (null) or a 0-based frame. It follows the Context
+ *  Loop's Edit frame; this node's own Frame bar shows a frame on this node
+ *  only, until the Loop's Edit frame is picked again (`useNodeFrame`). */
+const nodeFrame = useNodeFrame();
+const inLoop = computed(() => props.frames > 1);
+const view = computed<number | null>(() => frameIndex(nodeFrame.frame.value, props.frames));
+/** The frame whose seeds the rows show (Base shows frame 1's). */
+const index = computed(() => view.value ?? 0);
+/** Buttons act on one frame: a frame is shown, or there is no Loop (frame 1). */
+const oneFrame = computed(() => !inLoop.value || view.value !== null);
+/** Row id → frames with a seed of their own. */
+const frameMarks = computed<Record<string, number[]>>(() => {
+  const out: Record<string, number[]> = {};
+  for (const r of seedRows(props.modelValue)) {
+    const ks = Object.keys(r.locks ?? {}).map(Number).filter((k) => k < props.frames);
+    if (ks.length) out[r.id] = ks.sort((a, b) => a - b);
+  }
+  return out;
 });
-const followsLoop = computed(() => currentFrame.value !== null && props.frames > 1 && currentFrame.value < props.frames);
-const index = computed(() => frame.value - 1);
 
 const editMode = ref(!seedRows(props.modelValue).length);
 /** Edit view opened on its own because the node had no seeds yet. A new
@@ -127,12 +131,28 @@ const seeds = computed(() => seedRows(props.modelValue));
 function seedOf(r: SeedRow): number {
   return rowSeed(r, props.baseSeed, index.value);
 }
-function lastOf(r: SeedRow): number | undefined {
-  return props.lastRun[String(index.value)]?.[r.id];
+function lastOf(r: SeedRow, k = index.value): number | undefined {
+  return props.lastRun[String(k)]?.[r.id];
+}
+/** Frames the last run left a seed for, for this row (all of them on Base,
+ *  the one shown on a frame). */
+function lastFrames(r: SeedRow): number[] {
+  const ks = oneFrame.value ? [index.value] : Array.from({ length: props.frames }, (_, k) => k);
+  return ks.filter((k) => lastOf(r, k) !== undefined);
+}
+/** Every frame "Use last run's seed" acts on is already locked on it. */
+function atLast(r: SeedRow): boolean {
+  const ks = lastFrames(r);
+  return ks.length > 0 && ks.every((k) => lockOf(r, k) === lastOf(r, k));
+}
+/** The lock button is on: the frame shown is locked, or on Base every frame is. */
+function lockedShown(r: SeedRow): boolean {
+  if (!oneFrame.value) return everyFrameLocked(r, props.frames);
+  return lockOf(r, index.value) !== undefined;
 }
 function seedHint(r: SeedRow): string {
   const last = lastOf(r);
-  const lines = [`Frame ${frame.value}: ${formatSeed(seedOf(r))}`];
+  const lines = [view.value === null && inLoop.value ? `Base (frame 1): ${formatSeed(seedOf(r))}` : `Frame ${index.value + 1}: ${formatSeed(seedOf(r))}`];
   if (last !== undefined) lines.push(`Last run: ${formatSeed(last)}`);
   const used = props.usedBy[nameKey(r.name)];
   lines.push(used?.length ? `Read by ${used.join(", ")}` : "No Context reads it yet");
@@ -170,7 +190,7 @@ function foldedOuts(g: SeedGroup): string | undefined {
 }
 function countText(g: SeedGroup): string {
   const n = g.rows.length;
-  const locked = g.rows.filter((r) => lockOf(r, index.value) !== undefined).length;
+  const locked = g.rows.filter((r) => lockedShown(r)).length;
   return `${n} seed${n === 1 ? "" : "s"}${locked ? ` · ${locked} locked` : ""}`;
 }
 
@@ -187,16 +207,29 @@ function replace(row: SeedsItem): void {
   emitRows(props.modelValue.rows.map((r) => (r.id === row.id ? row : r)));
 }
 function toggleLock(r: SeedRow): void {
-  const locked = lockOf(r, index.value);
+  // Base inside a Loop: lock every frame, each on the seed it ran with last
+  // run (else the one it will use), or unlock them all.
+  if (!oneFrame.value) {
+    replace(
+      everyFrameLocked(r, props.frames)
+        ? withoutFrameLocks(r)
+        : withEveryFrameLocked(r, props.frames, (k) => lastOf(r, k) ?? rowSeed(r, props.baseSeed, k)),
+    );
+    return;
+  }
+  const k = index.value;
   // Lock what this frame used last run when there is one, else what it will use.
-  replace(withLock(r, index.value, locked !== undefined ? null : (lastOf(r) ?? seedOf(r))));
+  replace(withLock(r, k, lockOf(r, k) !== undefined ? null : (lastOf(r) ?? seedOf(r))));
 }
+/** The row's mode (one setting for every frame): Follow → Random → Fixed. */
 function cycleMode(r: SeedRow): void {
   replace(withMode(r, nextMode(r.mode), props.baseSeed));
 }
+/** Lock the frame shown (on Base: every frame) on the seed it ran with last run. */
 function useLast(r: SeedRow): void {
-  const seed = props.lastBases[r.id];
-  if (seed !== undefined) replace(withLastSeed(r, seed));
+  let next = r;
+  for (const k of lastFrames(r)) next = withLock(next, k, lastOf(r, k) ?? 0);
+  if (next !== r) replace(next);
 }
 const fromLoop = computed(() => !!props.modelValue.base_from_loop && props.loopSeed !== null);
 function setFromLoop(on: boolean): void {
@@ -233,21 +266,16 @@ function applyWindow(next: SeedRow): void {
 <template>
   <div ref="root" class="wp-sd" :class="{ 'wp-sd--skipped': skipped, 'wp-sd--edit': editMode }" data-test="seeds-widget">
     <div v-if="editMode || frames > 1 || loopSeed !== null" class="wp-sd__bar">
-      <template v-if="frames > 1">
-        <span class="wp-sd__cap">Frame</span>
-        <WpNumber
-          v-model="frame"
-          :min="1"
-          :max="frames"
-          size="sm"
-          class="wp-sd__frame"
-          aria-label="Frame shown"
-          :class="{ 'is-loop': followsLoop }"
-          :title="followsLoop ? 'The frame picked in the Context Loop\'s Edit frame' : 'Pick a frame; the Context Loop\'s Edit frame follows'"
-          :suffix="`/ ${frames}`"
-          data-test="seeds-frame"
-        />
-      </template>
+      <FrameBar
+        v-if="frames > 1"
+        class="wp-sd__frames"
+        :count="frames"
+        :frame="view"
+        :marks="frameMarks"
+        noun="seed"
+        data-test="seeds-frame"
+        @select="nodeFrame.pick"
+      />
       <span class="wp-sd__spacer" />
       <Button
         v-if="loopSeed !== null"
@@ -305,11 +333,14 @@ function applyWindow(next: SeedRow): void {
             :key="r.id"
             :r="r"
             :seed="seedOf(r)"
-            :frame="frame"
-            :locked="lockOf(r, index) !== undefined"
+            :frame="oneFrame ? index + 1 : null"
+            :locked="lockedShown(r)"
+                        :all-frames="inLoop"
             :hint="seedHint(r)"
             :problem="problems.get(r.id)"
-            :last-seed="lastBases[r.id]"
+            :last-seed="lastOf(r)"
+            :at-last="atLast(r)"
+            :has-last="lastFrames(r).length > 0"
             @lock="toggleLock(r)"
             @cycle="cycleMode(r)"
             @last="useLast(r)"
@@ -387,11 +418,14 @@ function applyWindow(next: SeedRow): void {
             <SeedRowView
               :r="item"
               :seed="seedOf(item)"
-              :frame="frame"
-              :locked="lockOf(item, index) !== undefined"
+              :frame="oneFrame ? index + 1 : null"
+              :locked="lockedShown(item)"
+                            :all-frames="inLoop"
               :hint="seedHint(item)"
               :problem="problems.get(item.id)"
-              :last-seed="lastBases[item.id]"
+              :last-seed="lastOf(item)"
+              :at-last="atLast(item)"
+              :has-last="lastFrames(item).length > 0"
               editable
               :editing="editing === item.id"
               @lock="toggleLock(item)"
@@ -439,8 +473,7 @@ function applyWindow(next: SeedRow): void {
 }
 .wp-sd--skipped { opacity: 0.45; }
 .wp-sd__bar { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 4px; }
-.wp-sd__cap { font-size: 10.5px; color: var(--wp-text-dim, var(--wp-text3)); }
-.wp-sd__frame { width: 96px; }
+.wp-sd__frames { flex: 1 1 auto; min-width: 0; }
 .wp-sd__spacer { flex: 1; }
 .wp-sd__group { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 /* A labelled group sits on one solid panel in its colour, its rows on it. */
@@ -468,7 +501,6 @@ function applyWindow(next: SeedRow): void {
 .wp-sd__label-text, .wp-sd__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sd--edit .wp-sd__label { min-height: 38px; }
 .wp-sd__label-icon { font-size: 11px; }
-.wp-sd__frame.is-loop { box-shadow: 0 0 0 1px color-mix(in srgb, var(--wp-accent) 55%, transparent); border-radius: min(4px, var(--wp-radius-cap, 999px)); }
 .wp-sd__label-text {
   font: 600 11px var(--wp-font-sans, sans-serif);
   padding: 0 4px;

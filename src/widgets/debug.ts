@@ -6,7 +6,7 @@ import { reactiveFromGraph } from "../extension/reactive";
 import { findRootGraph, showGraph, type LiteGraphLike, type LiteNodeLike } from "../extension/graph";
 import { baseCodename } from "../extension/node-codename";
 import { flashInNode, type FlashTarget } from "./flash-target";
-import { currentFrame, setFrame } from "../components/context-loop/frame-cursor";
+import { currentFrame } from "../components/context-loop/frame-cursor";
 
 const DebugViewer = defineAsyncComponent(() => import("../components/debug/DebugViewer.vue"));
 
@@ -128,12 +128,9 @@ export function create(node: DebugNode, inputName: string) {
         focusNode,
         "onUpdate:iterationIndex": (next: number) => {
           if (next < 0 || next >= snapshots.value.length) return;
+          // Stepping Debug only changes what Debug shows: the Loop's Edit
+          // frame (what the Context rows, Toggles and Seeds edit) stays put.
           activeIdx.value = next;
-          // Stepping Debug picks the same frame in the Loop's Edit frame,
-          // so the Context rows, Assembler and WP Seeds follow (as the
-          // Assembler's own frame picker does).
-          const k = snapshotFrame(snapshots.value[next] ?? "");
-          if (k !== null && snapshots.value.length > 1) setFrame(k);
         },
         onRequestMinWidth: (w: number) => {
           if (w === dynamicMinWidth) return;

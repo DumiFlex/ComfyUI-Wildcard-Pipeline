@@ -154,3 +154,46 @@ describe("bundle master toggles — seed lock", () => {
     expect(get("h").instance).toEqual({ _ui: {} });
   });
 });
+
+describe("bundle master lock on a loop frame", () => {
+  it("locks and unlocks the frame picked in the Loop's Edit frame only", async () => {
+    const { setFrame } = await import("../../context-loop/frame-cursor");
+    const mods = [row("a", "wildcard", "O", { locked_seed: 5 }), row("b", "wildcard", "O")];
+    const { t, get, b } = setup(mods, [bundle("O", 0, 1)], () => 9);
+    setFrame(1);
+    try {
+      expect(t.bundleLockState(b("O"))).toBe("partial");
+      t.toggleBundleLock("O");
+      expect(t.bundleLockState(b("O"))).toBe("all");
+      expect(get("a").iteration_overrides).toBeUndefined();
+      expect(get("b").iteration_overrides).toEqual({ "1": { locked_seed: 9 } });
+      expect(get("b").instance?.locked_seed).toBeUndefined();
+      t.toggleBundleLock("O");
+      expect(t.bundleLockState(b("O"))).toBe("none");
+      expect(get("a").instance?.locked_seed).toBe(5);
+    } finally {
+      setFrame(null);
+    }
+  });
+});
+
+describe("bundle master lock on Base with a loop run", () => {
+  it("locks each frame with the seed it rolled, and unlocking frees every frame", () => {
+    const value = ref<ContextWidgetValue>({ modules: [row("a", "wildcard", "O")], bundles: [bundle("O", 0, 0)] } as ContextWidgetValue);
+    const commitModules = (next: ModuleEntry[], b?: BundleInstance[]) => {
+      value.value = { ...value.value, modules: next, bundles: b ?? value.value.bundles };
+    };
+    const lastRunReader = () => ({
+      seeds: { a: 5 }, chainSeed: 5, picks: {}, framePicks: new Map(),
+      frameSeeds: new Map([[0, 5], [1, 8]]), refs: {}, frameRefs: new Map(),
+    });
+    const t = createBundleMasterToggles({ value, commitModules, modulesContainer: ref(null) }, { lastUsedSeedReader: () => 5, lastRunReader });
+    t.toggleBundleLock("O");
+    const a = () => must(value.value.modules[0]);
+    expect(a().instance?.locked_seed).toBe(5);
+    expect(a().iteration_overrides).toEqual({ "1": { locked_seed: 8 } });
+    t.toggleBundleLock("O");
+    expect(a().instance?.locked_seed).toBeUndefined();
+    expect(a().iteration_overrides).toBeUndefined();
+  });
+});
