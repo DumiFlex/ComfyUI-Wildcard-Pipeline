@@ -17,4 +17,7 @@ export interface WidgetState {
   value: Ref<ContextWidgetValue>;
   commitModules: (nextModules: ModuleEntry[], bundlesOverride?: BundleInstance[]) => void;
   modulesContainer: Ref<HTMLElement | null>;
+  /** The loop frame this node shows (null: Base): its own frame bar's pick,
+   *  else the Loop's Edit frame (`useNodeFrame`). Absent: the Edit frame. */
+  frame?: Ref<number | null>;
 }

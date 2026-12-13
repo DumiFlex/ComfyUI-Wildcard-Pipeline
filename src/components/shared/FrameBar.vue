@@ -4,8 +4,9 @@
  * per Context Loop frame (WP Toggles, WP Slider / 2D / 3D), shown while the
  * upstream Loop runs more than one frame. It is laid out like WP Seeds'
  * frame bar: a "Frame" caption and a `k / N` stepper on the left, which
- * follows the Loop's Edit frame and picks it there too (the host passes
- * `frame` and calls `setFrame` on `select`); empty is Base, what every
+ * follows the Loop's Edit frame; stepping it shows that frame on this node
+ * only (the host passes `frame` and keeps its own pick on `select`,
+ * `useNodeFrame`); empty is Base, what every
  * frame without a value of its own uses. On the right, a count: on a frame
  * the rows that have their own value there, on Base the rows that have one
  * on some frame. Each row says which in its own `FrameMark` column.

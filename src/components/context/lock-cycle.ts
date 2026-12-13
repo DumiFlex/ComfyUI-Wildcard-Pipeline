@@ -114,9 +114,10 @@ export function withBaseLock(inst: Instance, want: LockWant): Instance {
  *  locked it no longer unlocks it. */
 export function withoutLockOwner(inst: Instance): Instance {
   if (!inst._ui?.locked_by) return inst;
-  const { locked_by: _drop, locked_frame: _frame, ...ui } = inst._ui;
+  const { locked_by: _drop, locked_frame: _frame, locked_frames: _frames, ...ui } = inst._ui;
   void _drop;
   void _frame;
+  void _frames;
   return { ...inst, _ui: ui };
 }
 

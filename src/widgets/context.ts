@@ -1,4 +1,4 @@
-import { defineAsyncComponent, h, ref, type Component } from "vue";
+import { computed, defineAsyncComponent, h, ref, type Component } from "vue";
 import { app } from "#comfyui/app";
 import {
   createDomWidgetHost, parseWidgetJson, serializeWidgetJson, emptyContextValue,
@@ -8,6 +8,7 @@ import { listenApi } from "./_listen";
 import { attachThemeDetector } from "../extension/theme-detector";
 import {
   collectDownstreamNestedReachUuids,
+  collectLoopFrames,
   collectDownstreamKeptVars,
   collectDownstreamWildcardUuids,
   collectLocalResolvedForModule,
@@ -32,6 +33,9 @@ import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nod
 import { parseSeedsConfig, seedRows, SEED_FROM_AUTO, SEED_FROM_OWN } from "../extension/seeds";
 import { applyVarAccessor, type ResolvedValue } from "./richTokenize";
 import { inputLinkId } from "../extension/slot-links";
+import { useNodeFrame } from "../components/context-loop/frame-cursor";
+import { frameIndex } from "../extension/frame-values";
+import { lastRunOf } from "./toggle-lock-canvas";
 
 /** Shallow-equal map comparator for `reactiveFromGraph` so the
  *  upstream-resolved snapshot only triggers a re-render when its
@@ -486,6 +490,21 @@ export function create(node: ContextNode, inputName: string) {
         Object.is,
         GATED,
       );
+      // Frames the upstream Context Loop runs (1 without one), and the frame
+      // this node shows: its own frame bar's pick, else the Loop's Edit frame.
+      const loopFrames = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => {
+          const startGraph =
+            (node as unknown as { graph?: LiteGraphLike }).graph
+            ?? (app.graph as unknown as LiteGraphLike);
+          return collectLoopFrames(findRootGraph(startGraph), node as unknown as LiteNodeLike)?.count || 1;
+        },
+        Object.is,
+        GATED,
+      );
+      const nodeFrame = useNodeFrame();
+      const shownFrame = computed(() => frameIndex(nodeFrame.frame.value, loopFrames.value));
       // What this node's "Seed from" can pick: a Loop upstream, and the rows
       // of every WP Seeds node upstream (muted / bypassed ones left out).
       const seedSources = reactiveFromGraph(
@@ -664,6 +683,10 @@ export function create(node: ContextNode, inputName: string) {
           nodeMode: nodeMode.value,
           lastUsedSeedReader,
           frameSeedReader,
+          frameCount: loopFrames.value,
+          frame: shownFrame.value,
+          onPickFrame: nodeFrame.pick,
+          lastRunReader: () => lastRunOf(node),
           lastPickReader,
           lastRefsReader,
           seedSources: seedSources.value,

@@ -27,6 +27,27 @@ describe("key probe", () => {
     expect(probeCombo("Alt+2")).toBe(false);
   });
 
+  it("keeps a host that logs a listener's throw quiet", () => {
+    const logged: unknown[][] = [];
+    const real = console.error;
+    console.error = (...a: unknown[]): void => { logged.push(a); };
+    try {
+      listen(window, (e) => {
+        if (!e.altKey) return;
+        try {
+          e.preventDefault();
+        } catch (err) {
+          console.error(err);
+          console.error("kept");
+        }
+      });
+      expect(probeCombo("Alt+3")).toBe(true);
+    } finally {
+      console.error = real;
+    }
+    expect(logged).toEqual([["kept"]]);
+  });
+
   it("sees a handler that stops the key on its way up", () => {
     listen(document, (e) => { if (e.altKey && e.code === "Digit2") e.stopPropagation(); });
     expect(probeCombo("Alt+2")).toBe(true);

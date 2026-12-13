@@ -12,6 +12,10 @@ export interface ModuleRowCtx {
   varColorClass: (name: string) => string;
   isCollapsed: (m: ModuleEntry) => boolean;
   isLocked: (m: ModuleEntry) => boolean;
+  /** The row lock's state on the frame this node shows (or Base). */
+  lockState: (m: ModuleEntry) => "off" | "seed" | "value";
+  /** The text a value lock holds on the frame this node shows. */
+  lockedValueText: (m: ModuleEntry) => string;
   isInternal: (m: ModuleEntry) => boolean;
   isSeedLockable: (m: ModuleEntry) => boolean;
   isModified: (m: ModuleEntry) => boolean;
@@ -56,8 +60,8 @@ export interface ModuleRowCtx {
    *  single `↥×N` chip. Empty on rows no constraint covers (every
    *  constraint / source / non-target row). */
   contributorsFor: (id: string) => PairingBadge[];
-  /** Reactive cursor: the frame currently open in the override editor,
-   *  or `null` when no frame is active (base view). */
+  /** The frame this node shows (its own frame bar's pick, else the Loop's
+   *  Edit frame), or `null` on Base. */
   currentFrame: Ref<number | null>;
   /** True when the module's seed is held constant across all loop
    *  iterations (`instance.seed_scope === "hold"`). */

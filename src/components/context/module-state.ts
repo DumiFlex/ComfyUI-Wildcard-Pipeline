@@ -133,17 +133,17 @@ export function isInternalable(m: ModuleEntry): boolean {
 }
 
 /** Locked at all: seed or value (the row lock's second and third state). */
-export function isLocked(m: ModuleEntry): boolean {
-  return lockStateAt(m, currentFrame.value) !== "off";
+export function isLocked(m: ModuleEntry, frame: number | null = currentFrame.value): boolean {
+  return lockStateAt(m, frame) !== "off";
 }
 /** The row lock's state on the frame in view (or the base). */
-export function lockState(m: ModuleEntry): LockState {
-  return lockStateAt(m, currentFrame.value);
+export function lockState(m: ModuleEntry, frame: number | null = currentFrame.value): LockState {
+  return lockStateAt(m, frame);
 }
 /** The text of the option(s) a value lock holds (an id when its option is
  *  gone), a multi-pick row's joined by ", ". */
-export function lockedValueText(m: ModuleEntry): string {
-  return lockedText(m, withFrameInstance(m, currentFrame.value).instance);
+export function lockedValueText(m: ModuleEntry, frame: number | null = currentFrame.value): string {
+  return lockedText(m, withFrameInstance(m, frame).instance);
 }
 
 export function isInternal(m: ModuleEntry): boolean {
@@ -165,12 +165,11 @@ export function isHoldable(m: ModuleEntry): boolean {
 export function isHeld(m: ModuleEntry): boolean {
   return m.instance?.seed_scope === "hold";
 }
-export function isOverriddenOnFrame(m: ModuleEntry): boolean {
-  const k = currentFrame.value;
+export function isOverriddenOnFrame(m: ModuleEntry, k: number | null = currentFrame.value): boolean {
   return k != null && !!m.iteration_overrides?.[String(k)];
 }
-export function effectiveLockedSeed(m: ModuleEntry): number | undefined {
-  const v = withFrameInstance(m, currentFrame.value).instance?.locked_seed;
+export function effectiveLockedSeed(m: ModuleEntry, frame: number | null = currentFrame.value): number | undefined {
+  const v = withFrameInstance(m, frame).instance?.locked_seed;
   return typeof v === "number" ? v : undefined;
 }
 
@@ -290,9 +289,9 @@ export function collectInContextBindings(modules: readonly ModuleEntry[]): Set<s
 
 // Thin wrappers binding the pure frame-overrides enable helpers to the reactive
 // `currentFrame` cursor — exposed to ModuleRow via moduleRowCtx.
-export function effectiveEnabled(m: ModuleEntry): boolean {
-  return feEffectiveEnabled(m, currentFrame.value);
+export function effectiveEnabled(m: ModuleEntry, frame: number | null = currentFrame.value): boolean {
+  return feEffectiveEnabled(m, frame);
 }
-export function frameEnableOverride(m: ModuleEntry): "on" | "off" | null {
-  return feFrameEnableOverride(m, currentFrame.value);
+export function frameEnableOverride(m: ModuleEntry, frame: number | null = currentFrame.value): "on" | "off" | null {
+  return feFrameEnableOverride(m, frame);
 }

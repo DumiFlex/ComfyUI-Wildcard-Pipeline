@@ -27,7 +27,6 @@ import SortableList from "@/kit/SortableList.vue";
 import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import SliderRowView from "./SliderRow.vue";
 import FrameBar from "../shared/FrameBar.vue";
-import { setFrame } from "../context-loop/frame-cursor";
 import {
   MAX_OUTPUTS,
   dropSliderRow,
@@ -90,6 +89,8 @@ const emit = defineEmits<{
   "focus-target": [rowId: string, key: string];
   /** Put slider `id`'s frame shown back on Base. */
   "revert-frame": [id: string];
+  /** Show frame `k` (null: Base) on this node only. */
+  "pick-frame": [k: number | null];
 }>();
 
 const isSkipped = computed(() => props.nodeMode === 2 || props.nodeMode === 4);
@@ -252,6 +253,11 @@ function onReveal(ev: Event): void {
   const open = new Set(groups.value.filter((g) => g.label?.collapsed && g.sliders.some((s) => want.has(s.var))).map((g) => g.label?.id));
   if (open.size) setRows(cfg.value.rows.map((r) => (r.kind === "label" && open.has(r.id) ? { ...r, collapsed: false } : r)));
 }
+/** Some row shows a frame cell on Base: the others keep an empty one. */
+const baseCells = computed(() =>
+  sliderRows(cfg.value).some((s) => sliderGraphWide(cfg.value, s) || (props.frameMarks[s.id]?.length ?? 0) > 0),
+);
+
 function rowProps(s: SliderRow) {
   return {
     s,
@@ -265,6 +271,7 @@ function rowProps(s: SliderRow) {
     frame: props.frameCount > 1 ? props.frame : undefined,
     frameMarks: props.frameMarks[s.id],
     frameWide: sliderGraphWide(cfg.value, s),
+    frameReserve: baseCells.value,
     onRevertFrame: () => emit("revert-frame", s.id),
   };
 }
@@ -272,7 +279,7 @@ function rowProps(s: SliderRow) {
 
 <template>
   <div ref="root" class="wp-sl" data-wp-reveal :class="{ 'wp-sl--skipped': isSkipped, 'wp-sl--edit': editMode }" @wp-reveal="onReveal">
-    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="setFrame" />
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="(k: number | null) => emit('pick-frame', k)" />
     <div v-if="editMode" class="wp-sl__bar">
       <span class="wp-sl__cap">{{ sliders.length }} slider{{ sliders.length === 1 ? '' : 's' }}<template v-if="pinCount"> · {{ pinCount }} output{{ pinCount === 1 ? '' : 's' }}</template></span>
       <Button variant="primary" size="sm" icon="pi-check" data-test="sl-edit-done" @click="closeEdit">Done</Button>

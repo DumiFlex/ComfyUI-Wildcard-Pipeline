@@ -108,11 +108,20 @@ function fire(type: "keydown" | "keyup", init: KeyboardEventInit, legacy: number
     if (e.error === STOP) e.preventDefault();
   };
   window.addEventListener("error", hush, true);
+  // A host that catches a listener's throw itself (Vue's event handler
+  // wrapper, ComfyUI's keybinding service) logs it with console.error
+  // instead: drop just those while the probe's event is on its way.
+  const log = console.error;
+  console.error = (...args: unknown[]): void => {
+    if (args.includes(STOP)) return;
+    log.apply(console, args);
+  };
   try {
     target.dispatchEvent(ev);
   } catch (err) {
     if (err !== STOP) throw err;
   } finally {
+    console.error = log;
     window.removeEventListener("error", hush, true);
   }
   return claimed;

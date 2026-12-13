@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { ref } from "vue";
 import ModuleRow from "./ModuleRow.vue";
 import { ModuleRowCtxKey, type ModuleRowCtx } from "./module-row-ctx";
+import { lockState, lockedValueText } from "./module-state";
 import type { ModuleEntry } from "../../widgets/_shared";
 import type { PairingBadge } from "../../extension/constraint-pairs";
 
@@ -18,6 +19,8 @@ function makeCtx(over: Partial<ModuleRowCtx> = {}): ModuleRowCtx {
     varColorClass: () => "var-1",
     isCollapsed: () => true,
     isLocked: () => false,
+    lockState: (m) => lockState(m),
+    lockedValueText: (m) => lockedValueText(m),
     isInternal: () => false,
     isSeedLockable: () => false,
     isModified: () => false,

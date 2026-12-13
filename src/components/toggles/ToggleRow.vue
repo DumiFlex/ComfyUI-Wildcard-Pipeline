@@ -70,6 +70,9 @@ const props = defineProps<{
    *  frames with a switch of their own (`FrameMark`). */
   frame?: number | null | undefined;
   frameMarks?: number[] | undefined;
+  /** On Base, keep an empty frame cell for this row so a rows-layout
+   *  group's controls line up with rows that show a frame icon. */
+  frameReserve?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -135,15 +138,24 @@ function flipFromLit(e: MouseEvent): void {
   if (opt?.getAttribute("data-active") === "true") emit("set-on", !props.t.on);
 }
 
+/** The frame cell: always on a frame; on Base only for a row with
+ *  something to show (frames of its own, the globe of a graph-wide row),
+ *  or to keep a rows-layout group lined up. A grid tile never keeps an
+ *  empty cell, so Base shows no gap after its control. */
+const showFrameCell = computed(() => {
+  if (props.frame === undefined) return false;
+  if (props.frame !== null) return true;
+  if (graphWide(props.t) || (props.frameMarks?.length ?? 0) > 0) return true;
+  return !props.tile && !!props.frameReserve;
+});
 const lockHint = computed(() => {
   const n = props.t.lock_targets?.length ?? 0;
   const what = props.t.lock === "value" ? "the value" : "the seed";
   const rows = `${n} row${n === 1 ? "" : "s"}`;
-  const f = props.t.lock_frame;
-  if (props.effOn && f != null) return `Locks ${what} of ${rows} on frame #${f + 1} only (picked in the Loop's Edit frame when it went on)`;
+  const where = props.frame != null ? ` on frame #${props.frame + 1}` : "";
   return props.effOn
-    ? `Locks ${what} of ${rows} now`
-    : `Locks ${what} of ${rows} while on (on the frame picked in the Loop's Edit frame, if any)`;
+    ? `Locks ${what} of ${rows}${where} now`
+    : `Locks ${what} of ${rows} while on (inside a Context Loop, on each frame it is on)`;
 });
 const upstreamHint = computed(() => `Upstream can set it: a yes/no ${props.t.var ? `$${props.t.var}` : "value"} from the Context above switches it`);
 const missingHint = computed(() => {
@@ -194,7 +206,6 @@ const missingHint = computed(() => {
             :spots="lockSpots ?? []"
             :hint="lockHint"
             :active="effOn"
-            :frame="effOn ? t.lock_frame : undefined"
             :toggle-id="t.id"
             @show="(key: string) => emit('show-lock', key)"
           />
@@ -226,7 +237,6 @@ const missingHint = computed(() => {
             :spots="lockSpots ?? []"
             :hint="lockHint"
             :active="effOn"
-            :frame="effOn ? t.lock_frame : undefined"
             :toggle-id="t.id"
             @show="(key: string) => emit('show-lock', key)"
           />
@@ -335,9 +345,9 @@ const missingHint = computed(() => {
         />
       </span>
       <FrameMark
-        v-if="frame !== undefined"
+        v-if="showFrameCell"
         :frames="frameMarks ?? []"
-        :current="frame"
+        :current="frame ?? null"
         :wide="graphWide(t)"
         noun="switch"
         @revert="emit('revert-frame')"
@@ -469,9 +479,7 @@ const missingHint = computed(() => {
 .wp-tgr__ctlicon { flex: none; font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); opacity: 0.7; }
 /* A grid chip stretches to its tile's height; the icons after it stay on
  * the chip's middle instead of riding up to the tile's top. */
-.wp-tgr__row.is-chip > :deep(.wp-tgr__ctlicon),
-.wp-tgr__row.is-chip > :deep(.wp-dropdown-anchor),
-.wp-tgr__row.is-chip > .wp-tgr__sub { align-self: center; }
+.wp-tgr__row.is-chip > :not(.wp-tgr__chip) { align-self: center; }
 .wp-tgr__ctlicon.is-active { opacity: 1; }
 .wp-tgr__ctlicon.is-active.is-bypass { color: var(--wp-violet); }
 .wp-tgr__ctlicon.is-active.is-mute { color: var(--wp-amber, var(--wp-warn)); }
