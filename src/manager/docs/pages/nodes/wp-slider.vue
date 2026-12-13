@@ -112,8 +112,9 @@ import VarToken from "../../../components/docs/VarToken.vue";
     <DocSection title="Per frame in a Context Loop">
       <p>
         Put WP Slider after a WP Context Loop and a <b>Frame</b> bar shows on top, like WP Seeds'.
-        Empty (<b>Base</b>) is what every frame uses. Pick a frame there, or in the Loop's
-        <b>Edit frame</b> (the two follow each other), and the rows show that frame: a value you set
+        Empty (<b>Base</b>) is what every frame uses. Pick a frame in the Loop's <b>Edit
+        frame</b> and every node shows it; pick one in this bar and only this node does, until the
+        Edit frame is picked again. The rows show that frame: a value you set
         now goes into that frame only. Each row ends with a small frame icon, like the lock at the
         end of a WP Seeds row: amber means this frame has its own value (click it to put the frame
         back on Base), dim means the frame uses Base, and on Base it stays quietly amber on rows

@@ -65,6 +65,8 @@ import {
   isOverriddenOnFrame,
   isSeedLockable,
   kindChipModifier,
+  lockState,
+  lockedValueText,
   modifiedTooltip,
 } from "./module-state";
 import { pushToast } from "../shared/toast-store";
@@ -73,6 +75,8 @@ import { bundleHashes, hashes as libraryHashes } from "./drift-store";
 import { kindIcon } from "../shared/kind-icons";
 import { KIND_TITLE } from "./editors/_shell";
 import { currentFrame } from "../context-loop/frame-cursor";
+import FrameBar from "../shared/FrameBar.vue";
+import type { LastRun } from "../../extension/toggle-lock";
 import { withFrameInstance } from "./frame-overrides";
 import { varColorClass } from "../shared/var-color";
 import wpLogoSvg from "@/kit/wp-logo.svg?raw";
@@ -178,6 +182,18 @@ const props = withDefaults(defineProps<{
    *  computed from the upstream Loop without a run. Drives the per-frame seed
    *  lock so it pins the seed the module actually uses on that frame. */
   frameSeedReader?: (frame: number) => number | null;
+  /** Frames the upstream Context Loop runs (1 without one): over 1 the node
+   *  shows a frame bar. */
+  frameCount?: number;
+  /** The frame this node shows (null: Base), picked by its own frame bar
+   *  or the Loop's Edit frame (`useNodeFrame` in the glue). Absent: the
+   *  Loop's Edit frame. */
+  frame?: number | null;
+  /** Show frame `k` (null: Base) on this node only. */
+  onPickFrame?: (k: number | null) => void;
+  /** What the last run left (seeds, picks per frame), for a Base lock to
+   *  keep each frame's own roll. */
+  lastRunReader?: () => LastRun;
   /** The option a wildcard use (by `_uid`) picked last run, at frame `k`
    *  when one is active. Drives the row lock's "lock value" step. */
   lastPickReader?: (uid: string, frame: number | null) => LockPick | null;
@@ -220,7 +236,7 @@ const editingIdx = ref<number | null>(null);
 const editingModule = computed<ModuleEntry | null>(() => {
   if (editingIdx.value == null) return null;
   const m = value.value.modules[editingIdx.value] ?? null;
-  return m ? withFrameInstance(m, currentFrame.value) : null;
+  return m ? withFrameInstance(m, viewFrame.value) : null;
 });
 
 /** Per-occurrence pair lookup for the currently-edited CARRIER module.
@@ -492,7 +508,23 @@ function commitModules(
 
 // Container ref for list-level drag handlers + bar positioning.
 const modulesContainer = ref<HTMLElement | null>(null);
-const widgetState: WidgetState = { value, commitModules, modulesContainer };
+/** The frame this node shows: its own frame bar's pick, else the Loop's
+ *  Edit frame; null on Base. */
+const viewFrame = computed<number | null>(() => (props.frame !== undefined ? props.frame : currentFrame.value));
+/** Row uid → frames with a change of their own (lock, enable, edits). */
+const rowFrameMarks = computed<Record<string, number[]>>(() => {
+  const out: Record<string, number[]> = {};
+  for (const m of value.value.modules) {
+    const ks = new Set<number>();
+    for (const k of Object.keys(m.frame_enabled ?? {})) ks.add(Number(k));
+    for (const k of m.disabled_frames ?? []) ks.add(k);
+    for (const k of Object.keys(m.iteration_overrides ?? {})) ks.add(Number(k));
+    const list = [...ks].filter((k) => Number.isInteger(k) && k >= 0).sort((a, b) => a - b);
+    if (list.length) out[m._uid ?? m.id] = list;
+  }
+  return out;
+});
+const widgetState: WidgetState = { value, commitModules, modulesContainer, frame: viewFrame };
 
 const {
   suppressMove, isDropEndZone, holdSuppressMove,
@@ -778,7 +810,10 @@ const topLevelItems = computed(() =>
 const moduleRowCtx: ModuleRowCtx = {
   KIND_TITLE,
   kindIcon, kindChipModifier, varColorClass,
-  isCollapsed, isLocked, isInternal, isSeedLockable,
+  isCollapsed, isInternal, isSeedLockable,
+  isLocked: (m: ModuleEntry) => isLocked(m, viewFrame.value),
+  lockState: (m: ModuleEntry) => lockState(m, viewFrame.value),
+  lockedValueText: (m: ModuleEntry) => lockedValueText(m, viewFrame.value),
   isModified, isDrifted, isMissingFromLibrary, isTypeConflict,
   ...conflictRowCtx,
   modifiedTooltip,
@@ -788,12 +823,12 @@ const moduleRowCtx: ModuleRowCtx = {
   ...dragRowCtx,
   ...opsRowCtx,
   openContextMenu,
-  currentFrame,
+  currentFrame: viewFrame,
   isHeld,
-  isOverriddenOnFrame,
-  effectiveLockedSeed,
-  effectiveEnabled,
-  frameEnableOverride,
+  isOverriddenOnFrame: (m: ModuleEntry) => isOverriddenOnFrame(m, viewFrame.value),
+  effectiveLockedSeed: (m: ModuleEntry) => effectiveLockedSeed(m, viewFrame.value),
+  effectiveEnabled: (m: ModuleEntry) => effectiveEnabled(m, viewFrame.value),
+  frameEnableOverride: (m: ModuleEntry) => frameEnableOverride(m, viewFrame.value),
 };
 provide(ModuleRowCtxKey, moduleRowCtx);
 // A constraint-pair card's option id on a row: open that carrier row's
@@ -824,7 +859,7 @@ provide(FOREIGN_POOL_LOOKUP_KEY, (uuid: string): string[] =>
 // actually rolled (frame #k's captured seed when a frame is active, else the
 // last-run seed) so locking pins what the user saw, not a random number.
 provide(LockSeedKey, (m: ModuleEntry): number | null => {
-  const k = currentFrame.value;
+  const k = viewFrame.value;
   if (k != null) return props.frameSeedReader?.(k) ?? null;
   return props.lastUsedSeedReader?.(m._uid ?? m.id) ?? null;
 });
@@ -909,6 +944,18 @@ function onReveal(ev: Event): void {
         </DropdownMenu>
       </template>
     </div>
+
+    <!-- Inside a Context Loop: which frame the rows show. Stepping it shows
+         that frame on this node only; the Loop's Edit frame moves every node. -->
+    <FrameBar
+      v-if="(frameCount ?? 1) > 1"
+      class="wp-context__frames"
+      :count="frameCount ?? 1"
+      :frame="viewFrame"
+      :marks="rowFrameMarks"
+      noun="change"
+      @select="(k: number | null) => onPickFrame?.(k)"
+    />
 
     <!-- Corrupt-workflow recovery panel (5.6). -->
     <ContextRecoveryPanel
@@ -1047,7 +1094,7 @@ function onReveal(ev: Event): void {
       :chain-modules="chainModules"
       :via-option-pairs="editingModuleViaOptionPairs"
       :last-used-seed-reader="lastUsedSeedReader"
-      :current-frame="currentFrame"
+      :current-frame="viewFrame"
       @save="saveEditedModule"
       @close="editingIdx = null"
       @revert-frame="revertEditingFrame"

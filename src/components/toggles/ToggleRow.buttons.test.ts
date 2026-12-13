@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
+import ToggleLockButton from "./ToggleLockButton.vue";
 import ToggleRowView from "./ToggleRow.vue";
 import type { ToggleRow } from "../../extension/toggles";
 
@@ -65,11 +66,32 @@ describe("ToggleRow buttons", () => {
     w.unmount();
   });
 
-  it("tags a lock held on one loop frame with its number", () => {
-    const t: ToggleRow = { ...row(true), lock: "seed", lock_targets: [{ node: "slate-marten", uid: "w" }], lock_frame: 2 };
+  it("says which frame a lock locks on while a frame is shown", () => {
+    const t: ToggleRow = { ...row(true), lock: "seed", lock_targets: [{ node: "slate-marten", uid: "w" }] };
     const lockSpots = [{ key: "slate-marten|w", label: "Mood", where: "slate-marten · Ctx", kind: "wildcard", missing: false }];
-    const w = mount(ToggleRowView, { props: { ...base, t, shownOn: true, effOn: true, lockSpots } });
-    expect(w.find('[data-test="tg-lock-frame-00000001"]').text()).toBe("#3");
+    const w = mount(ToggleRowView, { props: { ...base, t, shownOn: true, effOn: true, lockSpots, frame: 2 } });
+    expect(w.findComponent(ToggleLockButton).props("hint")).toContain("on frame #3");
     w.unmount();
+  });
+});
+
+describe("ToggleRow frame cell", () => {
+  const cell = (extra: Record<string, unknown>) => {
+    const w = mount(ToggleRowView, { props: { ...base, t: row(true), shownOn: true, effOn: true, ...extra } });
+    const has = w.findComponent({ name: "FrameMark" }).exists();
+    w.unmount();
+    return has;
+  };
+
+  it("leaves no empty cell on Base when no row needs one", () => {
+    expect(cell({ frame: null })).toBe(false);
+    expect(cell({ frame: null, frameReserve: true, tile: true })).toBe(false);
+  });
+
+  it("keeps the cell on Base to line rows up, and always on a frame", () => {
+    expect(cell({ frame: null, frameReserve: true })).toBe(true);
+    expect(cell({ frame: null, frameMarks: [1] })).toBe(true);
+    expect(cell({ frame: 1 })).toBe(true);
+    expect(cell({})).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import { assignCodenames } from "../extension/node-codename";
 import { nodeLastPicks, nodeLastUsedPerModule } from "../extension/_stashes";
 import { applyLockActions, lockChoices, missingLocksOnCanvas } from "./toggle-lock-canvas";
 import type { ContextWidgetValue } from "./_shared";
+import { EVERY_FRAME } from "../extension/toggle-lock";
 
 function contextNode(id: number, uids: string[]): LiteNodeLike {
   const value: ContextWidgetValue = {
@@ -35,13 +36,13 @@ describe("toggle lock on the canvas", () => {
     nodeLastUsedPerModule.set(ctx, { a: 41 });
     nodeLastPicks.set(ctx, { all: { b: "opt" }, frames: new Map() });
     const target = [{ node: code, uid: "a" }, { node: code, uid: "b" }];
-    const done = applyLockActions(root, 9, [{ toggleId: "t1", release: [], lock: target, mode: "value" }]);
+    const done = applyLockActions(root, 9, [{ toggleId: "t1", release: [], lock: target, mode: "value", layout: EVERY_FRAME }]);
     expect(done.locked).toBe(2);
     const [a, b] = read(ctx).modules;
     expect(a?.instance?.locked_seed).toBe(41);
     expect(b?.instance?.locked_option_id).toBe("opt");
     expect(b?.instance?._ui?.locked_by).toBe("toggles:9:t1");
-    const back = applyLockActions(root, 9, [{ toggleId: "t1", release: target, lock: [], mode: "value" }]);
+    const back = applyLockActions(root, 9, [{ toggleId: "t1", release: target, lock: [], mode: "value", layout: EVERY_FRAME }]);
     expect(back.released).toBe(2);
     expect(read(ctx).modules.every((m) => m.instance?.locked_seed === undefined && m.instance?.locked_option_id === undefined)).toBe(true);
   });

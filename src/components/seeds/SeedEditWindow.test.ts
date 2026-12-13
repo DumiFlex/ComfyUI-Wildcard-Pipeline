@@ -57,7 +57,7 @@ describe("SeedEditWindow", () => {
     const random: SeedRow = { ...row, mode: "random", value: 50 };
     const w = mount(SeedEditWindow, {
       attachTo: document.body,
-      props: { row: random, config: { version: 1, rows: [random] }, baseSeed: 1, lastSeed: 4242 },
+      props: { row: random, config: { version: 1, rows: [random] }, baseSeed: 1, lastSeed: 4242, lastRun: { "0": { aaaa0001: 4242 } } },
     });
     await flushPromises();
     click('[data-test="seeds-mode-aaaa0001"]');
@@ -68,7 +68,8 @@ describe("SeedEditWindow", () => {
     await flushPromises();
     click('[data-test="seeds-window-done"]');
     const next = (w.emitted("done") as SeedRow[][] | undefined)?.[0]?.[0];
-    expect(next).toMatchObject({ mode: "fixed", value: 4242 });
+    // Random → Fixed → Follow; Last run locks frame 1 on its seed.
+    expect(next).toMatchObject({ mode: "follow", locks: { "0": 4242 } });
     w.unmount();
   });
 });

@@ -25,8 +25,9 @@ or a toggle::
 
 ``frames`` (optional): inside a Context Loop, ``{"<0-based frame>": bool}``
 gives a frame its own switch (:func:`at_frame`); other frames use ``on``.
-Mute / bypass / locks are graph-wide, so the canvas never stores frames
-on a toggle that controls other nodes.
+Mute / bypass are graph-wide, so the canvas never stores frames
+on a toggle that controls other nodes (a lock toggle keeps its frames: the
+canvas locks the rows on the frames it is on).
 
 ``upstream`` (optional, stored only as ``true``): when the upstream Context
 holds the toggle's variable and its whole value is a yes/no word

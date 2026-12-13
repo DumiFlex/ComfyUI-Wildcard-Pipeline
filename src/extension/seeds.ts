@@ -182,6 +182,26 @@ export function withLock(row: SeedRow, index: number, seed: number | null): Seed
   return next;
 }
 
+/** Every frame `0..count-1` locked. */
+export function everyFrameLocked(row: SeedRow, count: number): boolean {
+  for (let k = 0; k < count; k++) if (lockOf(row, k) === undefined) return false;
+  return count > 0;
+}
+
+/** Same row with every frame `0..count-1` locked, each on its own seed. */
+export function withEveryFrameLocked(row: SeedRow, count: number, seedAt: (index: number) => number): SeedRow {
+  let next = row;
+  for (let k = 0; k < count; k++) next = withLock(next, k, seedAt(k));
+  return next;
+}
+
+/** Same row with no frame locked. */
+export function withoutFrameLocks(row: SeedRow): SeedRow {
+  const next: SeedRow = { ...row };
+  delete next.locks;
+  return next;
+}
+
 /** Group a seed in threes for reading ("731 402 118"). */
 export function formatSeed(seed: number): string {
   return String(seed).replace(/\B(?=(\d{3})+(?!\d))/g, " ");

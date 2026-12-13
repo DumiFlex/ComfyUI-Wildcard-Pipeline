@@ -60,13 +60,10 @@ export interface ToggleRow {
   lock?: ToggleLock;
   /** The rows `lock` covers: a WP Context's codename + the row's `_uid`. */
   lock_targets?: LockTarget[];
-  /** Frontend only: the loop frame (0-based) the lock holds while on, when
-   *  it went on with a frame picked in the Loop's Edit frame; absent: every
-   *  frame. Set and cleared by the node, not the window. */
-  lock_frame?: number;
   /** Inside a Context Loop: 0-based frame (as a string) → the switch on
    *  that frame (`togglesAtFrame`); other frames use `on`. Never on a
-   *  toggle that mutes, bypasses or locks (`frameWide`). */
+   *  toggle that mutes or bypasses (`graphWide`). A lock toggle keeps them:
+   *  it locks on the frames it is on (`toggle-lock.ts`). */
   frames?: FrameMap<boolean>;
   /** In no group though a label is above it: dropped below a group. Only on
    *  toggles after the first label (`rowsOf` sets it). */
@@ -337,11 +334,17 @@ export function parseTogglesConfig(raw: unknown): TogglesConfig {
     if (TOGGLE_LOCKS.includes(o.lock as ToggleLock)) t.lock = o.lock as ToggleLock;
     const targets = parseLockTargets(o.lock_targets);
     if (targets.length) t.lock_targets = targets;
-    if (t.lock && Number.isInteger(o.lock_frame) && (o.lock_frame as number) >= 0) t.lock_frame = o.lock_frame as number;
     const groups = Array.isArray(o.groups) ? o.groups.map(str).filter(Boolean) : [];
     if (groups.length) t.groups = [...new Set(groups)];
     const frames = parseFrameMap(o.frames, (v): v is boolean => typeof v === "boolean");
     if (frames) t.frames = frames;
+    // Older lock toggles remembered one locked frame (`lock_frame`) and had
+    // no frames of their own: on with one becomes off at Base, on there.
+    const oldFrame = o.lock_frame;
+    if (t.lock && t.on && typeof oldFrame === "number" && Number.isInteger(oldFrame) && oldFrame >= 0 && !t.frames) {
+      t.on = false;
+      t.frames = { [String(oldFrame)]: true };
+    }
     rows.push(t);
   }
   const cfg: TogglesConfig = {
@@ -361,10 +364,11 @@ export function parseTogglesConfig(raw: unknown): TogglesConfig {
   return cfg;
 }
 
-/** A toggle that mutes, bypasses or locks acts on the whole graph, so it
- *  has one switch for every frame: a frame click changes its Base. */
+/** A toggle that mutes or bypasses acts on the whole graph (a node runs
+ *  for every frame or none), so it has one switch for every frame: a frame
+ *  click changes its Base. A lock toggle is per frame like any toggle. */
 export function graphWide(t: ToggleRow): boolean {
-  return !!t.control || !!t.lock;
+  return !!t.control;
 }
 
 /** `cfg` as Context Loop frame `index` (0-based; `null`: Base) sees it:
@@ -419,12 +423,15 @@ export function routeToggleFrameEdit(
   };
 }
 
-/** `cfg` with toggle `id`'s frame `index` back on Base. */
+/** `cfg` with toggle `id`'s frame `index` back on Base. In Pick one a
+ *  frame's pick is one choice stored on several rows (the pick on, the
+ *  rest off), so the whole choice goes back to Base. */
 export function revertToggleFrame(cfg: TogglesConfig, id: string, index: number): TogglesConfig {
+  const one = cfg.mode === "one";
   return {
     ...cfg,
     rows: cfg.rows.map((r) => {
-      if (r.kind !== "toggle" || r.id !== id || !r.frames) return r;
+      if (r.kind !== "toggle" || (!one && r.id !== id) || !r.frames) return r;
       const frames = withoutFrame(r.frames, index);
       const out: ToggleRow = { ...r };
       if (frames) out.frames = frames;
@@ -438,7 +445,23 @@ export function revertToggleFrame(cfg: TogglesConfig, id: string, index: number)
  *  own. */
 export function toggleFrameMarks(cfg: TogglesConfig, count: number): Record<string, number[]> {
   const out: Record<string, number[]> = {};
-  for (const t of toggleRows(cfg)) {
+  const rows = toggleRows(cfg);
+  if (cfg.mode === "one") {
+    // Pick one: a frame's own pick is one choice, marked on the row it
+    // picks (the rows it turned off are part of the same choice). A frame
+    // whose values turn every row off is marked on those rows.
+    const add = (id: string, k: number): void => {
+      (out[id] ??= []).push(k);
+    };
+    const keys = new Set(rows.flatMap((t) => frameKeys(t.frames, count)));
+    for (const k of [...keys].sort((a, b) => a - b)) {
+      const own = rows.filter((t) => t.frames && String(k) in t.frames);
+      const picked = own.filter((t) => t.frames?.[String(k)] === true);
+      for (const t of picked.length ? picked : own) add(t.id, k);
+    }
+    return out;
+  }
+  for (const t of rows) {
     const keys = frameKeys(t.frames, count);
     if (keys.length) out[t.id] = keys;
   }

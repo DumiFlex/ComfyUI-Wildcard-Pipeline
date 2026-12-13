@@ -1,4 +1,4 @@
-import { defineAsyncComponent, h, ref, type Component } from "vue";
+import { defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import { createDomWidgetHost, type MountTargetNode } from "./_shared";
 import { type ResolvedValue, type RolledAxes } from "./richTokenize";
@@ -26,7 +26,7 @@ import { templateInsertAtCaret } from "../extension/_stashes";
 import type { NegativesTable } from "../extension/negatives";
 import { withSlot } from "../extension/assembler-vars";
 import { applySeedLocks, deriveLoopSeeds } from "../components/shared/seed-derive";
-import { currentFrame, setFrame } from "../components/context-loop/frame-cursor";
+import { currentFrame } from "../components/context-loop/frame-cursor";
 
 const PREVIEW_SEED = 42;
 
@@ -438,6 +438,13 @@ function previewSeeds(
   return widgetSeeds.map((s) => (s === null ? null : (pick ?? s)));
 }
 
+/** The loop frame (0-based) the preview shows: its own pick, else the
+ *  Loop's Edit frame, else frame 1, inside the loop; null with no loop. */
+export function previewFrameOf(own: number | null, edit: number | null, count: number | null): number | null {
+  if (count == null) return null;
+  return Math.min(Math.max(own ?? edit ?? 0, 0), count - 1);
+}
+
 export function mountHelper(node: AssemblerNode) {
   // State-driven minWidth, updated by AssemblerHelper's
   // `requestMinWidth` emit. Initial value covers the chip-strip +
@@ -482,6 +489,14 @@ export function mountHelper(node: AssemblerNode) {
         confirmState.value = { ...confirmState.value, open: false };
       }
 
+      // The preview's own frame: its arrows pick it without moving the
+      // Loop's Edit frame; `null` follows the Edit frame, and a new Edit
+      // frame pick takes the preview with it.
+      const previewFrame = ref<number | null>(null);
+      watch(currentFrame, () => {
+        previewFrame.value = null;
+      });
+
       // Snapshot is cheap to compute (no fetch); the API-backed roll
       // happens out-of-band, keyed by `chainKey`, and writes its
       // result into `apiResolved`. The component reads whichever has
@@ -496,11 +511,12 @@ export function mountHelper(node: AssemblerNode) {
             (node as unknown as { graph?: LiteGraphLike }).graph
             ?? (app.graph as unknown as LiteGraphLike);
           const g = findRootGraph(startGraph);
-          // A Loop upstream: the preview shows one real frame, the one the
-          // Loop's EDIT FRAME has picked (frame 1 while it is on base), so
-          // modules switched on or off per frame show as the run will.
+          // A Loop upstream: the preview shows one real frame, so modules
+          // switched on or off per frame show as the run will. It follows the
+          // Loop's EDIT FRAME (frame 1 while that is on base) until the
+          // preview's own arrows pick another, which never moves the Loop.
           const frames = collectLoopFrames(g, node);
-          const frame = frames ? Math.min(currentFrame.value ?? 0, frames.count - 1) : null;
+          const frame = previewFrameOf(previewFrame.value, currentFrame.value, frames?.count ?? null);
           const seeds: (number | null)[] = [];
           const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, frame });
           const stepSeeds = previewSeeds(g, node, seeds, frame ?? 0);
@@ -553,7 +569,7 @@ export function mountHelper(node: AssemblerNode) {
         },
         snapshotEqual,
         // Recomputes when the graph revision moves (or the frame pick).
-        { gated: true, triggers: [currentFrame] },
+        { gated: true, triggers: [currentFrame, previewFrame] },
       );
 
       // Litegraph mode tracker — instant updates via property
@@ -769,7 +785,9 @@ export function mountHelper(node: AssemblerNode) {
             rolledAxes: api ? (apiAxes.value ?? undefined) : undefined,
             kindByVar,
             loopFrames: loop ?? undefined,
-            onPickFrame: (k: number) => setFrame(k),
+            onPickFrame: (k: number) => {
+              previewFrame.value = k;
+            },
             previewSeed: PREVIEW_SEED,
             nodeMode: nodeMode.value,
             onInsert: (token: string) => insertIntoTemplate(node, token),
