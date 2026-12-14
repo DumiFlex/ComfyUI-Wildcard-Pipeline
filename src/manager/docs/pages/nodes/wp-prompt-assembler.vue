@@ -55,7 +55,9 @@ import VarToken from "../../../components/docs/VarToken.vue";
           <code>#4</code>, the header counts it as <b>on some frames</b>, and pointing at it says
           which frames render it empty. The preview shows one frame, the one picked under the
           Loop's <b>Edit frame</b>; the <b>‹ 1/4 ›</b> arrows above it step through them
-          (see <DocRef id="iteration-overrides" />).</li>
+          (see <DocRef id="iteration-overrides" />). Each frame rolls as the run does: on its own
+          seed (from its Context's <b>Seed from</b>: a WP Seeds row, the Loop or its own seed),
+          with that frame's <VarToken>$iteration</VarToken>, and held rows keep frame 1's pick.</li>
         <li><code>$$</code> prints a single dollar sign.</li>
         <li><b>Save</b> and <b>Load</b> in the toolbar keep templates in your library (see
           <DocRef id="templates" />).</li>
@@ -76,6 +78,24 @@ import VarToken from "../../../components/docs/VarToken.vue";
           as <code>:d</code> are kept.
         </p>
       </DocDetails>
+    </DocSection>
+
+    <DocSection title="A prompt per frame">
+      <p>
+        With a <b>WP Context Loop</b> upstream that runs more than one frame, a <b>Frame</b> bar
+        shows above the template, like WP Toggles'. Empty (<b>Base</b>) is the prompt and negative
+        every frame uses. Pick a frame (in this bar, with the preview's arrows, or in the Loop's
+        <b>Edit frame</b>) and the template, the negative and the preview show that frame. Type
+        while a frame is shown and the change goes into that frame only: it gets its own prompt or
+        negative, and the bar counts the frames that have one.
+      </p>
+      <ul>
+        <li>Under the bar, a line says when the frame shown has its own prompt or negative; its
+          <b>Base prompt</b> and <b>Base negative</b> buttons put that frame back on Base. Typing
+          the Base text again does the same.</li>
+        <li>A frame's own prompt wins over a template wired into the input, on that frame.</li>
+        <li>Outside a Loop the node prints its own template and negative, whatever the frames hold.</li>
+      </ul>
     </DocSection>
 
     <DocSection title="Hide the variables you don't use">
