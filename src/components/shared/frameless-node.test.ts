@@ -27,6 +27,12 @@ describe("frameless-node.css", () => {
     expect(rule('[data-testid^="node-body-"] > .mt-auto')).toContain("display: none !important");
   });
 
+  it("clears the 1.61.19 card: inner wrapper, floating badges, widget row margin", () => {
+    expect(rule('[data-testid="node-inner-wrapper"]')).toContain("background: transparent !important");
+    expect(rule('[data-testid="node-badges"]')).toContain("display: none !important");
+    expect(rule(".lg-node:has(.wp-frameless) .lg-node-widget { margin")).toContain("margin: 0 !important");
+  });
+
   it("stays in the extension layer", () => {
     expect(css.trim().startsWith("@layer wp-extension {")).toBe(true);
   });
