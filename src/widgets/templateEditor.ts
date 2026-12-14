@@ -72,6 +72,13 @@ const FRAMED_EDITOR_STYLE = { flex: "1 1 auto", minHeight: "0", display: "flex",
 export const NEGATIVE_TEMPLATE_INPUT = "negative_template";
 /** `node.properties` key persisting the negative box's open/closed state. */
 export const NEGATIVE_COLLAPSED_PROP = "wp_negative_collapsed";
+/** Set while the node was made taller for the frame bar, so a reload of a
+ *  workflow saved with the bar showing doesn't add the room twice. */
+export const FRAME_BAR_ROOM_PROP = "wp_frame_bar_room";
+/** The frame bar's height plus the gap under it. */
+const FRAME_BAR_ROOM = 30;
+/** The prompt editor's floor without the frame bar. */
+const PROMPT_MIN_H = 96;
 
 /** Heights of the negative box (px, on the LiteGraph 10px grid). They match
  *  the fixed heights in `NegativeTemplateBox.vue`. */
@@ -349,6 +356,17 @@ function buildEditor(
   /** Open/close the negative box and move the node's height by exactly the
    *  box's change, so a node the user sized keeps its prompt editor size. */
   function toggleCollapsed(): void {
+    const next = !collapsed.value;
+    collapsed.value = next;
+    nodeProps()[NEGATIVE_COLLAPSED_PROP] = next;
+    const delta = next ? NEG_BOX_COLLAPSED_H - NEG_BOX_OPEN_H : NEG_BOX_OPEN_H - NEG_BOX_COLLAPSED_H;
+    resizeBy(delta);
+  }
+
+  /** Move the node's height by `delta`, after the DOM settles AND the host's
+   *  ResizeObserver has re-measured (it updates the minimum the node's
+   *  computeSize reports). */
+  function resizeBy(delta: number): void {
     const sized = node as unknown as {
       size?: number[];
       computeSize?: () => number[];
@@ -356,12 +374,6 @@ function buildEditor(
       setDirtyCanvas?: (a: boolean, b: boolean) => void;
     };
     const startH = sized.size?.[1];
-    const next = !collapsed.value;
-    collapsed.value = next;
-    nodeProps()[NEGATIVE_COLLAPSED_PROP] = next;
-    const delta = next ? NEG_BOX_COLLAPSED_H - NEG_BOX_OPEN_H : NEG_BOX_OPEN_H - NEG_BOX_COLLAPSED_H;
-    // After the DOM settles AND the host's ResizeObserver has re-measured the
-    // box (it updates the minimum the node's computeSize reports).
     void nextTick(() => {
       setTimeout(() => {
         if (startH == null || !sized.size || !sized.setSize) return;
@@ -397,7 +409,7 @@ function buildEditor(
     // header. Without this the template input could no longer be driven
     // by another node's STRING output.
     socketed: true,
-    minHeight: 96,
+    minHeight: PROMPT_MIN_H,
     minWidth: 300,
     /* The NODE's corner is the only resize control.
      *
@@ -422,6 +434,24 @@ function buildEditor(
     // Fired by ComfyUI's own value setter, i.e. workflow load and undo.
     onValueRestored: (v: string) => restored(v),
   });
+
+  // The frame bar takes room from the prompt editor: grow the node by the
+  // bar when it shows up and give it back when it goes, so the editor keeps
+  // the size the user gave it.
+  if (!variant.negative && frames) {
+    const st = frames;
+    editorHost.scope.run(() => {
+      watch(() => st.count.value > 1, (bar) => {
+        editorHost.setMinHeight(PROMPT_MIN_H + (bar ? FRAME_BAR_ROOM : 0));
+        const props = nodeProps();
+        const had = props[FRAME_BAR_ROOM_PROP] === true;
+        if (bar === had) return;
+        if (bar) props[FRAME_BAR_ROOM_PROP] = true;
+        else delete props[FRAME_BAR_ROOM_PROP];
+        resizeBy(bar ? FRAME_BAR_ROOM : -FRAME_BAR_ROOM);
+      }, { immediate: true });
+    });
+  }
 
   // A link into this input must not hide the editor (see linked-editor.ts).
   keepEditorWhenLinked(editorHost.widget);
