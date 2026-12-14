@@ -93,7 +93,12 @@ import VarToken from "../../../components/docs/VarToken.vue";
         <li>Under the bar, a line says when the frame shown has its own prompt or negative; its
           <b>Base prompt</b> and <b>Base negative</b> buttons put that frame back on Base. Typing
           the Base text again does the same.</li>
-        <li>A frame's own prompt wins over a template wired into the input, on that frame.</li>
+        <li>A frame's own prompt wins over a template wired into the input, on that frame. With the
+          input wired, the "from the input" note names those frames, and showing one of them shows
+          its own text to edit.</li>
+        <li>Missing-variable warnings, the run check and Library health read every frame's own
+          prompt and negative too, so a wildcard or variable only one frame uses still counts as
+          used.</li>
         <li>Outside a Loop the node prints its own template and negative, whatever the frames hold.</li>
       </ul>
     </DocSection>

@@ -106,3 +106,28 @@ export function assemblerFrameMarks(frames: AssemblerFrames, count: number): Rec
   }
   return out;
 }
+
+/** Every frame's own `key` text, one per line (frames in order). Checks
+ *  that read an Assembler's template (missing variables, library use, the
+ *  agent's reads) scan these beside the node's own text, since a frame's
+ *  prompt runs on that frame. */
+export function frameTextsJoined(raw: unknown, key: FrameTextKey): string {
+  const frames = parseAssemblerFrames(raw);
+  return frameKeys(frames)
+    .map((k) => frames[String(k)]?.[key])
+    .filter((t): t is string => typeof t === "string" && t !== "")
+    .join("\n");
+}
+
+/** The node's own `key` text with every frame's own text after it. */
+export function withFrameTexts(base: string, raw: unknown, key: FrameTextKey): string {
+  const extra = frameTextsJoined(raw, key);
+  return extra ? (base ? `${base}\n${extra}` : extra) : base;
+}
+
+/** Frames (0-based, under `count`) whose own `key` text runs instead of a
+ *  wired input: a frame's own text wins over the wire at run time
+ *  (`engine/assembler_frames.py::at_frame`). */
+export function framesOverWire(frames: AssemblerFrames, count: number, key: FrameTextKey): number[] {
+  return frameKeys(frames, count).filter((k) => frames[String(k)]?.[key] !== undefined);
+}

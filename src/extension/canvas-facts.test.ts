@@ -82,14 +82,16 @@ describe("canvas facts for Library health", () => {
       id: 11, type: "WP_PromptAssembler", widgets: [
         { name: "template", value: "$hair, $scene.neg @{dddd0004}" },
         { name: "negative_template", value: "$bad" },
+        { name: "wp_frames", value: JSON.stringify({ "1": { template: "$mood @{eeee0005}" }, "4": { negative: "$grain" } }) },
       ],
     },
   ];
 
   it("lists library ids on the canvas (bypassed nodes too) and Assembler reads", () => {
     const use = collectCanvasLibraryUse(graph(USE_NODES));
-    expect(use.ids.sort()).toEqual(["aaaa0001", "bbbb0002", "cccc0003", "dddd0004"]);
-    expect(use.reads.sort()).toEqual(["bad", "hair", "scene"]);
+    // A Loop frame's own prompt / negative counts as use too.
+    expect(use.ids.sort()).toEqual(["aaaa0001", "bbbb0002", "cccc0003", "dddd0004", "eeee0005"]);
+    expect(use.reads.sort()).toEqual(["bad", "grain", "hair", "mood", "scene"]);
   });
 
   it("the canvas answer carries ids and reads", async () => {

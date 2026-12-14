@@ -14,6 +14,7 @@ import json
 import re
 from typing import Any
 
+from engine import assembler_frames
 from wp_agent.checks import context_body, widget_values
 from wp_agent.library import constraint_ends, module_reads, module_writes
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
@@ -148,7 +149,10 @@ def node_reads(node: Node) -> list[str]:
     """Variables an Assembler template or a Var → node reads."""
     w = widget_values(node)
     if node.type == "WP_PromptAssembler":
-        text = f"{w.get('template') or ''} {w.get('negative_template') or ''}"
+        # A Loop frame's own prompt / negative (`wp_frames`) is read too.
+        own = assembler_frames.parse(w.get("wp_frames"))
+        extra = " ".join(t for e in own.values() for t in e.values())
+        text = f"{w.get('template') or ''} {w.get('negative_template') or ''} {extra}"
         return sorted(set(_VAR.findall(text)) - {"negatives"})
     if node.type.startswith("WP_VarTo"):
         v = str(w.get("wp_var_name") or "").strip().lstrip("$").split(".")[0]
@@ -244,6 +248,13 @@ def inspect(graph: Graph, node: str | None = None, *, full: bool = False) -> dic
         elif n.type == "WP_PromptAssembler":
             vals = widget_values(n)
             item["template"] = str(vals.get("template") or "")[:400]
+            # Loop frames with a prompt / negative of their own (1-based).
+            own = assembler_frames.parse(vals.get("wp_frames"))
+            if own:
+                item["frames"] = {
+                    str(k + 1): {key: text[:400] for key, text in e.items()}
+                    for k, e in sorted(own.items())
+                }
         out.append(item)
     if node is not None and not out:
         raise ValueError(f"No WP node {node!r} in the workflow.")
