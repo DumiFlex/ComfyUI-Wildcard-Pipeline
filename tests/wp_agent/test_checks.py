@@ -179,3 +179,21 @@ def test_cli_check(tmp_path, capsys):
     assert main(["check", str(path), "--no-canvas", "--json"]) == 1
     data = json.loads(capsys.readouterr().out)
     assert any(f["check"] == "assembler_unwired" for f in data["findings"])
+
+
+def test_assembler_reads_include_frame_texts():
+    """A Loop frame's own prompt / negative is read too (`wp_frames`)."""
+    from wp_agent.explain import node_reads
+    from wp_agent.workflow import Node
+
+    node = Node(
+        id="7", type="WP_PromptAssembler",
+        widgets_values={
+            "template": "$hair",
+            "negative_template": "$negatives",
+            "wp_frames": json.dumps(
+                {"2": {"template": "$hair at $night"}, "3": {"negative": "$blur"}},
+            ),
+        },
+    )
+    assert node_reads(node) == ["blur", "hair", "night"]

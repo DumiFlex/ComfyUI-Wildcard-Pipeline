@@ -22,6 +22,9 @@ const props = defineProps<{
   linked: boolean;
   varSuggestions: string[];
   varProducers: Map<string, VarProducer>;
+  /** Said after the linked note: the Loop frames whose own negative runs
+   *  instead of the wired one (" Frames #2, #4 use their own text instead."). */
+  overWire?: string | undefined;
   /** Names a loop sets on some frames only (see RichTextInput). */
   frameNotes?: Record<string, string> | undefined;
 }>();
@@ -68,7 +71,7 @@ const summary = computed(() => {
         v-if="linked"
         icon="link"
         headline="From the negative_template input"
-        body="Disconnect it to type here."
+        :body="`Disconnect it to type here.${overWire ?? ''}`"
         size="inline"
         data-test="neg-template-linked"
       />

@@ -1,5 +1,6 @@
 import { walkAllNodes, collectUpstreamVariables, collectUpstreamVariablesAnyFrame, findRootGraph, parseNodeWidget, type LiteGraphLike, type LiteNodeLike } from "./graph";
 import { startAdaptivePoll } from "./reactive";
+import { withFrameTexts } from "./assembler-frames";
 import { scanConflicts, scanTemplateConflicts, labelFor, type Conflict, type Severity } from "./conflicts";
 import { filterByValidation } from "./settings";
 import type { ContextWidgetValue } from "../widgets/_shared";
@@ -205,8 +206,10 @@ function collectInnerConflicts(rootGraph: LiteGraphLike, subgraph: LiteGraphLike
       // ref checks. Hand it the full list, let the scanner skip per-row.
       out.push(...scanConflicts(v, upstream));
     } else if (node.type === "WP_PromptAssembler") {
-      const tmpl = widgetValue(node, "template");
-      const negTmpl = widgetValue(node, "negative_template");
+      // A Loop frame's own prompt / negative runs on that frame: scan it too.
+      const frames = widgetValue(node, "wp_frames");
+      const tmpl = withFrameTexts(widgetValue(node, "template"), frames, "template");
+      const negTmpl = withFrameTexts(widgetValue(node, "negative_template"), frames, "negative");
       if (!tmpl && !negTmpl) continue;
       // Names a Loop sets on some frames count as set (not "missing").
       const upstream = collectUpstreamVariablesAnyFrame(rootGraph, node);

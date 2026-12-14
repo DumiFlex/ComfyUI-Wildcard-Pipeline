@@ -13,6 +13,7 @@ import {
   type Severity,
 } from "../extension/conflicts";
 import { scanContextNode } from "../extension/context-scan";
+import { withFrameTexts } from "../extension/assembler-frames";
 import {
   collectUpstreamVariables,
   collectUpstreamVariablesAnyFrame,
@@ -64,8 +65,9 @@ function nodeConflicts(graph: LiteGraphLike, node: LiteNodeLike, library: Readon
       return scanInjectorConflicts(value, injectorSlots(node), collectUpstreamVariables(graph, node));
     }
     case "WP_PromptAssembler": {
-      const tmpl = text(node, "template");
-      const neg = text(node, "negative_template");
+      // A Loop frame's own prompt / negative runs on that frame: scan it too.
+      const tmpl = withFrameTexts(text(node, "template"), text(node, "wp_frames"), "template");
+      const neg = withFrameTexts(text(node, "negative_template"), text(node, "wp_frames"), "negative");
       if (!tmpl && !neg) return [];
       return scanTemplateConflicts(tmpl, collectUpstreamVariablesAnyFrame(graph, node), neg);
     }

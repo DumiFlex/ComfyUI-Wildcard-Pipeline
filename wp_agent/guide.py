@@ -223,7 +223,10 @@ CARDS: dict[str, dict[str, Any]] = {
             "$iteration counts 1..N. A row's seed scope 'hold' keeps its pick the same on every "
             "frame. WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
             "Sliders can hold a value per frame. A derivation action with keep: true carries its "
-            "value to the next frame; $name.prev reads the previous frame's value. Test frames "
+            "value to the next frame; $name.prev reads the previous frame's value. A WP Prompt "
+            "Assembler can give a frame its own prompt or negative: its wp_frames widget is JSON "
+            "{\"<0-based frame>\": {\"template\"?: text, \"negative\"?: text}} (set_widget), and a "
+            "frame's own text wins over a wired template on that frame. Test frames "
             "headless with wp_workflow_run, or with wp_test and a loop stand-in."
         ),
         "docs": ["seeds-and-loops", "wp-context-loop", "wp-seeds", "iteration-overrides"],
