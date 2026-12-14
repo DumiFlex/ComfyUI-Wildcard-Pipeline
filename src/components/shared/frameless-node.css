@@ -55,6 +55,14 @@
     row-gap: 0 !important;
   }
   .lg-node:has(.wp-frameless) [data-testid^="node-body-"] > .mt-auto { display: none !important; }
+  /* Frontend 1.61.19+: the card is a `node-inner-wrapper` (header colour)
+     around the body, the source badges float above the card in
+     `node-badges`, the empty slot block keeps a bottom margin, and the
+     widget row has a right and vertical margin. */
+  .lg-node:has(.wp-frameless) [data-testid="node-inner-wrapper"] { background: transparent !important; }
+  .lg-node:has(.wp-frameless) [data-testid="node-badges"] { display: none !important; }
+  .lg-node:has(.wp-frameless) [data-testid^="node-body-"] > div:not([data-testid]):empty { display: none !important; }
+  .lg-node:has(.wp-frameless) .lg-node-widget { margin: 0 !important; }
   /* A bookmark sizes itself: no resize corners (the node class says so too;
      this covers a frontend that draws them anyway). */
   .lg-node:has(.wp-bm) [role="button"][data-corner],
