@@ -293,3 +293,41 @@ async def test_preview_opens_one_connection_and_migrates_once(wp_client, monkeyp
     assert opened == [1, 1]
     # register_routes already migrated this file in-process.
     assert migrated == []
+
+
+async def test_preview_frame_starts_from_the_loops_variables(wp_client):
+    """`start` puts the Loop's `$iteration` for the frame into the run, so a
+    module that reads it changes per frame; an internal one is not shown."""
+    chain = [[{
+        "id": "33333333", "type": "combine", "enabled": True, "meta": {"name": "c"}, "entries": [],
+        "payload": {
+            "output_var": "shot", "template": "beat $beat of $beat_total", "input_vars": ["beat"],
+        },
+    }]]
+    start = {"vars": {"beat": "3", "beat_total": "4"}, "internal": ["beat_total"]}
+    got = await _resolve(wp_client, {"chain": chain, "seed": 1, "frame": 2, "start": start})
+    assert got["shot"] == "beat 3 of 4"
+    assert got["beat"] == "3"
+    assert "beat_total" not in got
+    # A bad `start` is ignored, never a 400.
+    bad = await _resolve(wp_client, {"chain": chain, "seed": 1, "frame": 2, "start": ["x"]})
+    assert bad["shot"].strip() == "beat  of"
+
+
+async def test_preview_held_row_keeps_frame_zeros_pick(wp_client):
+    """A held wildcard rolls on its hold seed on every frame: frame 3 with
+    hold seed H picks what frame 0 picks with seed H, whatever the step seed."""
+    step = _many_colors_chain()[0]
+    held = [{**m, "instance": {"seed_scope": "hold"}} for m in step]
+    frame0 = {}
+    for h in range(1, 6):
+        frame0[h] = (await _resolve(wp_client, {"chain": [held], "seed": h}))["color"]
+    for h in range(1, 6):
+        for s in (11, 12):
+            got = await _resolve(wp_client, {
+                "chain": [held], "seed": 42, "seeds": [s], "frame": 3, "holds": [h],
+            })
+            assert got["color"] == frame0[h]
+    # Without holds the same frame rolls on its own seed (not held).
+    free = await _resolve(wp_client, {"chain": [step], "seed": 42, "seeds": [11], "frame": 3})
+    assert free["color"] == (await _resolve(wp_client, {"chain": [step], "seed": 11}))["color"]

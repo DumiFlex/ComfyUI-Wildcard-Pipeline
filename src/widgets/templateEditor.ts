@@ -52,19 +52,33 @@ import {
 } from "../extension/subgraph-promote";
 import { frameSentence } from "../components/assembler/loop-frames";
 import { inputLinkId } from "../extension/slot-links";
+import { assemblerFrameState, editShownText, revertShownText, shownText } from "./assembler-frame-state";
+import { assemblerFrameMarks, ownTextsAt, type FrameTextKey } from "../extension/assembler-frames";
 
 type EditorNode = LiteNodeLike & MountTargetNode;
 
 const RichTextInput = defineAsyncComponent(() => import("../manager/components/RichTextInput.vue"));
 const NegativeTemplateBox = defineAsyncComponent(() => import("../components/assembler/NegativeTemplateBox.vue"));
 const EmptyState = defineAsyncComponent(() => import("@/kit/EmptyState.vue"));
+const AssemblerFrameBar = defineAsyncComponent(() => import("../components/assembler/AssemblerFrameBar.vue"));
 
 const PLACEHOLDER = "A $style portrait of $subject";
+
+/** The frame bar above the prompt editor; the editor keeps the rest. */
+const FRAMED_STYLE = { display: "flex", flexDirection: "column", gap: "6px", height: "100%", minHeight: "0" } as const;
+const FRAMED_EDITOR_STYLE = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "column" } as const;
 
 /** The Assembler input that holds the negative template. */
 export const NEGATIVE_TEMPLATE_INPUT = "negative_template";
 /** `node.properties` key persisting the negative box's open/closed state. */
 export const NEGATIVE_COLLAPSED_PROP = "wp_negative_collapsed";
+/** Set while the node was made taller for the frame bar, so a reload of a
+ *  workflow saved with the bar showing doesn't add the room twice. */
+export const FRAME_BAR_ROOM_PROP = "wp_frame_bar_room";
+/** The frame bar's height plus the gap under it. */
+const FRAME_BAR_ROOM = 30;
+/** The prompt editor's floor without the frame bar. */
+const PROMPT_MIN_H = 96;
 
 /** Heights of the negative box (px, on the LiteGraph 10px grid). They match
  *  the fixed heights in `NegativeTemplateBox.vue`. */
@@ -176,6 +190,19 @@ function buildEditor(
   };
   // Set once the stored value is known (below), before the first render.
   const collapsed = ref(false);
+  // Inside a Context Loop the editors show and edit the frame the node shows
+  // (`assembler-frame-state.ts`); a subgraph node's copy edits Base only.
+  const frames = promoted ? null : assemblerFrameState(inner);
+  const textKey: FrameTextKey = variant.negative ? "negative" : "template";
+  /** What the editor shows: the shown frame's own text, else the node's. */
+  const shown = (): string => (frames ? shownText(frames, textKey, model.value) : model.value);
+  /** An edit: into the shown frame, or (on Base) the node's own text. */
+  function write(v: string): void {
+    if (frames && editShownText(frames, textKey, v, model.value)) return;
+    model.value = v;
+    editorHost.setValue(v);
+    promoted?.set(v);
+  }
 
   const wrapper: Component = {
     setup() {
@@ -263,24 +290,20 @@ function buildEditor(
       if (variant.negative) {
         return () =>
           h(NegativeTemplateBox, {
-            modelValue: model.value,
+            modelValue: shown(),
             collapsed: collapsed.value,
             linked: linkDriven.value,
             varSuggestions: suggestions.value,
             varProducers: varProducers.value,
             frameNotes: frameNotes.value,
-            "onUpdate:modelValue": (v: string) => {
-              model.value = v;
-              editorHost.setValue(v);
-              promoted?.set(v);
-            },
+            "onUpdate:modelValue": (v: string) => write(v),
             onToggle: () => toggleCollapsed(),
           });
       }
 
       // Linked: the wired text wins at run time, so show where it comes from
       // instead of a greyed copy of text that no longer counts.
-      return () => linkDriven.value
+      const editor = () => linkDriven.value
         ? h(EmptyState, {
           icon: "link",
           headline: `From the ${inputName} input`,
@@ -290,7 +313,7 @@ function buildEditor(
         })
         : h(RichTextInput, {
           ref: editorRef,
-          modelValue: model.value,
+          modelValue: shown(),
           // The engine resolves `$var` reads here and nothing else: no
           // `@{uuid}` refs (the assembler has no catalog to resolve them
           // against) and no wildcard syntax. Booru tag suggestions ride
@@ -308,18 +331,42 @@ function buildEditor(
           // cannot know", which is the SPA's situation.
           graphAware: true,
           ariaLabel: variant.ariaLabel,
-          "onUpdate:modelValue": (v: string) => {
-            model.value = v;
-            editorHost.setValue(v);
-            promoted?.set(v);
-          },
+          "onUpdate:modelValue": (v: string) => write(v),
         });
+      // Inside a Loop of more than one frame, the frame bar sits on top: it
+      // picks the frame the editors and the preview show.
+      return () => {
+        const st = frames;
+        if (!st || st.count.value <= 1) return editor();
+        return h("div", { class: "wp-asm-framed", style: FRAMED_STYLE }, [
+          h(AssemblerFrameBar, {
+            count: st.count.value,
+            frame: st.shown.value,
+            marks: assemblerFrameMarks(st.frames.value, st.count.value),
+            own: ownTextsAt(st.frames.value, st.shown.value),
+            onSelect: (k: number | null) => st.view.pick(k),
+            onRevert: (key: FrameTextKey) => revertShownText(st, key),
+          }),
+          h("div", { class: "wp-asm-framed__editor", style: FRAMED_EDITOR_STYLE }, [editor()]),
+        ]);
+      };
     },
   };
 
   /** Open/close the negative box and move the node's height by exactly the
    *  box's change, so a node the user sized keeps its prompt editor size. */
   function toggleCollapsed(): void {
+    const next = !collapsed.value;
+    collapsed.value = next;
+    nodeProps()[NEGATIVE_COLLAPSED_PROP] = next;
+    const delta = next ? NEG_BOX_COLLAPSED_H - NEG_BOX_OPEN_H : NEG_BOX_OPEN_H - NEG_BOX_COLLAPSED_H;
+    resizeBy(delta);
+  }
+
+  /** Move the node's height by `delta`, after the DOM settles AND the host's
+   *  ResizeObserver has re-measured (it updates the minimum the node's
+   *  computeSize reports). */
+  function resizeBy(delta: number): void {
     const sized = node as unknown as {
       size?: number[];
       computeSize?: () => number[];
@@ -327,12 +374,6 @@ function buildEditor(
       setDirtyCanvas?: (a: boolean, b: boolean) => void;
     };
     const startH = sized.size?.[1];
-    const next = !collapsed.value;
-    collapsed.value = next;
-    nodeProps()[NEGATIVE_COLLAPSED_PROP] = next;
-    const delta = next ? NEG_BOX_COLLAPSED_H - NEG_BOX_OPEN_H : NEG_BOX_OPEN_H - NEG_BOX_COLLAPSED_H;
-    // After the DOM settles AND the host's ResizeObserver has re-measured the
-    // box (it updates the minimum the node's computeSize reports).
     void nextTick(() => {
       setTimeout(() => {
         if (startH == null || !sized.size || !sized.setSize) return;
@@ -368,7 +409,7 @@ function buildEditor(
     // header. Without this the template input could no longer be driven
     // by another node's STRING output.
     socketed: true,
-    minHeight: 96,
+    minHeight: PROMPT_MIN_H,
     minWidth: 300,
     /* The NODE's corner is the only resize control.
      *
@@ -393,6 +434,24 @@ function buildEditor(
     // Fired by ComfyUI's own value setter, i.e. workflow load and undo.
     onValueRestored: (v: string) => restored(v),
   });
+
+  // The frame bar takes room from the prompt editor: grow the node by the
+  // bar when it shows up and give it back when it goes, so the editor keeps
+  // the size the user gave it.
+  if (!variant.negative && frames) {
+    const st = frames;
+    editorHost.scope.run(() => {
+      watch(() => st.count.value > 1, (bar) => {
+        editorHost.setMinHeight(PROMPT_MIN_H + (bar ? FRAME_BAR_ROOM : 0));
+        const props = nodeProps();
+        const had = props[FRAME_BAR_ROOM_PROP] === true;
+        if (bar === had) return;
+        if (bar) props[FRAME_BAR_ROOM_PROP] = true;
+        else delete props[FRAME_BAR_ROOM_PROP];
+        resizeBy(bar ? FRAME_BAR_ROOM : -FRAME_BAR_ROOM);
+      }, { immediate: true });
+    });
+  }
 
   // A link into this input must not hide the editor (see linked-editor.ts).
   keepEditorWhenLinked(editorHost.widget);

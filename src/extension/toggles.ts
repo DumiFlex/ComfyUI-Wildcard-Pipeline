@@ -366,9 +366,11 @@ export function parseTogglesConfig(raw: unknown): TogglesConfig {
 
 /** A toggle that mutes or bypasses acts on the whole graph (a node runs
  *  for every frame or none), so it has one switch for every frame: a frame
- *  click changes its Base. A lock toggle is per frame like any toggle. */
-export function graphWide(t: ToggleRow): boolean {
-  return !!t.control;
+ *  click changes its Base. A lock toggle is per frame like any toggle. On a
+ *  `wireless` node (no context wire: it runs once, outside the Loop) only a
+ *  lock toggle can change per frame; the rest are graph-wide too. */
+export function graphWide(t: ToggleRow, wireless = false): boolean {
+  return !!t.control || (wireless && !t.lock);
 }
 
 /** `cfg` as Context Loop frame `index` (0-based; `null`: Base) sees it:
@@ -397,6 +399,7 @@ export function routeToggleFrameEdit(
   view: TogglesConfig,
   next: TogglesConfig,
   index: number,
+  wireless = false,
 ): TogglesConfig {
   const was = new Map(toggleRows(base).map((t) => [t.id, t]));
   const shown = new Map(toggleRows(view).map((t) => [t.id, t]));
@@ -405,7 +408,7 @@ export function routeToggleFrameEdit(
     rows: next.rows.map((r) => {
       if (r.kind !== "toggle") return r;
       const old = was.get(r.id);
-      if (graphWide(r)) {
+      if (graphWide(r, wireless)) {
         if (!r.frames) return r;
         const rest: ToggleRow = { ...r };
         delete rest.frames;

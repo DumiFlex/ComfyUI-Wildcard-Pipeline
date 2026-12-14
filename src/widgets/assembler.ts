@@ -16,7 +16,7 @@ import {
   internalVarNames,
   readSliderNums,
   readToggleBools,
-  resolveUpstreamLoopSeed,
+  loopFrameVars,
   type LiteGraphLike,
   type LiteNodeLike,
 } from "../extension/graph";
@@ -25,8 +25,8 @@ import { pushToast } from "../components/shared/toast-store";
 import { templateInsertAtCaret } from "../extension/_stashes";
 import type { NegativesTable } from "../extension/negatives";
 import { withSlot } from "../extension/assembler-vars";
-import { applySeedLocks, deriveLoopSeeds } from "../components/shared/seed-derive";
-import { currentFrame } from "../components/context-loop/frame-cursor";
+import { assemblerFrameState, editShownText, shownText } from "./assembler-frame-state";
+import { parseAssemblerFrames, serializeAssemblerFrames } from "../extension/assembler-frames";
 
 const PREVIEW_SEED = 42;
 
@@ -189,8 +189,14 @@ interface UpstreamSnapshot {
    *  the fetch trigger and the fetch body share a single source of
    *  truth; the snapshot recomputes whenever the host graph changes. */
   chain: unknown[][];
-  /** One seed per chain step (null = the preview's own), see `previewSeeds`. */
+  /** One seed per chain step (null = the preview's own): the seed the run
+   *  gives it on the frame shown (`contextRunSeeds`). */
   seeds: (number | null)[];
+  /** Each step's frame-0 seed, what its held rows roll on (null: none). */
+  holds: (number | null)[];
+  /** What the Loop writes on the frame shown (`$iteration` …), which the
+   *  preview run starts from. Null without a Loop. */
+  start: { vars: Record<string, string>; internal: string[] } | null;
   /** Sync fallback: client-side option-[0] resolution. Shown until
    *  the API resolves OR when the API is unreachable. */
   fallbackResolved: Record<string, ResolvedValue>;
@@ -418,26 +424,6 @@ function fnv(s: string): string {
   return `${s.length}-${h.toString(16)}`;
 }
 
-/** The seed each chain step rolls at run time, so the preview shows what
- *  Run will print and changes with the Context's seed: its own `seed`
- *  widget, or frame 0 of a Context Loop upstream that overrides seeds.
- *  Null steps (model / toggles, or an unreadable seed) use PREVIEW_SEED. */
-function previewSeeds(
-  g: LiteGraphLike,
-  node: LiteNodeLike,
-  widgetSeeds: (number | null)[],
-  frame = 0,
-): (number | null)[] {
-  const loop = resolveUpstreamLoopSeed(g, node);
-  if (!loop?.overrideSeed) return widgetSeeds;
-  const seeds = applySeedLocks(
-    deriveLoopSeeds(loop.baseSeed, loop.count, loop.strategy),
-    loop.seedLocks,
-  );
-  const pick = seeds[Math.min(frame, seeds.length - 1)];
-  return widgetSeeds.map((s) => (s === null ? null : (pick ?? s)));
-}
-
 /** The loop frame (0-based) the preview shows: its own pick, else the
  *  Loop's Edit frame, else frame 1, inside the loop; null with no loop. */
 export function previewFrameOf(own: number | null, edit: number | null, count: number | null): number | null {
@@ -445,7 +431,18 @@ export function previewFrameOf(own: number | null, edit: number | null, count: n
   return Math.min(Math.max(own ?? edit ?? 0, 0), count - 1);
 }
 
-export function mountHelper(node: AssemblerNode) {
+/** The input the preview widget stores each loop frame's own template and
+ *  negative in (`wp_nodes/assembler_node.py`). */
+export const FRAMES_INPUT = "wp_frames";
+
+/** The preview, as the factory of the node's `wp_frames` input (it holds
+ *  the frames' own texts). Returns the host ComfyUI destructures. */
+export function create(node: AssemblerNode, inputName: string) {
+  return mountHelper(node, inputName);
+}
+
+export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPUT) {
+  const frameState = assemblerFrameState(node);
   // State-driven minWidth, updated by AssemblerHelper's
   // `requestMinWidth` emit. Initial value covers the chip-strip +
   // preview baseline before the SFC mounts. Pull-based via
@@ -489,13 +486,11 @@ export function mountHelper(node: AssemblerNode) {
         confirmState.value = { ...confirmState.value, open: false };
       }
 
-      // The preview's own frame: its arrows pick it without moving the
-      // Loop's Edit frame; `null` follows the Edit frame, and a new Edit
-      // frame pick takes the preview with it.
-      const previewFrame = ref<number | null>(null);
-      watch(currentFrame, () => {
-        previewFrame.value = null;
-      });
+      // The frame the node shows (`assembler-frame-state.ts`): the Loop's
+      // Edit frame, or the node's own pick from its frame bar or the
+      // preview's arrows, which never moves the Loop. On Base the preview
+      // shows frame 1.
+      const shownFrame = frameState.shown;
 
       // Snapshot is cheap to compute (no fetch); the API-backed roll
       // happens out-of-band, keyed by `chainKey`, and writes its
@@ -516,10 +511,14 @@ export function mountHelper(node: AssemblerNode) {
           // Loop's EDIT FRAME (frame 1 while that is on base) until the
           // preview's own arrows pick another, which never moves the Loop.
           const frames = collectLoopFrames(g, node);
-          const frame = previewFrameOf(previewFrame.value, currentFrame.value, frames?.count ?? null);
+          const frame = previewFrameOf(shownFrame.value, null, frames?.count ?? null);
+          // Each step rolls on the seed the run gives it on this frame (its
+          // "Seed from" source shifted per frame), held rows on frame 0's,
+          // and the run starts from the Loop's `$iteration` for the frame.
           const seeds: (number | null)[] = [];
-          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, frame });
-          const stepSeeds = previewSeeds(g, node, seeds, frame ?? 0);
+          const holds: (number | null)[] = [];
+          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, frame });
+          const start = frame == null ? null : loopFrameVars(g, node, frame);
           // `collectUpstreamResolved` now returns the full ctx,
           // including user-flagged internal vars (engine commit a345bd4
           // propagates them across socket boundaries; only the prompt
@@ -551,17 +550,20 @@ export function mountHelper(node: AssemblerNode) {
             }
           }
           return {
-            chainKey: `${hashChain(chain, node)}:${stepSeeds.join(",")}`,
+            chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}`,
             chain,
-            seeds: stepSeeds,
+            seeds,
+            holds,
+            start,
             fallbackResolved,
             varAxes,
             varBools: readToggleBools(rawResolved),
             varNums: readSliderNums(rawResolved),
             injectorKeys: collectUpstreamInjectorBindings(g, node),
             injectorNegatives: collectUpstreamInjectorNegatives(g, node),
-            template: templateOf(node),
-            negativeTemplate: negativeTemplateOf(node),
+            // The texts the shown frame uses (its own, else the node's).
+            template: shownText(frameState, "template", templateOf(node)),
+            negativeTemplate: shownText(frameState, "negative", negativeTemplateOf(node)),
             loop: frames && frame != null
               ? { frame, count: frames.count, partial: frames.partial }
               : null,
@@ -569,7 +571,7 @@ export function mountHelper(node: AssemblerNode) {
         },
         snapshotEqual,
         // Recomputes when the graph revision moves (or the frame pick).
-        { gated: true, triggers: [currentFrame, previewFrame] },
+        { gated: true, triggers: [shownFrame, frameState.frames] },
       );
 
       // Litegraph mode tracker — instant updates via property
@@ -606,7 +608,16 @@ export function mountHelper(node: AssemblerNode) {
         fetch("/wp/api/preview/resolve", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chain, seed: PREVIEW_SEED, seeds: snapshot.value.seeds }),
+          body: JSON.stringify({
+            chain,
+            seed: PREVIEW_SEED,
+            seeds: snapshot.value.seeds,
+            ...(snapshot.value.loop ? {
+              frame: snapshot.value.loop.frame,
+              holds: snapshot.value.holds,
+              start: snapshot.value.start,
+            } : {}),
+          }),
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((body: {
@@ -785,9 +796,7 @@ export function mountHelper(node: AssemblerNode) {
             rolledAxes: api ? (apiAxes.value ?? undefined) : undefined,
             kindByVar,
             loopFrames: loop ?? undefined,
-            onPickFrame: (k: number) => {
-              previewFrame.value = k;
-            },
+            onPickFrame: (k: number) => frameState.view.pick(k),
             previewSeed: PREVIEW_SEED,
             nodeMode: nodeMode.value,
             onInsert: (token: string) => insertIntoTemplate(node, token),
@@ -890,7 +899,7 @@ export function mountHelper(node: AssemblerNode) {
       };
     },
   };
-  const assemblerHost = createDomWidgetHost(node, "assembler-helper", wrapper, {
+  const assemblerHost = createDomWidgetHost(node, inputName, wrapper, {
     minHeight: 80,
     // Pull-based — getter reads the latest dynamicMinWidth each
     // litegraph relayout. AssemblerHelper's `requestMinWidth` emit
@@ -900,8 +909,33 @@ export function mountHelper(node: AssemblerNode) {
     // Chip rows reflow → content min-height shrinks; without this the
     // user-stuck tall size kept a dead band below the template input.
     autoHeight: true,
+    // The frames' own texts. A workflow saved before them stored "" here.
+    onValueRestored: (v: string) => {
+      frameState.frames.value = parseAssemblerFrames(v);
+    },
   });
+  frameState.frames.value = parseAssemblerFrames(assemblerHost.getValue());
+  frameState.store = (next) => {
+    frameState.frames.value = next;
+    assemblerHost.setValue(serializeAssemblerFrames(next));
+  };
   assemblerHost.onCleanup(attachThemeDetector(assemblerHost.widget.element, app));
+  // The Loop's frame count, for the frame bar and the editors.
+  assemblerHost.scope.run(() => {
+    const count = reactiveFromGraph(
+      node as unknown as Parameters<typeof reactiveFromGraph>[0],
+      () => {
+        const start = (node as unknown as { graph?: LiteGraphLike }).graph ?? (app.graph as unknown as LiteGraphLike);
+        return collectLoopFrames(findRootGraph(start), node)?.count ?? 1;
+      },
+      Object.is,
+      { gated: true },
+    );
+    watch(count, (n) => {
+      frameState.count.value = n;
+    }, { immediate: true });
+  });
+  return assemblerHost;
 }
 
 function insertIntoTemplate(node: AssemblerNode, token: string) {
@@ -945,7 +979,12 @@ function removeFromTemplate(node: AssemblerNode, varname: string) {
   // Allow optional leading whitespace to be eaten with the var so we
   // don't leave "  " gaps; collapse any leftover doubles afterwards.
   const stripRe = new RegExp(`\\s?\\$${escapeRegex(varname)}\\b`, "g");
-  w.value = w.value.replace(stripRe, "").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "");
+  const strip = (t: string): string => t.replace(stripRe, "").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "");
+  // On a loop frame with a prompt of its own, the chip edits that one.
+  const st = assemblerFrameState(node);
+  const own = shownText(st, "template", w.value);
+  if (editShownText(st, "template", strip(own), w.value)) return;
+  w.value = strip(w.value);
 }
 
 function escapeRegex(s: string): string {

@@ -83,6 +83,9 @@ export interface DomWidgetHost {
    *  collapse via an internal flag, so a burst of state changes
    *  yields exactly one setSize. */
   requestRelayout: () => void;
+  /** Change the `minHeight` floor (e.g. a bar that comes and goes on top
+   *  of a `fillHost` editor), then relayout. */
+  setMinHeight: (px: number) => void;
 }
 
 export interface MountTargetNode {
@@ -569,7 +572,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   // this, the first paint reports a raw min, ComfyUI sizes the node
   // to it, then our autosize snaps a moment later — visible as a
   // two-step resize.
-  const baseMin = snapToGrid(options.minHeight ?? 80);
+  let baseMin = snapToGrid(options.minHeight ?? 80);
   let minHeight = baseMin;
 
   const widgetOpts: Record<string, unknown> = {
@@ -1070,6 +1073,13 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       broadcast(v);
     },
     requestRelayout,
+    setMinHeight: (px) => {
+      const next = snapToGrid(px);
+      if (next === baseMin) return;
+      baseMin = next;
+      minHeight = options.fitContent || options.ownSize ? Math.max(minHeight, next) : next;
+      requestRelayout();
+    },
   };
 }
 

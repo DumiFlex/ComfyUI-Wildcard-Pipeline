@@ -25,6 +25,8 @@ const props = defineProps<{
   current: number | null;
   /** The row acts on the whole graph (one value for every frame). */
   wide?: boolean | undefined;
+  /** Why it is graph-wide, when not because it mutes or bypasses. */
+  wideWhy?: string | undefined;
   /** What the row holds, for the hints ("switch", "value"). */
   noun?: string | undefined;
 }>();
@@ -39,8 +41,10 @@ const baseHint = computed(() => {
 const followHint = computed(() =>
   props.current === null ? "" : `Frame ${props.current + 1} uses the Base ${noun.value}. A change here gives it its own`,
 );
-const wideHint = computed(
-  () => `It mutes or bypasses other nodes, which can't change per frame: it has one ${noun.value} for every frame, and a change here changes Base.`,
+const wideHint = computed(() =>
+  props.wideWhy
+    ? `${props.wideWhy} It has one ${noun.value} for every frame, and a change here changes Base.`
+    : `It mutes or bypasses other nodes, which can't change per frame: it has one ${noun.value} for every frame, and a change here changes Base.`,
 );
 </script>
 

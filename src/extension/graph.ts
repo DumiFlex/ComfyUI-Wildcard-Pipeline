@@ -25,7 +25,8 @@ import { SLIDER_NODE, isSliderNode, SLIDER_NUMS_KEY, nodeSlidersConfig, resolveS
 import { TOGGLES_NODE, TOGGLE_BOOLS_KEY, nodeTogglesConfig, resolveToggles, staticToggleInternals, toggleBools, staticToggleNegatives, staticToggleValues, togglesPreviewModules, type TogglesConfig } from "./toggles";
 import { MODEL_INFO_NODE, MODEL_VARS, internalModelVars, modelInfoPreviewModules, staticModelValues } from "./model-info";
 import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode, keptTargets } from "./derivation-conditions";
-import type { SeedStrategy } from "../components/shared/seed-derive";
+import { applySeedLocks, deriveLoopSeeds, effectiveChainSeed, maskSeed, type SeedStrategy } from "../components/shared/seed-derive";
+import { SEED_FROM_LOOP, SEED_FROM_OWN, nameKey, parseSeedsConfig, rowSeed, seedFromRow, seedRows } from "./seeds";
 import { effectiveEnabled, withFrameInstance } from "../components/context/frame-overrides";
 import { inputLinkId, outputLinkIds } from "./slot-links";
 
@@ -253,6 +254,57 @@ function contextSeed(node: LiteNodeLike, graph: LiteGraphLike): number {
     return Number.isFinite(v) ? v : NaN;
   }
   return widgetNumber(node, "seed");
+}
+
+/** The seeds a Context runs with on loop frame `frame` (0-based; 0 with no
+ *  Loop): `seed`, its chain seed, and `hold`, frame 0's seed of the same
+ *  source (what a held row rolls on). TS mirror of
+ *  `engine/seed_derive.py::resolve_context_seed`: its "Seed from" picks a
+ *  WP Seeds row, the Loop's seed or its own; auto is the Loop's seed while
+ *  the Loop overrides Context seeds, else its own seed shifted per frame.
+ *  A source that isn't upstream falls back to auto, as the run does. Null
+ *  when the Context's own seed can't be read and nothing else picks it. */
+export function contextRunSeeds(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+  frame: number,
+): { seed: number; hold: number } | null {
+  const k = Math.max(0, Math.trunc(frame));
+  const v = parseNodeWidget<{ seed_from?: unknown }>(node, "wp_modules", {});
+  const from = typeof v.seed_from === "string" ? v.seed_from.trim() : "";
+  const chain = upstreamChain(rootGraph, node).filter((n) => !isSkippedMode(n));
+  const row = seedFromRow(from);
+  if (row !== null) {
+    const key = nameKey(row);
+    for (const n of chain) {
+      if (n.type !== "WP_Seeds") continue;
+      const cfg = parseSeedsConfig(widgetValue(n, "wp_seeds"));
+      const r = seedRows(cfg).find((x) => nameKey(x.name) === key);
+      if (!r) continue;
+      const loopBase = cfg.base_from_loop ? upstreamLoopSeed(rootGraph, n) : null;
+      const own = widgetNumber(n, "base_seed");
+      const base = loopBase ?? (Number.isFinite(own) ? own : 0);
+      return { seed: rowSeed(r, base, k), hold: rowSeed(r, base, 0) };
+    }
+  }
+  const loop = resolveUpstreamLoopSeed(rootGraph, node);
+  const series = loop
+    ? applySeedLocks(deriveLoopSeeds(loop.baseSeed, loop.count, loop.strategy), loop.seedLocks)
+    : null;
+  const at = (i: number): number | undefined => series?.[Math.min(i, series.length - 1)];
+  if (from === SEED_FROM_LOOP && series) {
+    const s = at(k);
+    const h = at(0);
+    if (s !== undefined && h !== undefined) return { seed: s, hold: h };
+  }
+  const own = contextSeed(node, graphOf(node, rootGraph));
+  if (from !== SEED_FROM_OWN && loop?.overrideSeed && series) {
+    const s = at(k);
+    const h = at(0);
+    if (s !== undefined && h !== undefined) return { seed: s, hold: h };
+  }
+  if (!Number.isSafeInteger(own)) return null;
+  return { seed: effectiveChainSeed(own, null, k), hold: maskSeed(own) };
 }
 
 function isSubgraphNode(n: LiteNodeLike): boolean {
@@ -934,10 +986,12 @@ export function collectUpstreamChain(
    *  its known values, so a server preview's derivations can branch on
    *  `$model_variant`. Off by default: other callers zip steps with the
    *  chain's Context nodes by index.
-   *  `seeds`: filled with one entry per returned step, the Context's own
-   *  `seed` widget (null for a model / toggles step, or a seed it can't
-   *  read), so the preview rolls each step on the seed the run will use. */
-  opts: { modelSteps?: boolean; seeds?: (number | null)[]; frame?: number | null } = {},
+   *  `seeds`: filled with one entry per returned step, the seed the run gives
+   *  that Context on `frame` (its "Seed from" source, `contextRunSeeds`; null
+   *  for a model / toggles step, or a seed it can't read), so the preview
+   *  rolls each step on the seed the run will use; `holds` likewise with
+   *  frame 0's seed, what its held rows roll on. */
+  opts: { modelSteps?: boolean; seeds?: (number | null)[]; holds?: (number | null)[]; frame?: number | null } = {},
 ): unknown[][] {
   const chain = upstreamChain(rootGraph, node);
   // chain[] is downstream-first (first hop = closest upstream).
@@ -952,23 +1006,31 @@ export function collectUpstreamChain(
     if (opts.modelSteps && n.type === MODEL_INFO_NODE && !isSkippedMode(n)) {
       out.push(modelInfoPreviewModules(n));
       opts.seeds?.push(null);
+      opts.holds?.push(null);
       continue;
     }
     if (opts.modelSteps && n.type === TOGGLES_NODE && !isSkippedMode(n)) {
       out.push(togglesPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
+      opts.holds?.push(null);
       continue;
     }
     if (opts.modelSteps && isSliderNode(n.type) && !isSkippedMode(n)) {
       out.push(slidersPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
+      opts.holds?.push(null);
       continue;
     }
     if (n.type !== "WP_Context") continue;
     if (isSkippedMode(n)) continue;
     const v = parseNodeWidget<ContextWidgetValue>(n, "wp_modules", { version: 1, modules: [] });
-    const seed = contextSeed(n, graphOf(n, rootGraph));
-    opts.seeds?.push(Number.isSafeInteger(seed) ? seed : null);
+    // The seed the run gives this step on the frame shown (its "Seed from"
+    // source, shifted per frame), and frame 0's seed for its held rows.
+    if (opts.seeds || opts.holds) {
+      const run = contextRunSeeds(rootGraph, n, opts.frame ?? 0);
+      opts.seeds?.push(run ? run.seed : null);
+      opts.holds?.push(run ? run.hold : null);
+    }
     // Apply the bundle gate before posting to `/wp/api/preview/resolve`.
     // The server runs each step as a flat module list — it doesn't see
     // bundles[] — so we mask `enabled=false` on any child whose
@@ -1958,6 +2020,36 @@ export function collectLoopFrames(rootGraph: LiteGraphLike, node: LiteNodeLike):
   return { count, partial, anyFrame: [...names] };
 }
 
+/** What the Context Loop upstream of `node` writes on frame `frame`
+ *  (0-based): `$iteration` (1-based), `$iteration_total` and, with its
+ *  `values` input wired, `$iteration_value` (only known at run time, so
+ *  ""), under the Loop's own variable name; `internal` the ones it marks
+ *  internal. Null when no Loop drives `node`. The preview run starts from
+ *  these, as each frame of the run does. */
+export function loopFrameVars(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+  frame: number,
+): { vars: Record<string, string>; internal: string[] } | null {
+  const chain = upstreamChain(rootGraph, node);
+  const count = chainLoopCount(chain);
+  const loop = chain.find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n));
+  if (count == null || !loop) return null;
+  const cfg = parseCached<{
+    iteration_var_name?: string;
+    iteration_internal?: boolean;
+    total_internal?: boolean;
+  }>(widgetValue(loop, "wp_context_loop_config"), {});
+  const name = (cfg.iteration_var_name ?? "iteration").trim() || "iteration";
+  const k = Math.min(Math.max(0, Math.trunc(frame)), count - 1);
+  const vars: Record<string, string> = { [name]: String(k + 1), [`${name}_total`]: String(count) };
+  if (loopValuesWired(loop)) vars[`${name}_value`] = "";
+  const internal: string[] = [];
+  if (cfg.iteration_internal !== false) internal.push(name);
+  if (cfg.total_internal !== false) internal.push(`${name}_total`);
+  return { vars, internal };
+}
+
 /**
  * Like {@link collectUpstreamResolved}, read at one loop frame (0-based):
  * that frame's module switches and instance patches, its `$iteration` and
@@ -2853,6 +2945,57 @@ export function findWildcardHomesElsewhere(
   if (holders.length === 0) return [];
   const codenames = assignCodenames(contextIds);
   return holders.map((n) => codenames.get(String(n.id)) ?? baseCodename(n.id));
+}
+
+/** A Context Loop's frames as the run emits them: `count` frames, of which
+ *  `kept` (0-based) run; frames it bypasses are left out, and a bypassed
+ *  Loop runs frame 0 alone (`wp_nodes/context_loop.py`). */
+export interface LoopRunFrames { count: number; kept: number[] }
+
+function loopRunFrames(loop: LiteNodeLike): LoopRunFrames {
+  const raw = widgetNumber(loop, "count");
+  const count = Number.isFinite(raw) && raw >= 1 ? Math.min(Math.floor(raw), MAX_COVERAGE_FRAMES) : 1;
+  const cfg = parseCached<{ bypass?: boolean; bypass_frames?: unknown }>(widgetValue(loop, "wp_context_loop_config"), {});
+  if (cfg.bypass === true) return { count: 1, kept: [0] };
+  const off = new Set(Array.isArray(cfg.bypass_frames) ? cfg.bypass_frames.filter((k) => Number.isInteger(k)) : []);
+  const kept = Array.from({ length: count }, (_, k) => k).filter((k) => !off.has(k));
+  return { count, kept: kept.length ? kept : Array.from({ length: count }, (_, k) => k) };
+}
+
+/**
+ * The Context Loop a node with no context wire follows (a "wireless" WP
+ * Toggles: lock toggles, mute / bypass switches, BOOLEAN outputs into switch
+ * nodes): the Loop that drives the WP Context nodes named in `targets`
+ * (codenames, a lock toggle's rows), else the workflow's one running Loop.
+ * Null when the node is in a context chain (its own Loop is upstream), or no
+ * single Loop fits, or its context output feeds a chain (that runs once).
+ */
+export function wirelessLoopFrames(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+  targets: readonly string[] = [],
+): LoopRunFrames | null {
+  if (upstreamChain(rootGraph, node).length > 0) return null;
+  // Its context output feeding a chain runs once, outside any Loop.
+  const ctxOut = node.outputs?.find((o) => o.name === "context");
+  if (ctxOut && outputLinkIds(ctxOut).length > 0) return null;
+  const contexts: LiteNodeLike[] = [];
+  const loops: LiteNodeLike[] = [];
+  for (const { node: n } of walkAllNodes(rootGraph)) {
+    if (n.type === "WP_Context") contexts.push(n);
+    else if (n.type === "WP_ContextLoop" && !isSkippedMode(n)) loops.push(n);
+  }
+  if (targets.length > 0 && contexts.length > 0) {
+    const names = assignCodenames(contexts.map((n) => n.id));
+    const wanted = new Set(targets);
+    for (const c of contexts) {
+      if (!wanted.has(names.get(String(c.id)) ?? "")) continue;
+      const loop = upstreamChain(rootGraph, c).find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n));
+      if (loop) return loopRunFrames(loop);
+    }
+  }
+  const only = loops.length === 1 ? loops[0] : undefined;
+  return only ? loopRunFrames(only) : null;
 }
 
 /** A variable this canvas sets at run time, for the manager's AI
