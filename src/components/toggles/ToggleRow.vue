@@ -70,6 +70,9 @@ const props = defineProps<{
    *  frames with a switch of their own (`FrameMark`). */
   frame?: number | null | undefined;
   frameMarks?: number[] | undefined;
+  /** The node has no context wire (it runs once): only lock toggles change
+   *  per frame (`graphWide`). */
+  wireless?: boolean | undefined;
   /** On Base, keep an empty frame cell for this row so a rows-layout
    *  group's controls line up with rows that show a frame icon. */
   frameReserve?: boolean | undefined;
@@ -145,9 +148,12 @@ function flipFromLit(e: MouseEvent): void {
 const showFrameCell = computed(() => {
   if (props.frame === undefined) return false;
   if (props.frame !== null) return true;
-  if (graphWide(props.t) || (props.frameMarks?.length ?? 0) > 0) return true;
+  if (graphWide(props.t, props.wireless) || (props.frameMarks?.length ?? 0) > 0) return true;
   return !props.tile && !!props.frameReserve;
 });
+/** Why a row of a node with no context wire has one switch for every frame. */
+const WIRELESS_WHY =
+  "This node has no context wire, so it runs once for every frame and only its lock toggles change per frame. Wire its context in after the Context Loop to give this switch a value per frame.";
 const lockHint = computed(() => {
   const n = props.t.lock_targets?.length ?? 0;
   const what = props.t.lock === "value" ? "the value" : "the seed";
@@ -348,7 +354,8 @@ const missingHint = computed(() => {
         v-if="showFrameCell"
         :frames="frameMarks ?? []"
         :current="frame ?? null"
-        :wide="graphWide(t)"
+        :wide="graphWide(t, wireless)"
+        :wide-why="wireless && !t.control ? WIRELESS_WHY : undefined"
         noun="switch"
         @revert="emit('revert-frame')"
       />

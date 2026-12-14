@@ -2947,6 +2947,57 @@ export function findWildcardHomesElsewhere(
   return holders.map((n) => codenames.get(String(n.id)) ?? baseCodename(n.id));
 }
 
+/** A Context Loop's frames as the run emits them: `count` frames, of which
+ *  `kept` (0-based) run; frames it bypasses are left out, and a bypassed
+ *  Loop runs frame 0 alone (`wp_nodes/context_loop.py`). */
+export interface LoopRunFrames { count: number; kept: number[] }
+
+function loopRunFrames(loop: LiteNodeLike): LoopRunFrames {
+  const raw = widgetNumber(loop, "count");
+  const count = Number.isFinite(raw) && raw >= 1 ? Math.min(Math.floor(raw), MAX_COVERAGE_FRAMES) : 1;
+  const cfg = parseCached<{ bypass?: boolean; bypass_frames?: unknown }>(widgetValue(loop, "wp_context_loop_config"), {});
+  if (cfg.bypass === true) return { count: 1, kept: [0] };
+  const off = new Set(Array.isArray(cfg.bypass_frames) ? cfg.bypass_frames.filter((k) => Number.isInteger(k)) : []);
+  const kept = Array.from({ length: count }, (_, k) => k).filter((k) => !off.has(k));
+  return { count, kept: kept.length ? kept : Array.from({ length: count }, (_, k) => k) };
+}
+
+/**
+ * The Context Loop a node with no context wire follows (a "wireless" WP
+ * Toggles: lock toggles, mute / bypass switches, BOOLEAN outputs into switch
+ * nodes): the Loop that drives the WP Context nodes named in `targets`
+ * (codenames, a lock toggle's rows), else the workflow's one running Loop.
+ * Null when the node is in a context chain (its own Loop is upstream), or no
+ * single Loop fits, or its context output feeds a chain (that runs once).
+ */
+export function wirelessLoopFrames(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+  targets: readonly string[] = [],
+): LoopRunFrames | null {
+  if (upstreamChain(rootGraph, node).length > 0) return null;
+  // Its context output feeding a chain runs once, outside any Loop.
+  const ctxOut = node.outputs?.find((o) => o.name === "context");
+  if (ctxOut && outputLinkIds(ctxOut).length > 0) return null;
+  const contexts: LiteNodeLike[] = [];
+  const loops: LiteNodeLike[] = [];
+  for (const { node: n } of walkAllNodes(rootGraph)) {
+    if (n.type === "WP_Context") contexts.push(n);
+    else if (n.type === "WP_ContextLoop" && !isSkippedMode(n)) loops.push(n);
+  }
+  if (targets.length > 0 && contexts.length > 0) {
+    const names = assignCodenames(contexts.map((n) => n.id));
+    const wanted = new Set(targets);
+    for (const c of contexts) {
+      if (!wanted.has(names.get(String(c.id)) ?? "")) continue;
+      const loop = upstreamChain(rootGraph, c).find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n));
+      if (loop) return loopRunFrames(loop);
+    }
+  }
+  const only = loops.length === 1 ? loops[0] : undefined;
+  return only ? loopRunFrames(only) : null;
+}
+
 /** A variable this canvas sets at run time, for the manager's AI
  *  (`extension/canvas-facts.ts`). */
 export interface CanvasVar {
