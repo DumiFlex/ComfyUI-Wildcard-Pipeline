@@ -17,6 +17,8 @@ import {
   readSliderNums,
   readToggleBools,
   loopFrameVars,
+  chainUsesFrames,
+  upstreamLoopSweep,
   type LiteGraphLike,
   type LiteNodeLike,
 } from "../extension/graph";
@@ -197,6 +199,13 @@ interface UpstreamSnapshot {
   /** What the Loop writes on the frame shown (`$iteration` …), which the
    *  preview run starts from. Null without a Loop. */
   start: { vars: Record<string, string>; internal: string[] } | null;
+  /** Frames 0..frame-1, sent when the chain keeps a variable across frames
+   *  or reads `$name.prev`, so the preview replays them as the run does;
+   *  `chain` only on a frame whose rows differ from the frame shown.
+   *  Null otherwise (and with no Loop). */
+  history: PreviewFrame[] | null;
+  /** The upstream Loop's sweep block while its sweep runs, else null. */
+  sweep: Record<string, unknown> | null;
   /** Sync fallback: client-side option-[0] resolution. Shown until
    *  the API resolves OR when the API is unreachable. */
   fallbackResolved: Record<string, ResolvedValue>;
@@ -225,6 +234,17 @@ interface UpstreamSnapshot {
    *  names only some frames set. Null when no Loop drives this node. */
   loop: { frame: number; count: number; partial: Record<string, number[]> } | null;
 }
+
+/** One earlier loop frame of a preview replay (`/wp/api/preview/resolve`
+ *  `history`). */
+interface PreviewFrame {
+  seeds: (number | null)[];
+  start: { vars: Record<string, string>; internal: string[] } | null;
+  chain?: unknown[][];
+}
+
+/** Most earlier frames a preview replays (the server's `MAX_HISTORY`). */
+const MAX_PREVIEW_HISTORY = 64;
 
 function snapshotEqual(a: UpstreamSnapshot, b: UpstreamSnapshot): boolean {
   if (a === b) return true;
@@ -519,6 +539,29 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
           const holds: (number | null)[] = [];
           const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, frame });
           const start = frame == null ? null : loopFrameVars(g, node, frame);
+          const template = shownText(frameState, "template", templateOf(node));
+          const negativeTemplate = shownText(frameState, "negative", negativeTemplateOf(node));
+          // Keep across frames / `$name.prev`: a later frame starts from what
+          // the earlier ones kept, so replay them (each on its own seeds,
+          // `$iteration` and, when they differ, its own rows).
+          let history: PreviewFrame[] | null = null;
+          let historyKey = "";
+          if (frame != null && frame <= MAX_PREVIEW_HISTORY && chainUsesFrames(chain, [template, negativeTemplate])) {
+            const here = hashChain(chain, node);
+            history = [];
+            for (let f = 0; f < frame; f++) {
+              const fs: (number | null)[] = [];
+              const fh: (number | null)[] = [];
+              const own = collectUpstreamChain(g, node, { modelSteps: true, seeds: fs, holds: fh, frame: f });
+              history.push({
+                seeds: fs,
+                start: loopFrameVars(g, node, f),
+                ...(hashChain(own, node) === here ? {} : { chain: own }),
+              });
+              historyKey += `${fs.join(",")}|${hashChain(own, node)};`;
+            }
+          }
+          const sweep = frame == null ? null : upstreamLoopSweep(g, node);
           // `collectUpstreamResolved` now returns the full ctx,
           // including user-flagged internal vars (engine commit a345bd4
           // propagates them across socket boundaries; only the prompt
@@ -550,11 +593,13 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             }
           }
           return {
-            chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}`,
+            chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}:${history ? historyKey : "-"}:${JSON.stringify(sweep)}`,
             chain,
             seeds,
             holds,
             start,
+            history,
+            sweep,
             fallbackResolved,
             varAxes,
             varBools: readToggleBools(rawResolved),
@@ -562,8 +607,8 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             injectorKeys: collectUpstreamInjectorBindings(g, node),
             injectorNegatives: collectUpstreamInjectorNegatives(g, node),
             // The texts the shown frame uses (its own, else the node's).
-            template: shownText(frameState, "template", templateOf(node)),
-            negativeTemplate: shownText(frameState, "negative", negativeTemplateOf(node)),
+            template,
+            negativeTemplate,
             loop: frames && frame != null
               ? { frame, count: frames.count, partial: frames.partial }
               : null,
@@ -590,6 +635,9 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
       const apiAxes = ref<Record<string, RolledAxes> | null>(null);
       // Each variable's negatives from the same preview run (send-to-negative).
       const apiNegatives = ref<NegativesTable | null>(null);
+      // `$name.prev` from the same run: last frame's variables, when the
+      // preview replayed the earlier frames ({} on frame 1); null otherwise.
+      const apiPrev = ref<Record<string, ResolvedValue> | null>(null);
       const apiKey = ref<string>("");
       // Inflight de-dup so a slow fetch from the previous chain doesn't
       // overwrite a fast fetch from the current one.
@@ -616,6 +664,10 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
               frame: snapshot.value.loop.frame,
               holds: snapshot.value.holds,
               start: snapshot.value.start,
+              ...(snapshot.value.history
+                ? { history: snapshot.value.history.map((h) => (h.chain ? { ...h, chain: relevantChain(h.chain) } : h)) }
+                : {}),
+              ...(snapshot.value.sweep ? { sweep: snapshot.value.sweep } : {}),
             } : {}),
           }),
         })
@@ -624,6 +676,7 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             resolved?: Record<string, ResolvedValue>;
             axes?: Record<string, RolledAxes>;
             negatives?: NegativesTable;
+            prev?: Record<string, ResolvedValue>;
           } | null) => {
             // Stale-response guard: if another fetch started after us,
             // drop ours so we don't clobber the newer state.
@@ -648,6 +701,13 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
               if (JSON.stringify(apiNegatives.value) !== JSON.stringify(negs)) {
                 apiNegatives.value = negs;
               }
+              const snap = snapshot.value;
+              const prev = typeof body.prev === "object" && body.prev !== null
+                ? body.prev
+                : snap.loop && snap.loop.frame === 0 && chainUsesFrames(snap.chain, [snap.template, snap.negativeTemplate])
+                  ? {}
+                  : null;
+              if (JSON.stringify(apiPrev.value) !== JSON.stringify(prev)) apiPrev.value = prev;
               apiKey.value = key;
             }
           })
@@ -794,6 +854,7 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             varBools: snapshot.value.varBools,
             varNums: snapshot.value.varNums,
             rolledAxes: api ? (apiAxes.value ?? undefined) : undefined,
+            prevMap: api ? (apiPrev.value ?? undefined) : undefined,
             kindByVar,
             loopFrames: loop ?? undefined,
             onPickFrame: (k: number) => frameState.view.pick(k),
