@@ -16,7 +16,7 @@ import {
   internalVarNames,
   readSliderNums,
   readToggleBools,
-  resolveUpstreamLoopSeed,
+  loopFrameVars,
   type LiteGraphLike,
   type LiteNodeLike,
 } from "../extension/graph";
@@ -25,7 +25,6 @@ import { pushToast } from "../components/shared/toast-store";
 import { templateInsertAtCaret } from "../extension/_stashes";
 import type { NegativesTable } from "../extension/negatives";
 import { withSlot } from "../extension/assembler-vars";
-import { applySeedLocks, deriveLoopSeeds } from "../components/shared/seed-derive";
 import { currentFrame } from "../components/context-loop/frame-cursor";
 
 const PREVIEW_SEED = 42;
@@ -189,8 +188,14 @@ interface UpstreamSnapshot {
    *  the fetch trigger and the fetch body share a single source of
    *  truth; the snapshot recomputes whenever the host graph changes. */
   chain: unknown[][];
-  /** One seed per chain step (null = the preview's own), see `previewSeeds`. */
+  /** One seed per chain step (null = the preview's own): the seed the run
+   *  gives it on the frame shown (`contextRunSeeds`). */
   seeds: (number | null)[];
+  /** Each step's frame-0 seed, what its held rows roll on (null: none). */
+  holds: (number | null)[];
+  /** What the Loop writes on the frame shown (`$iteration` …), which the
+   *  preview run starts from. Null without a Loop. */
+  start: { vars: Record<string, string>; internal: string[] } | null;
   /** Sync fallback: client-side option-[0] resolution. Shown until
    *  the API resolves OR when the API is unreachable. */
   fallbackResolved: Record<string, ResolvedValue>;
@@ -418,26 +423,6 @@ function fnv(s: string): string {
   return `${s.length}-${h.toString(16)}`;
 }
 
-/** The seed each chain step rolls at run time, so the preview shows what
- *  Run will print and changes with the Context's seed: its own `seed`
- *  widget, or frame 0 of a Context Loop upstream that overrides seeds.
- *  Null steps (model / toggles, or an unreadable seed) use PREVIEW_SEED. */
-function previewSeeds(
-  g: LiteGraphLike,
-  node: LiteNodeLike,
-  widgetSeeds: (number | null)[],
-  frame = 0,
-): (number | null)[] {
-  const loop = resolveUpstreamLoopSeed(g, node);
-  if (!loop?.overrideSeed) return widgetSeeds;
-  const seeds = applySeedLocks(
-    deriveLoopSeeds(loop.baseSeed, loop.count, loop.strategy),
-    loop.seedLocks,
-  );
-  const pick = seeds[Math.min(frame, seeds.length - 1)];
-  return widgetSeeds.map((s) => (s === null ? null : (pick ?? s)));
-}
-
 /** The loop frame (0-based) the preview shows: its own pick, else the
  *  Loop's Edit frame, else frame 1, inside the loop; null with no loop. */
 export function previewFrameOf(own: number | null, edit: number | null, count: number | null): number | null {
@@ -517,9 +502,13 @@ export function mountHelper(node: AssemblerNode) {
           // preview's own arrows pick another, which never moves the Loop.
           const frames = collectLoopFrames(g, node);
           const frame = previewFrameOf(previewFrame.value, currentFrame.value, frames?.count ?? null);
+          // Each step rolls on the seed the run gives it on this frame (its
+          // "Seed from" source shifted per frame), held rows on frame 0's,
+          // and the run starts from the Loop's `$iteration` for the frame.
           const seeds: (number | null)[] = [];
-          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, frame });
-          const stepSeeds = previewSeeds(g, node, seeds, frame ?? 0);
+          const holds: (number | null)[] = [];
+          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, frame });
+          const start = frame == null ? null : loopFrameVars(g, node, frame);
           // `collectUpstreamResolved` now returns the full ctx,
           // including user-flagged internal vars (engine commit a345bd4
           // propagates them across socket boundaries; only the prompt
@@ -551,9 +540,11 @@ export function mountHelper(node: AssemblerNode) {
             }
           }
           return {
-            chainKey: `${hashChain(chain, node)}:${stepSeeds.join(",")}`,
+            chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}`,
             chain,
-            seeds: stepSeeds,
+            seeds,
+            holds,
+            start,
             fallbackResolved,
             varAxes,
             varBools: readToggleBools(rawResolved),
@@ -606,7 +597,16 @@ export function mountHelper(node: AssemblerNode) {
         fetch("/wp/api/preview/resolve", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chain, seed: PREVIEW_SEED, seeds: snapshot.value.seeds }),
+          body: JSON.stringify({
+            chain,
+            seed: PREVIEW_SEED,
+            seeds: snapshot.value.seeds,
+            ...(snapshot.value.loop ? {
+              frame: snapshot.value.loop.frame,
+              holds: snapshot.value.holds,
+              start: snapshot.value.start,
+            } : {}),
+          }),
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((body: {
