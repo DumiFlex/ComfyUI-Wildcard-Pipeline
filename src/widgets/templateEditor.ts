@@ -52,14 +52,21 @@ import {
 } from "../extension/subgraph-promote";
 import { frameSentence } from "../components/assembler/loop-frames";
 import { inputLinkId } from "../extension/slot-links";
+import { assemblerFrameState, editShownText, revertShownText, shownText } from "./assembler-frame-state";
+import { assemblerFrameMarks, ownTextsAt, type FrameTextKey } from "../extension/assembler-frames";
 
 type EditorNode = LiteNodeLike & MountTargetNode;
 
 const RichTextInput = defineAsyncComponent(() => import("../manager/components/RichTextInput.vue"));
 const NegativeTemplateBox = defineAsyncComponent(() => import("../components/assembler/NegativeTemplateBox.vue"));
 const EmptyState = defineAsyncComponent(() => import("@/kit/EmptyState.vue"));
+const AssemblerFrameBar = defineAsyncComponent(() => import("../components/assembler/AssemblerFrameBar.vue"));
 
 const PLACEHOLDER = "A $style portrait of $subject";
+
+/** The frame bar above the prompt editor; the editor keeps the rest. */
+const FRAMED_STYLE = { display: "flex", flexDirection: "column", gap: "6px", height: "100%", minHeight: "0" } as const;
+const FRAMED_EDITOR_STYLE = { flex: "1 1 auto", minHeight: "0", display: "flex", flexDirection: "column" } as const;
 
 /** The Assembler input that holds the negative template. */
 export const NEGATIVE_TEMPLATE_INPUT = "negative_template";
@@ -176,6 +183,19 @@ function buildEditor(
   };
   // Set once the stored value is known (below), before the first render.
   const collapsed = ref(false);
+  // Inside a Context Loop the editors show and edit the frame the node shows
+  // (`assembler-frame-state.ts`); a subgraph node's copy edits Base only.
+  const frames = promoted ? null : assemblerFrameState(inner);
+  const textKey: FrameTextKey = variant.negative ? "negative" : "template";
+  /** What the editor shows: the shown frame's own text, else the node's. */
+  const shown = (): string => (frames ? shownText(frames, textKey, model.value) : model.value);
+  /** An edit: into the shown frame, or (on Base) the node's own text. */
+  function write(v: string): void {
+    if (frames && editShownText(frames, textKey, v, model.value)) return;
+    model.value = v;
+    editorHost.setValue(v);
+    promoted?.set(v);
+  }
 
   const wrapper: Component = {
     setup() {
@@ -263,24 +283,20 @@ function buildEditor(
       if (variant.negative) {
         return () =>
           h(NegativeTemplateBox, {
-            modelValue: model.value,
+            modelValue: shown(),
             collapsed: collapsed.value,
             linked: linkDriven.value,
             varSuggestions: suggestions.value,
             varProducers: varProducers.value,
             frameNotes: frameNotes.value,
-            "onUpdate:modelValue": (v: string) => {
-              model.value = v;
-              editorHost.setValue(v);
-              promoted?.set(v);
-            },
+            "onUpdate:modelValue": (v: string) => write(v),
             onToggle: () => toggleCollapsed(),
           });
       }
 
       // Linked: the wired text wins at run time, so show where it comes from
       // instead of a greyed copy of text that no longer counts.
-      return () => linkDriven.value
+      const editor = () => linkDriven.value
         ? h(EmptyState, {
           icon: "link",
           headline: `From the ${inputName} input`,
@@ -290,7 +306,7 @@ function buildEditor(
         })
         : h(RichTextInput, {
           ref: editorRef,
-          modelValue: model.value,
+          modelValue: shown(),
           // The engine resolves `$var` reads here and nothing else: no
           // `@{uuid}` refs (the assembler has no catalog to resolve them
           // against) and no wildcard syntax. Booru tag suggestions ride
@@ -308,12 +324,25 @@ function buildEditor(
           // cannot know", which is the SPA's situation.
           graphAware: true,
           ariaLabel: variant.ariaLabel,
-          "onUpdate:modelValue": (v: string) => {
-            model.value = v;
-            editorHost.setValue(v);
-            promoted?.set(v);
-          },
+          "onUpdate:modelValue": (v: string) => write(v),
         });
+      // Inside a Loop of more than one frame, the frame bar sits on top: it
+      // picks the frame the editors and the preview show.
+      return () => {
+        const st = frames;
+        if (!st || st.count.value <= 1) return editor();
+        return h("div", { class: "wp-asm-framed", style: FRAMED_STYLE }, [
+          h(AssemblerFrameBar, {
+            count: st.count.value,
+            frame: st.shown.value,
+            marks: assemblerFrameMarks(st.frames.value, st.count.value),
+            own: ownTextsAt(st.frames.value, st.shown.value),
+            onSelect: (k: number | null) => st.view.pick(k),
+            onRevert: (key: FrameTextKey) => revertShownText(st, key),
+          }),
+          h("div", { class: "wp-asm-framed__editor", style: FRAMED_EDITOR_STYLE }, [editor()]),
+        ]);
+      };
     },
   };
 

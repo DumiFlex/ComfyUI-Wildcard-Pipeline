@@ -800,8 +800,6 @@ def _defaults_named(
         for o in spec.outputs
         if not _PINNED_OUT.match(o.name)
     ]
-    if node_type == "WP_PromptAssembler":
-        values["assembler-helper"] = ""  # the frontend's helper widget saves a slot too
     return inputs, outputs, values
 
 

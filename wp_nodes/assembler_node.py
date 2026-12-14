@@ -2,10 +2,11 @@
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine import negatives
+from engine import assembler_frames, negatives
 from engine.context import strip_internals, with_resolver_tables
+from engine.sliders import loop_index
 from engine.template import resolve_variables, resolve_variables_raw
-from wp_nodes.types import PipelineContext
+from wp_nodes.types import AssemblerFramesInput, PipelineContext
 
 
 class WPPromptAssembler(io.ComfyNode):
@@ -78,6 +79,13 @@ class WPPromptAssembler(io.ComfyNode):
                     # Same editor and same STRING socket as `template`.
                     extra_dict={"widgetType": "WP_TEMPLATE_EDITOR"},
                 ),
+                # Inside a Context Loop: each frame's own template / negative
+                # (engine/assembler_frames.py). The canvas draws it as the
+                # preview, which was the node's third stored value before, so
+                # a workflow saved earlier loads its empty value here.
+                AssemblerFramesInput.Input(
+                    "wp_frames", socketless=True, default="", optional=True,
+                ),
             ],
             # `prompt` stays at index 0 so existing links keep their slot.
             outputs=[
@@ -89,7 +97,7 @@ class WPPromptAssembler(io.ComfyNode):
         )
 
     @classmethod
-    def execute(cls, context, template, negative_template=negatives.NEGATIVES_SLOT):
+    def execute(cls, context, template, negative_template=negatives.NEGATIVES_SLOT, wp_frames=""):
         # Build the render context from the socket payload. `context.context`
         # holds user-named vars including those flagged internal (the
         # PIPELINE_CONTEXT socket now propagates internal vars across
@@ -101,6 +109,13 @@ class WPPromptAssembler(io.ComfyNode):
         # drops both engine `__` keys AND user-flagged internal vars
         # before resolution — net effect: `$var` for an internal var
         # never substitutes in the rendered prompt.
+        # A Context Loop frame with a template / negative of its own uses it.
+        # Outside a Loop (no frame index) the node's own texts stand.
+        internals = context.internals if isinstance(context.internals, dict) else {}
+        frame = loop_index(internals) if "__wp_loop_index__" in internals else None
+        template, negative_template = assembler_frames.at_frame(
+            template, negative_template, wp_frames, frame,
+        )
         render_ctx = dict(context.context)
         # The accessor tables (`__wp_axes__`, `__wp_picks__`) AND the
         # internal-flag map ride on `context.internals`, NOT `context.context`:
