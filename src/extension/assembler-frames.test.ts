@@ -3,6 +3,9 @@ import { nextTick } from "vue";
 import {
   assemblerFrameMarks,
   frameTextAt,
+  frameTextsJoined,
+  framesOverWire,
+  withFrameTexts,
   ownTextsAt,
   parseAssemblerFrames,
   serializeAssemblerFrames,
@@ -11,6 +14,24 @@ import {
 } from "./assembler-frames";
 import { assemblerFrameState, editShownText, revertShownText, shownText } from "../widgets/assembler-frame-state";
 import { setFrame } from "../components/context-loop/frame-cursor";
+
+describe("assembler frame texts for checks", () => {
+  const raw = JSON.stringify({ "3": { template: "c" }, "1": { template: "a", negative: "n" }, "9": { negative: "" } });
+  it("joins every frame's own text in frame order", () => {
+    expect(frameTextsJoined(raw, "template")).toBe("a\nc");
+    expect(frameTextsJoined(raw, "negative")).toBe("n");
+    expect(frameTextsJoined("", "template")).toBe("");
+    expect(withFrameTexts("base", raw, "template")).toBe("base\na\nc");
+    expect(withFrameTexts("", raw, "negative")).toBe("n");
+    expect(withFrameTexts("base", "", "template")).toBe("base");
+  });
+  it("lists the frames under the count whose own text beats a wire", () => {
+    const f = parseAssemblerFrames(raw);
+    expect(framesOverWire(f, 4, "template")).toEqual([1, 3]);
+    expect(framesOverWire(f, 2, "template")).toEqual([1]);
+    expect(framesOverWire(f, 12, "negative")).toEqual([1, 9]);
+  });
+});
 
 describe("assembler frames", () => {
   it("parses only frame keys with text, and stores sorted JSON or nothing", () => {

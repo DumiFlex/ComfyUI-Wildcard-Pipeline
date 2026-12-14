@@ -29,6 +29,9 @@ import { applySeedLocks, deriveLoopSeeds, effectiveChainSeed, maskSeed, type See
 import { SEED_FROM_LOOP, SEED_FROM_OWN, nameKey, parseSeedsConfig, rowSeed, seedFromRow, seedRows } from "./seeds";
 import { effectiveEnabled, withFrameInstance } from "../components/context/frame-overrides";
 import { inputLinkId, outputLinkIds } from "./slot-links";
+import { frameTextsJoined } from "./assembler-frames";
+// Re-exported for `main.ts`, which reads graph helpers off the lazy module.
+export { withFrameTexts } from "./assembler-frames";
 
 // ── Subgraph boundary primer ────────────────────────────────────────────
 // ComfyUI subgraphs are nested LGraph instances attached to a parent node
@@ -3105,7 +3108,14 @@ export function collectCanvasLibraryUse(rootGraph: LiteGraphLike): CanvasLibrary
       for (const b of v.bundles ?? []) if (typeof b.library_id === "string") ids.add(b.library_id);
       for (const match of raw.matchAll(LIBRARY_REF_RE)) ids.add(match[1]);
     } else if (n.type === "WP_PromptAssembler") {
-      const text = `${widgetValue(n, "template")} ${widgetValue(n, "negative_template")}`;
+      // Each Loop frame's own prompt / negative runs too (`wp_frames`).
+      const frames = widgetValue(n, "wp_frames");
+      const text = [
+        widgetValue(n, "template"),
+        widgetValue(n, "negative_template"),
+        frameTextsJoined(frames, "template"),
+        frameTextsJoined(frames, "negative"),
+      ].join(" ");
       for (const match of text.matchAll(VAR_READ_RE)) reads.add(match[1]);
       for (const match of text.matchAll(LIBRARY_REF_RE)) ids.add(match[1]);
     }

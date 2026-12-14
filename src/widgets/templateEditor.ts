@@ -53,7 +53,8 @@ import {
 import { frameSentence } from "../components/assembler/loop-frames";
 import { inputLinkId } from "../extension/slot-links";
 import { assemblerFrameState, editShownText, revertShownText, shownText } from "./assembler-frame-state";
-import { assemblerFrameMarks, ownTextsAt, type FrameTextKey } from "../extension/assembler-frames";
+import { assemblerFrameMarks, framesOverWire, ownTextsAt, type FrameTextKey } from "../extension/assembler-frames";
+import { frameList } from "../extension/frame-values";
 
 type EditorNode = LiteNodeLike & MountTargetNode;
 
@@ -287,12 +288,28 @@ function buildEditor(
           : varNames.value,
       );
 
+      // A frame's own text beats the wire on that frame (engine
+      // `assembler_frames.at_frame`): show that frame's editor, and name
+      // the frames that do so on the "from the input" note.
+      const wireWins = (): boolean => {
+        if (!linkDriven.value) return false;
+        if (!frames || frames.shown.value === null) return true;
+        return !ownTextsAt(frames.frames.value, frames.shown.value).includes(textKey);
+      };
+      const overWire = (): string => {
+        if (!frames || frames.count.value <= 1) return "";
+        const on = framesOverWire(frames.frames.value, frames.count.value, textKey);
+        if (!on.length) return "";
+        return ` Frame${on.length === 1 ? "" : "s"} ${frameList(on)} use${on.length === 1 ? "s" : ""} ${on.length === 1 ? "its" : "their"} own text instead.`;
+      };
+
       if (variant.negative) {
         return () =>
           h(NegativeTemplateBox, {
             modelValue: shown(),
             collapsed: collapsed.value,
-            linked: linkDriven.value,
+            linked: wireWins(),
+            overWire: overWire(),
             varSuggestions: suggestions.value,
             varProducers: varProducers.value,
             frameNotes: frameNotes.value,
@@ -303,11 +320,11 @@ function buildEditor(
 
       // Linked: the wired text wins at run time, so show where it comes from
       // instead of a greyed copy of text that no longer counts.
-      const editor = () => linkDriven.value
+      const editor = () => wireWins()
         ? h(EmptyState, {
           icon: "link",
           headline: `From the ${inputName} input`,
-          body: "The wired text is the template; its $variables still fill in. Disconnect it to type here.",
+          body: `The wired text is the template; its $variables still fill in. Disconnect it to type here.${overWire()}`,
           size: "inline",
           "data-test": "template-linked",
         })
