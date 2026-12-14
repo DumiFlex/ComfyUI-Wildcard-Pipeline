@@ -19,8 +19,9 @@ describe("frameless-node.css", () => {
     expect(r).toContain("box-shadow: none !important");
   });
 
-  it("clears the 1.58 card: drop-shadow filter, node body background and padding, badge row", () => {
-    expect(rule(".lg-node:has(.wp-frameless) { filter")).toContain("filter: none !important");
+  it("clears the 1.58 card: node body background and padding, badge row", () => {
+    // The drop-shadow filter stays, so the shadow follows the panel.
+    expect(css).not.toMatch(/filter:\s*none/);
     const body = rule('.lg-node:has(.wp-frameless) [data-testid^="node-body-"] {');
     expect(body).toContain("background: transparent !important");
     expect(body).toContain("padding: 0 !important");

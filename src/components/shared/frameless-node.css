@@ -48,7 +48,8 @@
   /* Frontend 1.58+: the card's shadow is a `drop-shadow` filter, the body
      (`node-body-<id>`) carries the background and its own padding, and the
      source badge row is its `mt-auto` child. */
-  .lg-node:has(.wp-frameless) { filter: none !important; }
+  /* The card's drop-shadow filter stays: with every card layer clear, it
+     follows the panel's own outline, so the panel gets the node shadow. */
   .lg-node:has(.wp-frameless) [data-testid^="node-body-"] {
     background: transparent !important;
     padding: 0 !important;
