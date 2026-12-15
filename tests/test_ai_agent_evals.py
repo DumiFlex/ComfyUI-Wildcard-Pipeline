@@ -63,3 +63,10 @@ def test_log_stats_reads_dsh_events(tmp_path):
     ]
     (tmp_path / "run.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
     assert ev._log_stats(tmp_path) == {"tool_calls": 2, "tool_errors": 1, "own_tool_calls": 1}
+
+
+def test_varies_wants_a_change_across_frames():
+    same = [[{"positive": "castle", "negative": ""}, {"positive": "castle", "negative": ""}]]
+    moved = [[{"positive": "castle", "negative": ""}, {"positive": "forest", "negative": ""}]]
+    assert ev._checks({"varies": r"castle|forest"}, same)
+    assert ev._checks({"varies": r"castle|forest"}, moved) == []

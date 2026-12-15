@@ -147,6 +147,45 @@ TASKS: list[dict[str, Any]] = [
                "first Assembler print? Then rename that Assembler's title to 'Main prompt'. "
                "Change nothing else.",
      "expect": {"title": "Main prompt", "same_runs": True}},
+    # Whole pipelines from nothing: several node kinds wired together in one ask.
+    {"id": "T13", "start": "empty", "title": "A whole pipeline from nothing",
+     "prompt": "Build a complete workflow from this empty canvas: WP Model Info, then a WP "
+               "Context Loop of 3 frames, a WP Toggles node with a switch named rain, WP "
+               "Context nodes and a WP Prompt Assembler. The prompt is '<quality words>, "
+               "<hair colour> hair knight, <armour>, <place>, <weather>': Pony models get "
+               "'score_9, score_8_up' and every other model 'masterpiece, best quality'; the "
+               "knight (hair colour and armour wildcards) stays the same in all 3 frames; the "
+               "place (castle, forest, harbour, desert) changes every frame; the weather says "
+               "'heavy rain' when rain is on and 'clear sky' when it is off. The negative "
+               "prompt always has 'bad anatomy, blurry'.",
+     "expect": {"nodes": ["WP_ModelInfo", "WP_ContextLoop", "WP_Toggles", "WP_Context",
+                          "WP_PromptAssembler"],
+                "frames": 3, "every": [r"\bknight\b", r"heavy rain|clear sky"],
+                "never": [["heavy rain", "clear sky"]],
+                "held": r"[^,]*hair knight, [^,]*",
+                "varies": r"\b(castle|forest|harbou?r|desert)\b",
+                "negative_has": [r"bad anatomy"],
+                "cases": [{"model": {"family": "SDXL", "variant": "pony"},
+                           "every": [r"score_9"]},
+                          {"model": {"family": "SDXL", "variant": "illustrious"},
+                           "every": [r"masterpiece, best quality"]}]}},
+    {"id": "T14", "start": "empty", "title": "Plain words, no node names",
+     "prompt": "I want four pictures of the same red-haired explorer in four different "
+               "jungle spots, like a little comic strip, and a switch I can flip to make it "
+               "night time ('at night' in the prompt) or day ('daytime'). Set it up for me.",
+     "expect": {"nodes": ["WP_ContextLoop", "WP_Toggles", "WP_PromptAssembler"],
+                "frames": 4, "every": [r"\bred\b", r"explorer", r"at night|daytime"],
+                "never": [["at night", "daytime"]], "varies": r".+"}},
+    {"id": "T15", "start": "empty", "title": "A typed subject and a mood slider",
+     "prompt": "Build a workflow where I type the subject myself in a WP Context Injector "
+               "(start it as 'a red fox'), a WP Slider for $calm from 0 to 10 in whole "
+               "steps decides the mood (0-3 'stormy', 4-7 'misty', 8-10 'serene'), and a WP "
+               "Prompt Assembler prints '<subject>, <mood> landscape, <art style>' with an "
+               "art style wildcard (oil painting, watercolour, ink sketch).",
+     "expect": {"nodes": ["WP_ContextInjector", "WP_Slider", "WP_PromptAssembler"],
+                "every": [r"a red fox", r"\b(stormy|misty|serene) landscape\b",
+                          r"oil painting|watercolou?r|ink sketch"],
+                "never": [["stormy", "serene"], ["stormy", "misty"], ["misty", "serene"]]}},
 ]
 
 
@@ -283,6 +322,12 @@ def _checks(expect: dict[str, Any], runs: list[list[dict[str, str]]]) -> list[st
             if len(parts) > 1:
                 fails.append(f"held part changes across frames: {sorted(map(str, parts))[:3]}")
                 break
+    if expect.get("varies"):
+        # Some run's frames must differ in this part (a pick that changes per frame).
+        if not any(len({(m.group(0).lower() if (m := re.search(expect["varies"],
+                                                                 f["positive"], re.I))
+                         else None) for f in fr}) > 1 for fr in runs if len(fr) > 1):
+            fails.append(f"/{expect['varies']}/ is the same in every frame")
     if expect.get("rising"):
         for fr in runs:
             nums = [int(m.group(1)) for f in fr
