@@ -2164,6 +2164,8 @@ export interface AiPackPlan {
   summary: string;
   /** How the pack fits together: what decides what, and why each rule is there. */
   design?: string;
+  /** The user's request, kept on the plan so every item call reads it. */
+  request?: string;
   rating: "safe" | "nsfw";
   /** How every option is written: Danbooru-style tags or natural phrases. */
   style: "tags" | "sentences";
