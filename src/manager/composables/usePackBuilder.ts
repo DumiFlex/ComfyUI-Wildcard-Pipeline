@@ -301,6 +301,9 @@ let controller: AbortController | null = null;
 let itemCtl: { ctl: AbortController; why: "" | "skip" | "timeout" } | null = null;
 /** The plan the next request sends as `previous`. */
 let sendPrevious: AiPackPlan | undefined;
+/** "Fix in the plan": the findings the next update sends, so the planner
+ *  answers with edits to the plan instead of a new plan. */
+let sendFix: string[] | undefined;
 let recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** What the model is doing on the running Plan / Refine / change request,
@@ -354,6 +357,7 @@ const convo = useAiConversation<AiPackPlanResult, null>({
       ...(target.value ? { bundle_id: target.value.id } : {}),
       // The checklist goes along only when the user changed it.
       ...(followUp && sendPrevious && specChanged.value ? { spec: sendPrevious.spec ?? [] } : {}),
+      ...(followUp && sendFix?.length ? { fix: sendFix } : {}),
     }, signal, startActivity());
   },
   note: (res) => {
@@ -1626,7 +1630,12 @@ async function fixInPlan(findings: string[] = planFixes.value): Promise<boolean>
   convo.instruction.value = "The test run of the built pack found problems that come from the plan "
     + "(its rules, reads or slots). Change the plan to fix all of them and keep the rest:\n"
     + findings.map((f) => `- ${f}`).join("\n");
-  return await refinePlan();
+  sendFix = findings;
+  try {
+    return await refinePlan();
+  } finally {
+    sendFix = undefined;
+  }
 }
 
 /** What "Fix all with AI" rebuilds after a build: each item the check

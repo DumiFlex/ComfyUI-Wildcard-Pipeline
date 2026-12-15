@@ -2270,6 +2270,9 @@ export interface AiPackPlanRequest extends AiConversational {
   bundle_id?: string;
   /** The checklist as the user edited it (a follow-up sends it only then). */
   spec?: AiPackSpecLine[];
+  /** "Fix in the plan": the test run's plan-owned findings, fixed with edits
+   *  to the plan as it is. */
+  fix?: string[];
 }
 
 /** A change a finding can make to the plan without the model. */

@@ -114,12 +114,20 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         for a second opinion on the design.
       </p>
       <p>
+        Before you see a plan, the code checks it the same way, plus your checklist and any rule
+        that names a part the plan doesn't have. What fails goes back to the planner as edits to
+        make, up to two rounds, and the plan you get says "Fixed what the plan check found" under
+        How this plan was made. A round that changes nothing ends it.
+      </p>
+      <p>
         After the build, every problem says who can fix it. A problem with the item's own options
         (two items saying the same words, a missing tag) has <b>Fix with AI</b>, which rebuilds the
         item with the problem as a note. A problem that comes from the plan (a rule that leaves an
         item with nothing, a pick the prompt never reads, an item the code wrote from the plan) has
-        <b>Fix in the plan</b>: it goes back to the plan with the problem as the change and updates
-        it, and you build again from there. A rebuild of the item couldn't fix those. A problem the
+        <b>Fix in the plan</b>: it goes back to the planner with the problem, which answers with
+        edits to the plan as it is (take out or change a slot, add or remove a rule, change the
+        template) instead of writing a new plan, so the rest stays as it was; you build again from
+        there. A rebuild of the item couldn't fix those. A problem the
         builder itself made is marked <b>Builder's own</b> and has no fix button; it is in the AI
         debug log. Every problem also has <b>Explain</b> and <b>Dismiss</b>. The test run shows each
         variable's most common values, options that never came up, and a few sample prompts. A
