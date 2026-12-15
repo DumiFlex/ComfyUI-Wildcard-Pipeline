@@ -242,3 +242,43 @@ async def test_describe_shows_what_each_level_sends_and_hand_levels_stay_off_cla
     assert th.hand_rows(claude) == []
     got = await th.describe(claude)
     assert got["source"] != "hand" and got["fields"] == {} and got["hand"] is False
+
+
+async def test_a_local_server_that_lists_its_efforts_is_read_from_its_model_list(monkeypatch):
+    # Dumi's Basalt (Qwen 4 35B-A3B, 15/12/2026): `/v1/models` lists the
+    # efforts OpenRouter-style and `/props` has no Jinja template, only a
+    # note naming its own encoder, so the template read found nothing and
+    # the model looked like an on/off one.
+    asked: list[str] = []
+
+    async def fake(cfg, method, path, **_kw):
+        asked.append(path)
+        if path == "/models":
+            return {"data": [{"id": "Swift-Qwen4-35B-A3B NVFP4", "reasoning": {
+                "supported_efforts": ["max", "xhigh", "high", "medium", "low", "none"]}}]}
+        return {"chat_template": "qwen4 encoder (serve/models/qwen4_encoding.py)"}
+
+    monkeypatch.setattr(th.client, "_request", fake)
+    cfg = {"model": "Swift-Qwen4-35B-A3B NVFP4", "api": "openai", "provider": "llamacpp",
+           "base_url": "http://127.0.0.1:8080/v1", "local": True}
+    info = await th.choices(cfg, fresh=True)
+    assert info["kind"] == "levels" and info["via"] == "effort"
+    assert info["options"] == ["low", "medium", "high", "xhigh", "max"] and info["can_off"]
+    assert asked == ["/models"]
+    high = await th.fitted({**cfg, "thinking": "high"})
+    assert _ai_chat._thinking_fields(high) == {"reasoning_effort": "high"}
+    off = await th.fitted({**cfg, "thinking": "off"})
+    assert _ai_chat._thinking_fields(off) == {"reasoning_effort": "none"}
+    # A llama-server with no efforts in its list still reads its template.
+    asked.clear()
+
+    async def plain(cfg, method, path, **_kw):
+        asked.append(path)
+        if path == "/models":
+            return {"data": [{"id": "q", "owned_by": "llamacpp"}]}
+        return {"chat_template": "{% if enable_thinking is false %}x{% endif %}"}
+
+    monkeypatch.setattr(th.client, "_request", plain)
+    info = await th.choices({**cfg, "model": "q"}, fresh=True)
+    assert info["kind"] == "switch" and "via" not in info
+    assert asked == ["/models", "/props?model=q"]

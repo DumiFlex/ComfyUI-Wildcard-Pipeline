@@ -1274,6 +1274,9 @@ def _no_thinking(cfg: dict[str, Any]) -> dict[str, Any]:
         # on/off reasoning option as its chat window's toggle (checked
         # against 0.4.26 with Qwen3.6-35B-A3B: no reasoning tokens).
         return {"reasoning_effort": "none"}
+    if cfg.get("thinking_via") == "effort":
+        # A local server that lists its efforts (Basalt) takes "none".
+        return {"reasoning_effort": "none"}
     return {"chat_template_kwargs": {"enable_thinking": False}}
 
 
@@ -1307,6 +1310,9 @@ def _thinking_fields(cfg: dict[str, Any]) -> dict[str, Any]:
             # to send when on is already the model's default.
             return {} if cfg.get("thinking_default") == "on" else {"reasoning_effort": "medium"}
         return {"reasoning_effort": level}
+    if cfg.get("thinking_via") == "effort":
+        # A local server that lists its efforts in `/v1/models` (Basalt).
+        return {"reasoning_effort": "medium" if level == "on" else level}
     # llama.cpp and vLLM hand these to the chat template: a template with
     # its own effort variable (Qwen 3.8) takes the level there.
     if level == "on" or cfg.get("thinking_kind") != "levels":
