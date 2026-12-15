@@ -198,3 +198,16 @@ def test_ghosts_are_skipped_when_the_prompt_never_keeps():
     # The bypassed frames never ran, so the count jumps straight on.
     assert [p.context["count"] for p in out] == ["1", "2"]
     assert GHOSTS_KEY not in out[1].internals
+
+
+def test_prompt_scan_remembers_the_prompt_not_its_id():
+    # A freed prompt's id can come back for the next prompt, so the scan
+    # keeps the prompt itself and answers only for that same object.
+    frames._PROMPT_SCAN = None
+    plain = {"1": {"inputs": {"template": "x"}}}
+    assert not frames.frames_wanted(plain)
+    assert frames._PROMPT_SCAN is not None and frames._PROMPT_SCAN[0] is plain
+    keeps = {"1": {"inputs": {"template": "a $x.prev"}}}
+    assert frames.frames_wanted(keeps)
+    assert frames.frames_wanted(keeps)
+    assert not frames.frames_wanted(plain)
