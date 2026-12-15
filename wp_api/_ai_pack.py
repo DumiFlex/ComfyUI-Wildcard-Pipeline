@@ -30,7 +30,9 @@ from engine.importer import commit_import
 from wp_api import (
     _ai_client,
     _ai_lang,
+    _ai_progress,
     _ai_search,
+    _ai_thinking,
     _ai_vocab,
 )
 from wp_api._ai_common import (
@@ -48,18 +50,18 @@ from wp_api._ai_context import (
     _vocab_kinds,
     _window,
 )
-from wp_api._helpers import db_session, json_error, json_ok
+from wp_api._helpers import in_db_thread, json_error, json_ok
 from wp_api._validators import validate_wildcard_name
 
 
-def _reusable(request: web.Request) -> list[dict[str, Any]]:
-    """Library rows a pack may reuse or point at: wildcards and fixed values."""
-    with db_session(request) as conn:
-        return [m for m in ModuleRepository(conn).list()
-                if m.get("type") in ai_pack.REUSABLE]
+async def _reusable(request: web.Request) -> list[dict[str, Any]]:
+    """Library rows a pack may reuse or point at: wildcards and fixed values.
+    Read in a worker thread."""
+    rows = await in_db_thread(request, lambda conn: ModuleRepository(conn).list())
+    return [m for m in rows if m.get("type") in ai_pack.REUSABLE]
 
 
-def _pack_base(request: web.Request, body: dict[str, Any],
+async def _pack_base(request: web.Request, body: dict[str, Any],
                library: list[dict[str, Any]]) -> dict[str, Any] | None | web.Response:
     """"Extend with AI": the bundle named by ``bundle_id``, read fresh on
     every request (None without one)."""
@@ -68,8 +70,7 @@ def _pack_base(request: web.Request, body: dict[str, Any],
         return None
     if not isinstance(bid, str) or not bid:
         return json_error("bundle_id must be a bundle id", status=400)
-    with db_session(request) as conn:
-        bundles = BundleRepository(conn).list()
+    bundles = await in_db_thread(request, lambda conn: BundleRepository(conn).list())
     bundle = next((b for b in bundles if b["id"] == bid), None)
     if bundle is None:
         return json_error("that bundle no longer exists", status=404)
@@ -82,6 +83,19 @@ def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
     raw = body.get("canvas")
     return raw if isinstance(raw, list) else None
 
+
+
+def _pack_thinking(cfg: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
+    """`cfg` with the pack's own Thinking setting (Pack settings ›
+    Thinking), read from the request's ``settings`` or its plan's; "chat"
+    keeps the one in Settings › AI assistant. Fitted to the model by
+    `complete_json` like the saved setting."""
+    raw = body.get("settings")
+    if not isinstance(raw, dict):
+        plan = body.get("plan")
+        raw = plan.get("settings") if isinstance(plan, dict) else None
+    level = ai_pack.parse_settings(raw)["thinking"]
+    return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 async def _check_request(cfg: dict[str, Any], body: dict[str, Any]) -> str:
     """The request the manager sends back with a plan, as the code checks
@@ -138,6 +152,7 @@ async def _repair_refs(cfg: dict[str, Any], plan: dict[str, Any], **kw: Any) -> 
     """One repair call for the relations a graph plan dropped, on an enum
     of what the graph declares; a failed call keeps the plan as it is."""
     g = {**plan["graph"], "bad_refs": plan["bad_refs"]}
+    _ai_progress.step("Fixing rules that name parts the plan doesn't have")
     try:
         fix = await _ai_client.complete_json(
             cfg, system=ai_pack.GRAPH_SYSTEM, user=ai_pack.refs_prompt(g),
@@ -160,6 +175,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_IMAGE_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     instruction = _instruction(body, "describe the pack first")
     if isinstance(instruction, web.Response):
         return instruction
@@ -175,13 +191,15 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     sample = _got if isinstance(_got := body.get("sample"), str) else ""
     settings = ai_pack.parse_settings(body.get("settings"))
     decisions = ai_pack.parse_decisions(body.get("decisions"))
-    with db_session(request) as conn:
+    def _load(conn: Any) -> tuple[list[dict[str, Any]], str]:
         modules = ModuleRepository(conn).list()
-        lib_note = ai_patterns.note(ai_patterns.summarize(
+        return modules, ai_patterns.note(ai_patterns.summarize(
             modules, BundleRepository(conn).list(), TemplateRepository(conn).list()),
             reuse=False)
+
+    modules, lib_note = await in_db_thread(request, _load)
     library = [m for m in modules if m.get("type") in ai_pack.REUSABLE]
-    base = _pack_base(request, body, library)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     previous = _got if isinstance(_got := body.get("previous"), dict) else None
@@ -236,6 +254,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         follow += "\n\n" + ai_pack.locks_note(previous)
     answer: Any = None
     plan: Any = None  # set by the loop, which returns when it can't
+    drafts_seen: list[dict[str, Any]] = []
     retry = ""
     # The user's own words. A decision's answer is not one of them: picked
     # from the planner's own choices, it reads "a woman", "Generic big city"
@@ -253,6 +272,10 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         return ai_lang.for_content(raw_asked, english, answer)
 
     for attempt in range(2):
+        _ai_progress.step(
+            ("Updating the plan" if turns else "Writing the plan") if not attempt
+            else "Asking again: the plan ran out of room" if retry == ai_pack.CUT_OFF_NOTE
+            else "Asking again: the first answer couldn't be used")
         try:
             answer = await _ask(
                 cfg, first=first, turns=turns, instruction=follow, extra=retry,
@@ -307,7 +330,8 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         # The images went once: the other drafts read what the first took
         # from them instead of reading the images again.
         seen = ai_pack.images_seen(plan) if images else ""
-        for t in temps:
+        for n, t in enumerate(temps):
+            _ai_progress.step(f"Another draft to compare ({n + 2} of {len(temps) + 1})")
             try:
                 a = await _ask(cfg, first=first, turns=turns, instruction=follow, extra=seen,
                                system=ai_pack.GRAPH_SYSTEM, schema=ai_pack.GRAPH_SCHEMA,
@@ -325,7 +349,10 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                 drafts.append((a, p))
             except (_ai_client.AIError, ai_pack.PlanError):
                 continue
+        _ai_progress.step("Picking the draft that fits your request best")
         best, scores = ai_pack.pick_draft([p for _, p in drafts], asked, library)
+        drafts_seen = [{"score": sc["score"], "reasons": sc["reasons"], "title": sc["title"],
+                        "kept": i == best} for i, sc in enumerate(scores)]
         answer, plan = drafts[best]
         line = ai_pack.draft_line(best, scores)
         if line:
@@ -339,12 +366,16 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     if isinstance(answer, dict):
         answer.pop(_ai_client.CUT_OFF, None)  # never replayed to the model
     thought = _ai_client.last_thinking()
+    _ai_progress.step("Checking the plan")
+    review = ai_pack.review_plan(plan, library, request=asked)
+    context = await _plan_context(cfg, first, turns, follow, answer, len(images), graph=graph)
+    trace = _ai_progress.trace()
+    if trace is not None and drafts_seen:
+        trace["drafts"] = drafts_seen
     return json_ok({"plan": plan, "model": cfg["model"], "answer": answer,
                     **({"thinking": thought} if thought else {}),
-                    "review": ai_pack.review_plan(plan, library, request=asked),
-                    "web": web_on,
-                    "context": await _plan_context(cfg, first, turns, follow, answer,
-                                                   len(images), graph=graph)})
+                    **({"trace": trace} if trace is not None else {}),
+                    "review": review, "web": web_on, "context": context})
 
 
 async def _plan_context(cfg: dict[str, Any], first: str, turns: list[dict[str, Any]],
@@ -427,6 +458,7 @@ async def post_pack_change(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
     instruction = _instruction(body, "say what to change")
     if isinstance(instruction, web.Response):
@@ -434,8 +466,8 @@ async def post_pack_change(request: web.Request) -> web.Response:
     refused = ai_adult.refused_request(instruction)
     if refused:
         return json_error(refused, status=400)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -446,6 +478,8 @@ async def post_pack_change(request: web.Request) -> web.Response:
     if key and key not in {i["key"] for i in plan["items"]}:
         return json_error("no such item in the plan", status=400)
     asked = _got if isinstance(_got := body.get("request"), str) else ""
+    name = next((i["name"] for i in plan["items"] if i["key"] == key), "")
+    _ai_progress.step(f"Rewriting {name}" if name else "Adding to the plan")
     try:
         if isinstance(plan.get("graph"), dict):
             # A graph plan: one part on its own schema, merged by the code.
@@ -473,8 +507,13 @@ async def post_pack_change(request: web.Request) -> web.Response:
     except ai_pack.PlanError as e:
         return json_error(f"the model's change couldn't be used ({e}). Try again.",
                           status=502)
-    return json_ok({"plan": new, "answer": answer, "model": cfg["model"],
-                    "review": ai_pack.review_plan(new, library, request=asked)})
+    _ai_progress.step("Checking the plan")
+    review = ai_pack.review_plan(new, library, request=asked)
+    thought = _ai_client.last_thinking()
+    trace = _ai_progress.trace()
+    return json_ok({"plan": new, "answer": answer, "model": cfg["model"], "review": review,
+                    **({"thinking": thought} if thought else {}),
+                    **({"trace": trace} if trace is not None else {})})
 
 
 async def post_pack_images(request: web.Request) -> web.Response:
@@ -488,14 +527,15 @@ async def post_pack_images(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
     images = await _request_images(cfg, body)
     if isinstance(images, web.Response):
         return images
     if not images:
         return json_error("no images were sent", status=400)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -535,9 +575,10 @@ async def post_pack_review(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     own_words = await _check_request(cfg, body)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -579,9 +620,10 @@ async def post_pack_item(request: web.Request) -> web.Response:
     body = await _body(request, limit=_MAX_PACK_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
+    cfg = _pack_thinking(cfg, body)
     await _check_request(cfg, body)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -687,8 +729,8 @@ async def post_pack_check(request: web.Request) -> web.Response:
     if isinstance(body, web.Response):
         return body
     await _check_request(cfg, body)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -721,8 +763,8 @@ async def post_pack_install(request: web.Request) -> web.Response:
     if isinstance(body, web.Response):
         return body
     await _check_request(cfg, body)
-    library = _reusable(request)
-    base = _pack_base(request, body, library)
+    library = await _reusable(request)
+    base = await _pack_base(request, body, library)
     if isinstance(base, web.Response):
         return base
     parsed = _pack_body(body, library, base)
@@ -737,7 +779,7 @@ async def post_pack_install(request: web.Request) -> web.Response:
             err = validate_wildcard_name(i["name"])
             if err is not None:
                 return json_error(f"{i['name']}: {err}", status=400)
-    with db_session(request) as conn:
+    def _install(conn: Any) -> tuple[dict[str, Any], dict[str, Any]]:
         def ids(table: str) -> set[str]:
             return {r[0] for r in conn.execute(f"SELECT id FROM {table};")}  # noqa: S608
         taken = ids("modules") | ids("bundles")
@@ -747,7 +789,10 @@ async def post_pack_install(request: web.Request) -> web.Response:
         else:
             ops = ai_pack.extend_ops(plan, built, base, taken=taken,
                                      template_ids=ids("templates"), bundle_ids=ids("bundles"))
-        result = commit_import(conn, {"adds": ops["adds"], "replaces": ops["replaces"]})
+        return ops, commit_import(conn, {"adds": ops["adds"], "replaces": ops["replaces"]})
+
+    # One undoable import of the whole pack: off the event loop.
+    ops, result = await in_db_thread(request, _install)
     if not result.get("ok"):
         return json_error(result.get("error", "install failed"), status=400)
     return json_ok({

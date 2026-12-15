@@ -93,6 +93,7 @@ function tokens(text: string, ref: Ref): Array<VNode | string> {
       case "ref": out.push(ref(t.raw, t.meta?.name)); break;
       case "dp-brace": out.push(h("span", { class: "wp-ai-syn__pick" }, t.raw)); break;
       case "dp-multi": out.push(h("span", { class: "wp-ai-syn__multi" }, t.raw)); break;
+      case "math": out.push(h("span", { class: "wp-ai-syn__math" }, t.raw)); break;
       case "escape": out.push(h("span", { class: "wp-ai-syn__esc" }, t.raw)); break;
       default: out.push(...nameRefs(t.raw, ref));
     }

@@ -15,6 +15,7 @@
 .wp-ai-syn__ref-text { color: var(--wp-accent-text); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.95em; }
 .wp-ai-syn__ref-filter { color: var(--wp-text-muted); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.9em; }
 .wp-ai-syn__pick { color: var(--wp-warn); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.95em; }
+.wp-ai-syn__math { color: var(--wp-teal); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.95em; }
 .wp-ai-syn__multi { color: var(--wp-rt-token-good); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.95em; }
 .wp-ai-syn__esc { color: var(--wp-text-muted); opacity: 0.75; }
 .wp-ai-syn__lora { color: var(--wp-var-6); font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 0.95em; }

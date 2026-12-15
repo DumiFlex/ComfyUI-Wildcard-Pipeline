@@ -96,7 +96,11 @@ import VarToken from "../../../components/docs/VarToken.vue";
         </p>
         <p>
           Skipped frames and seed locks move with their combination when you change the sweep, and
-          are dropped when that combination no longer runs.
+          are dropped when that combination no longer runs. So does everything the nodes after the
+          Loop keep per frame: a WP Context's frame values and switches, WP Toggles and WP Slider
+          frames, WP Seeds frame locks and a WP Prompt Assembler's frame prompts (wireless WP
+          Toggles included). A frame prompt written for "close-up, golden hour" stays on that
+          combination when you add a lighting option.
         </p>
       </DocDetails>
     </DocSection>
@@ -122,6 +126,10 @@ import VarToken from "../../../components/docs/VarToken.vue";
           <b>Hold across run</b> keeps it for one Generate. See <DocRef id="seeds-and-loops" />.</li>
         <li>Per-frame changes stay on the canvas: bundles don't save them and the Test Runner
           doesn't run them.</li>
+        <li>Each frame starts fresh. To carry a value from one frame into the next (a counter,
+          a story that builds up), tick <b>Keep across frames</b> on a derivation action, and
+          read the previous frame with <VarToken>$name.prev</VarToken>. See
+          <DocRef id="derivation" />.</li>
       </ul>
     </DocSection>
 

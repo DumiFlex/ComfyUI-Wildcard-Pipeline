@@ -14,6 +14,10 @@ CORPUS = json.loads(
 @pytest.mark.parametrize("case", CORPUS, ids=[c["name"] for c in CORPUS])
 def test_corpus(case):
     cfg = sliders.parse_config(json.dumps(case["config"]))
+    if "frame" in case:
+        cfg = sliders.at_frame(cfg, case["frame"])
+    if "dims" in case:
+        cfg = sliders.axes_and_phrase(cfg, case["dims"])
     assert sliders.resolve(cfg) == case["values"]
     assert sliders.nums(cfg) == case["nums"]
     assert sliders.own_negatives(cfg) == case.get("negatives", {})

@@ -1,0 +1,341 @@
+{
+ "_note": "Shared by engine/syntax/math_expr.py and src/extension/math-expr.ts. 'out' is the printed result; 'error' the MathError code.",
+ "cases": [
+  {
+   "expr": "512 * 1.5",
+   "out": "768"
+  },
+  {
+   "expr": "1 + 2 * 3",
+   "out": "7"
+  },
+  {
+   "expr": "(1 + 2) * 3",
+   "out": "9"
+  },
+  {
+   "expr": "10 / 4",
+   "out": "2.5"
+  },
+  {
+   "expr": "10 / 3",
+   "out": "3.333333"
+  },
+  {
+   "expr": "2 / 3",
+   "out": "0.666667"
+  },
+  {
+   "expr": "7 % 3",
+   "out": "1"
+  },
+  {
+   "expr": "-7 % 3",
+   "out": "-1"
+  },
+  {
+   "expr": "7 % -3",
+   "out": "1"
+  },
+  {
+   "expr": "7.5 % 2",
+   "out": "1.5"
+  },
+  {
+   "expr": "-2 ^ 2",
+   "out": "-4"
+  },
+  {
+   "expr": "(-2) ^ 2",
+   "out": "4"
+  },
+  {
+   "expr": "2 ^ 3 ^ 2",
+   "out": "512"
+  },
+  {
+   "expr": "2 ^ -1",
+   "out": "0.5"
+  },
+  {
+   "expr": "--3",
+   "out": "3"
+  },
+  {
+   "expr": "+4",
+   "out": "4"
+  },
+  {
+   "expr": "0.1 + 0.2",
+   "out": "0.3"
+  },
+  {
+   "expr": "1 - 0.9",
+   "out": "0.1"
+  },
+  {
+   "expr": "0.000001",
+   "out": "0.000001"
+  },
+  {
+   "expr": "0.0000004",
+   "out": "0"
+  },
+  {
+   "expr": "-0.0000004",
+   "out": "0"
+  },
+  {
+   "expr": "round(2.5)",
+   "out": "3"
+  },
+  {
+   "expr": "round(-2.5)",
+   "out": "-3"
+  },
+  {
+   "expr": "round(2.675, 2)",
+   "out": "2.68"
+  },
+  {
+   "expr": "round(1.005, 2)",
+   "out": "1.01"
+  },
+  {
+   "expr": "round(3.14159, 3)",
+   "out": "3.142"
+  },
+  {
+   "expr": "round(1234.5678, 0)",
+   "out": "1235"
+  },
+  {
+   "expr": "round(10, 10)",
+   "out": "10"
+  },
+  {
+   "expr": "floor(2.7)",
+   "out": "2"
+  },
+  {
+   "expr": "floor(-2.2)",
+   "out": "-3"
+  },
+  {
+   "expr": "ceil(2.2)",
+   "out": "3"
+  },
+  {
+   "expr": "ceil(-2.7)",
+   "out": "-2"
+  },
+  {
+   "expr": "abs(-4.5)",
+   "out": "4.5"
+  },
+  {
+   "expr": "min(3, 1, 2)",
+   "out": "1"
+  },
+  {
+   "expr": "max(3, 1, 2)",
+   "out": "3"
+  },
+  {
+   "expr": "min(7)",
+   "out": "7"
+  },
+  {
+   "expr": "clamp(12, 0, 10)",
+   "out": "10"
+  },
+  {
+   "expr": "clamp(-5, 0, 10)",
+   "out": "0"
+  },
+  {
+   "expr": "clamp(5, 10, 0)",
+   "out": "5"
+  },
+  {
+   "expr": "sqrt(16)",
+   "out": "4"
+  },
+  {
+   "expr": "sqrt(2)",
+   "out": "1.414214"
+  },
+  {
+   "expr": "pow(2, 10)",
+   "out": "1024"
+  },
+  {
+   "expr": "pi",
+   "out": "3.141593"
+  },
+  {
+   "expr": "round(pi * 2, 4)",
+   "out": "6.2832"
+  },
+  {
+   "expr": "e",
+   "out": "2.718282"
+  },
+  {
+   "expr": "3 > 2",
+   "out": "1"
+  },
+  {
+   "expr": "3 < 2",
+   "out": "0"
+  },
+  {
+   "expr": "2 <= 2",
+   "out": "1"
+  },
+  {
+   "expr": "2 >= 3",
+   "out": "0"
+  },
+  {
+   "expr": "2 == 2",
+   "out": "1"
+  },
+  {
+   "expr": "2 != 2",
+   "out": "0"
+  },
+  {
+   "expr": "3 > 2 ? 10 : 20",
+   "out": "10"
+  },
+  {
+   "expr": "0 ? 1 : 2",
+   "out": "2"
+  },
+  {
+   "expr": "1 ? 2 ? 3 : 4 : 5",
+   "out": "3"
+  },
+  {
+   "expr": "1e3 / 7",
+   "out": "142.857143"
+  },
+  {
+   "expr": "2.5e-1",
+   "out": "0.25"
+  },
+  {
+   "expr": "  42  ",
+   "out": "42"
+  },
+  {
+   "expr": ".5 * 4",
+   "out": "2"
+  },
+  {
+   "expr": "1.",
+   "out": "1"
+  },
+  {
+   "expr": "ROUND(2.4)",
+   "out": "2"
+  },
+  {
+   "expr": "Max(1, 2)",
+   "out": "2"
+  },
+  {
+   "expr": "1 / 0",
+   "error": "divide_by_zero"
+  },
+  {
+   "expr": "5 % 0",
+   "error": "divide_by_zero"
+  },
+  {
+   "expr": "0 ^ -1",
+   "error": "divide_by_zero"
+  },
+  {
+   "expr": "(-8) ^ 0.5",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "sqrt(-1)",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "red * 2",
+   "error": "not_a_number"
+  },
+  {
+   "expr": "",
+   "error": "empty"
+  },
+  {
+   "expr": "   ",
+   "error": "empty"
+  },
+  {
+   "expr": "(1 + 2",
+   "error": "syntax"
+  },
+  {
+   "expr": "1 + ",
+   "error": "syntax"
+  },
+  {
+   "expr": "1 2",
+   "error": "syntax"
+  },
+  {
+   "expr": "round()",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "round(1, 2, 3)",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "round(1, 11)",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "round(1, 1.5)",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "clamp(1, 2)",
+   "error": "bad_arguments"
+  },
+  {
+   "expr": "max",
+   "error": "syntax"
+  },
+  {
+   "expr": "foo(1)",
+   "error": "unknown_function"
+  },
+  {
+   "expr": "1 $ 2",
+   "error": "bad_character"
+  },
+  {
+   "expr": "10 ^ 2000",
+   "error": "too_big"
+  },
+  {
+   "expr": "99999999 * 99999999",
+   "error": "too_big"
+  },
+  {
+   "expr": "1, 2",
+   "error": "syntax"
+  },
+  {
+   "expr": "1 | 2",
+   "error": "bad_character"
+  }
+ ]
+}

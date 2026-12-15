@@ -1,6 +1,9 @@
 import type { BundleInstance, ModuleEntry } from "../../../widgets/_shared";
 import { isInternal, isInternalable, isLocked, isSeedLockable } from "../module-state";
 import type { WidgetState } from "../widget-state";
+import { currentFrame } from "../../context-loop/frame-cursor";
+import { lockStateAt, withFrameLock } from "../lock-cycle";
+import { withFrameRolls, type LastRun } from "../../../extension/toggle-lock";
 
 type Tri = "all" | "none" | "partial" | null;
 
@@ -84,9 +87,18 @@ function dropChainTag(b: BundleInstance, spec: Master): BundleInstance {
  */
 export function createBundleMasterToggles(
   state: WidgetState,
-  props: { readonly lastUsedSeedReader?: (moduleId?: string) => number | null },
+  props: {
+    readonly lastUsedSeedReader?: (moduleId?: string) => number | null;
+    readonly frameSeedReader?: (frame: number) => number | null;
+    readonly lastRunReader?: () => LastRun;
+  },
 ) {
   const { value, commitModules } = state;
+  /** The frame this node shows (its own pick, else the Loop's Edit frame). */
+  const viewFrame = (): number | null => (state.frame ? state.frame.value : currentFrame.value);
+  /** A row reads as on for `spec`; the lock reads the frame in view. */
+  const isOn = (spec: Master, m: ModuleEntry): boolean =>
+    spec.seed ? lockStateAt(m, viewFrame()) !== "off" : spec.isOn(m);
 
   /** Tri-state aggregation across a bundle's applicable children:
    *    - "all"     → every one is on (button pressed)
@@ -100,7 +112,7 @@ export function createBundleMasterToggles(
     for (let i = bundle.start_idx; i <= bundle.end_idx; i++) {
       if (!spec.applies(mods[i])) continue;
       total++;
-      if (spec.isOn(mods[i])) on++;
+      if (isOn(spec, mods[i] as ModuleEntry)) on++;
     }
     if (total === 0) return null;
     if (on === 0) return "none";
@@ -163,11 +175,27 @@ export function createBundleMasterToggles(
         innerOps.push(inner);
       }
     }
+    // With a loop frame picked the lock button locks or unlocks that frame
+    // only, as a row's own lock does there (the button reads that frame too).
+    const k = spec.seed ? viewFrame() : null;
     const list = modules.map((m, i) => {
       if (i < bundle.start_idx || i > bundle.end_idx) return m;
       if (!spec.applies(m)) return m;
       const origin = (m as ModuleEntry & { bundle_origin?: string }).bundle_origin;
       if (origin && innerUids.has(origin)) return m;
+      if (k != null) {
+        const lockedHere = lockStateAt(m, k) !== "off";
+        if (targetOn === lockedHere) return m;
+        if (!targetOn) return withFrameLock(m, k, {});
+        const frameSeed = props.frameSeedReader?.(k);
+        const lastUsed = props.lastUsedSeedReader?.(m._uid ?? m.id);
+        const stored = m.instance?._ui?.last_locked_seed;
+        const seed = typeof frameSeed === "number" ? frameSeed
+          : typeof lastUsed === "number" ? lastUsed
+          : typeof stored === "number" ? stored
+          : 0;
+        return withFrameLock(m, k, { locked_seed: seed });
+      }
       const inst = (m.instance ?? {}) as Record<string, unknown>;
       const ui = (inst._ui ?? {}) as Record<string, unknown>;
       if (targetOn) {
@@ -181,7 +209,7 @@ export function createBundleMasterToggles(
             : 0;
           remembered = { last_locked_seed: on };
         }
-        return {
+        const based = {
           ...m,
           instance: {
             ...inst,
@@ -189,6 +217,9 @@ export function createBundleMasterToggles(
             _ui: { ...ui, ...remembered, [spec.flag]: true, [spec.claim]: bundle._uid },
           },
         } as ModuleEntry;
+        // Base locks every frame, each with the seed it rolled.
+        const run = spec.seed ? props.lastRunReader?.() : undefined;
+        return run ? withFrameRolls(based, "seed", run) : based;
       }
       if (!spec.has(inst)) return m;
       // Preserve mode → only clear rows THIS bundle owns. Cascade
@@ -202,7 +233,10 @@ export function createBundleMasterToggles(
       void _drop;
       void _drop2;
       void _drop3;
-      return { ...m, instance: { ...restInst, _ui: restUi } } as ModuleEntry;
+      const freed = { ...m, instance: { ...restInst, _ui: restUi } } as ModuleEntry;
+      // Unlocking Base frees every frame it locked.
+      const run = spec.seed ? props.lastRunReader?.() : undefined;
+      return run ? withFrameRolls(freed, "off", run) : freed;
     });
     // Apply chain-tag updates to inner BundleInstances alongside the
     // module commit. Single commitModules call keeps modules + bundles

@@ -746,6 +746,7 @@
  * accent (matches the design proposal); sits above the toolbar/hero in a
  * compact row so it never disturbs their layout. */
 .wp-node-id { display: flex; align-items: center; gap: 6px; padding: 2px 0 4px; }
+.wp-context__frames { padding: 0 0 6px; }
 .wp-node-id__tag {
   font: 500 10px/1 var(--wp-font-sans, sans-serif);
   color: var(--wp-text-dim, var(--wp-text3));

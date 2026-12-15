@@ -79,6 +79,10 @@ import VarToken from "../../../components/docs/VarToken.vue";
         when you rewire, and runs after the other rows, so it can also use the variables they made
         (<VarToken>$outfit</VarToken>).
       </p>
+      <p>
+        A template can do math on wired numbers: <code>&#123;= $input_0 * 1.5&#125;px</code> writes
+        "768px" from 512. A block that isn't a number prints nothing.
+      </p>
       <DocDetails>
         <p>
           A row made for a wired input can only use its own input in its template. It disappears

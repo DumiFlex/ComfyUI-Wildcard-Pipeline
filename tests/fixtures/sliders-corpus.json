@@ -1,5 +1,5 @@
 {
- "_comment": "Shared by engine/sliders.py (tests/engine/test_sliders.py) and src/extension/sliders.ts (sliders.test.ts). Keep both in step.",
+ "_comment": "Shared by engine/sliders.py (tests/engine/test_sliders.py) and src/extension/sliders.ts (sliders.test.ts). Keep both in step. A case with \"dims\" runs the pad config (axes, zone variable, template: axes_and_phrase / padRunConfig) first. A case's optional frame is the Context Loop frame (0-based) it runs as (at_frame / slidersAtFrame, applied before the pad config).",
  "cases": [
   {
    "name": "numbers and an int",
@@ -570,123 +570,606 @@
    "outputs": []
   },
   {
-   "name": "mute writes nothing, an earlier row of the same variable stands",
+   "name": "word negative adds to the slider's, at {neg} when it says so",
    "config": {
     "version": 1,
     "rows": [
      {
+      "id": "00000001",
       "kind": "slider",
+      "name": "a",
+      "var": "a",
+      "value": 0.2,
       "min": 0,
       "max": 1,
       "step": 0.05,
       "decimals": 2,
       "style": "row",
-      "id": "00000001",
-      "name": "a",
-      "var": "mood",
-      "value": 0.25,
-      "negative": "dull"
+      "mode": "words",
+      "negative": "blurry",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close-up",
+        "negative": "cropped"
+       },
+       {
+        "word": "wide shot"
+       }
+      ]
      },
      {
+      "id": "00000002",
       "kind": "slider",
+      "name": "b",
+      "var": "b",
+      "value": 0.2,
       "min": 0,
       "max": 1,
       "step": 0.05,
       "decimals": 2,
       "style": "row",
-      "id": "00000002",
-      "name": "b",
-      "var": "mood",
-      "value": 0.75,
-      "off": "mute",
-      "negative": "sharp",
+      "mode": "words",
+      "negative": "{neg}, blurry",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close-up",
+        "negative": "cropped"
+       },
+       {
+        "word": "wide shot"
+       }
+      ]
+     },
+     {
+      "id": "00000003",
+      "kind": "slider",
+      "name": "c",
+      "var": "c",
+      "value": 0.9,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "mode": "words",
+      "negative": "x, {neg}, blurry",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close-up",
+        "negative": "cropped"
+       },
+       {
+        "word": "wide shot"
+       }
+      ]
+     },
+     {
+      "id": "00000004",
+      "kind": "slider",
+      "name": "d",
+      "var": "d",
+      "value": 0.9,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "mode": "words",
+      "negative": "blurry",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close-up",
+        "negative": "cropped"
+       },
+       {
+        "word": "wide shot"
+       }
+      ]
+     }
+    ]
+   },
+   "values": {
+    "a": "close-up",
+    "b": "close-up",
+    "c": "wide shot",
+    "d": "wide shot"
+   },
+   "nums": {
+    "a": "0.20",
+    "b": "0.20",
+    "c": "0.90",
+    "d": "0.90"
+   },
+   "negatives": {
+    "a": "blurry, cropped",
+    "b": "cropped, blurry",
+    "c": "x, blurry",
+    "d": "blurry"
+   },
+   "outputs": []
+  },
+  {
+   "name": "pad zone words: the first zone the point is in",
+   "dims": 2,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "Width",
+      "var": "width",
+      "value": 768,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
       "pin": true,
       "out": 1
      },
      {
+      "id": "00000002",
       "kind": "slider",
-      "min": 0,
-      "max": 1,
-      "step": 0.05,
-      "decimals": 2,
+      "name": "Height",
+      "var": "height",
+      "value": 1344,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
       "style": "row",
-      "id": "00000003",
-      "name": "c",
-      "var": "solo",
-      "value": 0.5,
-      "off": "mute"
+      "pin": true,
+      "out": 2
+     },
+     {
+      "id": "00000009",
+      "kind": "slider",
+      "name": "Template",
+      "var": "pad_text",
+      "mode": "text",
+      "text": "$pad_zone, $width px"
      }
-    ]
+    ],
+    "pad": {
+     "style": "size",
+     "zones": [
+      {
+       "id": "0000000a",
+       "name": "Portrait",
+       "mode": "run",
+       "x": {
+        "from": 512,
+        "to": 900
+       },
+       "y": {
+        "from": 1000
+       },
+       "word": "portrait",
+       "negative": "wide shot"
+      },
+      {
+       "id": "0000000b",
+       "name": "Tall",
+       "mode": "bypass",
+       "y": {
+        "from": 1000
+       },
+       "word": "tall frame"
+      }
+     ],
+     "zone_var": "pad_zone",
+     "zone_else": "landscape"
+    }
    },
    "values": {
-    "mood": "0.25"
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "portrait",
+    "pad_text": "$pad_zone, $width px"
    },
    "nums": {
-    "mood": "0.25"
-   },
-   "negatives": {
-    "mood": "dull"
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "1",
+    "pad_text": "0.00"
    },
    "outputs": [
-    0.75
-   ]
+    768,
+    1344
+   ],
+   "negatives": {
+    "pad_zone": "wide shot"
+   }
   },
   {
-   "name": "bypass writes the plain number, no word, text or negative",
+   "name": "pad zone words: a later zone, then elsewhere",
+   "dims": 2,
    "config": {
     "version": 1,
     "rows": [
      {
-      "kind": "slider",
-      "min": 0,
-      "max": 1,
-      "step": 0.05,
-      "decimals": 2,
-      "style": "row",
       "id": "00000001",
-      "name": "w",
-      "var": "colour",
-      "value": 0.8,
-      "mode": "words",
-      "words": [
-       {
-        "upto": 0.5,
-        "word": "green",
-        "negative": "red"
-       },
-       {
-        "word": "blue"
-       }
-      ],
-      "negative": "x",
-      "off": "bypass"
+      "kind": "slider",
+      "name": "Width",
+      "var": "width",
+      "value": 1500,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 1
      },
      {
+      "id": "00000002",
       "kind": "slider",
+      "name": "Height",
+      "var": "height",
+      "value": 1344,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 2
+     },
+     {
+      "id": "00000009",
+      "kind": "slider",
+      "name": "Template",
+      "var": "pad_text",
+      "mode": "text",
+      "text": "$pad_zone, $width px"
+     }
+    ],
+    "pad": {
+     "style": "size",
+     "zones": [
+      {
+       "id": "0000000a",
+       "name": "Portrait",
+       "mode": "run",
+       "x": {
+        "from": 512,
+        "to": 900
+       },
+       "y": {
+        "from": 1000
+       },
+       "word": "portrait",
+       "negative": "wide shot"
+      },
+      {
+       "id": "0000000b",
+       "name": "Tall",
+       "mode": "bypass",
+       "y": {
+        "from": 1000
+       },
+       "word": "tall frame"
+      }
+     ],
+     "zone_var": "pad_zone",
+     "zone_else": "landscape"
+    }
+   },
+   "values": {
+    "width": "1500",
+    "height": "1344",
+    "pad_zone": "tall frame",
+    "pad_text": "$pad_zone, $width px"
+   },
+   "nums": {
+    "width": "1500",
+    "height": "1344",
+    "pad_zone": "2",
+    "pad_text": "0.00"
+   },
+   "outputs": [
+    1500,
+    1344
+   ]
+  },
+  {
+   "name": "pad zone words: elsewhere, internal",
+   "dims": 2,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "Width",
+      "var": "width",
+      "value": 1500,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 1
+     },
+     {
+      "id": "00000002",
+      "kind": "slider",
+      "name": "Height",
+      "var": "height",
+      "value": 768,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 2
+     },
+     {
+      "id": "00000009",
+      "kind": "slider",
+      "name": "Template",
+      "var": "pad_text",
+      "mode": "text",
+      "text": "$pad_zone, $width px"
+     }
+    ],
+    "pad": {
+     "style": "size",
+     "zones": [
+      {
+       "id": "0000000a",
+       "name": "Portrait",
+       "mode": "run",
+       "x": {
+        "from": 512,
+        "to": 900
+       },
+       "y": {
+        "from": 1000
+       },
+       "word": "portrait",
+       "negative": "wide shot"
+      },
+      {
+       "id": "0000000b",
+       "name": "Tall",
+       "mode": "bypass",
+       "y": {
+        "from": 1000
+       },
+       "word": "tall frame"
+      }
+     ],
+     "zone_var": "pad_zone",
+     "zone_else": "landscape",
+     "zone_else_negative": "people",
+     "zone_internal": true
+    }
+   },
+   "values": {
+    "width": "1500",
+    "height": "768",
+    "pad_zone": "landscape",
+    "pad_text": "$pad_zone, $width px"
+   },
+   "nums": {
+    "width": "1500",
+    "height": "768",
+    "pad_zone": "0",
+    "pad_text": "0.00"
+   },
+   "outputs": [
+    1500,
+    768
+   ],
+   "negatives": {
+    "pad_zone": "people"
+   },
+   "internal": [
+    "pad_zone"
+   ]
+  },
+  {
+   "name": "pad zone words: the zone's negative is the variable's",
+   "dims": 2,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "Width",
+      "var": "width",
+      "value": 768,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 1
+     },
+     {
+      "id": "00000002",
+      "kind": "slider",
+      "name": "Height",
+      "var": "height",
+      "value": 1344,
+      "min": 512,
+      "max": 2048,
+      "step": 64,
+      "decimals": 0,
+      "style": "row",
+      "pin": true,
+      "out": 2
+     },
+     {
+      "id": "00000009",
+      "kind": "slider",
+      "name": "Template",
+      "var": "pad_text",
+      "mode": "text",
+      "text": "$pad_zone, $width px"
+     }
+    ],
+    "pad": {
+     "style": "size",
+     "zones": [
+      {
+       "id": "0000000a",
+       "name": "Portrait",
+       "mode": "run",
+       "x": {
+        "from": 512,
+        "to": 900
+       },
+       "y": {
+        "from": 1000
+       },
+       "word": "portrait",
+       "negative": "wide shot"
+      },
+      {
+       "id": "0000000b",
+       "name": "Tall",
+       "mode": "bypass",
+       "y": {
+        "from": 1000
+       },
+       "word": "tall frame"
+      }
+     ],
+     "zone_var": "pad_zone",
+     "zone_else": "landscape"
+    }
+   },
+   "values": {
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "portrait",
+    "pad_text": "$pad_zone, $width px"
+   },
+   "nums": {
+    "width": "768",
+    "height": "1344",
+    "pad_zone": "1",
+    "pad_text": "0.00"
+   },
+   "outputs": [
+    768,
+    1344
+   ],
+   "negatives": {
+    "pad_zone": "wide shot"
+   }
+  },
+  {
+   "name": "frame value",
+   "frame": 1,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "a",
+      "var": "a",
+      "value": 0.5,
       "min": 0,
       "max": 1,
       "step": 0.05,
       "decimals": 2,
       "style": "row",
+      "pin": true,
+      "out": 1,
+      "frames": {
+       "1": 0.25,
+       "4": 1
+      }
+     },
+     {
       "id": "00000002",
-      "name": "t",
-      "var": "detail",
-      "value": 0.4,
-      "mode": "text",
-      "text": "(detail:$detail.num)",
-      "off": "bypass"
+      "kind": "slider",
+      "name": "b",
+      "var": "b",
+      "value": 0.1,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "pin": true,
+      "out": 2,
+      "frames": {
+       "0": 0.9
+      }
      }
     ]
    },
    "values": {
-    "colour": "0.80",
-    "detail": "0.40"
+    "a": "0.25",
+    "b": "0.10"
    },
    "nums": {
-    "colour": "0.80",
-    "detail": "0.40"
+    "a": "0.25",
+    "b": "0.10"
    },
-   "outputs": []
+   "outputs": [
+    0.25,
+    0.1
+   ]
+  },
+  {
+   "name": "frame words",
+   "frame": 3,
+   "config": {
+    "version": 1,
+    "rows": [
+     {
+      "id": "00000001",
+      "kind": "slider",
+      "name": "shot",
+      "var": "shot",
+      "value": 0.2,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "decimals": 2,
+      "style": "row",
+      "pin": true,
+      "out": 1,
+      "mode": "words",
+      "words": [
+       {
+        "upto": 0.5,
+        "word": "close"
+       },
+       {
+        "word": "wide"
+       }
+      ],
+      "frames": {
+       "3": 0.8
+      }
+     }
+    ]
+   },
+   "values": {
+    "shot": "wide"
+   },
+   "nums": {
+    "shot": "0.80"
+   },
+   "outputs": [
+    0.8
+   ]
   }
  ]
 }

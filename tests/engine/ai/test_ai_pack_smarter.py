@@ -236,3 +236,15 @@ def test_patterns_read_the_users_conventions():
     assert patterns.note(patterns.summarize([])) == ""
     prose = [f"a woman with long flowing hair number {n}" for n in range(8)]
     assert patterns.option_style(prose) == "sentences"
+
+
+def test_a_variable_the_canvas_sets_is_never_rolled_or_asked_for():
+    canvas = [{"name": "slider_1", "source": "slider"}, {"name": "slider_2", "source": "slider"}]
+    p = pack.compile_plan({
+        "title": "Girl", "inputs": [{"var": "slider_1", "about": "detail"}],
+        "items": [_item(name="Slider 2", var="slider_2"), _item(name="Hair", var="hair")]},
+        canvas=canvas, request="an image of a girl")
+    assert [x["var"] for x in p["items"] if x.get("var")] == ["hair"]
+    assert not p.get("inputs")
+    assert any("WP Slider sets it" in w for w in p["warnings"])
+    assert any("sets $slider_2 at run time" in w for w in p["warnings"])

@@ -118,7 +118,7 @@ You stack **modules** inside a **WP Context** node. Each module sets one or more
 | **Wildcard** | Picks one option from a weighted list. |
 | **Fixed Values** | Sets variables to values you choose, like a style or quality tags. |
 | **Combine** | Builds one variable out of others, e.g. `$style $subject`. |
-| **Derivation** | If/else rules: "if `$weather` is rain AND `$time` is night, set `$lighting` to neon". Conditions can be grouped with AND / OR. |
+| **Derivation** | If/else rules: "if `$weather` is rain AND `$time` is night, set `$lighting` to neon". Conditions can be grouped with AND / OR. In a loop, **Keep across frames** carries what an action writes into the next frame (counters, a story that builds up), and `$name.prev` reads the previous frame. |
 | **Constraint** | Makes an earlier pick change the odds of a later one, or rule options out entirely. |
 | **Bundle** | A saved group of modules you can drop in as one piece. |
 
@@ -200,6 +200,24 @@ Open it from the ComfyUI sidebar. It's where your modules live between workflows
   contrast) and seven looks (Orbit, Crisp, Soft, Terminal, Editorial, Compact,
   TUI) in **Settings › Appearance**. Mix any colours with any look, in dark or light.
 - **Documentation:** the full guide, built into the app.
+
+## AI agents
+
+Coding agents (Claude Code, DeepSeek Harness, any MCP client) can work on your
+workflows and library through the built-in MCP server, with no ComfyUI running:
+
+```
+pip install "mcp>=2.3"
+# from the extension's folder, with the Python ComfyUI uses
+python wp_agent mcp
+python wp_agent skill --to ~/.claude/skills
+```
+
+The agent sees what the canvas would flag, runs the WP nodes for real without a
+model or GPU, tests modules on many seeds, and changes a workflow only through
+operations that keep ids, bundles and the context chain whole (it writes a copy).
+`python wp_agent check` and `run` do the same from the command line. Setup for
+each agent is in the built-in docs under **AI assistant › AI agents (MCP)**.
 
 ## Checking a run
 

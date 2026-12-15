@@ -3,6 +3,7 @@
  * tokenizeRich, dispatching by kind. Used by Test Runner; same semantics
  * as the Python engine.
  */
+import { MathError, evaluateMathText } from "../../extension/math-expr";
 import { tokenizeRich, type RichToken } from "../../widgets/richTokenize";
 
 export type SurfaceKind =
@@ -97,12 +98,51 @@ function resolveTokenList(
       case "dp-multi":
         parts.push(resolveMultiPick(tok, ctx, depth, visited));
         break;
+      case "math":
+        parts.push(resolveMath(tok, ctx, depth, visited));
+        break;
       // dp-pipe, dp-weight not emitted at top level — assertion failure if we hit them
       default:
         throw new Error(`unknown token kind: ${tok.kind}`);
     }
   }
   return joinTidy(parts, emptyRefs);
+}
+
+/** `{= … }` (schema v14), as `engine/syntax/resolve.py:_resolve_math`:
+ *  each variable is one bracketed operand, an empty one fails the block,
+ *  and a failed block prints nothing with a `math_error` warning. */
+function resolveMath(
+  tok: RichToken,
+  ctx: ResolveContext,
+  depth: number,
+  visited: string[],
+): string {
+  const expr = typeof tok.meta?.expr === "string" ? tok.meta.expr : "";
+  const empty: string[] = [];
+  const filled = tokenizeRich(expr).map((t) => {
+    if (t.kind !== "var") return resolveTokenList([t], ctx, depth, visited);
+    const value = resolveVar(t, ctx).trim();
+    if (!value) empty.push(t.raw);
+    return `(${value})`;
+  }).join("");
+  try {
+    if (empty.length) throw new MathError("empty_variable", `${empty.join(", ")} has no value`);
+    return evaluateMathText(filled);
+  } catch (e) {
+    if (!(e instanceof MathError)) throw e;
+    ctx.warnings.push({
+      type: "math_error",
+      severity: "warn",
+      module_id: "",
+      source_field: "",
+      position: tok.start,
+      token_index: null,
+      detail: { expr: expr.trim(), filled: filled.trim(), code: e.code },
+      message: `Math ${tok.raw} can't be worked out: ${e.message} (read as '${filled.trim()}')`,
+    });
+    return "";
+  }
 }
 
 const isHws = (ch: string | undefined): boolean => ch === " " || ch === "\t";

@@ -20,7 +20,8 @@
             "action": {
               "target_var": "accent",
               "mode": "replace",
-              "value": "cinematic lighting"
+              "value": "cinematic lighting",
+              "keep": true
             },
             "extra_actions": [
               {

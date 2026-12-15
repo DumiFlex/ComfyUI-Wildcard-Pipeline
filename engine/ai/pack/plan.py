@@ -53,6 +53,7 @@ from engine.ai.pack.plan_rules import (
     _strip_case_suffixes,
 )
 from engine.ai.pack.settings import (
+    _CANVAS_LABEL,
     _same_question,
     canvas_vars,
     parse_decisions,
@@ -322,6 +323,15 @@ def compile_plan(
         warnings.append(f"Kept the first {MAX_SECTIONS} sections")
         sections = sections[:MAX_SECTIONS]
     inputs = _inputs(raw.get("inputs"), warnings)
+    if canvas is None:
+        canvas = raw.get("canvas")
+    on_canvas = {c["name"]: c["source"] for c in canvas_vars(canvas)}
+    # A variable the open canvas sets at run time (a WP Slider, Toggles,
+    # Injector row …) is neither an input to ask for nor a pick to roll.
+    for i in [i for i in inputs if i["var"] in on_canvas]:
+        inputs.remove(i)
+        who = _CANVAS_LABEL.get(on_canvas[i["var"]], "your canvas")
+        warnings.append(f"Left out the input ${i['var']}: {who} sets it at run time")
     unasked: list[str] = []
     if request and not _LORA.search(request):
         # A LoRA slot the request never asked for stays empty and leaves a
@@ -333,6 +343,12 @@ def compile_plan(
     # An input that shares its variable with a wildcard a constraint needs
     # would leave the constraint without its wildcard: the wildcard wins.
     raw_items = [dict(x) for x in raw["items"] if isinstance(x, dict)]
+    for x in list(raw_items):
+        if x.get("kind") in ("wildcard", "fixed") and _var(x.get("var")) in on_canvas:
+            raw_items.remove(x)
+            warnings.append(f"Left out {_clean(x.get('name'), MAX_NAME) or 'an item'}: "
+                            f"{_CANVAS_LABEL.get(on_canvas[_var(x.get('var'))], 'your canvas')} "
+                            f"sets ${_var(x.get('var'))} at run time")
     if request and inputs:
         # Nothing in the request says the user brings it: the pack rolls it.
         have = {_var(x.get("var")) for x in raw_items}
@@ -638,8 +654,6 @@ def compile_plan(
     out_base = {} if base is None else {"base": {
         "id": base["id"], "name": base["name"], "nested": bool(base.get("nested")),
         "sets": sorted(set(base.get("sets") or {}) | {b["var"] for b in base_items})}}
-    if canvas is None:
-        canvas = raw.get("canvas")
     return {
         **out_base,
         "canvas": canvas_vars(canvas),

@@ -31,7 +31,7 @@ jobs:
       - run: ruff check .
       # Basic-mode type check; settings in [tool.pyright] in pyproject.toml.
       - if: matrix.python-version == '3.12'
-        run: pip install pyright==1.1.414 && pyright engine wp_nodes wp_api
+        run: pip install pyright==1.1.414 && pyright engine wp_nodes wp_api wp_agent
       # --cov makes [tool.coverage.report] fail_under in pyproject.toml apply.
       - run: >
           pytest --ignore=tests/syntax/test_fuzz.py --ignore=tests/syntax/test_perf.py
@@ -66,6 +66,16 @@ jobs:
       - run: pnpm build:extension
       - run: pnpm size
       - run: pnpm build:manager
+      # The agent checks: the canvas scans built for Node, run through
+      # `python -m wp_agent check` (the pytest half that needs Node).
+      - run: pnpm build:agent
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest tests/wp_agent/test_checks.py tests/wp_agent/test_tools.py -q
+        env:
+          WP_AGENT_REQUIRE_NODE: "1"
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
@@ -127,9 +137,9 @@ jobs:
       - name: Perf regression (single-CPU pin)
         run: |
           if command -v taskset >/dev/null 2>&1; then
-            taskset -c 0 pytest tests/syntax/test_perf.py -m perf -v --strict-markers
+            taskset -c 0 pytest tests/syntax/test_perf.py tests/perf -m perf -v --strict-markers
           else
-            pytest tests/syntax/test_perf.py -m perf -v --strict-markers
+            pytest tests/syntax/test_perf.py tests/perf -m perf -v --strict-markers
           fi
 
   # Fuzz — opt-in, non-blocking (failures are advisory)

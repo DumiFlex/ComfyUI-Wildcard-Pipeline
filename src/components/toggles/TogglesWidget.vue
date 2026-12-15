@@ -32,10 +32,12 @@ import SortableList from "@/kit/SortableList.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import ToggleRowView from "./ToggleRow.vue";
+import FrameBar from "../shared/FrameBar.vue";
 import { varColorClass } from "../shared/var-color";
 import {
   MAX_OUTPUTS,
   effectiveToggles,
+  graphWide,
   groupsOf,
   needsDepth,
   needsLoop,
@@ -60,7 +62,7 @@ import {
   unfoldForVars,
 } from "../../extension/toggles";
 import { revealTarget } from "../../widgets/flash-target";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import { targetKey, type LockChoice } from "../../extension/toggle-lock";
 import type { LockSpot } from "./ToggleLockButton.vue";
 import Banner from "@/kit/Banner.vue";
@@ -81,7 +83,7 @@ const props = withDefaults(
      *  "show on the canvas" click (absent or empty: nothing to show). */
     focusSpots?: Record<string, FocusSpotView[]>;
     /** Canvas group titles, for the control's group picker. */
-    canvasGroups?: string[];
+    canvasGroups?: GroupChoice[];
     /** Bumped by the pencil in ComfyUI's selection toolbar: opens the
      *  edit window (extension/node-toolbar.ts). */
     editRequest?: number;
@@ -95,10 +97,21 @@ const props = withDefaults(
     lockChoices?: LockChoice[];
     /** Toggle id → codenames of its lock targets that are gone. */
     missingLocks?: Record<string, string[]>;
+    /** Frames the upstream Context Loop runs (1 without one). */
+    frameCount?: number;
+    /** 0-based frame shown (the Loop's Edit frame), `null` for Base;
+     *  `modelValue` is already that frame's view. */
+    frame?: number | null;
+    /** Toggle id → frames with a switch of their own. */
+    frameMarks?: Record<string, number[]>;
+    /** No context wire: the frames are the Loop its lock targets follow,
+     *  and only lock toggles change per frame. */
+    wireless?: boolean;
   }>(),
   {
     nodeMode: 0, controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [], editRequest: 0, upstreamVars: () => [],
     varProducers: undefined, nodeTitle: "", lockChoices: () => [], missingLocks: () => ({}),
+    frameCount: 1, frame: null, frameMarks: () => ({}), wireless: false,
   },
 );
 const emit = defineEmits<{
@@ -108,6 +121,10 @@ const emit = defineEmits<{
   "focus-target": [toggleId: string, key: string];
   /** Glide the canvas to the locked row `key` (`codename|uid`) and blink it. */
   "focus-lock": [key: string];
+  /** Put toggle `id`'s frame shown back on Base. */
+  "revert-frame": [id: string];
+  /** Show frame `k` (null: Base) on this node only. */
+  "pick-frame": [k: number | null];
 }>();
 const missingCount = computed(() => Object.values(props.missingLocks).reduce((n, l) => n + l.length, 0));
 const choiceByKey = computed(() => new Map(props.lockChoices.map((c) => [targetKey(c), c])));
@@ -130,6 +147,12 @@ const eff = computed(() => effectiveToggles(cfg.value));
 const problems = computed(() => toggleProblems(cfg.value));
 const groups = computed(() => groupsOf(cfg.value));
 const toggles = computed(() => toggleRows(cfg.value));
+/** On Base, rows-layout groups keep a frame cell on every row once any row
+ *  shows one (frames of its own, or the globe), so the controls line up;
+ *  with none, no row keeps the empty cell. */
+const baseCells = computed(() =>
+  toggles.value.some((t) => graphWide(t, props.wireless) || (props.frameMarks[t.id]?.length ?? 0) > 0),
+);
 const byId = computed(() => new Map(toggles.value.map((t) => [t.id, t])));
 const pinCount = computed(() => toggles.value.filter((t) => t.pin).length);
 
@@ -395,6 +418,11 @@ function rowProps(t: ToggleRow) {
     lockMissing: props.missingLocks[t.id],
     lockSpots: lockSpots(t),
     onShowLock: (key: string) => emit("focus-lock", key),
+    frame: props.frameCount > 1 ? props.frame : undefined,
+    frameMarks: props.frameMarks[t.id],
+    wireless: props.wireless,
+    frameReserve: baseCells.value,
+    onRevertFrame: () => emit("revert-frame", t.id),
   };
 }
 
@@ -498,6 +526,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 
 <template>
   <div ref="root" class="wp-tg" data-wp-reveal :class="{ 'wp-tg--skipped': isSkipped, 'wp-tg--edit': editMode }" @wp-reveal="onReveal">
+    <FrameBar v-if="frameCount > 1" class="wp-tg__frames" :count="frameCount" :frame="frame" :marks="frameMarks" noun="switch" @select="(k: number | null) => emit('pick-frame', k)" />
     <div v-if="editMode" class="wp-tg__bar">
       <WpSegmented
         :model-value="cfg.mode"
@@ -596,9 +625,14 @@ function foldedOuts(g: ToggleGroup): string | undefined {
       <div
         v-if="!editMode"
         class="wp-tg__group-box"
+        :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }"
+        :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined"
         :data-wp-part="`group:${groupKey(g, gi)}`"
         :data-wp-part-label="g.label ? `${g.label.name || 'Group'} (whole group)` : 'Toggles outside a group'"
       >
+        <!-- The whole header folds the group; the caret is its keyboard way in
+             (its click bubbles up here). -->
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
         <div
           v-if="g.label"
           class="wp-tg__label"
@@ -606,13 +640,13 @@ function foldedOuts(g: ToggleGroup): string | undefined {
           :data-wp-out="foldedOuts(g)"
           :data-wp-socket="foldedSockets(g)"
           :data-test="`tg-label-${g.label.id}`"
+          @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
         >
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
             :label="g.label.collapsed ? 'Unfold' : 'Fold'"
             :data-test="`tg-fold-${g.label.id}`"
-            @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
           />
           <i v-if="g.label.icon" class="pi wp-tg__label-icon" :class="`pi-${g.label.icon}`" aria-hidden="true" />
           <span class="wp-tg__label-text">{{ g.label.name || "Group" }}</span>
@@ -703,6 +737,7 @@ function foldedOuts(g: ToggleGroup): string | undefined {
           <div
             v-if="item.kind === 'label'"
             class="wp-tg__label"
+            :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
             :data-wp-socket="foldedSockets(groupOfLabel(item))"
@@ -834,8 +869,19 @@ function foldedOuts(g: ToggleGroup): string | undefined {
 .wp-tg :deep(.wp-sortable__grip) { align-self: flex-start; height: 38px; min-height: 38px; }
 .wp-tg--edit :deep(.wp-tgr__row.wp-tgr__row) { min-height: 38px; }
 .wp-tg--edit .wp-tg__label { min-height: 38px; }
-.wp-tg__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-tg-group, var(--wp-border)); }
+/* A grouped row wears its group's panel colour (no side bar), like the view. */
+.wp-tg__member.is-grouped {
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--wp-tg-group) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-tg__group-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-tg__group-box.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 /* Grid layout: each tile is as wide as what it shows (name, var, control),
  * tiles wrap to the node's width, never resize it, and the tiles in a line
  * grow to fill it, so nothing is cut short or stretched to two columns. */
@@ -875,9 +921,18 @@ function foldedOuts(g: ToggleGroup): string | undefined {
   align-items: center;
   gap: 6px;
   min-height: 32px;
-  padding: 0 2px;
   min-width: 0;
+  /* A solid band in the label's colour, so a group reads at a glance. */
+  background: color-mix(in srgb, currentColor 24%, var(--wp-bg-1, var(--wp-bg2)));
+  box-shadow: inset 3px 0 0 currentColor;
+  border-radius: min(4px, var(--wp-radius-cap, 999px));
+  padding: 0 6px 0 8px;
 }
+/* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
+.wp-tg__label.is-open, .wp-tg__group-box.is-open > .wp-tg__label { box-shadow: none; }
+/* The clean view's header folds its group on a click anywhere on it. */
+.wp-tg__group-box > .wp-tg__label { cursor: pointer; }
+.wp-tg__label-text, .wp-tg__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-tg__label-name {
   flex: 0 1 auto;
   width: 12ch;

@@ -34,7 +34,7 @@ describe("toggle focus spots", () => {
     g.wire(lora, reroute, "in");
     g.wire(reroute, toggles, ctlInputName("a"));
     const spots = focusSpots(toggles, "a");
-    expect(spots).toEqual([{ key: "n:2", label: "LoRA", kind: "node", count: 1, rect: [200, 70, 80, 70] }]);
+    expect(spots).toEqual([{ key: "n:2", label: "LoRA", kind: "node", count: 1, rect: [200, 70, 80, 70], graph: g.graph }]);
   });
 
   it("prefers getBounding for a node's rect", () => {

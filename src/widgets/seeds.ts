@@ -183,11 +183,11 @@ export function create(node: SeedsHostNode, inputName: string) {
       const frames = reactiveFromGraph(graphNode, () => {
         const g = rootGraph();
         return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
-      }, Object.is);
+      }, Object.is, { gated: true });
       const usedBy = reactiveFromGraph(graphNode, () => {
         const g = rootGraph();
         return g ? readersOf(g, node) : {};
-      }, sameReaders);
+      }, sameReaders, { gated: true });
       return () =>
         h(SeedsWidget, {
           modelValue: config.value,
@@ -210,6 +210,7 @@ export function create(node: SeedsHostNode, inputName: string) {
     initialValue: serializeWidgetJson(config.value),
     minHeight: 60,
     sizing: { width: { min: 320, content: true }, height: "content", container: true },
+    vueFitWithWidgets: true,
     onValueRestored: (raw: string) => {
       const parsed = normalizeOuts(parseSeedsConfig(raw));
       if (JSON.stringify(parsed) === JSON.stringify(config.value)) return;

@@ -24,14 +24,18 @@ import WpIconButton from "@/kit/WpIconButton.vue";
 import ColorField from "@/kit/ColorField.vue";
 import IconPicker from "@/kit/IconPicker.vue";
 import SortableList from "@/kit/SortableList.vue";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import SliderRowView from "./SliderRow.vue";
+import FrameBar from "../shared/FrameBar.vue";
 import {
   MAX_OUTPUTS,
   dropSliderRow,
   groupsOf,
+  hasSliderDot,
   sliderRuns,
   newSlider,
   newSliderLabel,
+  sliderGraphWide,
   sliderProblems,
   sliderRows,
   uniqueVar,
@@ -61,10 +65,33 @@ const props = withDefaults(
     upstreamVars?: string[];
     varProducers?: Map<string, VarProducerLike> | undefined;
     nodeTitle?: string;
+    /** Row id → what its levels do to other nodes now (row icon). */
+    controls?: Record<string, ControlState>;
+    /** Row id → where those nodes are (the icon's menu). */
+    focusSpots?: Record<string, FocusSpotView[]>;
+    /** Canvas group titles a level can drive. */
+    canvasGroups?: GroupChoice[];
+    /** Frames the upstream Context Loop runs (1 without one). */
+    frameCount?: number;
+    /** 0-based frame shown (the Loop's Edit frame), `null` for Base;
+     *  `modelValue` is already that frame's view. */
+    frame?: number | null;
+    /** Slider id → frames with a value of their own. */
+    frameMarks?: Record<string, number[]>;
   }>(),
-  { nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "" },
+  {
+    nodeMode: 0, editRequest: 0, upstreamVars: () => [], varProducers: undefined, nodeTitle: "", controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [],
+    frameCount: 1, frame: null, frameMarks: () => ({}),
+  },
 );
-const emit = defineEmits<{ "update:modelValue": [next: SlidersConfig] }>();
+const emit = defineEmits<{
+  "update:modelValue": [next: SlidersConfig];
+  "focus-target": [rowId: string, key: string];
+  /** Put slider `id`'s frame shown back on Base. */
+  "revert-frame": [id: string];
+  /** Show frame `k` (null: Base) on this node only. */
+  "pick-frame": [k: number | null];
+}>();
 
 const isSkipped = computed(() => props.nodeMode === 2 || props.nodeMode === 4);
 const cfg = computed(() => props.modelValue);
@@ -206,6 +233,13 @@ function labelPickerValue(l: SliderLabelRow): string {
 function setLabelColor(l: SliderLabelRow, v: string): void {
   patchLabel(l.id, { hex: /^#[0-9a-f]{6}$/i.test(v.slice(0, 7)) ? v.slice(0, 7).toLowerCase() : undefined });
 }
+/** Level dot (input) names a folded label shows, so wires from other
+ *  nodes end in front of the folded group rather than at the node's top. */
+function foldedSockets(g: SliderGroup): string | undefined {
+  if (!g.label?.collapsed) return undefined;
+  const names = g.sliders.filter(hasSliderDot).map((s) => ctlInputName(s.id));
+  return names.length ? names.join(" ") : undefined;
+}
 /** Output names a folded label shows the dots of. */
 function foldedOuts(g: SliderGroup): string | undefined {
   if (!g.label?.collapsed) return undefined;
@@ -219,27 +253,49 @@ function onReveal(ev: Event): void {
   const open = new Set(groups.value.filter((g) => g.label?.collapsed && g.sliders.some((s) => want.has(s.var))).map((g) => g.label?.id));
   if (open.size) setRows(cfg.value.rows.map((r) => (r.kind === "label" && open.has(r.id) ? { ...r, collapsed: false } : r)));
 }
+/** Some row shows a frame cell on Base: the others keep an empty one. */
+const baseCells = computed(() =>
+  sliderRows(cfg.value).some((s) => sliderGraphWide(cfg.value, s) || (props.frameMarks[s.id]?.length ?? 0) > 0),
+);
+
 function rowProps(s: SliderRow) {
-  return { s, problem: problems.value.get(s.id), editing: editing.value === s.id, editable: editMode.value, writes: sliderWrites(cfg.value, s) };
+  return {
+    s,
+    problem: problems.value.get(s.id),
+    editing: editing.value === s.id,
+    editable: editMode.value,
+    writes: sliderWrites(cfg.value, s),
+    control: props.controls[s.id],
+    spots: props.focusSpots[s.id],
+    onShow: (key: string) => emit("focus-target", s.id, key),
+    frame: props.frameCount > 1 ? props.frame : undefined,
+    frameMarks: props.frameMarks[s.id],
+    frameWide: sliderGraphWide(cfg.value, s),
+    frameReserve: baseCells.value,
+    onRevertFrame: () => emit("revert-frame", s.id),
+  };
 }
 </script>
 
 <template>
   <div ref="root" class="wp-sl" data-wp-reveal :class="{ 'wp-sl--skipped': isSkipped, 'wp-sl--edit': editMode }" @wp-reveal="onReveal">
+    <FrameBar v-if="frameCount > 1" :count="frameCount" :frame="frame" :marks="frameMarks" @select="(k: number | null) => emit('pick-frame', k)" />
     <div v-if="editMode" class="wp-sl__bar">
       <span class="wp-sl__cap">{{ sliders.length }} slider{{ sliders.length === 1 ? '' : 's' }}<template v-if="pinCount"> · {{ pinCount }} output{{ pinCount === 1 ? '' : 's' }}</template></span>
       <Button variant="primary" size="sm" icon="pi-check" data-test="sl-edit-done" @click="closeEdit">Done</Button>
     </div>
 
     <template v-if="!editMode">
-      <div v-for="g in groups" :key="groupKey(g)" class="wp-sl__group-box" :data-wp-part="`group:${groupKey(g)}`">
-        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-test="`sl-label-${g.label.id}`">
+      <div v-for="g in groups" :key="groupKey(g)" class="wp-sl__group-box" :class="{ 'is-labelled': !!g.label, 'is-open': !!g.label && !g.label.collapsed }" :style="g.label ? { '--wp-grp': labelColor(g.label) } : undefined" :data-wp-part="`group:${groupKey(g)}`">
+        <!-- The whole header folds the group; the caret is its keyboard way in
+             (its click bubbles up here). -->
+        <!-- eslint-disable-next-line vuejs-accessibility/click-events-have-key-events, vuejs-accessibility/no-static-element-interactions -->
+        <div v-if="g.label" class="wp-sl__label" :style="{ color: labelColor(g.label) }" :data-wp-out="foldedOuts(g)" :data-wp-socket="foldedSockets(g)" :data-test="`sl-label-${g.label.id}`" @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })">
           <WpIconButton
             variant="bare"
             :icon="g.label.collapsed ? 'pi-caret-right' : 'pi-caret-down'"
             :label="g.label.collapsed ? 'Unfold' : 'Fold'"
             :data-test="`sl-fold-${g.label.id}`"
-            @click="patchLabel(g.label.id, { collapsed: !g.label.collapsed })"
           />
           <i v-if="g.label.icon" class="pi wp-sl__label-icon" :class="`pi-${g.label.icon}`" aria-hidden="true" />
           <span class="wp-sl__label-text">{{ g.label.name || "Group" }}</span>
@@ -258,6 +314,17 @@ function rowProps(s: SliderRow) {
             />
             <!-- Faders side by side; their output dots line up on the list at the right. -->
             <div v-else class="wp-sl__faders" data-test="sl-faders">
+              <!-- Each fader's level dot gets its own line, as the outputs do:
+                   faders share one height, so their dots would sit on one spot. -->
+              <div v-if="run.faders.some(hasSliderDot)" class="wp-sl__fader-ins">
+                <span
+                  v-for="f in run.faders.filter(hasSliderDot)"
+                  :key="f.id"
+                  class="wp-sl__fader-in"
+                  :data-wp-socket="ctlInputName(f.id)"
+                  :data-test="`sl-fader-in-${f.id}`"
+                >{{ f.name }}</span>
+              </div>
               <div class="wp-sl__fader-cols">
                 <SliderRowView
                   v-for="f in run.faders"
@@ -301,8 +368,10 @@ function rowProps(s: SliderRow) {
           <div
             v-if="item.kind === 'label'"
             class="wp-sl__label"
+            :class="{ 'is-open': !item.collapsed }"
             :style="{ color: labelColor(item) }"
             :data-wp-out="foldedOuts(groupOfLabel(item))"
+            :data-wp-socket="foldedSockets(groupOfLabel(item))"
             :data-test="`sl-label-${item.id}`"
           >
             <WpIconButton
@@ -377,6 +446,7 @@ function rowProps(s: SliderRow) {
       :var-suggestions="valueVars"
       :var-producers="varProducers"
       :node-title="nodeTitle"
+      :canvas-groups="canvasGroups"
       @done="(next: SliderRow, groupId: string) => editingRow && applyWindow(editingRow, next, groupId)"
       @cancel="editing = null"
     />
@@ -397,11 +467,34 @@ function rowProps(s: SliderRow) {
 .wp-sl__bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .wp-sl__cap { font-size: 10.5px; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-sl__group-box { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* A labelled group sits on one solid panel in its colour, its rows on it. */
+.wp-sl__group-box.is-labelled {
+  padding: 4px;
+  background: color-mix(in srgb, var(--wp-grp) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
 .wp-sl :deep(.wp-sortable__row) { background: transparent; align-items: flex-start; }
 .wp-sl :deep(.wp-sortable__grip) { align-self: flex-start; height: 34px; min-height: 34px; }
 .wp-sl__member { flex: 1; min-width: 0; }
-.wp-sl__member.is-grouped { padding-left: 8px; border-left: 2px solid var(--wp-sl-group, var(--wp-border)); }
-.wp-sl__label { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 2px; min-width: 0; }
+/* A grouped row wears its group's panel colour (no side bar), like the view. */
+.wp-sl__member.is-grouped {
+  padding: 2px 4px;
+  background: color-mix(in srgb, var(--wp-sl-group) 22%, var(--wp-bg-1, var(--wp-bg2)));
+  border-radius: min(6px, var(--wp-radius-cap, 999px));
+}
+.wp-sl__label {
+  display: flex; align-items: center; gap: 6px; min-height: 30px; min-width: 0;
+  /* A solid band in the label's colour, so a group reads at a glance. */
+  background: color-mix(in srgb, currentColor 24%, var(--wp-bg-1, var(--wp-bg2)));
+  box-shadow: inset 3px 0 0 currentColor;
+  border-radius: min(4px, var(--wp-radius-cap, 999px));
+  padding: 0 6px 0 8px;
+}
+/* Unfolded, the group's panel shows it; the side bar only marks a folded group. */
+.wp-sl__label.is-open, .wp-sl__group-box.is-open > .wp-sl__label { box-shadow: none; }
+/* The clean view's header folds its group on a click anywhere on it. */
+.wp-sl__group-box > .wp-sl__label { cursor: pointer; }
+.wp-sl__label-text, .wp-sl__label-name { color: color-mix(in srgb, currentColor 55%, var(--wp-text)); }
 .wp-sl--edit .wp-sl__label { min-height: 34px; }
 .wp-sl__label-icon { font-size: 11px; }
 .wp-sl__label-text { font: 600 11px var(--wp-font-sans, sans-serif); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -411,7 +504,10 @@ function rowProps(s: SliderRow) {
 .wp-sl__faders { display: flex; align-items: stretch; gap: 6px; min-width: 0; padding: 2px 0; background: var(--wp-bg2, var(--wp-bg-1)); border-radius: min(4px, var(--wp-radius-cap, 999px)); }
 .wp-sl__fader-cols { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px 4px; flex: 1; min-width: 0; }
 .wp-sl__fader-outs { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-right: 8px; max-width: 40%; }
+.wp-sl__fader-ins { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding-left: 8px; max-width: 30%; }
+.wp-sl__fader-in,
 .wp-sl__fader-out { font-size: 10.5px; line-height: 18px; text-align: right; color: var(--wp-text-muted, var(--wp-text2)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wp-sl__fader-in { text-align: left; }
 .wp-sl__ghost { padding: 4px; font-size: 10.5px; font-style: italic; color: var(--wp-text-dim, var(--wp-text3)); }
 .wp-sl__adds { display: flex; gap: 6px; }
 .wp-sl__adds > :first-child { flex: 1; }

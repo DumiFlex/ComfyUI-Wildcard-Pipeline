@@ -6,6 +6,8 @@ import Select from "@/kit/Select.vue";
 import Chip from "@/kit/Chip.vue";
 import ListRow from "@/kit/ListRow.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
+import Checkbox from "@/kit/Checkbox.vue";
+import { vTooltip } from "@/kit/tooltip";
 import RichTextInput from "./RichTextInput.vue";
 import type { VarProducerLike } from "./RefChip.vue";
 import VarAutocompleteInput from "./VarAutocompleteInput.vue";
@@ -124,7 +126,7 @@ function branchPeek(branch: DerivationBranch): string {
 /** The targets of a clause's actions, `$a, $b` (THEN ... AND ...). */
 function targetsPeek(clause: DerivationBranch | DerivationElse): string {
   return clauseActions<DerivationAction>(clause)
-    .map((a) => (a.target_var ? "$" + a.target_var : "$?"))
+    .map((a) => (a.target_var ? "$" + a.target_var : "$?") + (a.keep === true ? " ↻" : ""))
     .join(", ");
 }
 
@@ -182,7 +184,24 @@ function valuePlaceholder(mode: DerivationMode): string {
  *  nested-wildcard refs — the derivation surface resolves them as carriers
  *  post-Layer-A (engine/syntax/resolve.py). Kept in one place so the wording
  *  stays consistent across the rule + ELSE action blocks. */
-const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · {N$$sep$$...}";
+const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · {N$$sep$$...} · {= math}";
+
+/** What "Keep across frames" does, on its hover. */
+const KEEP_HINT =
+  "In a WP Context Loop, the next frame starts with the value this action wrote, "
+  + "instead of starting fresh. Use it for counters and anything that builds up over frames "
+  + "(read the old value with $name or $name.prev). A single image without a Loop just writes.";
+
+/** Set or clear `keep` on an action. Stored only as `true`. */
+function setKeep(key: ClauseKey, ai: number, on: boolean): void {
+  setActions(key, actionsOf(key).map((a, i) => {
+    if (i !== ai) return a;
+    const next: DerivationAction = { ...a };
+    if (on) next.keep = true;
+    else delete next.keep;
+    return next;
+  }));
+}
 
 function blankAction(): DerivationAction {
   return { target_var: "", mode: "replace", value: "" };
@@ -458,6 +477,22 @@ const branchCount = computed(() => rule.value.branches.length);
             @update:model-value="(v) => patchAction(bi, ai, { value: v })"
           />
         </div>
+        <div v-if="!isNegativeMode(act.mode)" class="dvr-keep-row">
+          <Checkbox
+            v-tooltip="KEEP_HINT"
+            :model-value="act.keep === true"
+            size="sm"
+            label="Keep across frames"
+            class="dvr-keep"
+            :class="{ 'dvr-keep--on': act.keep === true }"
+            :data-test="actTid(`act-keep-${index}-${bi}`, ai)"
+            @update:model-value="(v: boolean) => setKeep(bi, ai, v)"
+          />
+          <span v-if="act.keep === true" class="dvr-keep-note">
+            <i class="pi pi-replay" aria-hidden="true" />
+            the next loop frame starts with {{ act.target_var ? "$" + act.target_var : "this variable" }}
+          </span>
+        </div>
         <div class="dvr-hint" :data-test="actTid(`act-hint-${index}-${bi}`, ai)">
           <span
             v-if="isNegativeMode(act.mode)"
@@ -586,6 +621,22 @@ const branchCount = computed(() => rule.value.branches.length);
             @update:model-value="(v) => patchAction(-1, ai, { value: v })"
           />
         </div>
+        <div v-if="!isNegativeMode(act.mode)" class="dvr-keep-row">
+          <Checkbox
+            v-tooltip="KEEP_HINT"
+            :model-value="act.keep === true"
+            size="sm"
+            label="Keep across frames"
+            class="dvr-keep"
+            :class="{ 'dvr-keep--on': act.keep === true }"
+            :data-test="actTid(`else-keep-${index}`, ai)"
+            @update:model-value="(v: boolean) => setKeep(-1, ai, v)"
+          />
+          <span v-if="act.keep === true" class="dvr-keep-note">
+            <i class="pi pi-replay" aria-hidden="true" />
+            the next loop frame starts with {{ act.target_var ? "$" + act.target_var : "this variable" }}
+          </span>
+        </div>
         <div class="dvr-hint" :data-test="actTid(`else-hint-${index}`, ai)">
           <span
             v-if="isNegativeMode(act.mode)"
@@ -694,6 +745,23 @@ const branchCount = computed(() => rule.value.branches.length);
 .dvr-mode-cell { display: flex; align-items: center; gap: var(--wp-space-2); min-width: 0; }
 .dvr-mode-cell .dvr-op { flex: 1; min-width: 0; }
 .dvr-add-action { align-self: flex-start; }
+/* Keep across frames: the box under the value, a loop note when on. */
+.dvr-keep-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--wp-space-4);
+  padding-left: calc(60px + var(--wp-space-4));
+  font-size: var(--wp-text-xs);
+  color: var(--wp-text-muted);
+}
+.dvr-keep--on { color: var(--wp-info); }
+.dvr-keep-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--wp-space-2);
+  color: var(--wp-info);
+}
 .spacer { flex: 1; }
 .dvr-broken-mark {
   display: inline-flex;

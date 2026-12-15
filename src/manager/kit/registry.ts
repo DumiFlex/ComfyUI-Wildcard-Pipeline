@@ -84,6 +84,8 @@ export const KIT_EXEMPT: Record<string, string> = {
   "src/components/shared/SeedListModal.vue": "The seed list dialog itself, not a building block.",
   "src/components/shared/SeedLockRow.vue": "One row of the seed list; only the seed widgets use it.",
   "src/components/shared/FrameChips.vue": "Loop frame chips; only the loop and seed widgets use them.",
+  "src/components/shared/FrameBar.vue": "Frame stepper of the Toggles and Slider widgets; only those node widgets use it.",
+  "src/components/shared/FrameMark.vue": "A Toggles / Slider row's per-frame mark; only those node widgets use it.",
 };
 
 /** The folders whose components must each be a kit entry or exempt. */

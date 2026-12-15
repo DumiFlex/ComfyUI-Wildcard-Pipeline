@@ -2,7 +2,6 @@
 import { computed, inject } from "vue";
 import type { ModuleEntry } from "../../widgets/_shared";
 import { ModuleRowCtxKey } from "./module-row-ctx";
-import { lockState, lockedValueText } from "./module-state";
 import PairBadge from "./PairBadge.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
@@ -24,7 +23,7 @@ if (!ctx) throw new Error("ModuleRow: missing moduleRowCtx provider");
 // brevity in the template.
 const {
   KIND_TITLE, kindIcon, kindChipModifier, varColorClass,
-  isCollapsed, isLocked, isInternal, isSeedLockable,
+  isCollapsed, isLocked, lockState, lockedValueText, isInternal, isSeedLockable,
   isModified, isDrifted, isMissingFromLibrary, isTypeConflict,
   severityFor, conflictTooltip, conflictBadgeText,
   modifiedTooltip, summaryFor, summaryTokens, siblingInfo,

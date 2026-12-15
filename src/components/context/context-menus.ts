@@ -197,7 +197,7 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
     // surface it disabled with a hint rather than silently writing it.
     if (isHoldable(m)) {
       const held = isHeld(m);
-      const frameActive = currentFrame.value != null;
+      const frameActive = (state.frame ? state.frame.value : currentFrame.value) != null;
       items.push({
         label: held ? "Release hold" : "Hold across run",
         icon: "pi-link",

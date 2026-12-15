@@ -38,6 +38,9 @@ INSTANCE_SCHEMAS: dict[str, dict[str, InstanceFieldType]] = {
         "locked_option_id": "string",
         # The same for a multi-pick row: the options it picked, in order.
         "locked_option_ids": "list[string]",
+        # What a value lock holds inside its option(s): the seed the text
+        # rolled on + each nested `@{}` pick by its spot ({seed, picks}).
+        "locked_refs": "dict",
         # Iteration seed scope: "hold" pins RNG to the run base seed (same
         # across loop iterations, re-rolls per run); "vary" (default/absent)
         # rides the per-iteration seed. `locked_seed` takes priority when set.

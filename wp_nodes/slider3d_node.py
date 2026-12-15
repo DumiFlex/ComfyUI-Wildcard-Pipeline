@@ -84,6 +84,9 @@ class WPSlider3D(WPSlider):
         upstream: PipelineContext | None = None,
         wp_sliders: str = "",
     ):
-        cfg = axes_and_phrase(sliders.parse_config(wp_sliders))
+        cfg = axes_and_phrase(sliders.at_frame(
+            sliders.parse_config(wp_sliders),
+            sliders.loop_index(upstream.internals if upstream is not None else None),
+        ))
         outs = [sliders.output_number(s) for s in cfg.sliders[:AXES]] + [0] * AXES
         return io.NodeOutput(cls._context(upstream, cfg), outs[0], outs[1], outs[2])

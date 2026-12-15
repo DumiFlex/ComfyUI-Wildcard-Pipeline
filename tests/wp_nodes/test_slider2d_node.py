@@ -62,3 +62,32 @@ def test_a_later_text_row_is_the_template():
     assert payload.context["look"] == "wild at 1024 px"
     assert "skip" not in payload.context
     assert (x, y) == (1024, 0.8)
+
+
+def test_zone_words_write_the_pad_variable():
+    tpl = {"id": "t", "kind": "slider", "name": "Template", "var": "look", "mode": "text",
+           "text": "$pad_zone, $mood"}
+    pad = {"zone_var": "pad_zone", "zone_else": "landscape", "zones": [
+        {"id": "0000000a", "mode": "run", "x": {"from": 512, "to": 1100},
+         "word": "portrait", "negative": "wide"},
+    ]}
+    payload, x, y = _run({"rows": [*CFG["rows"], tpl], "pad": pad}).values
+    assert payload.context["pad_zone"] == "portrait"
+    assert payload.context["look"] == "portrait, wild"
+    assert payload.internals[sliders.NUMS_KEY]["pad_zone"] == "1"
+    assert (x, y) == (1024, 0.8)
+    rows = [{**CFG["rows"][0], "value": 2000}, CFG["rows"][1], tpl]
+    payload, *_ = _run({"rows": rows, "pad": pad}).values
+    assert payload.context["pad_zone"] == "landscape"
+    assert payload.internals[sliders.NUMS_KEY]["pad_zone"] == "0"
+
+
+def test_loop_frame_takes_its_own_point():
+    from wp_nodes.types import ContextPayload
+    cfg = json.loads(json.dumps(CFG))
+    cfg["rows"][1]["frames"] = {"1": 0.2}
+    up = ContextPayload(context={}, debug={}, internals={"__wp_loop_index__": 1})
+    payload, _x, y = _run(cfg, upstream=up).values
+    assert y == 0.2
+    assert payload.context["mood"] == "calm"
+    assert _run(cfg).values[2] == 0.8

@@ -5,7 +5,7 @@
  */
 import type { DerivationAction, DerivationConditionNode, DerivationRule } from "../api/types";
 import { OP_LABELS, type DerivationOp } from "../../components/context/editors/_shared/derivation-ops";
-import { clauseActions, isConditionGroup } from "../../extension/derivation-conditions";
+import { clauseActions, isConditionGroup, isNegativeMode } from "../../extension/derivation-conditions";
 
 const NO_VALUE: ReadonlySet<string> = new Set([
   "exists", "not_exists", "is_set", "is_unset", "is_empty", "is_not_empty",
@@ -22,6 +22,11 @@ export function conditionText(node: DerivationConditionNode, nested = false): st
 }
 
 export function actionText(a: DerivationAction): string {
+  const text = actionWords(a);
+  return a.keep === true && !isNegativeMode(a.mode) ? `${text}, kept across frames` : text;
+}
+
+function actionWords(a: DerivationAction): string {
   switch (a.mode) {
     case "append": return `add "${a.value}" after $${a.target_var}`;
     case "prepend": return `add "${a.value}" before $${a.target_var}`;

@@ -230,6 +230,20 @@ export function varRows(
         isAxis: true,
       };
     }
+    // `$name.prev` / `$name.K.prev`: the value on the previous loop frame.
+    if (/(^|\.)prev$/.test(axisName)) {
+      return {
+        token: name,
+        label: name,
+        icon: "pi pi-history",
+        kind: "prev",
+        facts: ["its value on the previous frame"],
+        producer: undefined,
+        badge: undefined,
+        internal: p?.internal === true,
+        isAxis: true,
+      };
+    }
     // `$name.num` (a slider's number) / `$name.bool` (a toggle's on/off).
     if (axisName === "num" || axisName === "bool") {
       return {

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import corpus from "../../tests/fixtures/seeds-corpus.json";
 import {
+  everyFrameLocked,
+  withEveryFrameLocked,
+  withoutFrameLocks,
+  defaultSeedsConfig,
   nextMode,
   withLastSeed,
   withMode,
@@ -66,8 +70,17 @@ describe("parseSeedsConfig", () => {
     expect(cfg.rows[2]).toMatchObject({ icon: "star", icon_color: "#112233", tint: "#445566" });
     expect(cfg.rows[2]).not.toHaveProperty("text_color");
   });
+  it("starts a new node with one Follow row", () => {
+    const cfg = defaultSeedsConfig();
+    expect(cfg.rows).toHaveLength(1);
+    expect(cfg.rows[0]).toMatchObject({ kind: "seed", mode: "follow", name: "Seed", per_frame: "new", pin: false });
+  });
   it("never throws and drops junk", () => {
-    for (const raw of [null, "", "{", "[]", 5, { rows: "x" }]) expect(parseSeedsConfig(raw).rows).toEqual([]);
+    // Nothing readable: a new node's config, one Follow row (like Toggles).
+    for (const raw of [null, "", "{", "[]", 5]) expect(parseSeedsConfig(raw).rows).toMatchObject([{ kind: "seed", mode: "follow", name: "Seed" }]);
+    // A saved config keeps what it has, even no rows.
+    expect(parseSeedsConfig({ rows: "x" }).rows).toEqual([]);
+    expect(parseSeedsConfig('{"version":1,"rows":[]}').rows).toEqual([]);
     const cfg = parseSeedsConfig({ rows: [
       { id: "a", kind: "label", name: "Contexts" },
       { id: "b", kind: "seed", name: "Act", mode: "nope", value: "12", locks: { "1": 5, x: 3 }, pin: true, out: 2 },
@@ -124,5 +137,17 @@ describe("helpers", () => {
   it("keeps base_from_loop only as true", () => {
     expect(parseSeedsConfig({ rows: [], base_from_loop: true }).base_from_loop).toBe(true);
     expect("base_from_loop" in parseSeedsConfig({ rows: [], base_from_loop: false })).toBe(false);
+  });
+});
+
+describe("locking every frame", () => {
+  const r: SeedRow = { id: "r1", kind: "seed", name: "Hero", mode: "follow", value: 5, per_frame: "new", pin: false, out: 0 };
+
+  it("locks every frame on its own seed and frees them all", () => {
+    const all = withEveryFrameLocked(withLock(r, 1, 8), 3, (k) => 100 + k);
+    expect(all.locks).toEqual({ "0": 100, "1": 101, "2": 102 });
+    expect(everyFrameLocked(all, 3)).toBe(true);
+    expect(everyFrameLocked(withLock(all, 2, null), 3)).toBe(false);
+    expect(withoutFrameLocks(all).locks).toBeUndefined();
   });
 });

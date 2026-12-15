@@ -83,6 +83,9 @@ export interface DomWidgetHost {
    *  collapse via an internal flag, so a burst of state changes
    *  yields exactly one setSize. */
   requestRelayout: () => void;
+  /** Change the `minHeight` floor (e.g. a bar that comes and goes on top
+   *  of a `fillHost` editor), then relayout. */
+  setMinHeight: (px: number) => void;
 }
 
 export interface MountTargetNode {
@@ -150,6 +153,13 @@ export interface CreateDomWidgetHostOptions<P extends Record<string, unknown>> {
   /** The DOM widget's inset inside the node, in px. ComfyUI's default is 10. */
   margin?: number;
   /**
+   * Under Nodes 2.0 a content-height host fits the node to its content
+   * (see `vueContentHeight`) only when it is the node's one widget. Set
+   * this when the other widgets sit above the host in plain rows that
+   * never stretch (WP Seeds' `base_seed`), so the host takes all the slack.
+   */
+  vueFitWithWidgets?: boolean;
+  /**
    * The node's sizing policy (`node-sizing.ts`): width floor (and whether
    * the content's own width raises it), height mode, narrow / wide
    * breakpoints and whether the host is a `wp-node` size container. Folds
@@ -187,6 +197,19 @@ export function buildInScope<T>(build: (scope: EffectScope) => T): T {
 /** LiteGraph snaps node size to this grid by default. Mirror it when
  *  we set sizes programmatically so auto-grow lands on the same grid
  *  the user gets when they drag, rather than off-by-a-pixel drift. */
+/** Whether an element cuts its text with an ellipsis, per element: that
+ *  comes from its classes, and reading every descendant's computed style
+ *  on each content resize was a style recalc per element per widget. */
+const ellipsisCache = new WeakMap<Element, boolean>();
+function cutsWithEllipsis(el: HTMLElement): boolean {
+  let hit = ellipsisCache.get(el);
+  if (hit === undefined) {
+    hit = getComputedStyle(el).textOverflow === "ellipsis";
+    ellipsisCache.set(el, hit);
+  }
+  return hit;
+}
+
 const NODE_SIZE_GRID = 10;
 
 function snapToGrid(n: number): number {
@@ -269,6 +292,31 @@ function adoptStaleSlot(node: unknown, widgetName: string, host: HTMLElement): v
     if (++frames < 30) requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
+}
+
+/* ── No resizing under a held pointer ─────────────────────────────────
+ *
+ * While the user drags a node's corner, both canvases set the node's size
+ * from the pointer on every move. A setSize of ours in between (the content
+ * got taller as it reflowed narrower) fights that drag: the node flicks
+ * between our height and the pointer's on each move. So while any pointer
+ * button is down, a widget only notes that it wants a resize and does it once
+ * the button comes up. */
+let pointerHeld = false;
+const afterRelease = new Map<HTMLElement, () => void>();
+function flushAfterRelease(): void {
+  pointerHeld = false;
+  const pending = [...afterRelease.values()];
+  afterRelease.clear();
+  for (const run of pending) {
+    try { run(); } catch (err) { console.error("[wp] deferred resize failed", err); }
+  }
+}
+if (typeof window !== "undefined") {
+  window.addEventListener("pointerdown", () => { pointerHeld = true; }, true);
+  window.addEventListener("pointerup", flushAfterRelease, true);
+  window.addEventListener("pointercancel", flushAfterRelease, true);
+  window.addEventListener("blur", flushAfterRelease);
 }
 
 /** Each node element's width floor per widget host: a node with two WP
@@ -524,7 +572,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   // this, the first paint reports a raw min, ComfyUI sizes the node
   // to it, then our autosize snaps a moment later — visible as a
   // two-step resize.
-  const baseMin = snapToGrid(options.minHeight ?? 80);
+  let baseMin = snapToGrid(options.minHeight ?? 80);
   let minHeight = baseMin;
 
   const widgetOpts: Record<string, unknown> = {
@@ -575,15 +623,24 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
     const cut: Array<[HTMLElement, string]> = [];
     if (typeof getComputedStyle === "function") {
       for (const el of inner.querySelectorAll<HTMLElement>("*")) {
-        if (getComputedStyle(el).textOverflow !== "ellipsis") continue;
+        if (!cutsWithEllipsis(el)) continue;
         cut.push([el, el.style.contain]);
         el.style.contain = "inline-size";
       }
     }
+    // A container widget is measured in its NARROWEST layout (the host
+    // squeezed to nothing, so every `@container wp-node (max-width: …)` rule
+    // applies). Measured in the layout it happens to be in, the floor jumped
+    // as the node crossed a breakpoint: the wide layout's floor sat above the
+    // narrow one's, so a drag into the narrow layout let the floor drop, and a
+    // drag back out raised it under the pointer.
+    const hostWas = host.style.width;
+    if (sizing.container) host.style.width = "0px";
     const was = inner.style.width;
     inner.style.width = "min-content";
     const w = inner.offsetWidth;
     inner.style.width = was;
+    if (sizing.container) host.style.width = hostWas;
     for (const [el, c] of cut) el.style.contain = c;
     if (w > 0) contentMinW = w;
   }
@@ -645,6 +702,11 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       const next = options.ownSize ? Math.max(baseMin, measured) : snapToGrid(Math.max(baseMin, measured));
       if (next !== minHeight) minHeight = next;
       if (options.ownSize) return;
+      // Mid-drag: resize once the pointer comes up (see `pointerHeld`).
+      if (pointerHeld) {
+        afterRelease.set(host, () => pushSize(inner.offsetHeight || measured));
+        return;
+      }
 
       const min = resizable.computeSize?.();
       const cur = resizable.size;
@@ -661,9 +723,10 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       const userControlsHeight = lastAutoSetHeight === 0
         ? heightOwnedAtLoad(sizing.height, cur[1], min[1])
         : !options.autoHeight && Math.abs(cur[1] - lastAutoSetHeight) > 1;
+      const minH = vueContentHeight(cur[1]) ?? min[1];
       const rawTargetH = userControlsHeight
-        ? Math.max(cur[1], min[1])
-        : min[1];
+        ? Math.max(cur[1], minH)
+        : minH;
       // Width axis: always preserve user drag (current behavior).
       // Before our first resize, a node wider than its floor was sized by
       // hand (a saved workflow restores sizes before we measure).
@@ -863,6 +926,29 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   let relayouting = false;
   let lastAutoSetWidth = 0;
   let lastAutoSetHeight = 0;
+  /** Under Nodes 2.0, LiteGraph's computeSize() still counts a row per
+   *  input / output slot above the widget, but row-outputs and field
+   *  sockets take those rows out of the flow, so a content-height node came
+   *  out one slot block too tall (the empty space under WP Slider, WP Seeds,
+   *  WP Toggles). For a node whose one widget is this host (or whose other
+   *  widgets are plain rows, `vueFitWithWidgets`), read the height it needs
+   *  from the DOM instead: its size now, less what the host is stretched
+   *  past its content (or plus what the content overflows). The widget's
+   *  `minHeight` is a floor for the canvas renderer, not here: one WP
+   *  Toggles row is shorter. Null: use computeSize. */
+  function vueContentHeight(cur: number): number | null {
+    if (sizing.height !== "content" || !isVueNodes() || !host.isConnected) return null;
+    const widgets = (mount as { widgets?: unknown[] }).widgets;
+    if (!Array.isArray(widgets) || (widgets.length !== 1 && !options.vueFitWithWidgets)) return null;
+    const hostH = host.offsetHeight;
+    const innerH = inner.offsetHeight;
+    if (!(hostH > 0) || !(innerH > 0)) return null;
+    const cs = getComputedStyle(host);
+    const px = (v: string): number => Number.parseFloat(v) || 0;
+    const chrome = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
+    const need = innerH + chrome;
+    return Math.ceil((cur - (hostH - need)) / NODE_SIZE_GRID) * NODE_SIZE_GRID;
+  }
   function requestRelayout(): void {
     if (relayouting || options.ownSize) return;
     relayouting = true;
@@ -900,9 +986,10 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
           ? heightOwnedAtLoad(sizing.height, cur[1], min[1])
           : Math.abs(cur[1] - lastAutoSetHeight) > 1;
       }
+      const minH = vueContentHeight(cur[1]) ?? min[1];
       const rawTargetH = userControlsHeight
-        ? Math.max(cur[1], min[1])
-        : min[1];
+        ? Math.max(cur[1], minH)
+        : minH;
       const targetW = snapToGrid(rawTargetW);
       const targetH = snapToGrid(rawTargetH);
       if (Math.abs(cur[0] - targetW) < 1 && Math.abs(cur[1] - targetH) < 1) return;
@@ -933,6 +1020,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       () => scope.stop(),
       ...cleanups.splice(0).reverse(),
       () => resizeObserver?.disconnect(),
+      () => { afterRelease.delete(host); },
       () => bandObserver?.disconnect(),
       () => floorDispose?.(),
       () => fillDispose?.(),
@@ -985,6 +1073,13 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       broadcast(v);
     },
     requestRelayout,
+    setMinHeight: (px) => {
+      const next = snapToGrid(px);
+      if (next === baseMin) return;
+      baseMin = next;
+      minHeight = options.fitContent || options.ownSize ? Math.max(minHeight, next) : next;
+      requestRelayout();
+    },
   };
 }
 
@@ -1303,6 +1398,10 @@ export interface ModuleEntry {
     /** The same for a multi-pick row: the options it picked, in order.
      *  `null` in a frame override unlocks that frame. */
     locked_option_ids?: string[] | null;
+    /** What a value lock holds inside its option(s): the seed the text rolled
+     *  on and each nested `@{}` pick by its spot, any depth, so nested refs
+     *  stay put too. `null` in a frame override drops the base's. */
+    locked_refs?: { seed: number; picks: Record<string, string | string[]> } | null;
     /** Iteration seed scope: "hold" pins this module's RNG to the run base
      *  seed (identical across loop iterations, re-rolls per run); "vary"
      *  (default/absent) rides the per-iteration seed. `locked_seed` wins. */
@@ -1474,8 +1573,10 @@ export interface ModuleEntry {
        *  `lockOwner`). Switching it off unlocks only rows it marked; a
        *  hand click on the lock drops the mark. */
       locked_by?: string;
-      /** The one loop frame `locked_by` locked (it was picked in the Loop's
-       *  Edit frame when the toggle went on); absent: the whole row. */
+      /** The loop frames `locked_by` locked on their own (the toggle is off
+       *  at Base and on for these frames); absent: the whole row. */
+      locked_frames?: number[];
+      /** Older one-frame form of `locked_frames`; read, never written. */
       locked_frame?: number;
     };
   };

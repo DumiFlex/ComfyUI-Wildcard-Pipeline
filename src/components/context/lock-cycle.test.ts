@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModuleEntry } from "../../widgets/_shared";
-import { lockedOptionIds, lockedText, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner } from "./lock-cycle";
+import { cleanRefs, lockedOptionIds, lockedText, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner } from "./lock-cycle";
 import { dropRedundantFrameLockNulls } from "./frame-overrides";
 
 function wc(instance: ModuleEntry["instance"] = {}, iteration_overrides?: ModuleEntry["iteration_overrides"]): ModuleEntry {
@@ -65,6 +65,29 @@ describe("lock cycle", () => {
   it("sweeps stale value-lock nulls once the base is unlocked", () => {
     const m = wc({}, { "3": { locked_option_id: null }, "4": { locked_option_id: null, option_weights: { a: 1 } } });
     expect(dropRedundantFrameLockNulls(m).iteration_overrides).toEqual({ "4": { option_weights: { a: 1 } } });
+  });
+});
+
+describe("value lock holds nested picks", () => {
+  const refs = { seed: 3, picks: { "a": "x", "b": ["y", "z"] } };
+
+  it("writes locked_refs beside the option and drops it on unlock", () => {
+    const want = lockFields("value", 1, "opt", refs);
+    expect(want).toEqual({ locked_option_id: "opt", locked_refs: refs });
+    const locked = withBaseLock({}, want);
+    expect(locked.locked_refs).toEqual(refs);
+    expect(withBaseLock(locked, lockFields("off", 1, "opt", refs)).locked_refs).toBeUndefined();
+  });
+
+  it("skips refs for a seed lock and empty refs", () => {
+    expect(lockFields("seed", 7, "opt", refs)).toEqual({ locked_seed: 7 });
+    expect(lockFields("value", 7, "opt", { seed: 1, picks: {} })).toEqual({ locked_option_id: "opt" });
+  });
+
+  it("cleans what a run sends", () => {
+    expect(cleanRefs({ seed: 2, picks: { a: "x", b: [], c: 4, d: ["", "q"] } })).toEqual({ seed: 2, picks: { a: "x", d: ["q"] } });
+    expect(cleanRefs({ picks: { a: "x" } })).toBeNull();
+    expect(cleanRefs(null)).toBeNull();
   });
 });
 

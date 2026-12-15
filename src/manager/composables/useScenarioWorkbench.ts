@@ -15,6 +15,7 @@ import type {
   ScenarioSeedSpec,
   ScenarioStackItem,
 } from "../api/types";
+import { stackForRun } from "../utils/standins";
 import { useToast } from "@/kit/useToast";
 import { readTestRunnerDefaults } from "../stores/uiStore";
 import {
@@ -61,7 +62,9 @@ function emptyDraft(name = "Quick run"): ScenarioDraft {
 function draftFromRow(row: ScenarioRow): ScenarioDraft {
   return {
     id: row.id, name: row.name, is_pinned: row.is_pinned,
-    stack: row.stack.map((i) => ({ ...i })), pins: { ...row.pins },
+    // A JSON copy: stand-ins nest objects, and the row may be reactive
+    // (structuredClone refuses Vue proxies).
+    stack: JSON.parse(JSON.stringify(row.stack)) as ScenarioStackItem[], pins: { ...row.pins },
     seeds: { ...row.seeds } as ScenarioSeedSpec, output_var: row.output_var,
   };
 }
@@ -171,7 +174,7 @@ export function useScenarioWorkbench() {
     seeds: ScenarioSeedSpec,
   ) {
     return api.testRun({
-      stack: d.stack,
+      stack: stackForRun(d.stack),
       pins: d.pins,
       seeds,
       sample_limit: SAMPLE_LIMIT,

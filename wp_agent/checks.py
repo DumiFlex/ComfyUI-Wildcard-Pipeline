@@ -1,0 +1,473 @@
+"""Check a saved workflow without ComfyUI: structure + the canvas checks.
+
+Two layers, one list of findings:
+
+- **Structure** (here, Python): what breaks a workflow before any rule runs.
+  A Context body that isn't JSON, two rows sharing a `_uid`, a module whose
+  `bundle_origin` names no bundle, a bundle range that doesn't hold its own
+  children, a payload the engine refuses, an Assembler nothing feeds.
+- **Canvas** (`checks.mjs`, the extension's own TypeScript scans built for
+  Node): every conflict the Context, Injector and Assembler nodes would flag
+  on the canvas (missing variables, constraints that reach nothing, dead
+  ends, held picks rewritten, ...). Needs `node` on PATH; without it the
+  structure checks still run and the report says the canvas ones didn't.
+
+Every finding carries a `fix`: one sentence on what to change.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from wp_agent.nodes import node_specs
+from wp_agent.workflow import BYPASS, MUTE, Graph, Node
+
+CHECKS_JS = Path(__file__).with_name("checks.mjs")
+HEX8 = re.compile(r"^[0-9a-f]{8}$")
+WP_OUTPUT_TYPE = "PIPELINE_CONTEXT"
+
+#: Short fixes for the canvas conflict types (the label says what's wrong).
+CANVAS_FIX: dict[str, str] = {
+    "shadows_upstream": "Fine if meant: this row overwrites a variable an earlier node set.",
+    "duplicate_variable": (
+        "Two rows of this node write the same variable; the later one wins. Rename or drop one."
+    ),
+    "missing_template_variable": (
+        "Nothing upstream sets this variable, so it prints empty. Add a row that sets it to a "
+        "Context before this node, or fix the name."
+    ),
+    "unknown_tag_axis": (
+        "No wildcard in this node declares that tag group (accepts). Fix the axis name or add "
+        "the group to the wildcard."
+    ),
+    "variable_set_later": (
+        "The filter/match reads a variable a LATER row of this node sets. Move the row that "
+        "sets it above this one."
+    ),
+    "keep_set_later": (
+        "A later node keeps this variable across frames; each node runs every frame before the "
+        "next node, so this read never sees it. Move the keep up or the read down."
+    ),
+    "held_rewritten": (
+        "A derivation rewrites a held row's variable in the same node, so the change sticks to "
+        "every frame. Write a *_seen copy instead."
+    ),
+    "constraint_source_missing": (
+        "The constraint's source wildcard isn't in this workflow or the library. Point it at a "
+        "wildcard that exists."
+    ),
+    "constraint_target_missing": (
+        "The constraint's target wildcard isn't in this workflow or the library. Point it at a "
+        "wildcard that exists."
+    ),
+    "constraint_orphan_source": (
+        "The source wildcard must roll BEFORE the constraint: put it in this node above the "
+        "constraint or in an earlier Context."
+    ),
+    "constraint_orphan_target": (
+        "The constraint reaches no target: the target wildcard must roll AFTER it (later in "
+        "this node or a later Context), and the reach selector must cover it."
+    ),
+    "constraint_excludes_all": (
+        "For some source picks every target option is excluded and there is no fallback. Allow "
+        "one option, or flag a fallback option on the target."
+    ),
+    "injector_binding_missing": "Give the Injector row a $variable name to bind.",
+    "wildcard_broken_nested_ref": (
+        "An @{id} inside an option points at no wildcard in the workflow or library. Fix the "
+        "id."
+    ),
+    "derivation_broken_nested_ref": (
+        "An @{id} in a derivation value points at no wildcard. Fix the id."
+    ),
+    "constraint_broken_exception_ref": (
+        "An @{id} in a constraint exception points at no wildcard. Fix the id."
+    ),
+}
+
+
+@dataclass
+class Finding:
+    severity: str  # "error" | "warning" | "info"
+    node: str
+    node_label: str
+    check: str
+    message: str
+    fix: str
+    row: str = ""
+    source: str = "structure"  # or "canvas"
+
+    def as_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+@dataclass
+class CheckResult:
+    findings: list[Finding]
+    canvas_ran: bool
+    canvas_note: str = ""
+
+    @property
+    def errors(self) -> list[Finding]:
+        return [f for f in self.findings if f.severity == "error"]
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "findings": [f.as_dict() for f in self.findings],
+            "canvas_ran": self.canvas_ran,
+            "canvas_note": self.canvas_note,
+        }
+
+
+# ── widget values ─────────────────────────────────────────────────────────
+
+
+def widget_values(node: Node) -> dict[str, Any]:
+    """A node's saved widget values by name (WP nodes only; others ``{}``)."""
+    spec = node_specs().get(node.type)
+    raw = node.widgets_values
+    if isinstance(raw, dict):
+        values = dict(raw)
+    elif spec is not None and isinstance(raw, list):
+        values = {name: raw[i] for i, name in enumerate(spec.widgets) if i < len(raw)}
+    else:
+        values = {}
+    values.update(node.properties.get("__promoted__") or {})
+    return values
+
+
+def context_body(node: Node) -> tuple[dict[str, Any] | None, str]:
+    """The parsed `wp_modules` of a Context, or ``(None, why)``."""
+    raw = widget_values(node).get("wp_modules")
+    if raw is None or raw == "":
+        return {"version": 1, "modules": []}, ""
+    if isinstance(raw, dict):
+        return raw, ""
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError) as exc:
+        return None, f"not JSON ({exc})"
+    if not isinstance(data, dict) or not isinstance(data.get("modules"), list):
+        return None, "expected an object with a 'modules' list"
+    return data, ""
+
+
+# ── structure checks ──────────────────────────────────────────────────────
+
+
+def _handlers() -> dict[str, Any]:
+    import engine.modules  # noqa: F401  (registers the handlers)
+    from engine.modules.dispatcher import get_handler
+
+    kinds = ("wildcard", "fixed_values", "combine", "derivation", "constraint")
+    return {t: get_handler(t) for t in kinds}
+
+
+def _check_context(node: Node, out: list[Finding]) -> None:
+    def add(sev: str, check: str, msg: str, fix: str, row: str = "") -> None:
+        out.append(Finding(sev, node.id, node.label, check, msg, fix, row))
+
+    body, why = context_body(node)
+    if body is None:
+        add("error", "body_unreadable", f"The node's modules (wp_modules) can't be read: {why}.",
+            "Rebuild the node's modules with the edit tools instead of writing the JSON by hand.")
+        return
+    modules = [m for m in body["modules"] if isinstance(m, dict)]
+    if len(modules) != len(body["modules"]):
+        add("error", "row_not_object", "A module entry isn't an object.", "Remove it.")
+    handlers = _handlers()
+    uids: dict[str, int] = {}
+    for i, m in enumerate(modules):
+        uid = m.get("_uid")
+        name = (m.get("meta") or {}).get("name") if isinstance(m.get("meta"), dict) else None
+        where = f"row {i + 1}" + (f" ({name})" if name else "")
+        if isinstance(uid, str) and uid:
+            if uid in uids:
+                add("error", "duplicate_uid",
+                    f"{where} has the same _uid {uid!r} as row {uids[uid] + 1}: constraints, locks "
+                    "and the canvas tell rows apart by _uid.",
+                    "Give the copy its own _uid (the edit tools pick one).", uid)
+            else:
+                uids[uid] = i
+        mid = m.get("id")
+        if not isinstance(mid, str) or not HEX8.match(mid):
+            add("error", "bad_module_id", f"{where} has id {mid!r}, not an 8-hex module id.",
+                "Use the library id, or let the edit tools make a new one.", str(uid or ""))
+        kind = m.get("type")
+        handler = handlers.get(kind) if isinstance(kind, str) else None
+        if handler is None:
+            add("error", "unknown_kind", f"{where} has type {kind!r}.",
+                "Use wildcard, fixed_values, combine, derivation or constraint.", str(uid or ""))
+            continue
+        payload = m.get("payload")
+        if not isinstance(payload, dict):
+            add("error", "no_payload", f"{where} has no payload object.",
+                "Insert the module from the library (it carries its payload).", str(uid or ""))
+            continue
+        try:
+            handler.validate_payload(payload)
+        except (ValueError, TypeError, KeyError) as exc:
+            add("error", "bad_payload",
+                f"{where}: its payload fails the engine check ({exc}); saving, importing "
+                "or publishing it will fail",
+                "Fix the payload the way the message says, or re-insert it from the library.",
+                str(uid or ""))
+    _check_bundles(body, modules, add)
+
+
+def _check_bundles(body: dict[str, Any], modules: list[dict[str, Any]], add: Any) -> None:
+    raw = body.get("bundles") or []
+    bundles = [b for b in raw if isinstance(b, dict)] if isinstance(raw, list) else []
+    by_uid: dict[str, dict[str, Any]] = {}
+    n = len(modules)
+    for b in bundles:
+        uid = b.get("_uid")
+        label = f"bundle {b.get('name') or uid!r}"
+        if not isinstance(uid, str) or not uid:
+            add("error", "bundle_no_uid", f"{label} has no _uid.",
+                "Give it one (the edit tools do).")
+            continue
+        if uid in by_uid:
+            add("error", "duplicate_bundle_uid",
+                f"Two bundles share _uid {uid!r}: their children can't tell which frame "
+                "they belong to "
+                "(a nested bundle with its parent's _uid draws no modules).",
+                "Give the inner bundle its own _uid.", uid)
+            continue
+        by_uid[uid] = b
+        s, e = b.get("start_idx"), b.get("end_idx")
+        if not (isinstance(s, int) and isinstance(e, int) and 0 <= s <= e < n):
+            add("error", "bundle_range",
+                f"{label} covers rows {s}..{e}, outside the node's {n} rows.",
+                "Set start_idx/end_idx to the first and last child row (0-based).", uid)
+            continue
+        for i in range(s, e + 1):
+            origin = modules[i].get("bundle_origin")
+            if origin not in (uid, None) and origin not in {
+                c.get("_uid") for c in bundles if c.get("parent_uid") == uid
+            }:
+                add("error", "bundle_child_outside",
+                    f"Row {i + 1} sits inside {label} but belongs to bundle {origin!r}.",
+                    "Move the row out, or fix its bundle_origin.",
+                    str(modules[i].get("_uid") or ""))
+    for b in bundles:
+        uid, parent = b.get("_uid"), b.get("parent_uid")
+        if parent in (None, ""):
+            continue
+        p = by_uid.get(parent) if isinstance(parent, str) else None
+        if p is None:
+            add("error", "bundle_parent_missing",
+                f"Bundle {b.get('name')!r} names parent {parent!r}, which isn't here.",
+                "Clear parent_uid or point it at the outer bundle's _uid.", str(uid or ""))
+            continue
+        if p.get("parent_uid"):
+            add("error", "bundle_too_deep", f"Bundle {b.get('name')!r} is nested two levels deep.",
+                "Bundles nest one level only: flatten the inner one.", str(uid or ""))
+        bs, be = b.get("start_idx"), b.get("end_idx")
+        ps, pe = p.get("start_idx"), p.get("end_idx")
+        if (isinstance(bs, int) and isinstance(be, int) and isinstance(ps, int)
+                and isinstance(pe, int) and not (ps <= bs and be <= pe)):
+            add("error", "bundle_outside_parent",
+                f"Bundle {b.get('name')!r} isn't inside its parent's rows.",
+                "Its rows must sit within the outer bundle's start_idx..end_idx.", str(uid or ""))
+        if b.get("library_id") and b.get("library_id") == p.get("library_id"):
+            add("warning", "bundle_same_as_parent",
+                f"Bundle {b.get('name')!r} is the same library bundle as its parent.",
+                "A bundle can't contain itself: remove the inner copy.", str(uid or ""))
+    for i, m in enumerate(modules):
+        origin = m.get("bundle_origin")
+        if isinstance(origin, str) and origin and origin not in by_uid:
+            add("error", "bundle_origin_dangling",
+                f"Row {i + 1} says it belongs to bundle {origin!r}, which isn't in this node.",
+                "Clear bundle_origin, or add the row to an existing bundle.",
+                str(m.get("_uid") or ""))
+
+
+#: Nodes that only pass the context on; anything else reads it.
+CHAIN_NODES = {
+    "WP_Context", "WP_ContextLoop", "WP_ContextInjector", "WP_ModelInfo", "WP_Toggles",
+    "WP_Slider", "WP_Slider2D", "WP_Slider3D", "WP_Seeds", "Reroute",
+}
+
+
+def _reaches_output(graph: Graph, start: str) -> bool:
+    """Does `start`'s context reach something that reads it (an Assembler,
+    a Var to … node, Debug), not only more chain nodes?"""
+    seen: set[str] = set()
+    stack = [start]
+    while stack:
+        nid = stack.pop()
+        if nid in seen:
+            continue
+        seen.add(nid)
+        for lk in graph.links_out(nid):
+            tgt = graph.nodes.get(lk.target)
+            if tgt is None or tgt.mode == MUTE:
+                continue
+            if tgt.type not in CHAIN_NODES:
+                return True
+            stack.append(tgt.id)
+    return False
+
+
+def structure_findings(graph: Graph) -> list[Finding]:
+    out: list[Finding] = []
+    for node in graph.nodes.values():
+        if node.type == "WP_Context":
+            _check_context(node, out)
+            if node.mode not in (MUTE, BYPASS) and not _reaches_output(graph, node.id):
+                out.append(Finding(
+                    "warning", node.id, node.label, "no_assembler",
+                    "Nothing reads what this Context sets: its context output reaches no "
+                    "Assembler or Var to … node.",
+                    "Wire its context output on through the chain to an Assembler.",
+                ))
+        elif node.type == "WP_PromptAssembler" and node.mode != MUTE:
+            idx = node.input_index("context")
+            if idx is None or graph.link_into(node.id, idx) is None:
+                out.append(Finding(
+                    "error", node.id, node.label, "assembler_unwired",
+                    "The Assembler's context input isn't wired, so every $variable prints empty.",
+                    "Wire the last Context's context output into it.",
+                ))
+    return out
+
+
+# ── canvas checks (Node) ──────────────────────────────────────────────────
+
+
+def plain_graph(graph: Graph) -> tuple[dict[str, Any], dict[int, str]]:
+    """The flat graph as the TS checks read it: numeric ids, named widgets,
+    Reroutes spliced out. Returns the graph and number → node id."""
+    reroutes = {nid for nid, n in graph.nodes.items() if n.type == "Reroute"}
+
+    def origin(nid: str, slot: int, depth: int = 0) -> tuple[str, int] | None:
+        if nid not in reroutes:
+            return nid, slot
+        lk = graph.link_into(nid, 0)
+        return origin(lk.origin, lk.origin_slot, depth + 1) if lk and depth < 64 else None
+
+    num = {nid: i + 1 for i, nid in enumerate(n for n in graph.nodes if n not in reroutes)}
+    links: list[dict[str, Any]] = []
+    into: dict[tuple[str, int], int] = {}
+    outs: dict[tuple[str, int], list[int]] = {}
+    for lk in graph.links:
+        if lk.target in reroutes:
+            continue
+        src = origin(lk.origin, lk.origin_slot)
+        if src is None or src[0] not in num:
+            continue
+        lid = len(links) + 1
+        links.append({"id": lid, "origin_id": num[src[0]], "origin_slot": src[1],
+                      "target_id": num[lk.target], "target_slot": lk.target_slot, "type": lk.type})
+        into[(lk.target, lk.target_slot)] = lid
+        outs.setdefault(src, []).append(lid)
+    nodes: list[dict[str, Any]] = []
+    for nid, i in num.items():
+        n = graph.nodes[nid]
+        vals = widget_values(n)
+        nodes.append({
+            "id": i, "type": n.type, "mode": n.mode, "title": n.title or n.type,
+            "inputs": [{"name": str(s.get("name", "")), "type": str(s.get("type", "")),
+                        "link": into.get((nid, k))} for k, s in enumerate(n.inputs)],
+            "outputs": [{"name": str(s.get("name", "")), "type": str(s.get("type", "")),
+                         "links": outs.get((nid, k), [])} for k, s in enumerate(n.outputs)],
+            "widgets": [{"name": k, "value": v} for k, v in vals.items()],
+        })
+    return {"nodes": nodes, "links": links}, {i: nid for nid, i in num.items()}
+
+
+def library_ids(db_path: str | os.PathLike[str] | None = None) -> list[str]:
+    """Module and bundle ids in the library DB ([] when there is none)."""
+    try:
+        from engine.db.connection import resolve_db_path
+
+        path = Path(db_path) if db_path else resolve_db_path()
+    except Exception:  # noqa: BLE001 - no library is a normal case here
+        return []
+    if not path.is_file():
+        return []
+    try:
+        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as conn:
+            rows = conn.execute("SELECT id FROM modules UNION SELECT id FROM bundles").fetchall()
+    except sqlite3.Error:
+        return []
+    return [str(r[0]) for r in rows]
+
+
+def canvas_findings(graph: Graph, library: list[str] | None = None,
+                    node_bin: str | None = None) -> tuple[list[Finding], str]:
+    """The canvas scans via Node. Returns findings and a note ("" when ran)."""
+    exe = node_bin or shutil.which("node")
+    if not exe:
+        return [], ("Node.js isn't installed, so the canvas checks didn't run "
+                    "(structure checks did).")
+    if not CHECKS_JS.is_file():
+        return [], (f"{CHECKS_JS.name} is missing (run `pnpm build:agent`), so the canvas "
+                    "checks didn't run.")
+    plain, back = plain_graph(graph)
+    plain["libraryUuids"] = library if library is not None else library_ids()
+    try:
+        proc = subprocess.run(
+            [exe, str(CHECKS_JS)], input=json.dumps(plain), capture_output=True,
+            text=True, encoding="utf-8", timeout=120, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [], f"the canvas checks failed to run: {exc}"
+    if proc.returncode != 0:
+        tail = (proc.stderr or "").strip().splitlines()[-1:] or ["no output"]
+        return [], f"the canvas checks failed: {tail[0]}"
+    out: list[Finding] = []
+    for f in json.loads(proc.stdout).get("findings", []):
+        nid = back.get(int(f["node"]), str(f["node"]))
+        node = graph.nodes.get(nid)
+        var = f.get("variable") or ""
+        what = f"{f['label']}: ${var}" if var else f["label"]
+        if f.get("detail"):
+            what += f" (when the source picks {f['detail']})"
+        fix = CANVAS_FIX.get(f["type"], "")
+        if f["type"] == "missing_template_variable" and var.startswith("model_"):
+            fix = "WP Model Info sets $model_*: add one to the chain before this node."
+        out.append(Finding(
+            f["severity"], nid, node.label if node else nid, f["type"], what,
+            fix, f.get("row") or "", "canvas",
+        ))
+    return out, ""
+
+
+def check_workflow(graph: Graph, *, library: list[str] | None = None,
+                   canvas: bool = True) -> CheckResult:
+    findings = structure_findings(graph)
+    note = "canvas checks skipped"
+    ran = False
+    if canvas:
+        more, note = canvas_findings(graph, library)
+        ran = not note
+        findings += more
+    order = {"error": 0, "warning": 1, "info": 2}
+    findings.sort(key=lambda f: (order.get(f.severity, 3), f.node, f.check))
+    return CheckResult(findings, ran, note)
+
+
+def check_text(result: CheckResult) -> str:
+    if not result.findings:
+        lines = ["No problems found."]
+    else:
+        counts = {s: sum(f.severity == s for f in result.findings)
+                  for s in ("error", "warning", "info")}
+        lines = [", ".join(f"{n} {s}{'s' if n != 1 else ''}" for s, n in counts.items() if n) + ":"]
+        for f in result.findings:
+            row = f" row {f.row}" if f.row else ""
+            lines.append(f"[{f.severity}] {f.node_label}{row}: {f.message}")
+            if f.fix:
+                lines.append(f"    fix: {f.fix}")
+    if result.canvas_note and result.canvas_note != "canvas checks skipped":
+        lines.append(f"note: {result.canvas_note}")
+    return "\n".join(lines)

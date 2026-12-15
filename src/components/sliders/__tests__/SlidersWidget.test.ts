@@ -57,11 +57,10 @@ describe("SliderRow", () => {
   });
 
   it("a locked row can't be dragged, and its lock unlocks it", async () => {
-    const s = slider({ id: "a", lock: true, off: "mute" });
+    const s = slider({ id: "a", lock: true });
     const w = mount(SliderRowView, { props: { s, editing: false, editable: false } });
     await w.find('[role="slider"]').trigger("keydown", { key: "ArrowRight" });
     expect(w.emitted("set-value")).toBeUndefined();
-    expect(w.find('[data-test="sl-off-a"]').exists()).toBe(true);
     await w.find('[data-test="sl-lock-a"]').trigger("click");
     expect(w.emitted("patch")?.[0]).toEqual([{ lock: undefined }]);
     w.unmount();
@@ -102,7 +101,7 @@ describe("SliderRow styles", () => {
       version: 1,
       rows: [
         slider({ id: "a", style: "fader", pin: true, out: 1 }),
-        slider({ id: "b", style: "fader" }),
+        slider({ id: "b", style: "fader", levels: [{ upto: 0.5, mode: "run" }, { mode: "bypass" }] }),
         slider({ id: "c", style: "row" }),
       ],
     };
@@ -111,6 +110,41 @@ describe("SliderRow styles", () => {
     expect(strip.findAll(".wp-slr")).toHaveLength(2);
     expect(w.find('[data-test="sl-fader-out-a"]').attributes("data-wp-out")).toBe("value_1");
     expect(w.find('[data-test="sl-fader-out-b"]').exists()).toBe(false);
+    // Each level dot on its own line: faders share a height, so a dot on the
+    // fader itself would sit on its neighbours'.
+    expect(w.find('[data-test="sl-fader-in-b"]').attributes("data-wp-socket")).toBe("ctl_b");
+    expect(w.find('[data-test="sl-fader-in-a"]').exists()).toBe(false);
+    expect(strip.find("[data-wp-socket].wp-slr__row").exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("keeps each level dot on its own row while the edit view is open", async () => {
+    const cfg: SlidersConfig = {
+      version: 1,
+      rows: [
+        slider({ id: "a", levels: [{ upto: 0.5, mode: "run" }, { mode: "mute" }] }),
+        slider({ id: "b", style: "fader", levels: [{ upto: 0.5, mode: "run" }, { mode: "bypass" }] }),
+      ],
+    };
+    const w = mount(SlidersWidget, { props: { modelValue: cfg, editRequest: 0 } });
+    await w.setProps({ editRequest: 1 });
+    expect(w.find('[data-test="sl-row-a"]').attributes("data-wp-socket")).toBe("ctl_a");
+    expect(w.find('[data-test="sl-row-b"]').attributes("data-wp-socket")).toBe("ctl_b");
+    w.unmount();
+  });
+  it("gathers a folded group's level dots on its label", () => {
+    const cfg: SlidersConfig = {
+      version: 1,
+      rows: [
+        { kind: "label", id: "L1", name: "Group", color: 2, collapsed: true },
+        slider({ id: "a", levels: [{ upto: 0.5, mode: "run" }, { mode: "mute" }] }),
+        slider({ id: "b" }),
+        slider({ id: "c", style: "fader", levels: [{ mode: "bypass" }] }),
+      ],
+    };
+    const w = mount(SlidersWidget, { props: { modelValue: cfg } });
+    expect(w.find('[data-test="sl-label-L1"]').attributes("data-wp-socket")).toBe("ctl_a ctl_c");
+    expect(w.find('[data-test="sl-row-a"]').exists()).toBe(false);
     w.unmount();
   });
 });
@@ -133,6 +167,19 @@ describe("SlidersWidget", () => {
     const w = mount(SlidersWidget, { props: { modelValue: cfg } });
     expect(w.find('[data-test="sl-row-b"]').exists()).toBe(true);
     await w.find('[data-test="sl-fold-L1"]').trigger("click");
+    expect(lastConfig(w)?.rows[1]).toMatchObject({ collapsed: true });
+    w.unmount();
+  });
+
+  it("folds a group from a click anywhere on its header", async () => {
+    const w = mount(SlidersWidget, { props: { modelValue: cfg } });
+    await w.find('[data-test="sl-label-L1"]').trigger("click");
+    expect(lastConfig(w)?.rows[1]).toMatchObject({ collapsed: true });
+    // The caret's click reaches the header once, not twice.
+    const n = w.emitted("update:modelValue")?.length ?? 0;
+    await w.setProps({ modelValue: cfg });
+    await w.find('[data-test="sl-fold-L1"]').trigger("click");
+    expect(w.emitted("update:modelValue")?.length).toBe(n + 1);
     expect(lastConfig(w)?.rows[1]).toMatchObject({ collapsed: true });
     w.unmount();
   });
@@ -202,25 +249,27 @@ describe("SliderEditWindow", () => {
     w.unmount();
   });
 
-  it("mutes and locks from Advanced, which says so when closed", async () => {
+  it("adds mute / bypass ranges and a lock from Advanced, which says so when closed", async () => {
     const w = open(slider({ id: "c" }));
     await settle();
     q('[data-test="sl-advanced"]')?.click();
     await flushPromises();
-    q('[data-test="sl-off-mute"]')?.click();
+    q('[data-test="sl-level-add"]')?.click();
+    await flushPromises();
+    q('[data-test="sl-level-mode-0-mute"]')?.click();
     await flushPromises();
     const lock = [...document.body.querySelectorAll<HTMLElement>(".wp-slw__check > span")].find((x) => x.textContent === "Lock value");
     lock?.click();
     await flushPromises();
-    expect(q('[data-test="sl-advanced-summary"]')?.textContent).toContain("Muted · Locked");
-    expect(done(w)).toMatchObject({ off: "mute", lock: true });
+    expect(q('[data-test="sl-advanced-summary"]')?.textContent).toContain("2 levels · Locked");
+    expect(done(w)).toMatchObject({ levels: [{ upto: 0.5, mode: "mute" }, { mode: "bypass" }], lock: true });
     w.unmount();
   });
 
-  it("opens Advanced on its own for a muted row and warns on text without {word}", async () => {
-    const w = open(slider({ id: "c", mode: "words", off: "bypass", text: "green clothes", words: [{ word: "a" }] }));
+  it("opens Advanced on its own for a row with levels and warns on text without {word}", async () => {
+    const w = open(slider({ id: "c", mode: "words", levels: [{ mode: "bypass" }], text: "green clothes", words: [{ word: "a" }] }));
     await settle();
-    expect(q('[data-test="sl-off-bypass"]')?.getAttribute("aria-pressed") ?? q('[data-test="sl-off-bypass"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(q('[data-test="sl-level-0"]')).not.toBeNull();
     expect(q('[data-test="sl-word-text"]')?.textContent).toContain("Write {word} where the word goes");
     w.unmount();
   });

@@ -14,6 +14,7 @@
  * every higher `out` drops by one; a new pin takes the next free slot.
  */
 
+import { frameKeys, parseFrameMap, withFrameValue, withoutFrame, type FrameMap } from "./frame-values";
 import { hexColor, iconName } from "./looks";
 
 /** BOOLEAN outputs the node declares. Never lower it (saved links). */
@@ -59,10 +60,11 @@ export interface ToggleRow {
   lock?: ToggleLock;
   /** The rows `lock` covers: a WP Context's codename + the row's `_uid`. */
   lock_targets?: LockTarget[];
-  /** Frontend only: the loop frame (0-based) the lock holds while on, when
-   *  it went on with a frame picked in the Loop's Edit frame; absent: every
-   *  frame. Set and cleared by the node, not the window. */
-  lock_frame?: number;
+  /** Inside a Context Loop: 0-based frame (as a string) → the switch on
+   *  that frame (`togglesAtFrame`); other frames use `on`. Never on a
+   *  toggle that mutes or bypasses (`graphWide`). A lock toggle keeps them:
+   *  it locks on the frames it is on (`toggle-lock.ts`). */
+  frames?: FrameMap<boolean>;
   /** In no group though a label is above it: dropped below a group. Only on
    *  toggles after the first label (`rowsOf` sets it). */
   ungrouped?: true;
@@ -332,9 +334,17 @@ export function parseTogglesConfig(raw: unknown): TogglesConfig {
     if (TOGGLE_LOCKS.includes(o.lock as ToggleLock)) t.lock = o.lock as ToggleLock;
     const targets = parseLockTargets(o.lock_targets);
     if (targets.length) t.lock_targets = targets;
-    if (t.lock && Number.isInteger(o.lock_frame) && (o.lock_frame as number) >= 0) t.lock_frame = o.lock_frame as number;
     const groups = Array.isArray(o.groups) ? o.groups.map(str).filter(Boolean) : [];
     if (groups.length) t.groups = [...new Set(groups)];
+    const frames = parseFrameMap(o.frames, (v): v is boolean => typeof v === "boolean");
+    if (frames) t.frames = frames;
+    // Older lock toggles remembered one locked frame (`lock_frame`) and had
+    // no frames of their own: on with one becomes off at Base, on there.
+    const oldFrame = o.lock_frame;
+    if (t.lock && t.on && typeof oldFrame === "number" && Number.isInteger(oldFrame) && oldFrame >= 0 && !t.frames) {
+      t.on = false;
+      t.frames = { [String(oldFrame)]: true };
+    }
     rows.push(t);
   }
   const cfg: TogglesConfig = {
@@ -352,6 +362,113 @@ export function parseTogglesConfig(raw: unknown): TogglesConfig {
   if (d.layout === "grid") cfg.layout = "grid";
   if (d.sockets_merged === true) cfg.sockets_merged = true;
   return cfg;
+}
+
+/** A toggle that mutes or bypasses acts on the whole graph (a node runs
+ *  for every frame or none), so it has one switch for every frame: a frame
+ *  click changes its Base. A lock toggle is per frame like any toggle. On a
+ *  `wireless` node (no context wire: it runs once, outside the Loop) only a
+ *  lock toggle can change per frame; the rest are graph-wide too. */
+export function graphWide(t: ToggleRow, wireless = false): boolean {
+  return !!t.control || (wireless && !t.lock);
+}
+
+/** `cfg` as Context Loop frame `index` (0-based; `null`: Base) sees it:
+ *  each toggle with a switch of its own there takes it (`at_frame`). */
+export function togglesAtFrame(cfg: TogglesConfig, index: number | null): TogglesConfig {
+  if (index === null) return cfg;
+  const key = String(index);
+  if (!toggleRows(cfg).some((t) => t.frames && key in t.frames)) return cfg;
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) =>
+      r.kind === "toggle" && r.frames && key in r.frames ? { ...r, on: r.frames[key] === true } : r,
+    ),
+  };
+}
+
+/**
+ * An edit made while frame `index` is shown, back onto the stored config.
+ * `view` is `togglesAtFrame(base, index)`, `next` what the widget sent.
+ * A switch that moved goes into that frame only (a toggle that mutes,
+ * bypasses or locks changes its Base instead, and keeps no frames); every
+ * other change passes through.
+ */
+export function routeToggleFrameEdit(
+  base: TogglesConfig,
+  view: TogglesConfig,
+  next: TogglesConfig,
+  index: number,
+  wireless = false,
+): TogglesConfig {
+  const was = new Map(toggleRows(base).map((t) => [t.id, t]));
+  const shown = new Map(toggleRows(view).map((t) => [t.id, t]));
+  return {
+    ...next,
+    rows: next.rows.map((r) => {
+      if (r.kind !== "toggle") return r;
+      const old = was.get(r.id);
+      if (graphWide(r, wireless)) {
+        if (!r.frames) return r;
+        const rest: ToggleRow = { ...r };
+        delete rest.frames;
+        return rest;
+      }
+      if (!old) return r;
+      const before = shown.get(r.id)?.on ?? old.on;
+      let frames = old.frames;
+      if (r.on !== before) frames = withFrameValue(old.frames, index, r.on, old.on);
+      const out: ToggleRow = { ...r, on: old.on };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** `cfg` with toggle `id`'s frame `index` back on Base. In Pick one a
+ *  frame's pick is one choice stored on several rows (the pick on, the
+ *  rest off), so the whole choice goes back to Base. */
+export function revertToggleFrame(cfg: TogglesConfig, id: string, index: number): TogglesConfig {
+  const one = cfg.mode === "one";
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) => {
+      if (r.kind !== "toggle" || (!one && r.id !== id) || !r.frames) return r;
+      const frames = withoutFrame(r.frames, index);
+      const out: ToggleRow = { ...r };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** Toggle id → the frames (0-based, under `count`) with a switch of their
+ *  own. */
+export function toggleFrameMarks(cfg: TogglesConfig, count: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  const rows = toggleRows(cfg);
+  if (cfg.mode === "one") {
+    // Pick one: a frame's own pick is one choice, marked on the row it
+    // picks (the rows it turned off are part of the same choice). A frame
+    // whose values turn every row off is marked on those rows.
+    const add = (id: string, k: number): void => {
+      (out[id] ??= []).push(k);
+    };
+    const keys = new Set(rows.flatMap((t) => frameKeys(t.frames, count)));
+    for (const k of [...keys].sort((a, b) => a - b)) {
+      const own = rows.filter((t) => t.frames && String(k) in t.frames);
+      const picked = own.filter((t) => t.frames?.[String(k)] === true);
+      for (const t of picked.length ? picked : own) add(t.id, k);
+    }
+    return out;
+  }
+  for (const t of rows) {
+    const keys = frameKeys(t.frames, count);
+    if (keys.length) out[t.id] = keys;
+  }
+  return out;
 }
 
 /** Pick one: the toggle that is on. First match wins: the one the upstream
@@ -637,9 +754,10 @@ interface TogglesNodeLike {
   widgets?: { name: string; value?: unknown }[];
 }
 
-/** The node's config, read off its widget (graph walkers). */
-export function nodeTogglesConfig(node: TogglesNodeLike): TogglesConfig {
-  return parseTogglesConfig(node.widgets?.find((w) => w.name === "wp_toggles")?.value ?? "");
+/** The node's config, read off its widget (graph walkers), as Context Loop
+ *  frame `frame` (0-based; `null`: Base) runs it. */
+export function nodeTogglesConfig(node: TogglesNodeLike, frame: number | null = null): TogglesConfig {
+  return togglesAtFrame(parseTogglesConfig(node.widgets?.find((w) => w.name === "wp_toggles")?.value ?? ""), frame);
 }
 
 /** What the node writes, for the static chain preview. */
@@ -667,8 +785,8 @@ export function staticToggleInternals(node: TogglesNodeLike): Set<string> {
 
 /** fixed_values steps standing in for the node (preview API): one for the
  *  variables that show in the prompt, one internal one for the rest. */
-export function togglesPreviewModules(node: TogglesNodeLike): Record<string, unknown>[] {
-  const cfg = nodeTogglesConfig(node);
+export function togglesPreviewModules(node: TogglesNodeLike, frame: number | null = null): Record<string, unknown>[] {
+  const cfg = nodeTogglesConfig(node, frame);
   const hidden = internalToggleVars(cfg);
   // Each variable's negative rides along, so the Assembler's negative
   // preview shows what Run sends (the node files them the same way).

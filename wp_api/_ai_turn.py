@@ -34,12 +34,8 @@ from engine.ai import tools as ai_tools
 from engine.ai import trace as ai_trace
 from engine.ai.step_fields import strip_step_fields
 from engine.db.repositories import (
-    BundleRepository,
-    CategoryRepository,
     ChatNotFound,
     ChatRepository,
-    ModuleRepository,
-    TemplateRepository,
 )
 from wp_api import (
     _ai_chat,
@@ -63,6 +59,8 @@ from wp_api._ai_context import (
     _context,
     _decls,
     _final_step,
+    _fixed_parts,
+    _index_stamp,
     _maybe_compact,
     _more_tools,
     _open_chat,
@@ -77,8 +75,9 @@ from wp_api._ai_context import (
     _too_small,
     _vocab_kinds,
     _window,
+    load_library,
 )
-from wp_api._helpers import db_session, json_error, json_ok
+from wp_api._helpers import db_session, in_db_thread, json_error, json_ok
 
 #: Time one chat answer may take, checked before each step: a step that
 #: started finishes (each model call has its own timeout), and once the time
@@ -152,6 +151,39 @@ async def _one_turn(request: web.Request, body: dict[str, Any], emit: Any) -> we
     finally:
         _BUSY.discard(chat_id)
 
+
+
+#: The usage counts an answer adds up (`spent`).
+def _answered_at() -> str:
+    """When an answer finished, UTC to the millisecond: it names the turn
+    for its rating and Delete this turn, so two answers in one second
+    still differ."""
+    now = time.time()
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(now)) + f".{int(now * 1000) % 1000:03d}Z"
+
+
+SPENT_KEYS = ("prompt", "cached", "output", "thought")
+#: Times summed over the steps: the model calls (`ms`) and their writing
+#: (`gen_ms`); `first_ms`, the first step's time to its first token, is kept.
+TIME_KEYS = ("ms", "gen_ms")
+
+
+def add_usage(total: dict[str, Any], usage: dict[str, Any] | None,
+              calls: bool = True) -> dict[str, int]:
+    """`total` with one model step's `usage` (or another total) added:
+    prompt, cached and output tokens, and `calls` (the model steps)."""
+    out = {k: int(v) for k, v in total.items() if isinstance(v, int) and not isinstance(v, bool)}
+    for k in (*SPENT_KEYS, *TIME_KEYS, *(() if calls else ("calls",))):
+        v = (usage or {}).get(k)
+        if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+            out[k] = out.get(k, 0) + v
+    first = (usage or {}).get("first_ms")
+    if ("first_ms" not in out and isinstance(first, int) and not isinstance(first, bool)
+            and first >= 0):
+        out["first_ms"] = first
+    if calls:
+        out["calls"] = out.get("calls", 0) + 1
+    return out
 
 @dataclass
 class _Ask:
@@ -278,6 +310,8 @@ class _Turn:
     read_budget: int = 0
     last_answer: str = ""
     usage: dict[str, Any] = field(default_factory=dict)
+    #: Tokens every model step of this answer used, summed (`add_usage`).
+    spent: dict[str, int] = field(default_factory=dict)
     #: The tail blocks the user's message carried (`ai_trace.TAIL_KINDS`).
     tail_kinds: list[str] = field(default_factory=list)
     #: The tools the current step's grammar offers (None: all of the chat's).
@@ -345,12 +379,11 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
         return ask
     vocab_kinds = await _vocab_kinds(body)
 
-    with db_session(request) as conn:
-        lib = ai_chat.Library(
-            ModuleRepository(conn).list(), BundleRepository(conn).list(),
-            CategoryRepository(conn).list(), TemplateRepository(conn).list(),
-        )
-        lib.index = _synced_index(conn, lib)
+    def _load(conn: Any) -> tuple[ai_chat.Library, dict[str, Any] | None, list[dict[str, Any]]]:
+        # The stamp before the rows: a write in between costs one more sync.
+        stamp = _index_stamp(conn)
+        lib = load_library(conn)
+        lib.index = _synced_index(conn, lib, stamp=stamp)
         chat: dict[str, Any] | None = None
         log: list[dict[str, Any]] = []
         if ask.chat_id:
@@ -359,6 +392,10 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
                 log = ChatRepository(conn).messages(ask.chat_id)
             except ChatNotFound:
                 chat = None
+        return lib, chat, log
+
+    # The whole library and the chat log: read in a worker thread.
+    lib, chat, log = await in_db_thread(request, _load)
     retried_from: int | None = None
     if ask.retry:
         rewound = _rewind(ask, chat, log)
@@ -1089,6 +1126,7 @@ async def _step(t: _Turn) -> str | web.Response:
     t.step += 1
     t.ran += 1
     t.usage = usage = st["usage"]
+    t.spent = add_usage(t.spent, usage)
     calls = st["calls"][:ai_chat.MAX_CALLS_PER_STEP]
     t.trace.append(ai_trace.step_record(t.step, t.offered, calls, usage,
                                         asyncio.get_running_loop().time() - started))
@@ -1851,10 +1889,18 @@ async def _close(t: _Turn) -> web.Response:
     # turn that paused on a page tool, a search or a question.
     took = int((time.monotonic() - t.started) * 1000)
     meta["turn_ms"] = took + (int(meta.get("turn_ms") or 0) if t.ask.resume else 0)
+    # The answer's tokens over all its model steps (the earlier requests of
+    # a paused turn too), for the Usage under the reply.
+    meta["turn_usage"] = add_usage(dict(meta.get("turn_usage") or {}) if t.ask.resume else {},
+                                   t.spent, calls=False)
     out: dict[str, Any] = {
         "message": message, "proposals": proposals, "steps": t.steps,
-        "model": t.cfg["model"], "format": t.fmt, "usage": t.usage, "tool_use": t.tool_use,
+        "model": t.cfg["model"], "format": t.fmt, "tool_use": t.tool_use,
+        # The last step's token counts (its times go in `spent`).
+        "usage": {k: v for k, v in t.usage.items() if k not in (*TIME_KEYS, "first_ms")},
         "elapsed_ms": meta["turn_ms"],
+        "spent": meta["turn_usage"],
+        "at": _answered_at(),
         # Card warnings name items too ("$coat is already set by [[id#Coat]]").
         "refs": t.lib.message_refs("\n".join([message, *(w for p_ in proposals
                                                             for w in p_.get("warnings") or [])])),
@@ -1865,12 +1911,16 @@ async def _close(t: _Turn) -> web.Response:
     if t.lib.reaction or t.lib.opening_reaction:
         # On the user's message.
         out["reaction"] = t.lib.reaction or t.lib.opening_reaction
+    # The meter, and what filled the context for this answer's usage card
+    # (the shown entry below is never rendered for the model, so it can
+    # come after).
+    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window,
+                              _fixed_parts(t.cfg, t.prof, meta, t.fmt, t.snapshot))
     # What the user saw, for reopening the chat later (the model never
     # reads it).
     t.new.append(ai_chatlog.shown_entry({k: out[k] for k in (
         "message", "proposals", "steps", "refs", "model", "pending", "format", "tool_use",
-        "elapsed_ms", "reaction") if k in out}, trace=_trace(t)))
-    out["context"] = _context(t.cfg, meta, t.log + t.new, t.fixed, t.usage, t.window)
+        "elapsed_ms", "spent", "at", "reaction", "context") if k in out}, trace=_trace(t)))
     chat = t.chat
     with db_session(t.request) as conn:
         repo = ChatRepository(conn)

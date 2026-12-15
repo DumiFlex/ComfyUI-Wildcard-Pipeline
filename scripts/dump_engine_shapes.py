@@ -103,9 +103,11 @@ _SAMPLES: dict[str, tuple[type, dict]] = {
                             "condition": {
                                 "var": "mood", "op": "equals", "value": "dramatic",
                             },
+                            # `keep` (v15): the variable starts the next loop
+                            # frame with this value; must survive the validator.
                             "action": {
                                 "target_var": "accent", "mode": "replace",
-                                "value": "cinematic lighting",
+                                "value": "cinematic lighting", "keep": True,
                             },
                             # THEN ... AND ... (v8): runs after `action`.
                             "extra_actions": [

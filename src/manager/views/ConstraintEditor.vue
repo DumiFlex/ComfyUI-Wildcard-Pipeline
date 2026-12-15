@@ -195,7 +195,13 @@ const historyEntries = ref<ModuleHistoryEntry[]>([]);
 // Unsaved-changes guard
 const baseline = ref<string>("");
 
+/** Built once per change, shared by the dirty check and the draft autosave. */
+const currentSnapshot = computed(buildSnapshot);
 function snapshot(): string {
+  return currentSnapshot.value;
+}
+
+function buildSnapshot(): string {
   return JSON.stringify({
     name: name.value,
     description: description.value,
@@ -942,7 +948,7 @@ const onlyPendingMissing = computed(() =>
   (!danglingSource.value || pendingSource.value) && (!danglingTarget.value || pendingTarget.value));
 
 onMounted(async () => {
-  await Promise.all([categoryStore.fetchAll(), moduleStore.fetchCatalog()]);
+  await Promise.all([categoryStore.fetchAll(), moduleStore.ensureCatalog()]);
   if (props.id) {
     try {
       const row = await moduleStore.get(props.id);

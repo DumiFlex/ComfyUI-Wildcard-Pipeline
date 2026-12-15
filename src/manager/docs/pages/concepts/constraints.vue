@@ -120,8 +120,9 @@ const reachModes = [
         rolls as usual with a <code>backward_no_fit</code> warning. A target nothing narrows never
         pushes back, so those runs roll exactly as before. It also sees targets in the WP Context
         nodes after this one, as long as the line runs straight (no branch, no Loop or Image
-        Filter in between); a variable that a WP node between them sets (WP Toggles, a slider)
-        isn't known ahead, so it doesn't narrow the target there. It looks at targets used
+        Filter in between); a variable that something between them sets (a rule in either
+        Context, WP Toggles, a slider) isn't run ahead, so it doesn't narrow the target there,
+        while its lock, toggles and variables already set do. It looks at targets used
         directly (not inside a reference), and a rule sees only the source's own variable (not
         its axes or picks).
         WP Debug marks the dropped options "doesn't fit <VarToken>$place</VarToken>".

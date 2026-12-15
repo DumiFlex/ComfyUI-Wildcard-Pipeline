@@ -517,3 +517,56 @@ async def test_a_decision_answer_is_not_a_request_gap(wp_client, fake_llm):
     gaps = [f for f in body["review"] if f["type"] == "request_gap"]
     assert not [g for g in gaps if {"woman", "generic", "city"} & set(g["refs"])], gaps
     assert body["plan"]["request_gaps"] == ["heroes"]  # the request, not the answers
+
+
+async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake_llm):
+    import json
+
+    from tests.engine.ai.test_ai_pack_graph import GRAPH
+    _on(fake_llm)
+    fake_llm.overrides["pack_graph"] = GRAPH
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "fantasy heroes", "settings": {"planner": "graph", "drafts": "three"}},
+        headers={"X-WP-Progress": "pack-stream-1", "X-WP-Stream": "1"})
+    assert resp.status == 200
+    events = [json.loads(line) for line in (await resp.text()).splitlines() if line]
+    steps = [e["label"] for e in events if e["type"] == "step"]
+    assert steps[0] == "Writing the plan"
+    assert "Another draft to compare (3 of 3)" in steps and steps[-1] == "Checking the plan"
+    assert events[-1]["type"] == "done"
+    out = events[-1]["result"]
+    trace = out["trace"]
+    assert [s["label"] for s in trace["steps"]] == steps
+    # Each draft, and the repair call each one needed for its missing parts.
+    fors = [c["for"] for c in trace["calls"]]
+    assert fors[0] == "Writing the plan" and "Another draft to compare (2 of 3)" in fors
+    assert len(fors) == 6
+    assert sum(d["kept"] for d in trace["drafts"]) == 1
+    groups = out["plan"]["applied_groups"]
+    assert all(g["lines"] for g in groups)
+    assert sum(len(g["lines"]) for g in groups) <= len(out["plan"]["applied"])
+
+
+async def test_pack_thinking_setting_replaces_the_chats_for_pack_calls(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.overrides["pack_plan"] = PLAN
+    await _plan(wp_client)
+    assert "reasoning_effort" not in fake_llm.seen[-1]["body"]
+    out = await _plan(wp_client, settings={"thinking": "off"})
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
+    assert out["plan"]["settings"]["thinking"] == "off"
+    # Later calls read it from the plan they send.
+    resp = await wp_client.post("/wp/api/ai/pack/review", json={
+        "plan": out["plan"], "ai": True})
+    assert resp.status in (200, 502)
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
+
+
+def test_pack_thinking_keeps_hand_levels():
+    from wp_api import _ai_pack
+    cfg = {"thinking": "high", "thinking_setting": "high", "thinking_kind": "levels",
+           "thinking_levels": [{"level": "off", "send": {"reasoning_effort": "none"}}]}
+    out = _ai_pack._pack_thinking(cfg, {"settings": {"thinking": "low"}})
+    assert out["thinking"] == "low" and "thinking_setting" not in out
+    assert out["thinking_levels"] == cfg["thinking_levels"]
+    assert _ai_pack._pack_thinking(cfg, {"plan": {"settings": {}}}) is cfg

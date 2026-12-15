@@ -98,6 +98,13 @@
 .wp-rt .wp-rt-block-scaf--multi,
 .wp-rt-preview .wp-rt-block-scaf--multi { color: var(--wp-rt-token-good); font-weight: 500; }
 
+/* Schema v14 math block `{= … }`: its scaffolding (braces, operators,
+   numbers) in teal; `$var` / `@{…}` inside stay chips. */
+.wp-rt .wp-rt-block-scaf--math,
+.wp-rt-preview .wp-rt-block-scaf--math,
+.wp-rt .wp-rt-math,
+.wp-rt-preview .wp-rt-math { color: var(--wp-teal); font-weight: 500; }
+
 .wp-rt .wp-rt-dp-weight,
 .wp-rt-preview .wp-rt-dp-weight {
   color: var(--wp-rt-token-mut);

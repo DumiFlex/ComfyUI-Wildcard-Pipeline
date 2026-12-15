@@ -9,12 +9,19 @@
  * (`{2$$, $$a|b}`) is grammar, not an escape, and the Assembler prints a
  * pick unrolled. A brace that is no pick (`{ $$5 }`, an unclosed `{`) is
  * plain text, so its escapes and variables work as anywhere else.
+ *
+ * A `{= … }` math block (schema v14) is one `math` piece; `expr` is its
+ * inside, read again with `templatePieces` when it is worked out. It is
+ * checked before picks, so a `|` in it is never a pick.
  */
+import { matchingBrace } from "./math-expr";
+
 export type TemplatePiece =
   | { kind: "text"; text: string }
   | { kind: "var"; raw: string; name: string }
   | { kind: "ref"; raw: string; uuid: string }
-  | { kind: "pick"; raw: string };
+  | { kind: "pick"; raw: string }
+  | { kind: "math"; raw: string; expr: string };
 
 // Same accessor grammar as the Assembler preview: `$x`, `$x.0`, `$x.AXIS`,
 // `$x.0.AXIS`, `$x.AXIS.0`. Sticky: matched only where the walk stands.
@@ -70,6 +77,15 @@ export function templatePieces(template: string): TemplatePiece[] {
         continue;
       }
     }
+    if (ch === "{" && text[i + 1] === "=") {
+      const close = matchingBrace(text, i);
+      if (close !== -1) {
+        flush();
+        out.push({ kind: "math", raw: text.slice(i, close + 1), expr: text.slice(i + 2, close) });
+        i = close + 1;
+        continue;
+      }
+    }
     if (ch === "{") {
       const end = pickEnd(text, i);
       if (end !== null) {
@@ -97,7 +113,7 @@ export function templatePieces(template: string): TemplatePiece[] {
 }
 
 /** `text` as the engine prints its plain parts: `$$` → `$`, `@@` → `@`;
- *  variables, references and picks are kept as written. */
+ *  variables, references, picks and math blocks are kept as written. */
 export function unescapeTemplate(text: string): string {
   return templatePieces(text)
     .map((p) => (p.kind === "text" ? p.text : p.raw))
@@ -105,14 +121,15 @@ export function unescapeTemplate(text: string): string {
 }
 
 /** The `$var` reads of a template, escapes skipped; names inside a pick
- *  count too (bare, since a pick is printed as written). */
+ *  count too (bare, since a pick is printed as written), and so do the
+ *  reads inside a math block. */
 export function templateVarReads(template: string): Array<{ raw: string; name: string }> {
   const out: Array<{ raw: string; name: string }> = [];
   for (const p of templatePieces(template)) {
     if (p.kind === "var") out.push({ raw: p.raw, name: p.name });
     else if (p.kind === "pick") {
       for (const m of p.raw.matchAll(PICK_VAR)) out.push({ raw: m[0], name: m[1] });
-    }
+    } else if (p.kind === "math") out.push(...templateVarReads(p.expr));
   }
   return out;
 }

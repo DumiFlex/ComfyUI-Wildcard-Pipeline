@@ -1,6 +1,9 @@
 {
   "_doc": "Feature cards (engine/ai/cards.py): what a message should bring. `want` cards must be picked, `not` cards must not. kinds = item kinds the message @-picks, route = the page it was sent from.",
   "rows": [
+    {"text": "make the weight 1.5 times the slider with {= $s.num * 1.5}", "want": ["math"]},
+    {"text": "can a derivation calculate the width from the height?", "want": ["math", "derivation"]},
+    {"text": "multiply $strength by 2 in the action", "want": ["math"]},
     {"text": "make a jacket wildcard whose options use my Colors list", "want": ["refs"]},
     {"text": "add options that reference @{Colors}", "want": ["refs"]},
     {"text": "can a wildcard pull from another wildcard?", "want": ["refs"]},
@@ -44,6 +47,8 @@
     {"text": "hello there", "want": [], "not": ["refs", "constraint", "derivation"]},
     {"text": "thanks, that worked", "want": [], "not": ["refs", "weights"]},
     {"text": "add [[0123abcd#Never Rain]] to the stack", "want": ["bundles"], "not": ["constraint", "fallback"]},
-    {"text": "make a wildcard of 10 hair colors", "want": [], "not": ["constraint", "derivation", "negatives"]}
+    {"text": "make a wildcard of 10 hair colors", "want": [], "not": ["constraint", "derivation", "negatives", "keep"]},
+    {"text": "make a counter that goes up by one every loop frame", "want": ["keep"]},
+    {"text": "use the mood from the previous frame with $mood.prev", "want": ["keep"]}
   ]
 }

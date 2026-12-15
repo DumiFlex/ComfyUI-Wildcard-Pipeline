@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json as _json
 import sqlite3
+import threading
 from typing import Any
 
 from engine.ai import budget as ai_budget
@@ -19,6 +20,12 @@ from engine.ai import pack as ai_pack
 from engine.ai import safety as ai_safety
 from engine.ai import tools as ai_tools
 from engine.ai import vocab as ai_vocab
+from engine.db.repositories import (
+    BundleRepository,
+    CategoryRepository,
+    ModuleRepository,
+    TemplateRepository,
+)
 from wp_api import (
     _ai_chat,
     _ai_client,
@@ -363,6 +370,19 @@ def _fixed_chars(cfg: dict[str, Any], prof: dict[str, Any], meta: dict[str, Any]
     return n
 
 
+def _fixed_parts(cfg: dict[str, Any], prof: dict[str, Any], meta: dict[str, Any], fmt: str,
+                 snapshot: str) -> dict[str, int]:
+    """The fixed part split for the usage card, in characters:
+    `instructions` (with the tool lines in JSON mode), `tools` (native
+    declarations) and `library` (the library summary)."""
+    system = len(_system_text(prof, meta, fmt, snapshot))
+    library = min(len(snapshot), system)
+    out = {"instructions": system - library, "library": library}
+    if fmt == "native":
+        out["tools"] = len(_json.dumps(_decls(cfg, meta, fmt)))
+    return out
+
+
 def _chat_profile(base: dict[str, Any], cfg: dict[str, Any], meta: dict[str, Any], fmt: str,
                   snapshot: str, window: int) -> tuple[dict[str, Any], int]:
     """The size's profile, made slim when the chat started lean, with the
@@ -426,10 +446,14 @@ def _too_small(window: int, fixed: int, counted: tuple[int, int] | None) -> str:
 
 
 def _context(cfg: dict[str, Any], meta: dict[str, Any], entries: list[dict[str, Any]],
-             system_chars: int, usage: dict[str, Any], window: int) -> dict[str, Any]:
+             system_chars: int, usage: dict[str, Any], window: int,
+             parts: dict[str, int] | None = None) -> dict[str, Any]:
     """The meter: tokens the last request used (the provider's count when
-    it gave one, else an estimate) against the window."""
-    rendered = ai_chatlog.size(ai_chatlog.render(entries, meta)) + system_chars
+    it gave one, else an estimate) against the window. With `parts`
+    (`_fixed_parts`), also what fills it: those plus the messages, as
+    tokens scaled to the count."""
+    history = ai_chatlog.size(ai_chatlog.render(entries, meta))
+    rendered = history + system_chars
     estimate = ai_budget.tokens(rendered)
     output = int(usage.get("output") or 0)
     if usage.get("prompt"):
@@ -439,7 +463,15 @@ def _context(cfg: dict[str, Any], meta: dict[str, Any], entries: list[dict[str, 
         # of a cached prefix), so its number drops to a few hundred after a
         # cache hit: estimate the whole prompt instead.
         used, estimated = max(estimate, int(usage.get("evaluated") or 0)) + output, True
+    out_parts: dict[str, int] = {}
+    if parts:
+        chars = {**{k: max(0, int(v)) for k, v in parts.items()}, "messages": history}
+        total = sum(chars.values())
+        prompt = used - output
+        if total > 0 and prompt > 0:
+            out_parts = {k: round(prompt * v / total) for k, v in chars.items() if v > 0}
     return {"used": used, "window": window, "estimated": estimated,
+            **({"parts": out_parts} if out_parts else {}),
             "about": not cfg.get("local"), "compactions": int(meta.get("compactions") or 0),
             # The divider in the chat goes before this user turn.
             "summarised_turns": ai_compact.summarised_turns(entries, meta),
@@ -493,27 +525,58 @@ async def _maybe_compact(cfg: dict[str, Any], log: list[dict[str, Any]], meta: d
 
 #: One library index per library database file (see `engine.ai.index`).
 _INDEXES: dict[str, ai_index.Index | None] = {}
+#: Syncs run in worker threads now; one at a time, as they did on the loop.
+_SYNC_LOCK = threading.Lock()
 
 
 #: Ids and docs sections a chat remembers having handed the model.
 MAX_SHOWN = 400
 
 
-def _synced_index(conn: Any, lib: ai_chat.Library) -> ai_index.Index | None:
+def _index_stamp(conn: Any) -> str | None:
+    """`ai_index.library_stamp` for a library file (None in memory, where
+    every library shares one index)."""
+    return ai_index.library_stamp(conn) if ai_index.library_path(conn) else None
+
+
+def load_library(conn: Any) -> ai_chat.Library:
+    return ai_chat.Library(
+        ModuleRepository(conn).list(), BundleRepository(conn).list(),
+        CategoryRepository(conn).list(), TemplateRepository(conn).list(),
+    )
+
+
+def _synced_index(conn: Any, lib: ai_chat.Library | None = None, *,
+                  stamp: str | None = None) -> ai_index.Index | None:
     """The library index, brought up to date with the saved rows; None when
     SQLite has no FTS5 or the index can't be used (search then scores rows
-    in Python, as before)."""
-    idx = _library_index_for(conn)
-    if idx is None:
-        return None
-    key = str(ai_index.index_path(ai_index.library_path(conn)) or "")
-    rows = [*lib.modules.values(), *lib.bundles.values(), *lib.templates.values()]
-    try:
-        idx.sync(rows, lib._kind)
-    except sqlite3.Error:
-        _INDEXES.pop(key, None)
-        return None
-    return idx
+    in Python, as before).
+
+    `stamp` is `_index_stamp(conn)` taken BEFORE `lib` was read (a write in
+    between then only costs one more sync, never a missed one). When the
+    index was last synced at that stamp, nothing is loaded or compared; with
+    no `lib` the library is loaded only when a sync is due. Blocking: call
+    it from a worker thread.
+    """
+    with _SYNC_LOCK:
+        idx = _library_index_for(conn)
+        if idx is None:
+            return None
+        if lib is None:
+            stamp = _index_stamp(conn)
+        if stamp is not None and idx.synced == stamp:
+            return idx
+        if lib is None:
+            lib = load_library(conn)
+        key = str(ai_index.index_path(ai_index.library_path(conn)) or "")
+        rows = [*lib.modules.values(), *lib.bundles.values(), *lib.templates.values()]
+        try:
+            idx.sync(rows, lib._kind)
+        except sqlite3.Error:
+            _INDEXES.pop(key, None)
+            return None
+        idx.synced = stamp
+        return idx
 
 
 async def _query_vector(lib: ai_chat.Library, cfg: dict[str, Any],

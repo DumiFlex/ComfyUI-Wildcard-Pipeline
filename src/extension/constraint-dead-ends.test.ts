@@ -133,4 +133,19 @@ describe("computeConstraintDeadEnds", () => {
     const c = chain({ mode: "pinned", pinned_option_id: "h1" });
     expect(computeConstraintDeadEnds(c, computePairingsFull(c)).size).toBe(0);
   });
+
+  it("checks only one node's constraints when given its row prefix", () => {
+    const c = chain();
+    const pairings = computePairingsFull(c);
+    expect(computeConstraintDeadEnds(c, pairings, "1#").get("1#con")?.sourceValues).toEqual(["gloomy"]);
+    expect(computeConstraintDeadEnds(c, pairings, "2#").size).toBe(0);
+  });
+
+  it("re-checks a target once its entry is rebuilt", () => {
+    const c = chain();
+    expect(computeConstraintDeadEnds(c, computePairingsFull(c)).size).toBe(1);
+    const fixed = [...c];
+    fixed[2] = { ...c[2], instance: { mode: "pinned", pinned_option_id: "h1" } };
+    expect(computeConstraintDeadEnds(fixed, computePairingsFull(fixed)).size).toBe(0);
+  });
 });

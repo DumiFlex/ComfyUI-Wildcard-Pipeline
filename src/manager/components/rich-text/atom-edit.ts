@@ -80,14 +80,14 @@ export function deleteRawRange(
 export function recolorBlocks(list: Atom[]): Atom[] {
   const text = serialiseAtomsLocal(list);
   if (!text) return list;
-  const colorAt: Array<"alt" | "multi" | null> = new Array(text.length).fill(null);
+  const colorAt: Array<"alt" | "multi" | "math" | null> = new Array(text.length).fill(null);
   for (const tok of tokenizeRich(text)) {
-    const c = tok.kind === "dp-multi" ? "multi" : tok.kind === "dp-brace" ? "alt" : null;
+    const c = tok.kind === "dp-multi" ? "multi" : tok.kind === "dp-brace" ? "alt" : tok.kind === "math" ? "math" : null;
     if (!c) continue;
     for (let k = tok.start; k < tok.end; k++) colorAt[k] = c;
   }
   const out: Atom[] = [];
-  const pushText = (t: string, bc: "alt" | "multi" | null): void => {
+  const pushText = (t: string, bc: "alt" | "multi" | "math" | null): void => {
     if (!t) return;
     const last = out[out.length - 1];
     if (last && last.kind === "text" && (last.blockColor ?? null) === bc) {

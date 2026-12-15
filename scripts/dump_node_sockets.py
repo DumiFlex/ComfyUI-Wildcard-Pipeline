@@ -28,7 +28,7 @@ def _install_stub() -> None:
         sys.path.insert(0, str(ROOT))
     if "comfy_api" in sys.modules:
         return
-    from tests.stubs import comfy_api_stub as stub
+    from wp_agent import comfy_stub as stub
 
     sys.modules["comfy_api"] = stub
     sys.modules["comfy_api.latest"] = stub

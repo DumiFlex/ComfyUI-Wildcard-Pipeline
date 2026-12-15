@@ -6,7 +6,7 @@ from engine.syntax import types as st
 
 def test_token_kind_values():
     """All expected token kinds present, no extras."""
-    expected = {"text", "var", "ref", "dp_brace", "dp_pipe", "dp_multi", "escape"}
+    expected = {"text", "var", "ref", "dp_brace", "dp_pipe", "dp_multi", "escape", "math"}
     actual = {k.value for k in st.TokenKind}
     assert actual == expected
 

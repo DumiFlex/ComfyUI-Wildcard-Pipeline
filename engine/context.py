@@ -27,7 +27,7 @@ Context = dict[str, Any]
 #: list `$__wp_axes__` as a user variable. Callers that need accessor syntax
 #: re-attach them to their own local dict via `with_resolver_tables`.
 RESOLVER_TABLES = ("__wp_axes__", "__wp_picks__", "__wp_negatives__", "__wp_toggle_bools__",
-                   "__wp_slider_nums__")
+                   "__wp_slider_nums__", "__wp_prev__")
 
 
 def with_resolver_tables(

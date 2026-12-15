@@ -13,10 +13,13 @@ const props = defineProps<{ card: AiTestCard; full?: boolean }>();
 const emit = defineEmits<{ (e: "open"): void; (e: "zoom"): void }>();
 
 /** Never-picked lists and warnings shown before the preview's full list. */
-const NOTES_SHOWN = 3;
+const NOTES_SHOWN = 2;
+/** Variables and values per variable the compact card shows. */
+const VARS_SHOWN = 3;
+const TOPS_SHOWN = 3;
 
 const shown = computed(() => props.full ? props.card.vars
-  : props.card.vars.filter((v) => !v.internal).slice(0, 6));
+  : props.card.vars.filter((v) => !v.internal).slice(0, VARS_SHOWN));
 const never = computed(() => props.full ? props.card.never : props.card.never.slice(0, NOTES_SHOWN));
 const warnings = computed(() => props.full ? props.card.warnings
   : props.card.warnings.slice(0, NOTES_SHOWN));
@@ -24,6 +27,29 @@ const hiddenNotes = computed(() => props.card.never.length + props.card.warnings
   - never.value.length - warnings.value.length);
 const hidden = computed(() => props.card.vars.length - shown.value.length);
 const expanded = ref(false);
+/** Folded: the title line and a one-line summary only. */
+const folded = ref(false);
+/** Variables whose every value shows. */
+const openVars = ref(new Set<string>());
+
+function tops(v: AiTestCard["vars"][number]): AiTestCard["vars"][number]["tops"] {
+  return props.full || openVars.value.has(v.name) ? v.tops : v.tops.slice(0, TOPS_SHOWN);
+}
+
+function toggleVar(name: string): void {
+  const next = new Set(openVars.value);
+  if (next.has(name)) next.delete(name);
+  else next.add(name);
+  openVars.value = next;
+}
+
+const summary = computed(() => {
+  const c = props.card;
+  const parts = [`${c.vars.length} variable${c.vars.length === 1 ? "" : "s"}`];
+  if (c.never.length) parts.push(`${c.never.length} with options never picked`);
+  if (c.warnings.length) parts.push(`${c.warnings.length} warning${c.warnings.length === 1 ? "" : "s"}`);
+  return parts.join(" · ");
+});
 
 function delta(top: { pct: number; was?: number }): string {
   if (top.was === undefined || top.was === top.pct) return "";
@@ -50,14 +76,26 @@ function delta(top: { pct: number; was?: number }): string {
         data-test="ai-test-zoom"
         @click="emit('zoom')"
       />
+      <Button
+        v-if="!full"
+        variant="ghost"
+        size="sm"
+        :icon="folded ? 'pi-chevron-down' : 'pi-chevron-up'"
+        :aria-label="folded ? 'Show the test run' : 'Fold the test run'"
+        :aria-expanded="!folded"
+        data-test="ai-test-fold"
+        @click="folded = !folded"
+      />
     </header>
+    <p v-if="folded" class="wp-ai-test__dim wp-ai-test__note" data-test="ai-test-summary">{{ summary }}</p>
+    <template v-else>
 
     <div v-for="v in (expanded ? card.vars : shown)" :key="v.name" class="wp-ai-test__var" data-test="ai-test-var">
       <div class="wp-ai-test__var-head">
         <code>${{ v.name }}</code>
         <span class="wp-ai-test__dim">{{ v.distinct }} different</span>
       </div>
-      <div v-for="(t, i) in v.tops" :key="i" class="wp-ai-test__bar-row">
+      <div v-for="(t, i) in tops(v)" :key="i" class="wp-ai-test__bar-row">
         <span class="wp-ai-test__value" :title="t.v">{{ t.v || "(empty)" }}</span>
         <span class="wp-ai-test__bar" aria-hidden="true">
           <span v-if="t.was !== undefined" class="wp-ai-test__bar-was" :style="{ width: `${t.was}%` }" />
@@ -65,6 +103,14 @@ function delta(top: { pct: number; was?: number }): string {
         </span>
         <span class="wp-ai-test__pct">{{ delta(t) }}{{ t.pct }}%</span>
       </div>
+      <Button
+        v-if="!full && v.tops.length > TOPS_SHOWN"
+        variant="link"
+        size="sm"
+        class="wp-ai-test__more"
+        data-test="ai-test-var-more"
+        @click="toggleVar(v.name)"
+      >{{ openVars.has(v.name) ? "Show fewer" : `${v.tops.length - TOPS_SHOWN} more value${v.tops.length - TOPS_SHOWN === 1 ? "" : "s"}` }}</Button>
     </div>
     <Button
       v-if="!full && (hidden > 0 || (expanded && card.vars.length > shown.length))"
@@ -87,6 +133,7 @@ function delta(top: { pct: number; was?: number }): string {
       <summary>Sample prompts</summary>
       <p v-for="(p, i) in card.prompts" :key="i" :class="{ 'wp-ai-test__clamp': !full }">{{ p.p }}<span v-if="p.n" class="wp-ai-test__dim"> · negative: {{ p.n }}</span></p>
     </details>
+    </template>
 
     <footer class="wp-ai-test__foot">
       <Button
@@ -108,6 +155,7 @@ function delta(top: { pct: number; was?: number }): string {
 .wp-ai-test__title { flex: 1; }
 .wp-ai-test__bad { color: var(--wp-danger); font-weight: 500; }
 .wp-ai-test__var { display: flex; flex-direction: column; gap: 2px; }
+.wp-ai-test__var .wp-ai-test__more { margin-top: -2px; }
 .wp-ai-test__var-head { display: flex; justify-content: space-between; gap: 8px; }
 .wp-ai-test__dim { color: var(--wp-text-dim); font-weight: 400; }
 .wp-ai-test__bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 6px; }

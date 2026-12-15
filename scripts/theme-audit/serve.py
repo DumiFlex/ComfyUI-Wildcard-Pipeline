@@ -17,6 +17,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+# No ComfyUI here: the Test Runner's node stand-ins run the real WP nodes,
+# which import comfy_api, so give them the same stub the agent tools use.
+from wp_agent.nodes import install_stub  # noqa: E402
+
+install_stub()
 
 _BUCKET_KIND = {
     "categories": "category",

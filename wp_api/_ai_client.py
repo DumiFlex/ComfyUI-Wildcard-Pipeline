@@ -382,6 +382,93 @@ async def list_models(cfg: dict[str, Any]) -> list[str]:
     return sorted({n for n in names if isinstance(n, str) and n})
 
 
+#: Words a server uses for a model that is in memory now.
+_LOADED_WORDS = {"loaded", "running", "ready", "active"}
+
+
+def entry_loaded(entry: Any) -> bool | None:
+    """Whether one model-list entry says its model is loaded: llama.cpp's
+    router (`status: {value: "loaded"}`), LM Studio (`state: "loaded"`),
+    a model launcher's status list (`loaded: true` or `status: "loaded"`).
+    None when the entry doesn't say."""
+    if not isinstance(entry, dict):
+        return None
+    if isinstance(entry.get("loaded"), bool):
+        return entry["loaded"]
+    for key in ("status", "state"):
+        v = entry.get(key)
+        if isinstance(v, dict):
+            v = v.get("value") if isinstance(v.get("value"), str) else v.get("state")
+        if isinstance(v, str) and v:
+            return v.lower() in _LOADED_WORDS
+    inst = entry.get("loaded_instances")
+    if isinstance(inst, list):
+        return bool(inst)
+    return None
+
+
+def _loaded_from(items: Any, key: str = "id") -> list[str] | None:
+    """The loaded models a list says, or None when no entry says either way."""
+    said = False
+    out: list[str] = []
+    for m in items or []:
+        state = entry_loaded(m)
+        if state is None:
+            continue
+        said = True
+        name = m.get(key) or m.get("id") or m.get("model") or m.get("key") or m.get("name")
+        if state and isinstance(name, str) and name:
+            out.append(name)
+    return sorted(set(out)) if said else None
+
+
+def _status_list(data: Any) -> list[str] | None:
+    """A launcher's own summary, when it gives one: `loaded_model_ids`
+    (the models in memory), or `backend_available: false` (nothing is
+    running, so nothing is loaded, whatever the entries say)."""
+    if not isinstance(data, dict):
+        return None
+    ids = data.get("loaded_model_ids")
+    if isinstance(ids, list):
+        return sorted({i for i in ids if isinstance(i, str) and i})
+    if data.get("backend_available") is False:
+        return []
+    return None
+
+
+async def loaded_models(cfg: dict[str, Any]) -> list[str] | None:
+    """The models a local server has in memory now, for the model list's
+    green dot; None when it can't say (cloud providers, older servers).
+    Ollama: `/api/ps`. Others: a model launcher's `/v1/model-status`
+    (a proxy in front of llama.cpp), else the model list's own status
+    (llama.cpp's router, LM Studio's `/api/v0/models`)."""
+    if not cfg.get("local") or not cfg.get("base_url"):
+        return None
+    if cfg["api"] == "ollama":
+        try:
+            data = await _request(cfg, "GET", "/api/ps", timeout=_LIST_TIMEOUT)
+        except AIError:
+            return None
+        items = data.get("models") if isinstance(data, dict) else None
+        if not isinstance(items, list):
+            return None
+        return sorted({str(m.get("name") or m.get("model")) for m in items
+                       if isinstance(m, dict) and (m.get("name") or m.get("model"))})
+    root = {**cfg, "base_url": re.sub(r"/v1$", "", str(cfg["base_url"]).rstrip("/"))}
+    for c, path in ((cfg, "/model-status"), (cfg, "/models"), (root, "/api/v0/models")):
+        try:
+            data = await _request(c, "GET", path, timeout=_LIST_TIMEOUT)
+        except AIError:
+            continue
+        found = _status_list(data)
+        if found is None:
+            items = data.get("data") if isinstance(data, dict) else data
+            found = _loaded_from(items if isinstance(items, list) else None)
+        if found is not None:
+            return found
+    return None
+
+
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _TRAILING_COMMA = re.compile(r",(\s*[}\]])")
@@ -594,8 +681,10 @@ async def _answer(cfg: dict[str, Any], path: str, body: dict[str, Any], kind: st
         return await _request(cfg, "POST", path, timeout=_COMPLETE_TIMEOUT, body=body)
     from wp_api import _ai_chat  # imports this module
     _ai_progress.call_started()
-    return await _ai_chat._post(cfg, path, body, kind=kind, emit=_ai_progress.on_event,
+    data = await _ai_chat._post(cfg, path, body, kind=kind, emit=_ai_progress.on_event,
                                 show=True, meter=meter or _meter(0))
+    _ai_progress.call_finished(data)
+    return data
 
 
 def _early(data: Any) -> bool:
@@ -657,14 +746,40 @@ def last_thinking() -> str:
     return _THOUGHT.get()
 
 
+#: Reasoning kept per JSON answer (the plan's Thinking, the trace's "Its
+#: reasoning"): a high effort writes tens of thousands of characters, and
+#: the start is where the model lays the plan out.
+MAX_KEPT_THINKING = 200_000
+
+
 def _keep_thinking(text: Any, reasoning: Any = "") -> None:
     from wp_api import _ai_chat  # imports this module
-    _THOUGHT.set(_ai_chat.thinking_text(text, reasoning))
+    thought = _ai_chat.thinking_text(text, reasoning, MAX_KEPT_THINKING)
+    _THOUGHT.set(thought)
+    _ai_progress.reasoning(thought)
 
 
 #: The output limit for an answer that may think first: a `quick` answer's
 #: own limit is only used once its reasoning is off.
 THINKING_MAX_TOKENS = 8192
+#: Output limit of a JSON answer while thinking the user turned on runs:
+#: the reasoning comes out of it too. At most half the context window.
+THINKING_ROOM = 32768
+#: An answer that was all reasoning, even after asking without.
+THOUGHT_OUT_MESSAGE = ("the model spent its whole output limit thinking and never wrote "
+                       "the answer: set Thinking lower for this model in Settings › AI "
+                       "assistant, or give it a larger output limit")
+
+
+def thinking_room(cfg: dict[str, Any]) -> int:
+    """`THINKING_ROOM`, kept to half the context window the user set."""
+    try:
+        window = int(cfg.get("context_max") or 0)
+    except (TypeError, ValueError):
+        window = 0
+    return min(THINKING_ROOM, window // 2) if window > 0 else THINKING_ROOM
+
+
 #: Reasoning a `quick` answer may write before its answer starts (about 4k
 #: tokens): past it the stream is stopped and asked again without. A 9B on
 #: LM Studio thought 7,368 tokens over 3 minutes for 3 wildcard options
@@ -850,6 +965,11 @@ async def _complete_json(
             key in _JSON_THINK_OFF or quick_off or setting == "off")
         if quick and not thinks_off:
             body["max_tokens"] = max(max_tokens, THINKING_MAX_TOKENS)
+        elif think_keys and not thinks_off:
+            # Thinking turned on by the user (a level or "on"): the limit
+            # covers the reasoning too, and a high effort spent a whole
+            # 8k plan limit thinking (llama.cpp, xhigh, 2026-12-01).
+            body["max_tokens"] = max(max_tokens, thinking_room(cfg))
         try:
             try:
                 # Not for a model whose switch doesn't work: stopping it
@@ -912,12 +1032,15 @@ async def _complete_json(
                 raise AIError("the model didn't return an answer")
             message = choices[0].get("message") or {}
             cut = choices[0].get("finish_reason") == "length" or _early(data)
-        elif cut and not think_keys and _all_thought(message):
+        elif cut and not thinks_off and _all_thought(message):
             # The model spent its whole output limit thinking (a 9B under
             # LM Studio with thinking on lost 32 of 39 pack plans this
-            # way): ask once more with the server's off switch, and keep
-            # it off for this model's JSON calls. The chat keeps the
-            # Thinking setting as it is.
+            # way; a level the user picked did the same with the room
+            # above): ask once more with the server's off switch, and keep
+            # it off for this model's JSON calls until Thinking changes.
+            # The chat keeps the Thinking setting as it is.
+            for k in think_keys:
+                body.pop(k, None)
             from wp_api import _ai_chat  # imports this module
             off = _ai_chat._no_thinking(cfg)
             again: Any = None
@@ -935,6 +1058,8 @@ async def _complete_json(
                 cut = choices[0].get("finish_reason") == "length" or _early(data)
         _keep_thinking(message.get("content"),
                        message.get("reasoning_content") or message.get("reasoning"))
+        if cut and _all_thought(message):
+            raise AIError(THOUGHT_OUT_MESSAGE)
         return _parse_text_json(message.get("content"), cut_off=cut)
 
 
@@ -980,7 +1105,7 @@ async def server_context(cfg: dict[str, Any]) -> int | None:
     model = urllib.parse.quote(str(cfg.get("model") or ""), safe="")
     for path, read in (
         (f"/api/v0/models/{model}", lambda d: d.get("loaded_context_length")),
-        ("/props", lambda d: (d.get("default_generation_settings") or {}).get("n_ctx")
+        (props_path(cfg), lambda d: (d.get("default_generation_settings") or {}).get("n_ctx")
             or d.get("n_ctx")),
     ):
         try:
@@ -1044,6 +1169,15 @@ _CONTEXT_TTL_S = 600.0
 _found_context: dict[tuple[str, str, str], tuple[float, int | None]] = {}
 
 
+def props_path(cfg: dict[str, Any]) -> str:
+    """llama.cpp's `/props` for the chosen model: a llama-server in router
+    mode (several models behind one address, as model launchers and
+    proxies run it) answers `/props` only with `?model=`; a single-model
+    server ignores it."""
+    model = str(cfg.get("model") or "")
+    return f"/props?model={urllib.parse.quote(model, safe='')}" if model else "/props"
+
+
 async def model_context(cfg: dict[str, Any]) -> int | None:
     """The window the model reports, or None when nothing says: what LM
     Studio or llama.cpp loaded it with, what an Ollama model was trained
@@ -1081,6 +1215,11 @@ async def context_cap(cfg: dict[str, Any]) -> int:
     return max(budget.CONTEXT_MIN, min(found, budget.CONTEXT_MAX))
 
 
+#: Test connection's second try, for a model that thinks before it answers
+#: even with thinking off.
+PROBE_THINK_ROOM = 1024
+
+
 async def probe(cfg: dict[str, Any]) -> dict[str, Any]:
     """Test connection: list models, then (if one is chosen) a tiny JSON call."""
     result: dict[str, Any] = {"ok": False, "models": [], "model_found": None,
@@ -1098,15 +1237,26 @@ async def probe(cfg: dict[str, Any]) -> dict[str, Any]:
     # file name, so a miss here is a hint, not a failure.
     result["model_found"] = cfg["model"] in result["models"]
     started = time.monotonic()
-    try:
-        answer = await complete_json(
-            cfg, system="Answer with JSON only.", user='Reply with {"ok": true}.',
-            schema=_PROBE_SCHEMA, schema_name="probe", temperature=0, max_tokens=64,
-        )
-        result["json_ok"] = isinstance(answer, dict) and answer.get("ok") is True
-        result["ok"] = True
-    except AIError as e:
-        result["error"] = e.message
+    # A model that thinks even when asked not to (Inkling, some hybrids)
+    # spends 64 tokens on its reasoning and leaves no answer: the server
+    # answered, so it is asked once more with room to think.
+    for cap in (64, PROBE_THINK_ROOM):
+        try:
+            answer = await complete_json(
+                cfg, system="Answer with JSON only.", user='Reply with {"ok": true}.',
+                schema=_PROBE_SCHEMA, schema_name="probe", temperature=0, max_tokens=cap,
+            )
+            result["json_ok"] = isinstance(answer, dict) and answer.get("ok") is True
+            result["ok"] = True
+            result["error"] = None
+            if cap != 64:
+                result["thinks_anyway"] = True
+            break
+        except AIError as e:
+            result["error"] = e.message
+            # The server itself refused or failed: no second try.
+            if e.upstream is not None:
+                break
     result["latency_ms"] = int((time.monotonic() - started) * 1000)
     if result["ok"]:
         result["context"] = await server_context(cfg)

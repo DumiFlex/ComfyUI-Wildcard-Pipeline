@@ -10,9 +10,12 @@
  * picked (every pick of a multi-pick row; falling back to its seed when it
  * has no pick, e.g. a fixed value), a seed lock the seed it rolled. A run with
  * several frames gets the other frames' picks / seeds as frame overrides.
- * With a frame picked in the Loop's Edit frame (and the row's Context under
- * that Loop), it locks that frame only, from that frame's pick or seed, and
- * marks `_ui.locked_frame`; switching off then lets go of that frame alone.
+ * Inside a Context Loop a lock toggle has a switch per frame like any toggle
+ * (`frames`, `toggles.ts`), so where it locks is a layout (`LockLayout`):
+ * on at Base it locks the row on every frame except the frames switched off
+ * (those get an explicit unlock), off at Base it locks only the frames
+ * switched on, each from that frame's pick or seed, and marks them in
+ * `_ui.locked_frames`; letting go puts just those frames back on Base.
  * Each row it locks is marked `_ui.locked_by = owner`, and switching off
  * unlocks only rows with that mark: a row locked by hand (or by another
  * toggle) is left alone both ways, and a hand click on the lock drops the
@@ -22,9 +25,10 @@
  * nodes, reads the last run and writes the values back.
  */
 import type { ContextWidgetValue, ModuleEntry } from "../widgets/_shared";
-import { LOCK_KEYS, hasPick, lockStateAt, lockStateOf, valueLock, withBaseLock, withFrameLock, type LockPick, type LockWant } from "../components/context/lock-cycle";
+import { LOCK_KEYS, hasPick, lockStateAt, lockStateOf, valueLock, withBaseLock, withFrameLock, type LockedRefs, type LockPick, type LockWant } from "../components/context/lock-cycle";
 import { SEED_LOCKABLE_KINDS } from "../components/context/module-state";
-import { effectiveToggles, toggleRows, type LockTarget, type ToggleLock, type TogglesConfig } from "./toggles";
+import { frameKeys } from "./frame-values";
+import { effectiveToggles, toggleRows, togglesAtFrame, type LockTarget, type ToggleLock, type TogglesConfig } from "./toggles";
 
 type Instance = NonNullable<ModuleEntry["instance"]>;
 
@@ -49,9 +53,16 @@ export interface LastRun {
   framePicks: ReadonlyMap<number, Record<string, LockPick>>;
   /** Frame → the seed the node ran that frame with. */
   frameSeeds: ReadonlyMap<number, number>;
+  /** Row → the picks inside its picked option(s) (`module_refs`). */
+  refs: Record<string, LockedRefs>;
+  /** Frame → row → those picks, one entry per frame run. */
+  frameRefs: ReadonlyMap<number, Record<string, LockedRefs>>;
 }
 
-export const emptyRun = (): LastRun => ({ seeds: {}, chainSeed: null, picks: {}, framePicks: new Map(), frameSeeds: new Map() });
+export const emptyRun = (): LastRun => ({
+  seeds: {}, chainSeed: null, picks: {}, framePicks: new Map(), frameSeeds: new Map(),
+  refs: {}, frameRefs: new Map(),
+});
 
 export interface LockResult {
   value: ContextWidgetValue;
@@ -67,17 +78,27 @@ function markedBy(inst: Instance | undefined, owner: string): boolean {
   return inst?._ui?.locked_by === owner;
 }
 
-/** Instance with `_ui.locked_by` set to `owner` (and `locked_frame` to
- * `frame`), or both dropped (`null`). */
-function withOwner(inst: Instance, owner: string | null, frame: number | null = null): Instance {
+/** Instance with `_ui.locked_by` set to `owner` (and `locked_frames` to
+ * `frames`, when it locks only those), or both dropped (`null`). The old
+ * one-frame mark `locked_frame` is always dropped. */
+function withOwner(inst: Instance, owner: string | null, frames: readonly number[] | null = null): Instance {
   const ui = { ...(inst._ui ?? {}) };
+  delete ui.locked_frame;
   if (owner) ui.locked_by = owner;
   else delete ui.locked_by;
-  if (owner && frame != null) ui.locked_frame = frame;
-  else delete ui.locked_frame;
+  if (owner && frames?.length) ui.locked_frames = [...frames];
+  else delete ui.locked_frames;
   const next = { ...inst, _ui: ui };
   if (!Object.keys(ui).length) delete (next as { _ui?: unknown })._ui;
   return next;
+}
+
+/** The frames a toggle locked on their own (`locked_frames`, or the old
+ *  one-frame `locked_frame`), or null when it locked the whole row. */
+function ownFrames(inst: Instance | undefined): number[] | null {
+  const ui = inst?._ui;
+  if (Array.isArray(ui?.locked_frames) && ui.locked_frames.length) return ui.locked_frames.filter((k) => Number.isInteger(k));
+  return typeof ui?.locked_frame === "number" ? [ui.locked_frame] : null;
 }
 
 /** The base's own lock fields. */
@@ -87,13 +108,44 @@ function baseLock(inst: Instance | undefined): LockWant {
   return out as LockWant;
 }
 
+/**
+ * `m` (its Base lock just set to `state`) with every frame following that
+ * Base lock as the run rolled it: frames lose the lock fields of their own,
+ * then, for a run over several frames, a seed lock keeps each frame's own
+ * seed and a value lock each frame's own pick, since each frame rolled
+ * differently. `off` leaves every frame unlocked.
+ */
+export function withFrameRolls(m: ModuleEntry, state: "off" | "seed" | "value", run: LastRun): ModuleEntry {
+  let next = m;
+  for (const k of Object.keys(m.iteration_overrides ?? {})) {
+    const frame = Number(k);
+    if (Number.isInteger(frame)) next = withFrameLock(next, frame, baseLock(next.instance));
+  }
+  const key = rowKey(m);
+  if (state === "value" && run.framePicks.size > 1) {
+    for (const [frame, picks] of run.framePicks) {
+      const p = picks[key];
+      if (hasPick(p)) next = withFrameLock(next, frame, valueLock(p, run.frameRefs.get(frame)?.[key] ?? null));
+    }
+  } else if (state === "seed" && run.frameSeeds.size > 1) {
+    for (const [frame, seed] of run.frameSeeds) next = withFrameLock(next, frame, { locked_seed: seed });
+  }
+  if (next.iteration_overrides && !Object.keys(next.iteration_overrides).length) {
+    const { iteration_overrides: _drop, ...rest } = next;
+    void _drop;
+    next = rest;
+  }
+  return next;
+}
+
 /** One row unlocked: base lock gone, frame lock fields gone, mark gone. A
- *  row locked on one frame only lets go of that frame. */
+ *  row locked on some frames only lets go of those frames. */
 function released(m: ModuleEntry): ModuleEntry {
-  const only = m.instance?._ui?.locked_frame;
-  if (typeof only === "number") {
-    // The frame goes back to the base: its own lock fields drop out.
-    const next = withFrameLock(m, only, baseLock(m.instance));
+  const only = ownFrames(m.instance);
+  if (only) {
+    // Each frame goes back to the base: its own lock fields drop out.
+    let next = m;
+    for (const k of only) next = withFrameLock(next, k, baseLock(next.instance));
     return { ...next, instance: withOwner(next.instance ?? {}, null) };
   }
   const inst = withOwner(withBaseLock(m.instance ?? {}, {}), null);
@@ -110,21 +162,46 @@ function released(m: ModuleEntry): ModuleEntry {
   return next;
 }
 
-/** One frame of a row locked from that frame of `run`, or null when that
+/** Where a toggle locks its rows. `base`: every frame, except `off`, which
+ *  are explicitly unlocked; else only the frames in `on`. */
+export interface LockLayout { base: boolean; on: number[]; off: number[] }
+
+export const EVERY_FRAME: LockLayout = { base: true, on: [], off: [] };
+const onlyFrame = (k: number): LockLayout => ({ base: false, on: [k], off: [] });
+
+export function sameLayout(a: LockLayout, b: LockLayout): boolean {
+  return a.base === b.base && a.on.join(",") === b.on.join(",") && a.off.join(",") === b.off.join(",");
+}
+
+/** The lock fields frame `frame` of `run` gives a row, or null when that
  *  frame has no run yet. */
-function lockedOnFrame(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, frame: number): ModuleEntry | null {
+function frameWant(m: ModuleEntry, mode: ToggleLock, run: LastRun, frame: number): LockWant | null {
   const key = rowKey(m);
   const got = mode === "value" && m.type === "wildcard" ? run.framePicks.get(frame)?.[key] : undefined;
   const pick = hasPick(got) ? got : null;
   const seed = run.frameSeeds.get(frame) ?? null;
   if (!pick && seed == null) return null;
-  const next = withFrameLock(m, frame, pick ? valueLock(pick) : { locked_seed: seed ?? 0 });
-  return { ...next, instance: withOwner(next.instance ?? {}, owner, frame) };
+  return pick ? valueLock(pick, run.frameRefs.get(frame)?.[key] ?? null) : { locked_seed: seed ?? 0 };
+}
+
+/** A row locked on the frames `frames` only (each from that frame of
+ *  `run`), or null when none of them has a run yet. */
+function lockedOnFrames(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, frames: readonly number[]): ModuleEntry | null {
+  let next = m;
+  const done: number[] = [];
+  for (const k of frames) {
+    const want = frameWant(m, mode, run, k);
+    if (!want) continue;
+    next = withFrameLock(next, k, want);
+    done.push(k);
+  }
+  if (!done.length) return null;
+  return { ...next, instance: withOwner(next.instance ?? {}, owner, done) };
 }
 
 /** One row locked from `run`, or null when there is nothing to lock it to. */
-function locked(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, frame: number | null = null): ModuleEntry | null {
-  if (frame != null) return lockedOnFrame(m, mode, owner, run, frame);
+function locked(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, layout: LockLayout = EVERY_FRAME): ModuleEntry | null {
+  if (!layout.base) return lockedOnFrames(m, mode, owner, run, layout.on);
   const key = rowKey(m);
   const canPick = m.type === "wildcard";
   const got = mode === "value" && canPick ? run.picks[key] : undefined;
@@ -132,43 +209,43 @@ function locked(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, f
   const lastSeed = m.instance?._ui?.last_locked_seed;
   const seed = run.seeds[key] ?? run.chainSeed ?? (typeof lastSeed === "number" ? lastSeed : null);
   if (!pick && seed == null) return null;
-  const base = pick ? valueLock(pick) : { locked_seed: seed ?? 0 };
-  let next: ModuleEntry = { ...m, instance: withOwner(withBaseLock(m.instance ?? {}, base), owner) };
+  const base = pick ? valueLock(pick, run.refs[key] ?? null) : { locked_seed: seed ?? 0 };
   // Several frames ran: each frame keeps what it had.
-  if (pick && run.framePicks.size > 1) {
-    for (const [frame, picks] of run.framePicks) {
-      const p = picks[key];
-      if (hasPick(p)) next = withFrameLock(next, frame, valueLock(p));
-    }
-  } else if (!pick && run.frameSeeds.size > 1) {
-    for (const [frame, s] of run.frameSeeds) next = withFrameLock(next, frame, { locked_seed: s });
-  }
+  let next = withFrameRolls({ ...m, instance: withOwner(withBaseLock(m.instance ?? {}, base), owner) }, pick ? "value" : "seed", run);
+  // Frames switched off while Base locks: unlocked on their own.
+  for (const k of layout.off) next = withFrameLock(next, k, {});
   return next;
 }
 
 /** Lock the rows `uids` of one Context for `owner`. A row already marked by
- *  `owner` is locked afresh (the mode may have changed). With `frame`, only
- *  that loop frame is locked (and checked for a lock of its own). */
+ *  `owner` is locked afresh (the mode or the frames may have changed).
+ *  `at` says where: a layout, a single loop frame, or null for every frame;
+ *  a row another lock already holds there is left alone. */
 export function lockRows(
   value: ContextWidgetValue,
   uids: ReadonlySet<string>,
   mode: ToggleLock,
   owner: string,
   run: LastRun,
-  frame: number | null = null,
+  at: LockLayout | number | null = null,
 ): LockResult {
+  const layout = at == null ? EVERY_FRAME : typeof at === "number" ? onlyFrame(at) : at;
   let lockedN = 0;
   let kept = 0;
   let noRun = 0;
   const modules = value.modules.map((m) => {
     if (!uids.has(rowKey(m))) return m;
     const mine = markedBy(m.instance, owner);
-    const state = frame == null ? lockStateOf(m.instance) : lockStateAt(m, frame);
-    if (!mine && (state !== "off" || m.instance?._ui?.locked_by)) {
-      kept++;
-      return m;
+    if (!mine) {
+      const busy = layout.base
+        ? lockStateOf(m.instance) !== "off"
+        : layout.on.some((k) => lockStateAt(m, k) !== "off");
+      if (busy || m.instance?._ui?.locked_by) {
+        kept++;
+        return m;
+      }
     }
-    const next = locked(mine ? released(m) : m, mode, owner, run, frame);
+    const next = locked(mine ? released(m) : m, mode, owner, run, layout);
     if (!next) {
       noRun++;
       return m;
@@ -200,25 +277,48 @@ export interface LockAction {
   release: LockTarget[];
   lock: LockTarget[];
   mode: ToggleLock;
+  /** Where `lock` locks. */
+  layout: LockLayout;
 }
 
-interface Active { mode: ToggleLock; targets: LockTarget[] }
+interface Active { mode: ToggleLock; targets: LockTarget[]; layout: LockLayout }
 
+/** Each lock toggle that locks somewhere, with where: Base on locks every
+ *  frame but those switched off, Base off only those switched on (after
+ *  `needs` / Pick one, frame by frame). */
 function activeLocks(cfg: TogglesConfig | null): Map<string, Active> {
   const out = new Map<string, Active>();
   if (!cfg) return out;
-  const eff = effectiveToggles(cfg);
-  for (const t of toggleRows(cfg)) {
-    if (t.lock && t.lock_targets?.length && eff.get(t.id)) out.set(t.id, { mode: t.lock, targets: t.lock_targets });
+  const rows = toggleRows(cfg);
+  const locks = rows.filter((t) => t.lock && t.lock_targets?.length);
+  if (!locks.length) return out;
+  const base = effectiveToggles(cfg);
+  const keys = [...new Set(rows.flatMap((t) => frameKeys(t.frames)))].sort((a, b) => a - b);
+  const perFrame = keys.map((k) => [k, effectiveToggles(togglesAtFrame(cfg, k))] as const);
+  for (const t of locks) {
+    const b = !!base.get(t.id);
+    const on: number[] = [];
+    const off: number[] = [];
+    for (const [k, eff] of perFrame) {
+      const v = !!eff.get(t.id);
+      if (v !== b) (v ? on : off).push(k);
+    }
+    if (!b && !on.length) continue;
+    out.set(t.id, {
+      mode: t.lock as ToggleLock,
+      targets: t.lock_targets as LockTarget[],
+      layout: b ? { base: true, on: [], off } : { base: false, on, off: [] },
+    });
   }
   return out;
 }
 
 /**
  * The locks to take and let go of between two configs. A toggle that goes
- * on locks its targets, one that goes off (or is removed, or loses its lock
- * setting) lets go of them; while it stays on, added targets are locked and
- * removed ones let go, and a changed mode locks every target afresh.
+ * on (at Base or on a frame) locks its targets, one that goes off
+ * everywhere (or is removed, or loses its lock setting) lets go of them;
+ * while it stays on, added targets are locked and removed ones let go, and
+ * a changed mode or set of frames locks every target afresh.
  */
 export function lockPlan(prev: TogglesConfig | null, next: TogglesConfig): LockAction[] {
   const was = activeLocks(prev);
@@ -232,38 +332,17 @@ export function lockPlan(prev: TogglesConfig | null, next: TogglesConfig): LockA
     if (a && !b) release = a.targets;
     else if (!a && b) lock = b.targets;
     else if (a && b) {
-      if (a.mode !== b.mode) {
-        release = a.targets;
-        lock = b.targets;
-      } else {
-        const keep = new Set(b.targets.map(targetKey));
-        const had = new Set(a.targets.map(targetKey));
-        release = a.targets.filter((t) => !keep.has(targetKey(t)));
-        lock = b.targets.filter((t) => !had.has(targetKey(t)));
-      }
+      const keep = new Set(b.targets.map(targetKey));
+      const had = new Set(a.targets.map(targetKey));
+      release = a.targets.filter((t) => !keep.has(targetKey(t)));
+      if (a.mode !== b.mode || !sameLayout(a.layout, b.layout)) lock = b.targets;
+      else lock = b.targets.filter((t) => !had.has(targetKey(t)));
     }
-    if (release.length || lock.length) out.push({ toggleId: id, release, lock, mode: b?.mode ?? a?.mode ?? "seed" });
+    if (release.length || lock.length) {
+      out.push({ toggleId: id, release, lock, mode: b?.mode ?? a?.mode ?? "seed", layout: b?.layout ?? a?.layout ?? EVERY_FRAME });
+    }
   }
   return out;
-}
-
-/** `cfg` with each toggle's `lock_frame` set from `frames` (toggle id → the
- *  frame its lock went on with, or null for every frame), and dropped for a
- *  toggle that no longer locks (off, or no lock setting). */
-export function withLockFrames(cfg: TogglesConfig, frames: ReadonlyMap<string, number | null>): TogglesConfig {
-  const live = activeLocks(cfg);
-  let changed = false;
-  const rows = cfg.rows.map((r) => {
-    if (r.kind !== "toggle") return r;
-    const want = live.has(r.id) ? (frames.has(r.id) ? frames.get(r.id) ?? null : r.lock_frame ?? null) : null;
-    if ((r.lock_frame ?? null) === want) return r;
-    changed = true;
-    const next = { ...r };
-    if (want == null) delete next.lock_frame;
-    else next.lock_frame = want;
-    return next;
-  });
-  return changed ? { ...cfg, rows } : cfg;
 }
 
 /** A row the lock picker offers. */

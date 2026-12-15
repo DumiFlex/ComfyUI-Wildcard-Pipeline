@@ -56,7 +56,7 @@ const RichTextInput = defineAsyncComponent(
 );
 
 interface DerivationCondition { var?: string; op?: string; value?: string }
-interface DerivationAction { target_var?: string; mode?: string; value?: string }
+interface DerivationAction { target_var?: string; mode?: string; value?: string; keep?: boolean }
 /** `condition` is one test or an AND / OR group of them (schema v7). */
 interface DerivationBranch { condition?: unknown; action?: DerivationAction; extra_actions?: DerivationAction[] }
 interface DerivationElse { action?: DerivationAction; extra_actions?: DerivationAction[] }
@@ -516,7 +516,7 @@ function branchSummaryText(
   if (cond) parts.push(cond);
   const then = acts(branch)
     .filter((a) => a.target_var)
-    .map((a) => `$${a.target_var} ${modeLabel(a.mode)} ${a.value ?? ""}`.trim());
+    .map((a) => `$${a.target_var}${a.keep === true ? " (kept)" : ""} ${modeLabel(a.mode)} ${a.value ?? ""}`.trim());
   if (then.length) parts.push(`→ ${then.join(" AND ")}`);
   return parts.join(" ").trim();
 }
@@ -650,6 +650,12 @@ function condRows(cond: unknown, bi: number): CondRow[] {
                     v-if="a.target_var"
                     :class="['rule-tok-var', varColorClass(a.target_var)]"
                   >${{ a.target_var }}</span>
+                  <i
+                    v-if="a.keep === true"
+                    class="pi pi-replay rule-tok-keep"
+                    title="Kept across frames: the next loop frame starts with this value"
+                    data-test="rule-keep-mark"
+                  />
                   <span class="rule-tok-op" :class="{ 'rule-tok-op--neg': isNegativeMode(a.mode) }" :title="modeTitle(a.mode)">{{ modeLabel(a.mode) }}</span>
                   <span class="rule-tok-val"><RuleValueChips :value="clampPreviewValue(a.value)" :uuid-to-name="uuidToName" :var-producers="varProducers" graph-aware /></span>
                 </template>
@@ -810,6 +816,11 @@ function condRows(cond: unknown, bi: number): CondRow[] {
                         v-if="action.target_var"
                         :class="['rule-tok-var', varColorClass(action.target_var)]"
                       >${{ action.target_var }}</span>
+                      <i
+                        v-if="action.keep === true"
+                        class="pi pi-replay rule-tok-keep"
+                        title="Kept across frames: the next loop frame starts with this value"
+                      />
                       <span
                         class="rule-tok-op"
                         :class="{ 'rule-tok-op--neg': isNegativeMode(action.mode) }"
@@ -1172,6 +1183,8 @@ function condRows(cond: unknown, bi: number): CondRow[] {
 /* Token coloring (re-used from prior list rendering) */
 .rule-tok-var { font-weight: 600; }
 .rule-tok-op--neg { color: var(--wp-danger); }
+/* Kept across frames (schema v15): a small loop mark after the target. */
+.rule-tok-keep { color: var(--wp-info); font-size: 9px; margin: 0 2px; } /* audit-exempt: micro icon beside a token */
 .rule-tok-op {
   color: var(--wp-text-dim, var(--wp-text3));
   font-weight: 600;

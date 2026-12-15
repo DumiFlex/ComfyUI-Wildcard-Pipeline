@@ -16,8 +16,9 @@ import Checkbox from "@/kit/Checkbox.vue";
 import { vTooltip } from "@/kit/tooltip";
 import { varColorClass } from "../shared/var-color";
 import { computed } from "vue";
-import { hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
-import { ctlInputName, type ControlState, type FocusSpotView } from "../../extension/toggle-control";
+import FrameMark from "../shared/FrameMark.vue";
+import { graphWide, hasCtlDot, type PickStyle, type ToggleRow, type ToggleStyle } from "../../extension/toggles";
+import { ctlInputName, type ControlState, type FocusSpotView, type GroupChoice } from "../../extension/toggle-control";
 import type { VarProducerLike } from "../../manager/components/RefChip.vue";
 
 interface Choice { value: string; label: string }
@@ -56,7 +57,7 @@ const props = defineProps<{
   /** Where its mute / bypass reaches; the icon's click shows them. */
   focusSpots?: FocusSpotView[] | undefined;
   /** Canvas group titles to offer in the edit panel. */
-  canvasGroups?: string[];
+  canvasGroups?: GroupChoice[];
   /** `$` suggestions for the Pick one Value: upstream + the toggles' own. */
   varSuggestions?: string[];
   /** Who writes each upstream `$var`, for the Value's chip hover card. */
@@ -65,6 +66,16 @@ const props = defineProps<{
   lockMissing?: string[] | undefined;
   /** The rows it locks; the lock icon's click shows them. */
   lockSpots?: LockSpot[] | undefined;
+  /** Inside a Context Loop: the frame shown (0-based, `null` Base) and the
+   *  frames with a switch of their own (`FrameMark`). */
+  frame?: number | null | undefined;
+  frameMarks?: number[] | undefined;
+  /** The node has no context wire (it runs once): only lock toggles change
+   *  per frame (`graphWide`). */
+  wireless?: boolean | undefined;
+  /** On Base, keep an empty frame cell for this row so a rows-layout
+   *  group's controls line up with rows that show a frame icon. */
+  frameReserve?: boolean | undefined;
 }>();
 
 const emit = defineEmits<{
@@ -76,6 +87,8 @@ const emit = defineEmits<{
   "show-target": [key: string];
   /** Glide the canvas to one of `lockSpots` (by key) and blink the row. */
   "show-lock": [key: string];
+  /** Put the frame shown back on Base. */
+  "revert-frame": [];
 }>();
 
 /** The row's icon and name colours as CSS variables (absent: the theme's). */
@@ -128,15 +141,27 @@ function flipFromLit(e: MouseEvent): void {
   if (opt?.getAttribute("data-active") === "true") emit("set-on", !props.t.on);
 }
 
+/** The frame cell: always on a frame; on Base only for a row with
+ *  something to show (frames of its own, the globe of a graph-wide row),
+ *  or to keep a rows-layout group lined up. A grid tile never keeps an
+ *  empty cell, so Base shows no gap after its control. */
+const showFrameCell = computed(() => {
+  if (props.frame === undefined) return false;
+  if (props.frame !== null) return true;
+  if (graphWide(props.t, props.wireless) || (props.frameMarks?.length ?? 0) > 0) return true;
+  return !props.tile && !!props.frameReserve;
+});
+/** Why a row of a node with no context wire has one switch for every frame. */
+const WIRELESS_WHY =
+  "This node has no context wire, so it runs once for every frame and only its lock toggles change per frame. Wire its context in after the Context Loop to give this switch a value per frame.";
 const lockHint = computed(() => {
   const n = props.t.lock_targets?.length ?? 0;
   const what = props.t.lock === "value" ? "the value" : "the seed";
   const rows = `${n} row${n === 1 ? "" : "s"}`;
-  const f = props.t.lock_frame;
-  if (props.effOn && f != null) return `Locks ${what} of ${rows} on frame #${f + 1} only (picked in the Loop's Edit frame when it went on)`;
+  const where = props.frame != null ? ` on frame #${props.frame + 1}` : "";
   return props.effOn
-    ? `Locks ${what} of ${rows} now`
-    : `Locks ${what} of ${rows} while on (on the frame picked in the Loop's Edit frame, if any)`;
+    ? `Locks ${what} of ${rows}${where} now`
+    : `Locks ${what} of ${rows} while on (inside a Context Loop, on each frame it is on)`;
 });
 const upstreamHint = computed(() => `Upstream can set it: a yes/no ${props.t.var ? `$${props.t.var}` : "value"} from the Context above switches it`);
 const missingHint = computed(() => {
@@ -187,7 +212,6 @@ const missingHint = computed(() => {
             :spots="lockSpots ?? []"
             :hint="lockHint"
             :active="effOn"
-            :frame="effOn ? t.lock_frame : undefined"
             :toggle-id="t.id"
             @show="(key: string) => emit('show-lock', key)"
           />
@@ -219,7 +243,6 @@ const missingHint = computed(() => {
             :spots="lockSpots ?? []"
             :hint="lockHint"
             :active="effOn"
-            :frame="effOn ? t.lock_frame : undefined"
             :toggle-id="t.id"
             @show="(key: string) => emit('show-lock', key)"
           />
@@ -327,6 +350,15 @@ const missingHint = computed(() => {
           @update:model-value="(v: boolean) => emit('set-on', v)"
         />
       </span>
+      <FrameMark
+        v-if="showFrameCell"
+        :frames="frameMarks ?? []"
+        :current="frame ?? null"
+        :wide="graphWide(t, wireless)"
+        :wide-why="wireless && !t.control ? WIRELESS_WHY : undefined"
+        noun="switch"
+        @revert="emit('revert-frame')"
+      />
     </div>
 
   </div>
@@ -454,9 +486,7 @@ const missingHint = computed(() => {
 .wp-tgr__ctlicon { flex: none; font-size: 10px; color: var(--wp-text-dim, var(--wp-text3)); opacity: 0.7; }
 /* A grid chip stretches to its tile's height; the icons after it stay on
  * the chip's middle instead of riding up to the tile's top. */
-.wp-tgr__row.is-chip > :deep(.wp-tgr__ctlicon),
-.wp-tgr__row.is-chip > :deep(.wp-dropdown-anchor),
-.wp-tgr__row.is-chip > .wp-tgr__sub { align-self: center; }
+.wp-tgr__row.is-chip > :not(.wp-tgr__chip) { align-self: center; }
 .wp-tgr__ctlicon.is-active { opacity: 1; }
 .wp-tgr__ctlicon.is-active.is-bypass { color: var(--wp-violet); }
 .wp-tgr__ctlicon.is-active.is-mute { color: var(--wp-amber, var(--wp-warn)); }

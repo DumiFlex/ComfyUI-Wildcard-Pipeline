@@ -68,6 +68,9 @@ const keys = [
       <Banner tone="info" note>
         With a <b>Context Loop</b>, every iteration is a frame. The picker groups images by frame,
         and the prompt, conditioning and Context of a frame are kept only when one of its images is.
+        A WP Context after the filter that keeps a value across frames (a counter, <code>$name.prev</code>)
+        sees only the frames you kept, so the count runs on over them: keep the counter before the
+        filter when it should count every frame.
       </Banner>
     </DocSection>
 

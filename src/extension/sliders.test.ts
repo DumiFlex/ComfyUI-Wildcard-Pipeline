@@ -3,6 +3,7 @@ import corpus from "../../tests/fixtures/sliders-corpus.json";
 import {
   MAX_OUTPUTS,
   defaultSlidersConfig,
+  slidersAtFrame,
   dropSliderRow,
   fineStepOf,
   fmtSlider,
@@ -20,6 +21,7 @@ import {
   padAxes,
   matchAxis,
   padConfig,
+  padRunConfig,
   withPadStyle,
   padPhrase,
   padRatio,
@@ -51,7 +53,8 @@ import {
 describe("sliders corpus (shared with engine/sliders.py)", () => {
   for (const c of corpus.cases) {
     it(c.name, () => {
-      const cfg = parseSlidersConfig(JSON.stringify(c.config));
+      const parsed = slidersAtFrame(parseSlidersConfig(JSON.stringify(c.config)), "frame" in c ? (c.frame ?? null) : null);
+      const cfg = "dims" in c && (c.dims === 2 || c.dims === 3) ? padRunConfig(parsed, c.dims) : parsed;
       expect(resolveSliders(cfg)).toEqual(c.values);
       expect(sliderNums(cfg)).toEqual(c.nums);
       expect(ownSliderNegatives(cfg)).toEqual("negatives" in c ? c.negatives : {});
@@ -142,10 +145,12 @@ describe("helpers", () => {
     expect(sliderMarks({ ...s, max: 4, step: 1 }).map((m) => m.value)).toEqual([1, 2, 3]);
   });
 
-  it("files the matched word's negative, else the slider's", () => {
+  it("adds the matched word's negative to the slider's, at {neg} when it has one", () => {
     const s = row({ id: "a", mode: "words", value: 0.2, negative: "base",
       words: [{ word: "near", upto: 0.5, negative: "cropped" }, { word: "far" }] });
-    expect(ownSliderNegatives(cfgOf(s))).toEqual({ a: "cropped" });
+    expect(ownSliderNegatives(cfgOf(s))).toEqual({ a: "base, cropped" });
+    expect(ownSliderNegatives(cfgOf({ ...s, negative: "{neg}, base" }))).toEqual({ a: "cropped, base" });
+    expect(ownSliderNegatives(cfgOf({ ...s, value: 0.9, negative: "x, {neg}, base" }))).toEqual({ a: "x, base" });
     expect(ownSliderNegatives(cfgOf({ ...s, value: 0.9 }))).toEqual({ a: "base" });
     const node = { widgets: [{ name: "wp_sliders", value: JSON.stringify(cfgOf({ ...s, value: 0.9 }, row({ id: "b" }))) }] };
     expect(staticSliderNegatives(node)).toEqual({ a: "base", b: "" });
@@ -274,7 +279,8 @@ describe("WP Slider 2D pad config", () => {
     // A saved Map pad is the plain pad with its words shown.
     expect(cfg.pad).toEqual({ words: true, fit: true, no_tint: true, grid: 0, snap_dots: true, size: "s" });
     expect(padConfig({ pad: { style: "stick", words: true }, rows: [] }).pad).toEqual({ style: "stick", words: true });
-    expect(padConfig({ pad: { style: "nope", size: "xl", grid: 17 }, rows: [] }).pad).toEqual({});
+    expect(padConfig({ pad: { style: "nope", size: "xl", grid: 65 }, rows: [] }).pad).toEqual({});
+    expect(padConfig({ pad: { grid: 40 }, rows: [] }).pad).toEqual({ grid: 40 });
   });
 
   it("padRatio follows the ranges with fit, and a stick is square", () => {
@@ -449,7 +455,7 @@ describe("pad tools", () => {
     const size = withPadStyle(fresh(), 2, "size");
     expect(size.pad).toEqual({ style: "size", fit: true });
     expect(size.rows.map((r) => (r as SliderRow).var)).toEqual(["width", "height"]);
-    expect(size.rows[0]).toMatchObject({ name: "Width", min: 512, max: 2048, step: 64, decimals: 0, value: 1024, icon: "arrows-h", out: 1 });
+    expect(size.rows[0]).toMatchObject({ name: "Width", min: 0, max: 2048, step: 64, decimals: 0, value: 1024, icon: "arrows-h", out: 1 });
     const stick = withPadStyle(fresh(), 2, "stick");
     expect(stick.rows[1]).toMatchObject({ name: "Down / up", var: "stick_y", min: -1, max: 1, value: 0 });
     // A changed axis is left alone, and Size keeps a picked shape.

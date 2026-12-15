@@ -56,6 +56,8 @@ const scannerRules: WarningRow[] = [
   { label: "Rules out all (no fallback)", severity: "warn", desc: "For some source picks, every option of the target is ruled out and there's no fallback, so it would print nothing. The hover message names those picks. Allow at least one option for them, or set a fallback." },
   { label: "Injector binding unmatched", severity: "warn", desc: "A WP Context Injector row names a variable that nothing before it sets." },
   { label: "Unknown tag group", severity: "warn", desc: "A $name.GROUP read names a group that isn't an accepts group on that wildcard, so it prints nothing. Make the tag group accepts, or fix the name." },
+  { label: "Kept later", severity: "warn", desc: "This node reads a variable that only a node below it keeps across frames. Each node runs every frame before the next one starts, so the read never sees the kept value. Move the keep to this node or one above it." },
+  { label: "Held rewrite", severity: "warn", desc: "A derivation rewrites a variable that a row on Hold across run sets in the same node. The loop copies the held value after the rewrite, so the change sticks to every frame. Write the change to another variable instead (a copy such as $shoes_seen)." },
   { label: "Option missing an accepts tag", severity: "info", desc: "Some options have no tag from an accepts group, so $name.GROUP is empty when they're picked. Tag them, or leave it if empty is fine." },
 ];
 </script>

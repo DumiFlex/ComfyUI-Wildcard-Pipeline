@@ -68,7 +68,13 @@ export interface SeedsConfig {
   base_from_loop?: true | undefined;
 }
 
-export const defaultSeedsConfig = (): SeedsConfig => ({ version: 1, rows: [] });
+/** A new node's config: one Follow row, like Toggles and WP Slider start
+ *  with one row (so the node opens in its clean view, not edit mode). */
+export function defaultSeedsConfig(): SeedsConfig {
+  const cfg: SeedsConfig = { version: 1, rows: [] };
+  cfg.rows.push(newSeedRow(cfg));
+  return cfg;
+}
 
 /** How a row name is matched: trimmed, inner spaces collapsed, case-folded. */
 export function nameKey(name: string): string {
@@ -176,6 +182,26 @@ export function withLock(row: SeedRow, index: number, seed: number | null): Seed
   return next;
 }
 
+/** Every frame `0..count-1` locked. */
+export function everyFrameLocked(row: SeedRow, count: number): boolean {
+  for (let k = 0; k < count; k++) if (lockOf(row, k) === undefined) return false;
+  return count > 0;
+}
+
+/** Same row with every frame `0..count-1` locked, each on its own seed. */
+export function withEveryFrameLocked(row: SeedRow, count: number, seedAt: (index: number) => number): SeedRow {
+  let next = row;
+  for (let k = 0; k < count; k++) next = withLock(next, k, seedAt(k));
+  return next;
+}
+
+/** Same row with no frame locked. */
+export function withoutFrameLocks(row: SeedRow): SeedRow {
+  const next: SeedRow = { ...row };
+  delete next.locks;
+  return next;
+}
+
 /** Group a seed in threes for reading ("731 402 118"). */
 export function formatSeed(seed: number): string {
   return String(seed).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
@@ -223,9 +249,9 @@ export function parseSeedsConfig(raw: unknown): SeedsConfig {
   let data: unknown = raw;
   if (typeof raw === "string") {
     try {
-      data = raw.trim() ? JSON.parse(raw) : {};
+      data = raw.trim() ? JSON.parse(raw) : null;
     } catch {
-      data = {};
+      data = null;
     }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return defaultSeedsConfig();

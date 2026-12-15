@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * Samples tab: one row per returned seed with the variables that varied,
- * filterable by any cell text. Click a row for that seed's trace.
+ * filterable by any cell text. Click a row for that seed's trace. With a
+ * Context Loop stand-in each seed has a row per frame (Frame column, 1-based
+ * like the Loop's own frame number).
  */
 import SearchInput from "@/kit/SearchInput.vue";
 import { computed, ref } from "vue";
@@ -14,8 +16,14 @@ const props = defineProps<{
   views: StackItemView[];
   outputVar: string | null;
   selectedSeed: number | null;
+  selectedFrame?: number | null | undefined;
 }>();
-const emit = defineEmits<{ (e: "open", seed: number): void }>();
+const emit = defineEmits<{ (e: "open", seed: number, frame?: number): void }>();
+
+/** Several frames per seed: a Loop stand-in ran. */
+const framed = computed(() => props.result.samples.some((s) => s.frame !== undefined));
+const keyOf = (seed: number, frame: number | null | undefined): string =>
+  frame === undefined || frame === null ? String(seed) : `${seed}:${frame}`;
 
 const MAX_COLS = 6;
 const filter = ref("");
@@ -42,6 +50,9 @@ const negColumn = computed(() => {
 
 interface SampleRow {
   seed: number;
+  /** 0-based frame, when several. */
+  frame: number | undefined;
+  frameLabel: string;
   error: string | null | undefined;
   warnings: number;
   cells: string[];
@@ -57,6 +68,8 @@ const rows = computed<SampleRow[]>(() => {
       const cells = columns.value.map((c) => renderValue(s.vars[c]));
       const row: SampleRow = {
         seed: s.seed,
+        frame: s.frame,
+        frameLabel: s.frame === undefined ? "" : String(s.frame + 1),
         error: s.error,
         warnings: s.warnings.length,
         cells,
@@ -74,6 +87,7 @@ const rows = computed<SampleRow[]>(() => {
  *  output's negatives and the warning count. */
 const tableColumns = computed<DataColumn<SampleRow>[]>(() => [
   { key: "seed", label: "Seed", sortable: true, mono: true, class: "wp-trsm__seed" },
+  ...(framed.value ? [{ key: "frameLabel", label: "Frame", sortable: true, mono: true, class: "wp-trsm__seed" }] : []),
   ...columns.value.map((c, i): DataColumn<SampleRow> => ({
     key: `v${i}`,
     label: `$${c}`,
@@ -99,7 +113,7 @@ const varCols = computed(() => columns.value.map((c, i) => ({ name: c, key: `v${
         aria-label="Filter samples"
         data-test="samples-filter"
       />
-      <span>{{ rows.length }} of {{ result.samples.length }} returned seeds<template v-if="result.samples.length < result.runs"> (the run covered {{ result.runs }})</template></span>
+      <span>{{ rows.length }} of {{ result.samples.length }} returned {{ framed ? "runs" : "seeds" }}<template v-if="framed"> · {{ result.frames }} frames per seed</template><template v-if="result.samples.length < result.runs"> (the run covered {{ result.runs }})</template></span>
     </div>
     <p v-if="!columns.length" class="wp-trsm__none" data-test="samples-empty">
       This stack writes no variables, so there is nothing to tabulate. A constraint on its own only re-weights a later wildcard: add its source and target wildcards to see its effect.
@@ -110,14 +124,14 @@ const varCols = computed(() => columns.value.map((c, i) => ({ name: c, key: `v${
       class="wp-trsm__table"
       :columns="tableColumns"
       :rows="rows"
-      :row-key="(r: SampleRow) => String(r.seed)"
-      :active-key="selectedSeed === null ? null : String(selectedSeed)"
+      :row-key="(r: SampleRow) => keyOf(r.seed, r.frame)"
+      :active-key="selectedSeed === null ? null : keyOf(selectedSeed, framed ? selectedFrame : undefined)"
       :row-attrs="() => ({ 'data-test': 'sample-row' })"
       row-clickable
       size="sm"
       aria-label="Samples"
       empty-text="No seed matches the filter."
-      @row-click="(r: SampleRow) => emit('open', r.seed)"
+      @row-click="(r: SampleRow) => r.frame === undefined ? emit('open', r.seed) : emit('open', r.seed, r.frame)"
     >
       <template v-for="c in varCols" :key="`h-${c.key}`" #[`head-${c.key}`]>
         <code>${{ c.name }}</code>

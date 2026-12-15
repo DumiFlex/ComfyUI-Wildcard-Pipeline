@@ -33,8 +33,16 @@ be left with nothing its own narrowed targets accept.
 
 Targets in later WP Context nodes count too: the node hands over the module
 lists of the WP Context nodes down a straight line after it (`AHEAD_KEY`),
-which join the chain the look-ahead sees. Variables set by other WP nodes
-between them are not known, so a target that reads one is not narrowed by it.
+which join the chain the look-ahead sees. Nothing is run ahead for them: a
+variable such a target reads counts as unknown when a module between may
+write it (`_may_set`), as do variables set by other WP nodes between, so a
+target that reads one is not narrowed by it. Its locks, toggles, weights and
+what is already set still narrow it.
+
+Speed: a scratch run only moves forward and is shared by every target of one
+source value (`_dry_cached`), and a target whose variables nothing between
+writes needs none. A run of the WP Parts workflow went from 28 s to under
+half a second (it ran the chain again on a fresh copy per target).
 
 Limits: top-level instances (a target
 reached through a nested ``@{}`` ref is not looked at), and the look-ahead
@@ -51,6 +59,8 @@ CHAIN_KEY = "__wp_chain__"
 #: chain the look-ahead sees, never the modules that run.
 AHEAD_KEY = "__wp_chain_ahead__"
 POS_KEY = "__wp_chain_pos__"
+#: How many of the chain's modules are this node's own (the rest are ahead).
+OWN_KEY = "__wp_chain_own__"
 #: Per-run cache of compiled downstream constraint metas, keyed by uid.
 CACHE_KEY = "__wp_backward_cache__"
 #: How deep a chain of narrowed targets is followed (pose → place → light …).
@@ -483,32 +493,42 @@ def _names_read(inst: dict[str, Any]) -> list[str]:
     return list(dict.fromkeys(names))
 
 
-def _dry(
-    ctx: dict[str, Any], pos: int, end: int, binding: str, value: Any,
+def _dry_start(
+    ctx: dict[str, Any], pos: int, binding: str, value: Any,
 ) -> dict[str, Any]:
-    """Run modules ``pos+1 .. end-1`` (between source and target) on a copy of
-    ``ctx`` with the source's variable set to ``value``.
+    """A scratch run that starts right after the source (index ``pos``) on a
+    copy of ``ctx`` with the source's variable set to ``value``.
 
     It is the real run's own step loop on the same node seed, hold seed, loop
     frame and frame-0 values, so every module rolls with exactly the seed it
     will roll with for real (its locked seed, the node's seed or its WP Seeds
     row): rolls are keyed by seed + instance, never by position. Modules in
-    other Context nodes are not run: what they set is already in ``ctx``."""
+    other Context nodes are not run: what they set is already in ``ctx``.
+
+    The scratch run only moves forward (`_dry_cached`), so the modules
+    between the source and its farthest target run once per source value,
+    not once per target."""
     import copy
 
     from engine.modules._detail import DETAIL_KEY, EXPLAIN_KEY
     from engine.pipeline import PipelineEngine
 
     skip = {CHAIN_KEY, POS_KEY, CACHE_KEY, EXPLAIN_KEY, DETAIL_KEY,
-            "__wp_trace__", "__wp_hold_base_ctx__", "__wp_rng__"}
-    base = copy.deepcopy({k: v for k, v in ctx.items() if k not in skip})
-    if "__wp_hold_base_ctx__" in ctx:
-        base["__wp_hold_base_ctx__"] = ctx["__wp_hold_base_ctx__"]  # read only
+            "__wp_trace__", "__wp_hold_base_ctx__", "__wp_rng__", "__wp_catalog__"}
+    # Registered constraint metas are never changed after they register, so
+    # the copy shares them (the list itself is copied: the scratch run may
+    # register more). They are most of what a copy would cost.
+    memo: dict[int, Any] = {
+        id(c): c for c in ctx.get("__wp_constraints__") or [] if isinstance(c, dict)
+    }
+    base = copy.deepcopy({k: v for k, v in ctx.items() if k not in skip}, memo)
+    for shared in ("__wp_hold_base_ctx__", "__wp_catalog__"):
+        if shared in ctx:
+            base[shared] = ctx[shared]  # read only
     base["__wp_warnings__"] = []
     base[DRY_KEY] = True
     if binding:
         base[binding] = value
-    modules = ctx.get(CHAIN_KEY) or []
     eng = PipelineEngine()
     eng._init_run_state(
         base,
@@ -516,11 +536,13 @@ def _dry(
         int(ctx.get("__wp_node_seed_hold__", 0) or 0),
         int(ctx.get("__wp_loop_index__", 0) or 0),
     )
-    base[CHAIN_KEY] = modules
-    for i in range(pos + 1, min(end, len(modules))):
-        base[POS_KEY] = i
-        eng._run_module(i, modules[i], base, False)
-    return base
+    base[CHAIN_KEY] = ctx.get(CHAIN_KEY) or []
+    # What the chain looks like doesn't change in a scratch run: share the
+    # parsed entries and compiled constraint metas instead of rebuilding them
+    # for every wildcard the scratch run rolls.
+    own = ctx.setdefault(CACHE_KEY, {})
+    base[CACHE_KEY] = {k: own[k] for k in ("entries", "metas") if k in own}
+    return {"ctx": base, "eng": eng, "next": pos + 1, "at": {}}
 
 
 def _lookahead(
@@ -546,6 +568,25 @@ def _lookahead(
     cache = ctx.setdefault(CACHE_KEY, {}).setdefault("ahead", {})
     key = (pos, t["index"])
     if key in cache:
+        return cache[key]
+    own = ctx.get(OWN_KEY)
+    if isinstance(own, int) and t["index"] >= own:
+        # A target in a later WP Context node: nothing is run ahead for it
+        # (a scratch run through the rest of this node and the next ones cost
+        # seconds per queue). What it reads that a module between may write
+        # counts as unset, which only widens, as with variables other WP
+        # nodes between set; what nothing between writes is read as it is now.
+        unknown = {n for n in names if n == binding or _may_set(ctx, pos, t["index"], n)}
+
+        def get_known(name: str) -> Any:
+            return None if name in unknown else ctx.get(name)
+
+        cache[key] = (get_known, None)
+        return cache[key]
+    if binding not in names and not any(_may_set(ctx, pos, t["index"], n) for n in names):
+        # Nothing between them can write what the target reads: it reads
+        # what is set now, so there is nothing to run ahead.
+        cache[key] = (ctx.get, None)
         return cache[key]
     distinct = list(dict.fromkeys(_value(o) for o in options if _weight(o) > 0))
     # Only a module between that names the source's variable can make what
@@ -607,15 +648,102 @@ def _mentions(ctx: dict[str, Any], pos: int, end: int, binding: str) -> bool:
     return bool(cache[key])
 
 
+def _may_set(ctx: dict[str, Any], pos: int, end: int, name: str) -> bool:
+    """Can a module between ``pos`` and ``end`` write ``$name``?
+
+    Variables are written only through a module's binding (wildcard,
+    combine), a fixed value's name or a rule's target, so those are read off
+    each module once per run (`_writes`). A module of any other type, or one
+    that can't be read, counts as writing anything."""
+    cache = ctx.setdefault(CACHE_KEY, {}).setdefault("writes", {})
+    modules = ctx.get(CHAIN_KEY) or []
+    for i in range(pos + 1, min(end, len(modules))):
+        if i not in cache:
+            try:
+                cache[i] = _writes(modules[i], ctx)
+            except Exception:
+                cache[i] = None
+        got = cache[i]
+        if got is None or name in got:
+            return True
+    return False
+
+
+def _writes(module: Any, ctx: dict[str, Any]) -> frozenset[str] | None:
+    """The variables ``module`` can write, or None when that is unknown."""
+    from engine.pipeline import _coerce_snapshot, _read_header
+    from engine.syntax.types import split_var_accessor
+
+    h = _read_header(module)
+    snap = _coerce_snapshot(module, h.uid, ctx)
+    if not isinstance(snap, dict):
+        return None
+    payload = snap.get("payload") or {}
+    inst = snap.get("instance") or {}
+    found: list[Any] = []
+    if h.type == "constraint":
+        return frozenset()
+    if h.type == "wildcard":
+        found = [inst.get("variable_binding"), payload.get("var_binding")]
+    elif h.type == "combine":
+        found = [inst.get("variable_binding"), payload.get("output_var")]
+    elif h.type == "fixed_values":
+        found = _key_values(snap, "name")
+    elif h.type == "derivation":
+        found = _key_values(snap, "target_var")
+    else:
+        return None
+    out: set[str] = set()
+    for v in found:
+        if isinstance(v, str) and v.strip():
+            out.add(split_var_accessor(v.strip().lstrip("$"))[0])
+    return frozenset(out)
+
+
+def _key_values(node: Any, key: str) -> list[Any]:
+    """Every value stored under ``key`` anywhere in ``node``."""
+    out: list[Any] = []
+    stack = [node]
+    while stack:
+        cur = stack.pop()
+        if isinstance(cur, dict):
+            for k, v in cur.items():
+                if k == key:
+                    out.append(v)
+                stack.append(v)
+        elif isinstance(cur, list):
+            stack.extend(cur)
+    return out
+
+
 def _dry_cached(
     ctx: dict[str, Any], pos: int, end: int, binding: str, value: Any,
 ) -> dict[str, Any]:
-    """`_dry`, once per (source, target, value) in a run."""
+    """What a scratch run (`_dry_start`) holds once the modules ``pos+1 ..
+    end-1`` (between the source and a target) have run: one scratch run per
+    (source, value) in a run, carried on to each later target."""
     cache = ctx.setdefault(CACHE_KEY, {}).setdefault("dry", {})
-    key = (pos, end, binding, str(value))
-    if key not in cache:
-        cache[key] = _dry(ctx, pos, end, binding, value)
-    return cache[key]
+    key = (pos, binding, str(value))
+    state = cache.get(key)
+    if state is None:
+        state = cache[key] = _dry_start(ctx, pos, binding, value)
+    at = state["at"]
+    if end not in at:
+        if end < state["next"]:
+            # Asked for an earlier target after a later one: start again.
+            state = cache[key] = _dry_start(ctx, pos, binding, value)
+            at = state["at"]
+        base, eng = state["ctx"], state["eng"]
+        modules = base.get(CHAIN_KEY) or []
+        stop = min(end, len(modules))
+        for i in range(state["next"], stop):
+            base[POS_KEY] = i
+            eng._run_module(i, modules[i], base, False)
+        state["next"] = max(state["next"], stop)
+        # Callers read the variables a target's filter / Match variable
+        # names (top-level keys), so a shallow copy pins them for ``end``.
+        at[end] = dict(base)
+    return at[end]
 
 
 def late_variable_warning(module_id: str, names: list[str], binding: str) -> dict[str, Any]:

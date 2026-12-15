@@ -50,8 +50,9 @@ describe("SliderPadWidget", () => {
     expect(w.findAll(".wp-xypad__band").map((b) => b.text())).toEqual(["calm", "wild"]);
     await w.find('[data-test="pad-style-stick"]').trigger("click");
     await w.setProps({ modelValue: last(w) });
-    // Show words stays on in the Stick style.
-    expect(w.findAll(".wp-xypad__band").map((b) => b.text())).toEqual(["calm", "wild"]);
+    // A round stick has no bands to name: Show words is off there.
+    expect(w.findAll(".wp-xypad__band")).toHaveLength(0);
+    expect(w.find('[data-test="pad-words"]').exists()).toBe(false);
     await w.find('[data-test="pad-style-pad"]').trigger("click");
     await w.setProps({ modelValue: last(w) });
     await w.find('[data-test="pad-shape-fit"]').trigger("click");
@@ -249,6 +250,133 @@ describe("SliderPadWidget, 3D", () => {
     await flushPromises();
     expect(document.body.textContent).toContain("Template");
     expect(document.body.querySelector('[data-test="sl-pin"]')).toBeNull();
+    w.unmount();
+  });
+
+  it("adds a zone, edits it and tints the pad where it is", async () => {
+    const w = mount(SliderPadWidget, { props: { modelValue: cfg, editRequest: 0, canvasGroups: [{ value: "Upscale", label: "Upscale" }] } });
+    expect(w.find('[data-test="pad-zones"]').exists()).toBe(false);
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-zone-add"]').trigger("click");
+    let next = last(w);
+    const z = next?.pad?.zones?.[0];
+    expect(z).toMatchObject({ name: "Zone 1", mode: "bypass", x: { from: 1280 }, y: { from: 0.5 } });
+    await w.setProps({ modelValue: next });
+    await w.find(`[data-test="pad-zone-mode-${z?.id}-mute"]`).trigger("click");
+    next = last(w);
+    expect(next?.pad?.zones?.[0]?.mode).toBe("mute");
+    await w.setProps({ modelValue: next });
+    // The zone line carries its dot's place; the pad draws its box.
+    expect(w.find(`[data-test="pad-zone-${z?.id}"]`).attributes("data-wp-socket")).toBe(`ctl_${z?.id}`);
+    const box = w.find(`[data-test="pad-zone-box-${z?.id}"]`);
+    expect(box.attributes("data-mode")).toBe("mute");
+    // Width 1024 is left of 1280: the point is outside.
+    expect(box.attributes("data-on")).toBeUndefined();
+    await w.find(`[data-test="pad-zone-remove-${z?.id}"]`).trigger("click");
+    expect(last(w)?.pad).toBeUndefined();
+    w.unmount();
+  });
+
+  it("colours a zone, shows what it does as an icon, and Stick draws it on the circle", async () => {
+    const zone = { id: "0000000a", name: "Low", mode: "mute" as const, color: "#123456", x: { to: 900 } };
+    const start = { ...cfg, pad: { zones: [zone], area: true as const } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start } });
+    const box = w.find('[data-test="pad-zone-box-0000000a"]');
+    expect(box.attributes("style")).toContain("--_zone: #123456");
+    expect(box.find(".pi-volume-off").exists()).toBe(true);
+    expect(w.find('[data-test="pad-zone-0000000a"] .pi-volume-off').exists()).toBe(true);
+    expect(w.find(".wp-xypad__area").exists()).toBe(true);
+    // Stick: Area is off even when set, and the zone is cut to the circle.
+    await w.setProps({ modelValue: { ...start, pad: { ...start.pad, style: "stick" as const } } });
+    expect(w.find(".wp-xypad__area").exists()).toBe(false);
+    expect(w.find('[data-test="pad-zone-round"] [data-test="pad-zone-box-0000000a"] .wp-pad__zone-edge').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("draws 3D zones' Z ranges beside the fader and dims a box while Z is outside it", () => {
+    const three = padConfig("", 3);
+    const start: SlidersConfig = { ...three, rows: three.rows.map((r, i) => (i === 2 ? { ...r, value: 0.3 } : r)), pad: { zones: [
+      { id: "0000000a", name: "Far", mode: "mute", z: { from: 0.6 } },
+      { id: "0000000b", name: "Any", mode: "bypass" },
+    ] } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start, dims: 3 } });
+    expect(w.find('[data-test="pad-zlane-0000000a"]').exists()).toBe(true);
+    expect(w.find('[data-test="pad-zlane-0000000b"]').exists()).toBe(false);
+    expect(w.find('[data-test="pad-zone-box-0000000a"]').attributes("data-zoff")).toBe("true");
+    expect(w.find('[data-test="pad-zone-box-0000000b"]').attributes("data-zoff")).toBeUndefined();
+    w.unmount();
+  });
+
+  it("draws zones on the Orbit and Mix pads", async () => {
+    const cam = orbitPreset(padConfig("", 3), "camera");
+    const zone = { id: "0000000a", name: "Front", mode: "bypass" as const, x: { from: -45, to: 45 } };
+    const w = mount(SliderPadWidget, { props: { modelValue: { ...cam, pad: { ...cam.pad, zones: [zone] } }, dims: 3 } });
+    // Around only: drawn from above, not from the side.
+    expect(w.findAll('[data-test="orbit"] [data-zone="0000000a"]')).toHaveLength(1);
+    const mix = mixPreset(padConfig("", 3));
+    await w.setProps({ modelValue: { ...mix, pad: { ...mix.pad, zones: [{ ...zone, x: { from: 0.5 } }] } } });
+    expect(w.find('[data-test="mix"] [data-zone="0000000a"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("opens the 2D template as a template, and offers the zone variable in it", async () => {
+    const withPhrase = padConfig({ rows: [...cfg.rows, { id: "p", kind: "slider", name: "Template", var: "pad_text", mode: "text", text: "$width" }], pad: { zone_var: "pad_zone" } });
+    const w = mount(SliderPadWidget, { props: { modelValue: withPhrase, editRequest: 0 }, attachTo: document.body });
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-edit-phrase"]').trigger("click");
+    for (let i = 0; i < 4; i++) {
+      await vi.dynamicImportSettled();
+      await flushPromises();
+    }
+    // The template's window (it used to open as a "Z axis" on 2D): no
+    // slider preview, no output.
+    expect(document.body.textContent).toContain("Template");
+    expect(document.body.textContent).not.toContain("Z axis");
+    expect(document.body.querySelector('[data-test="sl-window-preview"]')).toBeNull();
+    expect(document.body.querySelector('[data-test="sl-pin"]')).toBeNull();
+    // The zone variable's name box keeps its $ outside the text.
+    const box = w.get('[data-test="pad-zone-var-name"]');
+    const name = box.element instanceof HTMLInputElement ? box.element : box.get("input").element as HTMLInputElement;
+    expect(name.value).toBe("pad_zone");
+    w.unmount();
+  });
+
+  it("turns zone words on and shows what the zone variable holds", async () => {
+    const zone = { id: "0000000a", name: "Wide", mode: "run" as const, x: { from: 1000 } };
+    const start = { ...cfg, pad: { zones: [zone] } };
+    const w = mount(SliderPadWidget, { props: { modelValue: start, editRequest: 0 } });
+    await w.setProps({ editRequest: 1 });
+    await w.find('[data-test="pad-zone-words"] input, [data-test="pad-zone-words"]').trigger("click");
+    let next = last(w);
+    expect(next?.pad?.zone_var).toBe("pad_zone");
+    await w.setProps({ modelValue: next });
+    const word = w.find('[data-test="pad-zone-word-0000000a"] input, [data-test="pad-zone-word-0000000a"]');
+    await word.setValue("wide shot");
+    await word.trigger("change");
+    next = last(w);
+    expect(next?.pad?.zones?.[0]?.word).toBe("wide shot");
+    // Out of edit: the variable line says the word of the zone the point is in.
+    await w.setProps({ modelValue: next, editRequest: 2 });
+    expect(w.find('[data-test="pad-zone-var"]').text()).toContain("$pad_zone");
+    expect(w.find('[data-test="pad-zone-var"]').text()).toContain("wide shot");
+    w.unmount();
+  });
+
+  it("shows a zone the point is in, with its icon", async () => {
+    const zone = { id: "0000000a", name: "Wide", mode: "bypass" as const, x: { from: 1000 } };
+    const w = mount(SliderPadWidget, {
+      props: {
+        modelValue: { ...cfg, pad: { zones: [zone] } },
+        controls: { "0000000a": { control: "bypass", active: true, hint: "Bypasses now: Upscale" } },
+        focusSpots: { "0000000a": [{ key: "n:2", label: "Upscale", kind: "node", count: 1 }] },
+      },
+    });
+    const line = w.find('[data-test="pad-zone-0000000a"]');
+    expect(line.attributes("data-on")).toBeDefined();
+    expect(line.text()).toContain("Width from 1000");
+    expect(line.text()).toContain("Bypassing");
+    await w.find('[data-test="tg-ctl-show-0000000a"]').trigger("click");
+    expect(w.emitted("focus-target")?.[0]).toEqual(["0000000a", "n:2"]);
     w.unmount();
   });
 });

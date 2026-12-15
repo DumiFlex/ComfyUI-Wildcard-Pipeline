@@ -12,10 +12,21 @@ const REPAIR_KEY = "wp_uuid_repair_version";
 /** Bump to force the repair to re-run after a future fix. */
 const REPAIR_VERSION = 1;
 
-function apiRepairDeps(): RepairDeps {
+/** The library rows the app already loaded, so the repair doesn't fetch the
+ *  whole library a second time at boot. */
+export interface LoadedRows {
+  modules: () => readonly unknown[];
+  bundles: () => readonly unknown[];
+}
+
+function apiRepairDeps(loaded?: LoadedRows): RepairDeps {
   return {
-    listModules: async () => (await api.modules.list({})).items as unknown as RepairableEntry[],
-    listBundles: async () => (await api.bundles.list({})).items as unknown as RepairableEntry[],
+    listModules: async () => (loaded
+      ? [...loaded.modules()]
+      : (await api.modules.list({})).items) as unknown as RepairableEntry[],
+    listBundles: async () => (loaded
+      ? [...loaded.bundles()]
+      : (await api.bundles.list({})).items) as unknown as RepairableEntry[],
     createModule: async (e) => {
       const row = await api.modules.create({
         type: e.type as ModuleType,
@@ -62,11 +73,11 @@ function apiRepairDeps(): RepairDeps {
  * the next load. Returns the number of rows rekeyed (0 = nothing to do / gated
  * / failed), so the caller can refresh its catalogs when something changed.
  */
-export async function repairLibraryOnce(): Promise<number> {
+export async function repairLibraryOnce(loaded?: LoadedRows): Promise<number> {
   try {
     const done = Number(localStorage.getItem(REPAIR_KEY) ?? "0");
     if (done >= REPAIR_VERSION) return 0;
-    const { repaired } = await runLibraryRepair(apiRepairDeps());
+    const { repaired } = await runLibraryRepair(apiRepairDeps(loaded));
     localStorage.setItem(REPAIR_KEY, String(REPAIR_VERSION));
     if (repaired > 0) {
       console.info(`[wp] library uuid repair: rekeyed ${repaired} row(s) with invalid ids`);

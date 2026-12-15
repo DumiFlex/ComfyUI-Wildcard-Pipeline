@@ -1,4 +1,4 @@
-import { defineAsyncComponent, h, ref, type Component } from "vue";
+import { defineAsyncComponent, h, ref, watch, type Component } from "vue";
 import { app } from "#comfyui/app";
 import { createDomWidgetHost, type MountTargetNode } from "./_shared";
 import { type ResolvedValue, type RolledAxes } from "./richTokenize";
@@ -16,7 +16,9 @@ import {
   internalVarNames,
   readSliderNums,
   readToggleBools,
-  resolveUpstreamLoopSeed,
+  loopFrameVars,
+  chainUsesFrames,
+  upstreamLoopSweep,
   type LiteGraphLike,
   type LiteNodeLike,
 } from "../extension/graph";
@@ -25,8 +27,8 @@ import { pushToast } from "../components/shared/toast-store";
 import { templateInsertAtCaret } from "../extension/_stashes";
 import type { NegativesTable } from "../extension/negatives";
 import { withSlot } from "../extension/assembler-vars";
-import { applySeedLocks, deriveLoopSeeds } from "../components/shared/seed-derive";
-import { currentFrame, setFrame } from "../components/context-loop/frame-cursor";
+import { assemblerFrameState, editShownText, shownText } from "./assembler-frame-state";
+import { parseAssemblerFrames, serializeAssemblerFrames } from "../extension/assembler-frames";
 
 const PREVIEW_SEED = 42;
 
@@ -189,8 +191,21 @@ interface UpstreamSnapshot {
    *  the fetch trigger and the fetch body share a single source of
    *  truth; the snapshot recomputes whenever the host graph changes. */
   chain: unknown[][];
-  /** One seed per chain step (null = the preview's own), see `previewSeeds`. */
+  /** One seed per chain step (null = the preview's own): the seed the run
+   *  gives it on the frame shown (`contextRunSeeds`). */
   seeds: (number | null)[];
+  /** Each step's frame-0 seed, what its held rows roll on (null: none). */
+  holds: (number | null)[];
+  /** What the Loop writes on the frame shown (`$iteration` …), which the
+   *  preview run starts from. Null without a Loop. */
+  start: { vars: Record<string, string>; internal: string[] } | null;
+  /** Frames 0..frame-1, sent when the chain keeps a variable across frames
+   *  or reads `$name.prev`, so the preview replays them as the run does;
+   *  `chain` only on a frame whose rows differ from the frame shown.
+   *  Null otherwise (and with no Loop). */
+  history: PreviewFrame[] | null;
+  /** The upstream Loop's sweep block while its sweep runs, else null. */
+  sweep: Record<string, unknown> | null;
   /** Sync fallback: client-side option-[0] resolution. Shown until
    *  the API resolves OR when the API is unreachable. */
   fallbackResolved: Record<string, ResolvedValue>;
@@ -220,7 +235,19 @@ interface UpstreamSnapshot {
   loop: { frame: number; count: number; partial: Record<string, number[]> } | null;
 }
 
+/** One earlier loop frame of a preview replay (`/wp/api/preview/resolve`
+ *  `history`). */
+interface PreviewFrame {
+  seeds: (number | null)[];
+  start: { vars: Record<string, string>; internal: string[] } | null;
+  chain?: unknown[][];
+}
+
+/** Most earlier frames a preview replays (the server's `MAX_HISTORY`). */
+const MAX_PREVIEW_HISTORY = 64;
+
 function snapshotEqual(a: UpstreamSnapshot, b: UpstreamSnapshot): boolean {
+  if (a === b) return true;
   if (JSON.stringify(a.loop) !== JSON.stringify(b.loop)) return false;
   if (a.template !== b.template) return false;
   if (a.negativeTemplate !== b.negativeTemplate) return false;
@@ -287,6 +314,7 @@ const RELEVANT_INSTANCE_KEYS = new Set([
   "locked_seed",
   "locked_option_id",
   "locked_option_ids",
+  "locked_refs",
   "internal",
   // combine v2 (2026-05-08 syntax-parity cycle):
   "template_override",
@@ -378,9 +406,36 @@ function shallowEqualResolved(
  *  Length-prefixed to disambiguate `[]` from `[[]]`. Pre-trimmed to
  *  the engine-relevant whitelist so renames/description edits/etc.
  *  never bust the cache. */
-function hashChain(chain: unknown[][]): string {
-  const stripped = relevantChain(chain);
-  const s = JSON.stringify(stripped);
+function hashChain(chain: unknown[][], owner: object): string {
+  // An unedited Context hands back the same parsed module array every poll,
+  // so the last hash holds while every step is the same array; a step's JSON
+  // is cached on its array, so one edited node re-stringifies only itself.
+  // `JSON.stringify([[a], [b]])` is exactly "[" + each step's JSON + "]".
+  const last = hashMemo.get(owner);
+  if (last && last.steps.length === chain.length && last.steps.every((x, i) => x === chain[i])) {
+    return last.hash;
+  }
+  let s = "[";
+  for (let i = 0; i < chain.length; i++) {
+    const step = chain[i];
+    let json = stepJson.get(step);
+    if (json === undefined) {
+      json = JSON.stringify(step.map(relevantModule));
+      stepJson.set(step, json);
+    }
+    s += (i ? "," : "") + json;
+  }
+  s += "]";
+  const hash = fnv(s);
+  hashMemo.set(owner, { steps: [...chain], hash });
+  return hash;
+}
+
+const stepJson = new WeakMap<unknown[], string>();
+/** Last hash per Assembler node. */
+const hashMemo = new WeakMap<object, { steps: unknown[][]; hash: string }>();
+
+function fnv(s: string): string {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
@@ -389,27 +444,25 @@ function hashChain(chain: unknown[][]): string {
   return `${s.length}-${h.toString(16)}`;
 }
 
-/** The seed each chain step rolls at run time, so the preview shows what
- *  Run will print and changes with the Context's seed: its own `seed`
- *  widget, or frame 0 of a Context Loop upstream that overrides seeds.
- *  Null steps (model / toggles, or an unreadable seed) use PREVIEW_SEED. */
-function previewSeeds(
-  g: LiteGraphLike,
-  node: LiteNodeLike,
-  widgetSeeds: (number | null)[],
-  frame = 0,
-): (number | null)[] {
-  const loop = resolveUpstreamLoopSeed(g, node);
-  if (!loop?.overrideSeed) return widgetSeeds;
-  const seeds = applySeedLocks(
-    deriveLoopSeeds(loop.baseSeed, loop.count, loop.strategy),
-    loop.seedLocks,
-  );
-  const pick = seeds[Math.min(frame, seeds.length - 1)];
-  return widgetSeeds.map((s) => (s === null ? null : (pick ?? s)));
+/** The loop frame (0-based) the preview shows: its own pick, else the
+ *  Loop's Edit frame, else frame 1, inside the loop; null with no loop. */
+export function previewFrameOf(own: number | null, edit: number | null, count: number | null): number | null {
+  if (count == null) return null;
+  return Math.min(Math.max(own ?? edit ?? 0, 0), count - 1);
 }
 
-export function mountHelper(node: AssemblerNode) {
+/** The input the preview widget stores each loop frame's own template and
+ *  negative in (`wp_nodes/assembler_node.py`). */
+export const FRAMES_INPUT = "wp_frames";
+
+/** The preview, as the factory of the node's `wp_frames` input (it holds
+ *  the frames' own texts). Returns the host ComfyUI destructures. */
+export function create(node: AssemblerNode, inputName: string) {
+  return mountHelper(node, inputName);
+}
+
+export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPUT) {
+  const frameState = assemblerFrameState(node);
   // State-driven minWidth, updated by AssemblerHelper's
   // `requestMinWidth` emit. Initial value covers the chip-strip +
   // preview baseline before the SFC mounts. Pull-based via
@@ -453,6 +506,12 @@ export function mountHelper(node: AssemblerNode) {
         confirmState.value = { ...confirmState.value, open: false };
       }
 
+      // The frame the node shows (`assembler-frame-state.ts`): the Loop's
+      // Edit frame, or the node's own pick from its frame bar or the
+      // preview's arrows, which never moves the Loop. On Base the preview
+      // shows frame 1.
+      const shownFrame = frameState.shown;
+
       // Snapshot is cheap to compute (no fetch); the API-backed roll
       // happens out-of-band, keyed by `chainKey`, and writes its
       // result into `apiResolved`. The component reads whichever has
@@ -467,14 +526,42 @@ export function mountHelper(node: AssemblerNode) {
             (node as unknown as { graph?: LiteGraphLike }).graph
             ?? (app.graph as unknown as LiteGraphLike);
           const g = findRootGraph(startGraph);
-          // A Loop upstream: the preview shows one real frame, the one the
-          // Loop's EDIT FRAME has picked (frame 1 while it is on base), so
-          // modules switched on or off per frame show as the run will.
+          // A Loop upstream: the preview shows one real frame, so modules
+          // switched on or off per frame show as the run will. It follows the
+          // Loop's EDIT FRAME (frame 1 while that is on base) until the
+          // preview's own arrows pick another, which never moves the Loop.
           const frames = collectLoopFrames(g, node);
-          const frame = frames ? Math.min(currentFrame.value ?? 0, frames.count - 1) : null;
+          const frame = previewFrameOf(shownFrame.value, null, frames?.count ?? null);
+          // Each step rolls on the seed the run gives it on this frame (its
+          // "Seed from" source shifted per frame), held rows on frame 0's,
+          // and the run starts from the Loop's `$iteration` for the frame.
           const seeds: (number | null)[] = [];
-          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, frame });
-          const stepSeeds = previewSeeds(g, node, seeds, frame ?? 0);
+          const holds: (number | null)[] = [];
+          const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, frame });
+          const start = frame == null ? null : loopFrameVars(g, node, frame);
+          const template = shownText(frameState, "template", templateOf(node));
+          const negativeTemplate = shownText(frameState, "negative", negativeTemplateOf(node));
+          // Keep across frames / `$name.prev`: a later frame starts from what
+          // the earlier ones kept, so replay them (each on its own seeds,
+          // `$iteration` and, when they differ, its own rows).
+          let history: PreviewFrame[] | null = null;
+          let historyKey = "";
+          if (frame != null && frame <= MAX_PREVIEW_HISTORY && chainUsesFrames(chain, [template, negativeTemplate])) {
+            const here = hashChain(chain, node);
+            history = [];
+            for (let f = 0; f < frame; f++) {
+              const fs: (number | null)[] = [];
+              const fh: (number | null)[] = [];
+              const own = collectUpstreamChain(g, node, { modelSteps: true, seeds: fs, holds: fh, frame: f });
+              history.push({
+                seeds: fs,
+                start: loopFrameVars(g, node, f),
+                ...(hashChain(own, node) === here ? {} : { chain: own }),
+              });
+              historyKey += `${fs.join(",")}|${hashChain(own, node)};`;
+            }
+          }
+          const sweep = frame == null ? null : upstreamLoopSweep(g, node);
           // `collectUpstreamResolved` now returns the full ctx,
           // including user-flagged internal vars (engine commit a345bd4
           // propagates them across socket boundaries; only the prompt
@@ -506,25 +593,30 @@ export function mountHelper(node: AssemblerNode) {
             }
           }
           return {
-            chainKey: `${hashChain(chain)}:${stepSeeds.join(",")}`,
+            chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}:${history ? historyKey : "-"}:${JSON.stringify(sweep)}`,
             chain,
-            seeds: stepSeeds,
+            seeds,
+            holds,
+            start,
+            history,
+            sweep,
             fallbackResolved,
             varAxes,
             varBools: readToggleBools(rawResolved),
             varNums: readSliderNums(rawResolved),
             injectorKeys: collectUpstreamInjectorBindings(g, node),
             injectorNegatives: collectUpstreamInjectorNegatives(g, node),
-            template: templateOf(node),
-            negativeTemplate: negativeTemplateOf(node),
+            // The texts the shown frame uses (its own, else the node's).
+            template,
+            negativeTemplate,
             loop: frames && frame != null
               ? { frame, count: frames.count, partial: frames.partial }
               : null,
           };
         },
         snapshotEqual,
-        undefined,
-        [currentFrame],
+        // Recomputes when the graph revision moves (or the frame pick).
+        { gated: true, triggers: [shownFrame, frameState.frames] },
       );
 
       // Litegraph mode tracker — instant updates via property
@@ -543,6 +635,9 @@ export function mountHelper(node: AssemblerNode) {
       const apiAxes = ref<Record<string, RolledAxes> | null>(null);
       // Each variable's negatives from the same preview run (send-to-negative).
       const apiNegatives = ref<NegativesTable | null>(null);
+      // `$name.prev` from the same run: last frame's variables, when the
+      // preview replayed the earlier frames ({} on frame 1); null otherwise.
+      const apiPrev = ref<Record<string, ResolvedValue> | null>(null);
       const apiKey = ref<string>("");
       // Inflight de-dup so a slow fetch from the previous chain doesn't
       // overwrite a fast fetch from the current one.
@@ -561,13 +656,27 @@ export function mountHelper(node: AssemblerNode) {
         fetch("/wp/api/preview/resolve", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chain, seed: PREVIEW_SEED, seeds: snapshot.value.seeds }),
+          body: JSON.stringify({
+            chain,
+            seed: PREVIEW_SEED,
+            seeds: snapshot.value.seeds,
+            ...(snapshot.value.loop ? {
+              frame: snapshot.value.loop.frame,
+              holds: snapshot.value.holds,
+              start: snapshot.value.start,
+              ...(snapshot.value.history
+                ? { history: snapshot.value.history.map((h) => (h.chain ? { ...h, chain: relevantChain(h.chain) } : h)) }
+                : {}),
+              ...(snapshot.value.sweep ? { sweep: snapshot.value.sweep } : {}),
+            } : {}),
+          }),
         })
           .then((r) => (r.ok ? r.json() : null))
           .then((body: {
             resolved?: Record<string, ResolvedValue>;
             axes?: Record<string, RolledAxes>;
             negatives?: NegativesTable;
+            prev?: Record<string, ResolvedValue>;
           } | null) => {
             // Stale-response guard: if another fetch started after us,
             // drop ours so we don't clobber the newer state.
@@ -592,6 +701,13 @@ export function mountHelper(node: AssemblerNode) {
               if (JSON.stringify(apiNegatives.value) !== JSON.stringify(negs)) {
                 apiNegatives.value = negs;
               }
+              const snap = snapshot.value;
+              const prev = typeof body.prev === "object" && body.prev !== null
+                ? body.prev
+                : snap.loop && snap.loop.frame === 0 && chainUsesFrames(snap.chain, [snap.template, snap.negativeTemplate])
+                  ? {}
+                  : null;
+              if (JSON.stringify(apiPrev.value) !== JSON.stringify(prev)) apiPrev.value = prev;
               apiKey.value = key;
             }
           })
@@ -738,9 +854,10 @@ export function mountHelper(node: AssemblerNode) {
             varBools: snapshot.value.varBools,
             varNums: snapshot.value.varNums,
             rolledAxes: api ? (apiAxes.value ?? undefined) : undefined,
+            prevMap: api ? (apiPrev.value ?? undefined) : undefined,
             kindByVar,
             loopFrames: loop ?? undefined,
-            onPickFrame: (k: number) => setFrame(k),
+            onPickFrame: (k: number) => frameState.view.pick(k),
             previewSeed: PREVIEW_SEED,
             nodeMode: nodeMode.value,
             onInsert: (token: string) => insertIntoTemplate(node, token),
@@ -843,7 +960,7 @@ export function mountHelper(node: AssemblerNode) {
       };
     },
   };
-  const assemblerHost = createDomWidgetHost(node, "assembler-helper", wrapper, {
+  const assemblerHost = createDomWidgetHost(node, inputName, wrapper, {
     minHeight: 80,
     // Pull-based — getter reads the latest dynamicMinWidth each
     // litegraph relayout. AssemblerHelper's `requestMinWidth` emit
@@ -853,8 +970,33 @@ export function mountHelper(node: AssemblerNode) {
     // Chip rows reflow → content min-height shrinks; without this the
     // user-stuck tall size kept a dead band below the template input.
     autoHeight: true,
+    // The frames' own texts. A workflow saved before them stored "" here.
+    onValueRestored: (v: string) => {
+      frameState.frames.value = parseAssemblerFrames(v);
+    },
   });
+  frameState.frames.value = parseAssemblerFrames(assemblerHost.getValue());
+  frameState.store = (next) => {
+    frameState.frames.value = next;
+    assemblerHost.setValue(serializeAssemblerFrames(next));
+  };
   assemblerHost.onCleanup(attachThemeDetector(assemblerHost.widget.element, app));
+  // The Loop's frame count, for the frame bar and the editors.
+  assemblerHost.scope.run(() => {
+    const count = reactiveFromGraph(
+      node as unknown as Parameters<typeof reactiveFromGraph>[0],
+      () => {
+        const start = (node as unknown as { graph?: LiteGraphLike }).graph ?? (app.graph as unknown as LiteGraphLike);
+        return collectLoopFrames(findRootGraph(start), node)?.count ?? 1;
+      },
+      Object.is,
+      { gated: true },
+    );
+    watch(count, (n) => {
+      frameState.count.value = n;
+    }, { immediate: true });
+  });
+  return assemblerHost;
 }
 
 function insertIntoTemplate(node: AssemblerNode, token: string) {
@@ -898,7 +1040,12 @@ function removeFromTemplate(node: AssemblerNode, varname: string) {
   // Allow optional leading whitespace to be eaten with the var so we
   // don't leave "  " gaps; collapse any leftover doubles afterwards.
   const stripRe = new RegExp(`\\s?\\$${escapeRegex(varname)}\\b`, "g");
-  w.value = w.value.replace(stripRe, "").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "");
+  const strip = (t: string): string => t.replace(stripRe, "").replace(/[ \t]{2,}/g, " ").replace(/^[ \t]+/, "");
+  // On a loop frame with a prompt of its own, the chip edits that one.
+  const st = assemblerFrameState(node);
+  const own = shownText(st, "template", w.value);
+  if (editShownText(st, "template", strip(own), w.value)) return;
+  w.value = strip(w.value);
 }
 
 function escapeRegex(s: string): string {

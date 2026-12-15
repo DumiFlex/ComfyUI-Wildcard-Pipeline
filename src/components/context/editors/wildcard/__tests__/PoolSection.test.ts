@@ -518,3 +518,16 @@ describe("PoolSection filter by variable (schema v11)", () => {
     expect(w.get('[data-test="expr-match-count"]').text()).toMatch(/1 of 2 match\s+before \$season/);
   });
 });
+
+describe("PoolSection option focus", () => {
+  it("flashes the option a canvas pair card asked for on open", async () => {
+    const { pendingOptionFocus } = await import("../../../option-focus");
+    pendingOptionFocus.value = "b";
+    const w = vtuMount(PoolSection, { props: { module: makeModule() } });
+    await w.vm.$nextTick();
+    await w.vm.$nextTick();
+    expect(pendingOptionFocus.value).toBeNull();
+    expect(w.find("[data-option-id='b']").classes()).toContain("opt--flash");
+    expect(w.find("[data-option-id='a']").classes()).not.toContain("opt--flash");
+  });
+});

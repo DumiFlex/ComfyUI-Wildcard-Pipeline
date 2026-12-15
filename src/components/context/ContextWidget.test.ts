@@ -1122,8 +1122,97 @@ describe("ContextWidget summaryFor — constraint", () => {
       props: { nodeId: 201, initialJson, upstreamVars: [], onChange: () => {} },
     });
     const card = wrapper.find('[data-module-id="cccccccc"]');
-    expect(card.text()).toContain("$? → $? · 0×0");
+    expect(card.text()).toContain("? → ? · no rules");
     wrapper.unmount();
+  });
+
+  it("names a source that lives in another Context node from the chain", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "bbbbbbbb", type: "wildcard", enabled: true,
+          meta: { name: "Outfit" }, entries: [],
+          payload: { options: [], var_binding: "outfit" },
+        },
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Outfit" }, entries: [],
+          payload: {
+            source_wildcard_id: "aaaaaaaa",
+            target_wildcard_id: "bbbbbbbb",
+            matrix: { man: { femme: { mode: "reduce", factor: 0.1 } }, woman: { masc: { mode: "reduce", factor: 0.2 } } },
+            exceptions: [],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const chainModules = [
+      { id: "aaaaaaaa", rowKey: "1#x", type: "wildcard", payload: { var_binding: "gender", options: [] }, displayName: "Gender" },
+    ];
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 202, initialJson, upstreamVars: [], chainModules, onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    // Two rows, and the columns ANY row rules on (not just the first row's).
+    expect(card.text()).toContain("$gender → $outfit · 2×2");
+    wrapper.unmount();
+  });
+
+  it("counts exceptions and prints a stored name for an unknown uuid", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "cccccccc", type: "constraint", enabled: true,
+          meta: { name: "Gender → Makeup" }, entries: [],
+          payload: {
+            source_wildcard_id: "deadbeef",
+            source_wildcard_name: "Gender",
+            target_wildcard_id: "feedbeef",
+            target_wildcard_name: "Makeup",
+            matrix: {},
+            exceptions: [{ source_value: "man", target_value: "", mode: "only", factor: 1 }],
+          },
+          payload_hash: "h",
+        },
+      ],
+    });
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: { nodeId: 203, initialJson, upstreamVars: [], onChange: () => {} },
+    });
+    const card = wrapper.find('[data-module-id="cccccccc"]');
+    expect(card.text()).toContain("Gender → Makeup · 1 exception");
+    expect(card.text()).not.toContain("0×0");
+    wrapper.unmount();
+  });
+
+  it("shows no conflicts while the node is muted or bypassed", async () => {
+    resetDriftStore();
+    const initialJson = JSON.stringify({
+      version: 1,
+      modules: [
+        {
+          id: "c0000001", type: "combine", enabled: true,
+          meta: { name: "join" }, entries: [],
+          payload: { template: "$a and $b", output_var: "out", input_vars: [] },
+        },
+      ],
+    });
+    for (const nodeMode of [2, 4]) {
+      const wrapper = mount(ContextWidget, {
+        attachTo: document.body,
+        props: { nodeId: 251, initialJson, upstreamVars: [], nodeMode, onChange: () => {} },
+      });
+      await flushPromises();
+      expect(wrapper.find('[data-module-id="c0000001"] .wp-conflict-dot').exists()).toBe(false);
+      wrapper.unmount();
+    }
   });
 });
 
@@ -1424,6 +1513,57 @@ describe("ContextWidget inline actions", () => {
     await btn().trigger("click");
     expect(last().locked_option_id).toBeUndefined();
     expect(btn().attributes("data-lock")).toBe("off");
+  });
+
+  it("a Base lock keeps each frame's own seed and pick, and unlocking frees them all", async () => {
+    const onChange = vi.fn();
+    const mod = {
+      id: "abc12345", _uid: "row00001", type: "wildcard", enabled: true,
+      meta: { name: "place", description: "", tags: [] }, entries: [],
+      payload: { options: [{ id: "o-bed", value: "bedroom" }, { id: "o-bath", value: "bathroom" }] },
+    };
+    const lastRun = () => ({
+      seeds: { row00001: 11 }, chainSeed: 11, picks: { row00001: "o-bed" },
+      framePicks: new Map([[0, { row00001: "o-bed" }], [1, { row00001: "o-bath" }]]),
+      frameSeeds: new Map([[0, 11], [1, 40]]),
+      refs: {}, frameRefs: new Map(),
+    });
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9051, initialJson: JSON.stringify({ version: 1, modules: [mod] }), upstreamVars: [], onChange,
+        lastUsedSeedReader: () => 11,
+        lastPickReader: (uid: string, k: number | null) => (uid === "row00001" ? (k === 1 ? "o-bath" : "o-bed") : null),
+        lastRunReader: lastRun,
+        frameCount: 2,
+        frame: null,
+      },
+    });
+    const btn = () => wrapper.find('[data-test="row-action-lock"]');
+    const row = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0];
+    await btn().trigger("click");
+    expect(row().instance.locked_seed).toBe(11);
+    expect(row().iteration_overrides).toEqual({ "1": { locked_seed: 40 } });
+    await btn().trigger("click");
+    expect(row().instance.locked_option_id).toBe("o-bed");
+    expect(row().iteration_overrides).toEqual({ "1": { locked_option_id: "o-bath" } });
+    await btn().trigger("click");
+    expect(row().instance.locked_option_id).toBeUndefined();
+    expect(row().iteration_overrides).toBeUndefined();
+    expect(wrapper.find('[data-test="frame-bar"]').exists()).toBe(true);
+  });
+
+  it("its frame bar shows the frame it is given and asks for its own pick", async () => {
+    const picked: (number | null)[] = [];
+    const wrapper = mount(ContextWidget, {
+      props: {
+        nodeId: 9052, initialJson: JSON.stringify({ version: 1, modules: [] }), upstreamVars: [], onChange: vi.fn(),
+        frameCount: 3, frame: 1, onPickFrame: (k: number | null) => picked.push(k),
+      },
+    });
+    const bar = wrapper.findComponent({ name: "FrameBar" });
+    expect(bar.props("frame")).toBe(1);
+    bar.vm.$emit("select", 2);
+    expect(picked).toEqual([2]);
   });
 
   it("lock value on a multi-pick row pins every pick", async () => {

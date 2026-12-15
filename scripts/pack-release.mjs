@@ -55,6 +55,9 @@ const SHIP_PATHS = [
   "engine",
   "wp_nodes",
   "wp_api",
+  // Headless runner, checks and agent MCP server (`python -m wp_agent`);
+  // its `checks.mjs` is built by `pnpm build:agent` (part of `pnpm build`).
+  "wp_agent",
   "js",
   "web",
   "public",
@@ -121,6 +124,10 @@ for (const p of SHIP_PATHS) {
     console.error("Did the build step run? Expected `pnpm build` to populate js/ + web/.");
     process.exit(1);
   }
+}
+if (!existsSync(join(root, "wp_agent/checks.mjs"))) {
+  console.error("pack-release: wp_agent/checks.mjs missing (built by `pnpm build:agent`, part of `pnpm build`).");
+  process.exit(1);
 }
 
 // Use the host's `zip` CLI (always present on the ubuntu-latest runner

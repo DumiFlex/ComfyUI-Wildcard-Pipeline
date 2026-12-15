@@ -27,6 +27,26 @@ describe("SeedsWidget", () => {
     w.unmount();
   });
 
+  it("leaves the edit view once a loaded workflow's rows arrive", async () => {
+    // A node mounts empty (edit view) and its saved rows land after.
+    const w = mount(SeedsWidget, { props: { modelValue: cfg(), baseSeed: 1 } });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(true);
+    await w.setProps({ modelValue: cfg(row()) });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(false);
+    expect(w.find('[data-test="seeds-row-aaaa0001"]').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it("keeps the edit view open while the user adds the first seed", async () => {
+    const w = mount(SeedsWidget, { props: { modelValue: cfg(), baseSeed: 1 } });
+    await w.find('[data-test="seeds-add"]').trigger("click");
+    const next = emittedConfig(w);
+    expect(next?.rows).toHaveLength(1);
+    await w.setProps({ modelValue: next });
+    expect(w.find('[data-test="seeds-edit-done"]').exists()).toBe(true);
+    w.unmount();
+  });
+
   it("marks a pinned row for its output dot", async () => {
     const w = mount(SeedsWidget, { props: { modelValue: cfg(row({ pin: true, out: 2 })), baseSeed: 1 } });
     await flushPromises();
@@ -112,17 +132,18 @@ describe("SeedsWidget", () => {
     f.unmount();
   });
 
-  it("puts a row back on the seed it started from last run", async () => {
+  it("locks a row on the seed it ran with last run", async () => {
     const none = mount(SeedsWidget, { props: { modelValue: cfg(row({ mode: "random" })), baseSeed: 1 } });
     expect(none.find('[data-test="seeds-last-aaaa0001"]').attributes("disabled")).toBeDefined();
     none.unmount();
 
     const w = mount(SeedsWidget, {
-      props: { modelValue: cfg(row({ mode: "random", value: 50 })), baseSeed: 1, lastBases: { aaaa0001: 4242 } },
+      props: { modelValue: cfg(row({ mode: "random", value: 50 })), baseSeed: 1, lastRun: { "0": { aaaa0001: 4242 } } },
     });
     await w.find('[data-test="seeds-last-aaaa0001"]').trigger("click");
     const r = emittedConfig(w)?.rows[0] as SeedRow;
-    expect(r).toMatchObject({ mode: "fixed", value: 4242 });
+    // Locks the seed; the mode stays one setting for the row.
+    expect(r).toMatchObject({ mode: "random", value: 50, locks: { "0": 4242 } });
     w.unmount();
   });
 
@@ -141,7 +162,7 @@ describe("SeedsWidget", () => {
     w.unmount();
   });
 
-  it("follows the Loop's Edit frame and moves it when stepped", async () => {
+  it("follows the Loop's Edit frame; stepping it moves this node only", async () => {
     setFrame(2);
     const r = row({ mode: "follow" });
     const w = mount(SeedsWidget, { props: { modelValue: cfg(r), baseSeed: 7, frames: 4 } });
@@ -157,7 +178,16 @@ describe("SeedsWidget", () => {
     const stepper = w.findComponent({ name: "WpNumber" });
     stepper.vm.$emit("update:modelValue", 4);
     await flushPromises();
-    expect(currentFrame.value).toBe(3);
+    expect(currentFrame.value).toBeNull();
+    expect(w.find('[data-test="seeds-row-aaaa0001"]').text()).toContain(
+      String(rowSeed(r, 7, 3)).replace(/\B(?=(\d{3})+(?!\d))/g, " "),
+    );
+    // Picking a frame in the Loop's Edit frame moves every node again.
+    setFrame(1);
+    await flushPromises();
+    expect(w.find('[data-test="seeds-row-aaaa0001"]').text()).toContain(
+      String(rowSeed(r, 7, 1)).replace(/\B(?=(\d{3})+(?!\d))/g, " "),
+    );
     setFrame(null);
     w.unmount();
   });
@@ -175,5 +205,53 @@ describe("SeedsWidget", () => {
     expect(rowEl.attributes("style")).toContain("--wp-sdr-tint: #ff0000");
     expect(rowEl.classes()).toContain("has-tint");
     w.unmount();
+  });
+
+  it("folds a group from a click on its header", async () => {
+    const label: SeedLabel = { id: "lab00001", kind: "label", name: "Faces" };
+    const w = mount(SeedsWidget, { props: { modelValue: { version: 1, rows: [label, row()] }, baseSeed: 1 } });
+    await flushPromises();
+    await w.get('[data-test="seeds-label-lab00001"]').trigger("click");
+    const all = w.emitted("update:modelValue") ?? [];
+    expect(all).toHaveLength(1);
+    expect((all[0]?.[0] as { rows: { collapsed?: boolean }[] }).rows[0]).toMatchObject({ collapsed: true });
+    w.unmount();
+  });
+
+  describe("inside a Loop", () => {
+    const lastRun = { "0": { aaaa0001: 10 }, "1": { aaaa0001: 20 }, "2": { aaaa0001: 30 } };
+    async function onFrame(k: number | null, over: Partial<SeedRow> = {}) {
+      setFrame(k);
+      const w = mount(SeedsWidget, {
+        props: { modelValue: cfg(row({ mode: "follow", ...over })), baseSeed: 7, frames: 3, lastRun, lastBases: { aaaa0001: 555 } },
+      });
+      await flushPromises();
+      return w;
+    }
+
+    it("shows Base / n and acts on every frame there", async () => {
+      const w = await onFrame(null);
+      expect(w.findComponent({ name: "FrameBar" }).props("frame")).toBeNull();
+      await w.find('[data-test="seeds-lock-aaaa0001"]').trigger("click");
+      expect((emittedConfig(w)?.rows[0] as SeedRow).locks).toEqual({ "0": 10, "1": 20, "2": 30 });
+      await w.find('[data-test="seeds-last-aaaa0001"]').trigger("click");
+      expect(emittedConfig(w)?.rows[0]).toMatchObject({ mode: "follow", locks: { "0": 10, "1": 20, "2": 30 } });
+      w.unmount();
+      setFrame(null);
+    });
+
+    it("on a frame, last run's seed locks that frame only and the mode stays the row's", async () => {
+      const w = await onFrame(1);
+      await w.find('[data-test="seeds-last-aaaa0001"]').trigger("click");
+      const last = emittedConfig(w)?.rows[0] as SeedRow;
+      expect(last.mode).toBe("follow");
+      expect(last.locks).toEqual({ "1": 20 });
+      expect(w.find('[data-test="seeds-last-aaaa0001"]').attributes("aria-label") ?? "").toBeTruthy();
+      await w.find('[data-test="seeds-mode-aaaa0001"]').trigger("click");
+      const cycled = emittedConfig(w)?.rows[0] as SeedRow;
+      expect(cycled.mode).toBe("random");
+      w.unmount();
+      setFrame(null);
+    });
   });
 });

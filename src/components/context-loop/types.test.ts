@@ -4,6 +4,8 @@ import {
   emptySweepConfig,
   keepFramesWithin,
   remapSweepFrames,
+  sweepFrameMover,
+  sweepKeepsFrames,
   parseContextLoopConfig,
   serializeContextLoopConfig,
   type ContextLoopConfig,
@@ -140,6 +142,19 @@ describe("frame locks follow count and sweep edits", () => {
     // Drop y: ax bx -> both gone.
     const dropped = remapSweepFrames(prev, { ...prev, sweep: sweep([["a", "b"], ["x"]]) }, 1);
     expect(dropped).toMatchObject({ seed_locks: {}, bypass_frames: [] });
+  });
+
+  it("the frame mover maps each old frame to its combination's new frame", () => {
+    const prev = { ...emptyContextLoopConfig(), sweep: sweep([["a", "b"], ["x", "y"]]) };
+    const next = { ...prev, sweep: sweep([["a", "b"], ["x", "y", "z"]]) };
+    const move = sweepFrameMover(prev, next);
+    expect([0, 1, 2, 3].map((i) => move?.(i))).toEqual([0, 1, 3, 4]);
+    expect(sweepKeepsFrames(prev, next)).toBe(false);
+    expect(sweepKeepsFrames(prev, { ...prev, sweep: { ...prev.sweep, hold_others: false } })).toBe(true);
+    expect(sweepFrameMover(prev, { ...prev, sweep: { ...prev.sweep, enabled: false } })).toBeUndefined();
+    // Moving an axis up reorders frames: ax ay bx by -> xa xb ya yb.
+    const swapped = { ...prev, sweep: { ...prev.sweep, axes: [...prev.sweep.axes].reverse() } };
+    expect([0, 1, 2, 3].map((i) => sweepFrameMover(prev, swapped)?.(i))).toEqual([0, 2, 1, 3]);
   });
 
   it("turning the sweep off keeps only frames within the count", () => {

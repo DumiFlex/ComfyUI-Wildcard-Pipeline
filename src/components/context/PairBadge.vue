@@ -30,8 +30,10 @@
  * (ModuleRow's `overflow:hidden` cards, the wildcard modal's scrollable pool
  * table) doesn't cut it off. It stays open while the pointer is over it.
  */
-import { computed, nextTick, onBeforeUnmount, ref } from "vue";
+import { computed, inject, nextTick, onBeforeUnmount, ref } from "vue";
+import Chip from "@/kit/Chip.vue";
 import Popover from "@/kit/Popover.vue";
+import { OptionFocusKey } from "./option-focus";
 import type { PairingBadge } from "../../extension/constraint-pairs";
 import { cacheVersion, ensure, lookup } from "../../extension/preview-resolver";
 
@@ -98,6 +100,18 @@ function nameForUuid(uuid: string): string | null {
 }
 
 let hoverCloseTimer: number | null = null;
+
+/** Jump to one of the carrier's options (null where nothing can take it,
+ *  e.g. a headless mount): the ids in the card turn into buttons. */
+const focusOption = inject(OptionFocusKey, null);
+
+function onPickOption(p: PairingBadge, id: string): void {
+  if (!focusOption) return;
+  open.value = false;
+  // Inside the carrier's own editor the row is right here; elsewhere the
+  // carrier row's editor opens on it.
+  focusOption(id, props.variant === "option" ? undefined : p.via?.carrierRowKey);
+}
 
 function onEnter(): void {
   if (hoverCloseTimer !== null) {
@@ -393,7 +407,21 @@ const multiEntryTitle = computed<string>(() =>
       <div v-if="p.via && (p.via.optionIds?.length ?? 0) > 0" class="wp-pair-pop__row">
         <span class="wp-pair-pop__lbl">Option{{ (p.via.optionIds?.length ?? 0) > 1 ? "s" : "" }}</span>
         <span class="wp-pair-pop__val wp-pair-pop__optids">
-          <span v-for="id in (p.via.optionIds ?? [])" :key="id" class="wp-pair-pop__pill">{{ id }}</span>
+          <template v-if="focusOption">
+            <Chip
+              v-for="id in (p.via.optionIds ?? [])"
+              :key="id"
+              as="button"
+              class="wp-pair-pop__pill wp-pair-pop__pill--go"
+              :title="`Show option ${id}`"
+              :aria-label="`Show option ${id}`"
+              data-test="pair-pop-option"
+              @click.stop="onPickOption(p, id)"
+            >{{ id }}</Chip>
+          </template>
+          <template v-else>
+            <span v-for="id in (p.via.optionIds ?? [])" :key="id" class="wp-pair-pop__pill">{{ id }}</span>
+          </template>
         </span>
       </div>
     </div>
@@ -502,6 +530,24 @@ const multiEntryTitle = computed<string>(() =>
   border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
   border-radius: min(3px, var(--wp-radius-cap, 999px));
   color: var(--wp-text-muted);
+}
+/* A pressable id: the kit Chip as a button, kept the size of the plain
+   pills so the grid doesn't jump. */
+.wp-pair-pop__pill.wp-pair-pop__pill--go {
+  height: auto;
+  min-height: 0;
+  line-height: 1.4;
+  font: 9px var(--wp-font-mono, monospace);
+  padding: 1px 5px;
+  gap: 0;
+  border-radius: min(3px, var(--wp-radius-cap, 999px));
+  cursor: pointer;
+}
+.wp-pair-pop__pill.wp-pair-pop__pill--go:hover,
+.wp-pair-pop__pill.wp-pair-pop__pill--go:focus-visible {
+  color: var(--wp-text);
+  border-color: var(--wp-accent);
+  background: color-mix(in srgb, var(--wp-accent) 18%, transparent);
 }
 .wp-pair-pop__hint {
   margin-top: 6px;

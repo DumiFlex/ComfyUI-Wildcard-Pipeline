@@ -16,7 +16,7 @@ from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine import negatives, template, toggles
+from engine import negatives, sliders, template, toggles
 from wp_nodes.types import PipelineContext, TogglesWidgetInput, carry_frame0
 
 
@@ -98,7 +98,10 @@ class WPToggles(io.ComfyNode):
         wp_toggles: str = "",
     ):
         upstream_ctx: dict = upstream.context if upstream is not None else {}
-        cfg, from_upstream = toggles.with_upstream(toggles.parse_config(wp_toggles), upstream_ctx)
+        cfg, from_upstream = toggles.with_upstream(toggles.at_frame(
+            toggles.parse_config(wp_toggles),
+            sliders.loop_index(upstream.internals if upstream is not None else None),
+        ), upstream_ctx)
         values = toggles.resolve(cfg)
         set_vars = {t.var for t in cfg.toggles if t.id in from_upstream}
         group = cfg.group_var if cfg.mode == "one" else ""

@@ -348,3 +348,28 @@ def test_values_print_escapes_and_read_resolved_toggles():
     assert ctx["zed"] == "rain on a $5 coat, $1"
     assert ctx["mail"] == "rain on a $5 coat, $1 at mail@home"
     assert ctx["plain"] == "mail@home"
+
+
+def test_loop_frame_takes_its_own_switch():
+    cfg = {"version": 1, "mode": "any", "group_var": "", "rows": [
+        {"id": "00000001", "kind": "toggle", "name": "Rain", "var": "rain", "on": False,
+         "pin": True, "out": 1, "style": "switch", "frames": {"2": True}},
+    ]}
+    up = lambda i: ContextPayload(context={}, debug={}, internals={"__wp_loop_index__": i})  # noqa: E731
+    assert _run(cfg, upstream=up(2)).values[1] is True
+    assert _run(cfg, upstream=up(1)).values[1] is False
+    assert _run(cfg).values[1] is False
+
+
+def test_frame0_payload_uses_frame0_switch():
+    cfg = {"version": 1, "mode": "any", "group_var": "", "rows": [
+        {"id": "00000001", "kind": "toggle", "name": "Rain", "var": "rain", "on": False,
+         "pin": True, "out": 1, "style": "switch", "frames": {"0": True}},
+    ]}
+    up = ContextPayload(context={}, debug={}, internals={
+        "__wp_loop_index__": 1,
+        "__wp_frame0__": {"context": {}, "internals": {"__wp_loop_index__": 0}},
+    })
+    payload = _run(cfg, upstream=up).values[0]
+    assert payload.context["rain"] == "false"
+    assert payload.internals["__wp_frame0__"]["context"]["rain"] == "true"

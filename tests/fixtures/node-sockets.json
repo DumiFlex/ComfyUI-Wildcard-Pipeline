@@ -312,6 +312,11 @@
         "name": "negative_template",
         "type": "STRING",
         "optional": true
+      },
+      {
+        "name": "wp_frames",
+        "type": "WP_ASSEMBLER_FRAMES",
+        "optional": true
       }
     ],
     "outputs": [

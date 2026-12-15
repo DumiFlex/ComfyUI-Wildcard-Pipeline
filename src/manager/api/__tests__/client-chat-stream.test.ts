@@ -59,3 +59,24 @@ describe("api.ai.chatStream", () => {
       status: 403, message: "the assistant is off" });
   });
 });
+
+describe("api.ai.packPlan streamed", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("asks for the stream, passes steps on and resolves with the plan", async () => {
+    const lines = [
+      { type: "step", label: "Writing the plan", at: 0 }, { type: "thinking", v: "Race first" },
+      { type: "done", result: { plan: { title: "Heroes" } } },
+    ].map((x) => JSON.stringify(x) + "\n").join("");
+    const fetchMock = vi.fn().mockResolvedValue(streamed([lines.slice(0, 30), lines.slice(30)]));
+    vi.stubGlobal("fetch", fetchMock);
+    const api = await loadClient();
+    const seen: string[] = [];
+    const out = await api.ai.packPlan({ instruction: "heroes" }, undefined, (e) => seen.push(e.type));
+    expect(out).toEqual({ plan: { title: "Heroes" } });
+    expect(seen).toEqual(["step", "thinking"]);
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers["X-WP-Stream"]).toBe("1");
+    expect(headers["X-WP-Progress"]).toMatch(/^[0-9a-f]{24}$/);
+  });
+});

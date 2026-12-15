@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AiThinkingInfo } from "../../api/types";
-import { sendsLabel, thinkingChoices } from "../ai-thinking";
+import { sendsLabel, thinkingChoices, thinkingLevels } from "../ai-thinking";
 
 function info(over: Partial<AiThinkingInfo>): AiThinkingInfo {
   return {
@@ -37,5 +37,27 @@ describe("sendsLabel", () => {
     expect(sendsLabel(i, "high")).toBe("model's default");
     expect(sendsLabel(i, "low")).toBe("as picked");
     expect(sendsLabel(i, "off")).toBe("means Low");
+  });
+});
+
+describe("thinkingLevels", () => {
+  it("grades an on/off model's one level in the middle", () => {
+    const got = thinkingLevels(info({ kind: "switch", shown: ["auto", "off", "on"] }), "on");
+    expect(got.map((l) => [l.short, l.kind, l.strength])).toEqual([
+      ["Auto", "auto", 0], ["Off", "off", 0], ["On", "level", 0.5]]);
+  });
+
+  it("grades eight levels from Min to Max", () => {
+    const inkling = info({ shown: ["auto", "off", "minimal", "low", "medium", "high", "xhigh", "max"] });
+    const got = thinkingLevels(inkling, "max");
+    expect(got.map((l) => l.short)).toEqual(["Auto", "Off", "Min", "Low", "Med", "High", "XHigh", "Max"]);
+    expect(got.filter((l) => l.kind === "level").map((l) => Math.round(l.strength * 100)))
+      .toEqual([0, 20, 40, 60, 80, 100]);
+  });
+
+  it("keeps a saved level this model doesn't have, and says what it sends", () => {
+    const got = thinkingLevels(info({ kind: "switch", shown: ["auto", "off", "on"], sends: { low: "on" } }), "low");
+    expect(got.at(-1)?.value).toBe("low");
+    expect(got.at(-1)?.hint).toBe("Not one of this model's levels: means On.");
   });
 });

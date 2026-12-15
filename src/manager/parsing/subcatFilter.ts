@@ -248,9 +248,10 @@ export function bindVars(
     return { op: n.op, kids: n.kids.map(walk) };
   };
   const out = dropVars(walk(ast));
-  // Chips: one `$pick_x` term per toggle, most of them off. When another term
-  // narrowed, an unset one is expected, not news (mirror of Python `bind`).
-  const kept = notes.length < cache.size ? notes.filter((n) => n.reason !== "unset") : notes;
+  // Chips: one `$pick_x` term per toggle, most of them off. With two or more
+  // terms an unset one is expected, not news: another term narrowed, or no
+  // chip is on and every option stays in (mirror of Python `bind`).
+  const kept = cache.size > 1 ? notes.filter((n) => n.reason !== "unset") : notes;
   return { ast: out, notes: kept };
 }
 

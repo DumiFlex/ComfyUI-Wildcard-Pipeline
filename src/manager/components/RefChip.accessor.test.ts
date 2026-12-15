@@ -61,3 +61,23 @@ describe("RefChip — accessor index vs axis styling", () => {
 
   void AXES;
 });
+
+describe("RefChip — reserved accessors are never unknown axes", () => {
+  it("does not flag $count.prev when no axisKnown is given (a preview)", () => {
+    const w = mount(RefChip, { props: { kind: "var", name: "count", resolved: true, axis: "prev" } });
+    expect(w.find(".wp-refchip__accessor--unknown").exists()).toBe(false);
+    expect(w.find(".wp-refchip__accessor").attributes("title")).toBeUndefined();
+  });
+
+  it("does not flag .prev / .num / .bool even when told the axis is unknown", () => {
+    for (const axis of ["prev", "num", "bool"]) {
+      const w = mount(RefChip, { props: { kind: "var", name: "x", resolved: true, axis, axisKnown: false } });
+      expect(w.find(".wp-refchip__accessor--unknown").exists()).toBe(false);
+    }
+  });
+
+  it("still flags a real unknown tag axis", () => {
+    const w = mount(RefChip, { props: { kind: "var", name: "outfit", resolved: true, axis: "HAT", axisKnown: false } });
+    expect(w.find(".wp-refchip__accessor--unknown").exists()).toBe(true);
+  });
+});

@@ -64,6 +64,17 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </Banner>
     </DocSection>
 
+    <DocSection title="Per frame in a Context Loop">
+      <p>
+        After a WP Context Loop, a <b>Frame</b> bar shows on top, like WP Seeds'. Empty
+        (<b>Base</b>) is what every frame uses; pick a frame there or in the Loop's <b>Edit
+        frame</b> and the point you set goes into that frame only. Each axis chip ends with a small
+        frame icon: amber when the frame has its own value (click it to put the frame back on
+        Base), dim when it uses Base, quietly amber on Base when some frame has its own. Zone words follow the frame's point. A pad with a zone that mutes
+        or bypasses has one point for every frame, since node modes can't change per frame.
+      </p>
+    </DocSection>
+
     <DocSection title="Works with">
       <CrossLinks
         :links="[

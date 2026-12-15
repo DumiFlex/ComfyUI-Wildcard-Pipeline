@@ -132,10 +132,11 @@ import VarToken from "../../../components/docs/VarToken.vue";
         wildcards, since only a wildcard has a value to keep. Switching the toggle on locks those
         rows to what the last run did, as the row's own lock button would: Lock value keeps the
         option each wildcard picked (all picks of a multi-pick row), Lock seed keeps the seed. A run over several frames keeps each frame's pick or seed.
-        When the row's WP Context runs under a WP Context Loop and a frame is picked in the Loop's
-        <b>Edit frame</b>, switching on locks that frame only (its pick or seed from the last run),
-        and the lock icon carries the frame's number (<b>#3</b>). Switching off then lets go of that
-        frame alone. To lock another frame, pick it in Edit frame and switch the toggle off and on.
+        Under a WP Context Loop a lock toggle has a switch per frame like any other toggle (see
+        <b>Per frame in a Context Loop</b> below), and it locks on the frames it is on: on at Base,
+        it locks every frame except the ones you switched off; off at Base and on for frame 3, it
+        locks frame 3 alone, from frame 3's pick or seed. Flip it on another frame and that frame
+        locks (or lets go) too, without touching the others.
         Switching it off unlocks only the rows this toggle locked. A row you locked by hand, or
         another toggle did, is left alone both ways, and clicking a row's lock yourself makes it
         yours again.
@@ -169,6 +170,38 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Per frame in a Context Loop">
+      <p>
+        Put WP Toggles after a WP Context Loop and a <b>Frame</b> bar shows on top, like WP Seeds'.
+        Empty (<b>Base</b>) is what every frame uses. Pick a frame in the Loop's <b>Edit
+        frame</b> and every node shows it; pick one in this bar and only this node does, until the
+        Edit frame is picked again. The rows show that frame: a switch you
+        flip now goes into that frame only. Each row ends with a small frame icon, like the lock at
+        the end of a WP Seeds row: amber means this frame has its own switch (click it to put the
+        frame back on Base), dim means the frame uses Base. The bar counts the rows with their own
+        switch on the frame shown. On Base, the icon stays quietly amber on rows that have a switch
+        of their own on some frame (its tooltip names the frames), since a change on Base doesn't
+        reach them. On Base, a row with nothing to show there leaves no empty gap. Pick one works
+        the same: picking a toggle on frame 3 picks it for frame 3 only, the frame counts once, and
+        putting it back on Base puts the whole pick back.
+      </p>
+      <p>
+        A toggle that mutes or bypasses acts on the whole graph (a node runs for every frame or for
+        none), so it has one switch for every frame: on a frame it shows a globe and a flip changes
+        Base. A lock toggle is per frame: it locks its rows on the frames it is on.
+      </p>
+      <p>
+        A WP Toggles node with no context wire (only lock toggles, mute or bypass switches, or
+        BOOLEAN outputs into switch nodes) gets the Frame bar too. It follows the Loop that drives
+        the WP Context nodes its lock toggles point at, else the workflow's one Context Loop. Such a
+        node runs once for every frame, so only its lock toggles change per frame; its other
+        switches show the globe. To give a BOOLEAN output a value per frame, wire the node's
+        context in after the Loop. With two Loops and no lock toggle pointing at either one, the
+        node can't tell which it follows, so it shows no Frame bar; a Loop that is bypassed (or
+        inside a bypassed subgraph) doesn't count.
+      </p>
+    </DocSection>
+
     <DocSection title="Rows or a grid">
       <p>
         The <b>Layout</b> switch in the edit bar draws the node as Rows (one row per toggle, the
@@ -180,6 +213,14 @@ import VarToken from "../../../components/docs/VarToken.vue";
         every dot and says how many go in and out (the names on hover), like the Context Injector's merged wires. Rows keep their dots on the row, and
         the edit view always shows rows so you can reorder them. A toggle that only bypasses canvas groups needs no dot: untick
         <b>Wire dot in front of the row</b> in its window and its line goes too.
+      </p>
+      <p>
+        Subgraphs work both ways. The canvas group list has the groups of every graph in the
+        workflow (<b>Detailer › Faces</b> is the Faces group inside the Detailer subgraph, <b>Main
+        graph › Upscale</b> a group outside the subgraph the toggle sits in). A dot inside a
+        subgraph can be wired from one of the subgraph's inputs: the toggle then drives whatever is
+        wired into that input outside, on every copy of the subgraph. WP Node Group and WP Mode
+        Relay follow wires through a subgraph's edge the same way.
       </p>
     </DocSection>
 

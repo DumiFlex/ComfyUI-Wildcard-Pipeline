@@ -48,6 +48,9 @@ export default defineConfig({
         // Entry glue + manager stub — top-level await, app singleton.
         "src/main.ts",
         "src/manager.ts",
+        // Node entry of the agent checks (stdin → stdout); tested from
+        // pytest through the built wp_agent/checks.mjs.
+        "src/agent/cli.ts",
         // Widget mount glue — calls createDomWidgetHost which needs
         // node.addDOMWidget at runtime.
         "src/widgets/context.ts",

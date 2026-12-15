@@ -10,10 +10,12 @@ handler level, untouched by this node).
 """
 
 import json
+import uuid
 from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
+from engine.frames import GHOSTS_KEY, LOOP_RUN_KEY
 from engine.seed_derive import LOOP_SEED_KEY, MAX_SAFE_SEED, apply_seed_locks, derive_loop_seeds
 from engine.sweep import HOLD_KEY, PIN_KEY, parse_sweep, sweep_frames, sweep_total
 from wp_nodes.types import (
@@ -385,15 +387,34 @@ class WPContextLoop(io.ComfyNode):
                 rows.append(row)
             return rows
 
+        # One token per run: each WP Context keys its memory of the last
+        # frame by it (keep across frames + `$name.prev`, engine/frames.py).
+        run_token = uuid.uuid4().hex
+        ctx0, int0 = frame(0)
+        int0[LOOP_RUN_KEY] = run_token
+
+        def frame_payload(idx: int) -> dict[str, Any]:
+            c, i = frame(idx)
+            i[LOOP_RUN_KEY] = run_token
+            if idx != 0:
+                i[FRAME0_KEY] = {"context": dict(ctx0), "internals": dict(int0)}
+            return {"context": c, "internals": i}
+
         payloads = []
+        prev_kept = -1
         for idx in kept:
             context_vars, internals = frame(idx)
+            internals[LOOP_RUN_KEY] = run_token
             if idx != 0:
                 # Frame 0's payload rides along so a held module downstream
                 # resolves against frame 0's inputs on every frame (its
                 # $iteration, and whatever a Context derives from it).
-                ctx0, int0 = frame(0)
-                internals[FRAME0_KEY] = {"context": ctx0, "internals": int0}
+                internals[FRAME0_KEY] = {"context": dict(ctx0), "internals": dict(int0)}
+            if idx - prev_kept > 1:
+                # The frames bypassed just before this one, so a Context
+                # that keeps variables across frames can run them quietly.
+                internals[GHOSTS_KEY] = [frame_payload(g) for g in range(prev_kept + 1, idx)]
+            prev_kept = idx
             payloads.append(ContextPayload(
                 context=context_vars,
                 debug={"__wp_trace__": frame_trace(idx, context_vars)},

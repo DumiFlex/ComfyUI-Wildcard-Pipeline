@@ -52,7 +52,8 @@ import VarToken from "../../../components/docs/VarToken.vue";
       <DocKeyList
         :items="[
           { term: 'Stack', desc: 'The modules and bundles to run, in order. A card warns when it reads a $variable nothing earlier sets, or when a combine template is plain text and will never vary.' },
-          { term: 'Pinned values', desc: 'Stand-ins for what a node further up the graph would pass in, such as $subject from an Injector. They are set before the first card runs.' },
+          { term: 'Pinned values', desc: 'One value for what a node further up the graph would pass in, such as $subject from an Injector. They are set before the first card runs; a card or stand-in after it that writes the same variable replaces it.' },
+          { term: 'Stand-ins', desc: 'WP nodes the scenario pretends are wired in, run for real where their card sits in the stack: a Context Loop (every seed runs on each frame; always first), WP Toggles, WP Slider (2D and 3D pads too), a Context Injector (each socket gets the text you type; templates and negatives work), WP Seeds (the stack can take its seed from a row), WP Model Info ($model_family and friends, no model loaded) and plain values. Add stand-in › Import from a workflow copies them from a saved workflow with every setting.' },
           { term: 'Seeds', desc: 'Range runs seeds from N upward; Random draws a fresh set each run. Up to 10,000 seeds per run.' },
           { term: 'Output', desc: 'The variable treated as the prompt: the last combine\'s output unless you pick another on the Outputs tab.' },
         ]"
@@ -61,6 +62,22 @@ import VarToken from "../../../components/docs/VarToken.vue";
         <b>Save</b> (<Kbd keys="Mod+S" size="sm" />) keeps the scenario, and the pin icon keeps it at the top of the rail.
         From a module or bundle editor, <b>Send to Test Runner</b> opens a quick run with just that
         item, and <b>In N scenarios</b> lists the saved scenarios that use it.
+      </p>
+      <p>
+        A stand-in runs where its card sits, as if its node were wired between two WP Contexts:
+        the cards before it run first, it sees what they wrote, and the cards after it see what
+        it writes. So a Toggles card placed after a fixed value overwrites it, and a module placed
+        after a Toggles card overwrites the toggle. Drag a stand-in to where its node sits on the
+        canvas. Click it to edit it: one copied from a workflow shows a quick edit of its switches,
+        slider and seed values, and Injector sockets, templates and negatives, while every other
+        setting (values per frame, words, pads, groups) comes along as it was. Muting or bypassing
+        other nodes is the canvas's job, so switch a card off instead.
+      </p>
+      <p>
+        With a Context Loop stand-in, a run covers seeds × frames: the Samples tab gets a
+        <b>Frame</b> column (1 is the first frame, like <code>$iteration</code>), held picks stay put
+        across a seed's frames, and a seed's trace says which frame it shows. Keep across frames
+        and <code>$name.prev</code> work as they do on the canvas.
       </p>
     </DocSection>
 

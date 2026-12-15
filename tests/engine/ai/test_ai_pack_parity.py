@@ -750,3 +750,20 @@ def test_the_model_field_names_families_never_a_file_name():
     assert pack.compile_graph_plan(g)["graph"]["model"] == "Illustrious"
     g["model"] = "anime"
     assert pack.compile_graph_plan(g)["graph"]["model"] == ""
+
+
+def test_an_axis_kind_set_by_hand_wins_and_a_clash_is_warned():
+    g = copy.deepcopy(LANDSCAPE)
+    g["slots"][1]["axes"][0]["kind"] = "accepts"
+    g["slots"][0]["axes"][0]["kind"] = "classify"
+    plan = pack.compile_graph_plan(g)
+    graph = plan["graph"]
+    assert pg.axis_kinds(graph, pg.slot_by_var(graph, "weather")) == {"climate": "accepts"}
+    assert pg.axis_kinds(graph, pg.slot_by_var(graph, "biome")) == {"climate": "classify"}
+    assert any("you set climate to Classify" in w for w in plan["warnings"])
+    # Kept across a round trip, and a kind the code doesn't know is dropped.
+    again = pack.compile_graph_plan(graph)
+    assert pg.slot_by_var(again["graph"], "weather")["axes"][0]["kind"] == "accepts"
+    g["slots"][1]["axes"][0]["kind"] = "both"
+    plan = pack.compile_graph_plan(g)
+    assert "kind" not in pg.slot_by_var(plan["graph"], "weather")["axes"][0]

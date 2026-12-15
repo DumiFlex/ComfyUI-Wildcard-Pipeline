@@ -7,34 +7,42 @@ import Button from "@/kit/Button.vue";
 import Chip from "@/kit/Chip.vue";
 import { vTooltip } from "@/kit/tooltip";
 import Popover from "@/kit/Popover.vue";
-import UpdateDialog from "../components/UpdateDialog.vue";
 import { DISCORD_INVITE, GITHUB_REPO } from "../config/links";
 import { useBrowserHistory } from "../composables/useBrowserHistory";
 import { useReleaseCheck } from "../composables/useReleaseCheck";
 import { useUiStore } from "../stores/uiStore";
-import { useAiChat } from "../composables/useAiChat";
+import { useAiChatShell } from "../composables/aiChatShell";
 import AiWorking from "../components/ai/AiWorking.vue";
 import { activeAiRequests } from "../api/ai-progress";
-import { aiDebugEnabled, aiDebugUnseen } from "../api/ai-debug";
+import { aiDebugEnabled, aiDebugUnseen, type AiDebugRow } from "../api/ai-debug";
 import { useAiConfig } from "../composables/useAiConfig";
 import { useTweaksStore } from "../stores/tweaksStore";
 import { useEngagementStore } from "../stores/engagementStore";
 import { isMac } from "../utils/platform";
 import Logo from "@/kit/Logo.vue";
+/* The AI debug log's list (Settings › AI assistant › Debug log). Loaded with
+   the top bar, not on first open: an async list renders nothing the first
+   time, so its popover was measured empty and placed off to the right. */
+import AiDebugList from "../components/ai/AiDebugList.vue";
 
 const ui = useUiStore();
 const tweaks = useTweaksStore();
 const engagement = useEngagementStore();
-const aiChat = useAiChat();
+const aiChat = useAiChatShell();
 /** Something is waiting on the model: shown here on every page, so it's
  *  never a guess whether the AI is still working. The open chat shows its
  *  own line, so it only counts here while the drawer is closed. */
 const aiRequests = computed(() => activeAiRequests.value.length);
 const chatBusy = computed(() => aiChat.loading.value && !aiChat.open.value);
 const { ready: aiReady } = useAiConfig();
-/** The AI debug log's list (Settings › AI assistant › Debug log). */
-const AiDebugList = defineAsyncComponent(() => import("../components/ai/AiDebugList.vue"));
+const AiDebugView = defineAsyncComponent(() => import("../components/ai/AiDebugView.vue"));
 const debugOpen = ref(false);
+/** The record open in the View window (it outlives the list's popover). */
+const debugViewed = ref<AiDebugRow | null>(null);
+function viewDebug(row: AiDebugRow): void {
+  debugOpen.value = false;
+  debugViewed.value = row;
+}
 
 // Version is injected at build time from package.json via vite's
 // `define` config (see vite.config.mts). The release check composable
@@ -68,7 +76,10 @@ const repoUrl = GITHUB_REPO;
 // The update pill opens the in-app Update dialog (changelog + one-click
 // update via ComfyUI Manager) rather than linking straight to GitHub.
 const updateDialogOpen = ref(false);
-function openUpdateDialog(): void { updateDialogOpen.value = true; }
+/** Loaded the first time it opens (not needed to boot). */
+const UpdateDialog = defineAsyncComponent(() => import("../components/UpdateDialog.vue"));
+const updateDialogUsed = ref(false);
+function openUpdateDialog(): void { updateDialogOpen.value = true; updateDialogUsed.value = true; }
 
 /** Theme button icon — mirrors prototype (current state, not next). */
 const themeIcon = computed(() => {
@@ -192,8 +203,9 @@ function openPalette(): void {
           <span v-if="aiDebugUnseen" class="wp-topbar__debug-count" aria-hidden="true">{{ aiDebugUnseen > 9 ? "9+" : aiDebugUnseen }}</span>
         </span>
       </template>
-      <AiDebugList @close="debugOpen = false" />
+      <AiDebugList @close="debugOpen = false" @view="viewDebug" />
     </Popover>
+    <AiDebugView v-if="debugViewed" :row="debugViewed" @close="debugViewed = null" />
 
     <Button
       v-if="aiReady || aiChat.open.value"
@@ -277,7 +289,7 @@ function openPalette(): void {
       <Icon name="pi-cog" />
     </RouterLink>
 
-    <UpdateDialog :open="updateDialogOpen" @close="updateDialogOpen = false" />
+    <UpdateDialog v-if="updateDialogUsed" :open="updateDialogOpen" @close="updateDialogOpen = false" />
   </header>
 </template>
 

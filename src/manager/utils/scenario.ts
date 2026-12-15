@@ -14,9 +14,10 @@ import type {
   ScenarioValue,
 } from "../api/types";
 import { toIdentifier } from "./slug";
+import { isStandinItem, standinDetail, standinName, standinWritesOne } from "./standins";
 import { clauseActions, conditionLeaves, derivationTargets } from "../../extension/derivation-conditions";
 
-export type StackKind = ModuleType | "bundle";
+export type StackKind = ModuleType | "bundle" | "standin";
 
 /** What a stack card shows for one item, resolved against the library. */
 export interface StackItemView {
@@ -43,7 +44,9 @@ export function isBundleItem(item: ScenarioStackItem): item is { bundle: string;
   return "bundle" in item && typeof item.bundle === "string";
 }
 
+/** The library id a stack item names ("" for a stand-in). */
 export function itemId(item: ScenarioStackItem): string {
+  if (isStandinItem(item)) return "";
   return isBundleItem(item) ? item.bundle : item.module;
 }
 
@@ -89,6 +92,12 @@ export function describeItem(
   bundles: BundleRow[],
 ): StackItemView {
   const enabled = item.enabled !== false;
+  if (isStandinItem(item)) {
+    return {
+      kind: "standin", id: "", name: standinName(item.standin), binding: "",
+      detail: standinDetail(item.standin), enabled, missing: false,
+    };
+  }
   if (isBundleItem(item)) {
     const b = bundles.find((x) => x.id === item.bundle);
     const n = b?.children?.length ?? 0;
@@ -400,6 +409,10 @@ export function unsetReads(
   const byId = new Map(modules.map((m) => [m.id, m]));
   return stack.map((item) => {
     if (item.enabled === false) return [];
+    if (isStandinItem(item)) {
+      for (const v of standinWritesOne(item.standin)) written.add(v);
+      return [];
+    }
     const rows: PayloadRow[] = isBundleItem(item)
       ? ((bundles.find((b) => b.id === item.bundle)?.children ?? []) as PayloadRow[])
       : [byId.get(item.module)].filter((m): m is ModuleRow => !!m);

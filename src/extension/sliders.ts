@@ -14,6 +14,8 @@
  * every higher `out` drops by one; a new pin takes the next free slot.
  */
 import { stepDots } from "@/kit/xy-pad";
+import { frameKeys, parseFrameMap, withFrameValue, withoutFrame, type FrameMap } from "./frame-values";
+import { SIZE_SET_IDS } from "./pad-sizes";
 
 /** Number outputs the node declares. Never lower it (saved links). */
 export const MAX_OUTPUTS = 16;
@@ -36,9 +38,28 @@ export interface SliderWord {
   negative?: string;
 }
 
-export type SliderOff = "mute" | "bypass";
+/** What the nodes a slider drives do while its value is in a level. */
+export const SLIDER_LEVEL_MODES = ["run", "mute", "bypass"] as const;
+export type SliderLevelMode = (typeof SLIDER_LEVEL_MODES)[number];
+
+/**
+ * A value range of a slider, read like a Words range: it ends at `upto`
+ * (inclusive); one without `upto` catches the rest. While the value is in
+ * it, the nodes wired into the row's dot run, are muted or are bypassed, and
+ * so are this level's own canvas `groups` (another level's groups run).
+ * Frontend only, like WP Toggles' control
+ * (`extension/slider-control.ts`); the run never sees it.
+ */
+export interface SliderLevel {
+  upto?: number;
+  mode: SliderLevelMode;
+  /** Canvas groups by title that this level drives. */
+  groups?: string[];
+}
 /** In Words mode, where the picked word goes in the row's text. */
 export const WORD_SLOT = "{word}";
+/** In words mode, where the picked word's negative goes in the slider's. */
+export const NEG_SLOT = "{neg}";
 
 export interface SliderRow {
   id: string;
@@ -67,9 +88,15 @@ export interface SliderRow {
   internal?: true;
   /** The output's type; absent follows the decimals (INT at 0, else FLOAT). */
   out_type?: "int" | "float";
-  /** `mute` writes nothing; `bypass` writes the plain number (no text,
-   *  word or negative). The output still sends the number. */
-  off?: SliderOff;
+  /** Value ranges that run, mute or bypass other nodes (see `SliderLevel`).
+   *  Any level that mutes or bypasses gives the row a wire dot in front. */
+  levels?: SliderLevel[];
+  /** No wire dot: the levels drive only their groups. */
+  hide_dot?: true;
+  /** Inside a Context Loop: 0-based frame (as a string) → the value on that
+   *  frame (`slidersAtFrame`); other frames use `value`. Never on a row
+   *  whose value mutes or bypasses nodes (`sliderGraphWide`). */
+  frames?: FrameMap<number>;
   /** The value can't be moved on the canvas. */
   lock?: true;
   style: SliderStyle;
@@ -127,10 +154,61 @@ export interface PadLooks {
   /** Dots per side. Absent: one per step (spread on steps past 16);
    *  0: none; N: up to N per side, on steps. */
   grid?: number;
+  /** Size style: which picture-size sets draw their ratio lines (absent:
+   *  Common; `pad-sizes.ts`). */
+  sizes?: string[];
+  /** Size style: mark the sets' sizes with a bigger dot a drag lands on. */
+  marks?: true;
   /** The point lands on a dot. */
   snap_dots?: true;
   /** The pad's width: s / m; absent fills the node. */
   size?: "s" | "m";
+  /** Mute / bypass by where the point is (`extension/pad-zones.ts`). */
+  zones?: PadZone[];
+  /** Zone words on: the variable that holds the word of the zone the point
+   *  is in (`padRunConfig`). Absent: zones write nothing. */
+  zone_var?: string;
+  /** The zone variable's word (and negative) while the point is in no zone. */
+  zone_else?: string;
+  zone_else_negative?: string;
+  /** The zone variable stays out of the Assembler (rules only). */
+  zone_internal?: true;
+}
+
+/** One axis's part of a zone: from..to, inclusive; an open end reaches the
+ *  axis's own end. */
+export interface PadZoneRange {
+  from?: number;
+  to?: number;
+}
+
+/** Most zones a pad keeps. */
+export const MAX_PAD_ZONES = 8;
+
+/**
+ * A part of the pad that mutes or bypasses other nodes while the point is in
+ * it: every axis it names must be in range (an axis it leaves out is
+ * any value). The nodes wired into its dot (`ctl_<id>`) and its canvas
+ * `groups` take `mode` inside and run outside. Frontend only, like a WP
+ * Slider level; the run never sees it.
+ */
+export interface PadZone {
+  id: string;
+  name: string;
+  /** `run`: words only, drives no node and has no dot. */
+  mode: "run" | "mute" | "bypass";
+  /** With zone words on: what the zone variable holds inside the zone. */
+  word?: string;
+  negative?: string;
+  x?: PadZoneRange;
+  y?: PadZoneRange;
+  z?: PadZoneRange;
+  groups?: string[];
+  /** Groups only: no dot in front. */
+  hide_dot?: true;
+  /** The zone's colour on the pad and its row (hex); absent: `zoneColor`
+   *  picks one by its place. Mute / bypass show as icons, not colours. */
+  color?: string;
 }
 
 export interface SlidersConfig {
@@ -215,6 +293,136 @@ const iconName = (v: unknown): string => {
 const num = (v: unknown, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? v : fallback;
 
+function parseLevels(raw: unknown): SliderLevel[] {
+  const out: SliderLevel[] = [];
+  for (const l of Array.isArray(raw) ? raw : []) {
+    if (!l || typeof l !== "object" || Array.isArray(l)) continue;
+    const o = l as Record<string, unknown>;
+    const level: SliderLevel = { mode: SLIDER_LEVEL_MODES.includes(o.mode as SliderLevelMode) ? (o.mode as SliderLevelMode) : "run" };
+    if (typeof o.upto === "number" && Number.isFinite(o.upto)) level.upto = o.upto;
+    const groups = Array.isArray(o.groups) ? [...new Set(o.groups.map(str).filter(Boolean))] : [];
+    if (groups.length) level.groups = groups;
+    out.push(level);
+  }
+  return out;
+}
+
+/** Whether the slider mutes or bypasses anything at some value. */
+export function drivesNodes(s: Pick<SliderRow, "levels">): boolean {
+  return (s.levels ?? []).some((l) => l.mode !== "run");
+}
+
+/** Rows whose value mutes or bypasses nodes act on the whole graph, so
+ *  they have one value for every frame: a level that isn't Run, or on a
+ *  WP Slider 2D / 3D any zone that isn't Run (then every axis). */
+export function sliderGraphWide(cfg: SlidersConfig, s: SliderRow): boolean {
+  if (cfg.pad) return (cfg.pad.zones ?? []).some((z) => z.mode !== "run");
+  return drivesNodes(s);
+}
+
+/** `cfg` as Context Loop frame `index` (0-based; `null`: Base) sees it:
+ *  each slider with a value of its own there takes it (`at_frame`). */
+export function slidersAtFrame(cfg: SlidersConfig, index: number | null): SlidersConfig {
+  if (index === null) return cfg;
+  const key = String(index);
+  if (!sliderRows(cfg).some((s) => s.frames && key in s.frames)) return cfg;
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) =>
+      r.kind === "slider" && r.frames && key in r.frames ? { ...r, value: r.frames[key] ?? r.value } : r,
+    ),
+  };
+}
+
+/**
+ * An edit made while frame `index` is shown, back onto the stored config
+ * (`routeToggleFrameEdit`'s twin). `view` is `slidersAtFrame(base, index)`.
+ * A value that moved goes into that frame only; a row whose value mutes or
+ * bypasses changes its Base and keeps no frames. Everything else passes
+ * through.
+ */
+export function routeSliderFrameEdit(
+  base: SlidersConfig,
+  view: SlidersConfig,
+  next: SlidersConfig,
+  index: number,
+): SlidersConfig {
+  const was = new Map(sliderRows(base).map((s) => [s.id, s]));
+  const shown = new Map(sliderRows(view).map((s) => [s.id, s]));
+  return {
+    ...next,
+    rows: next.rows.map((r) => {
+      if (r.kind !== "slider") return r;
+      if (sliderGraphWide(next, r)) {
+        if (!r.frames) return r;
+        const rest: SliderRow = { ...r };
+        delete rest.frames;
+        return rest;
+      }
+      const old = was.get(r.id);
+      if (!old) return r;
+      const before = shown.get(r.id)?.value ?? old.value;
+      let frames = old.frames;
+      if (r.value !== before) frames = withFrameValue(old.frames, index, r.value, old.value);
+      const out: SliderRow = { ...r, value: old.value };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** `cfg` with slider `id`'s frame `index` back on Base. */
+export function revertSliderFrame(cfg: SlidersConfig, id: string, index: number): SlidersConfig {
+  return {
+    ...cfg,
+    rows: cfg.rows.map((r) => {
+      if (r.kind !== "slider" || r.id !== id || !r.frames) return r;
+      const frames = withoutFrame(r.frames, index);
+      const out: SliderRow = { ...r };
+      if (frames) out.frames = frames;
+      else delete out.frames;
+      return out;
+    }),
+  };
+}
+
+/** Slider id → the frames (0-based, under `count`) with a value of their
+ *  own. */
+export function sliderFrameMarks(cfg: SlidersConfig, count: number): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const s of sliderRows(cfg)) {
+    const keys = frameKeys(s.frames, count);
+    if (keys.length) out[s.id] = keys;
+  }
+  return out;
+}
+
+/** Every canvas group any level names, in order. */
+export function levelGroups(s: Pick<SliderRow, "levels">): string[] {
+  return [...new Set((s.levels ?? []).flatMap((l) => l.groups ?? []))];
+}
+
+/** The row has a wire dot in front (its levels drive something and it
+ *  isn't groups-only). */
+export function hasSliderDot(s: Pick<SliderRow, "levels" | "hide_dot">): boolean {
+  return drivesNodes(s) && !s.hide_dot;
+}
+
+/** The level the value is in (absent `upto` catches the rest; past every
+ *  `upto` the last level decides), or undefined without levels. */
+export function levelFor(s: Pick<SliderRow, "value" | "decimals" | "levels">): SliderLevel | undefined {
+  const levels = s.levels ?? [];
+  if (!levels.length) return undefined;
+  const v = sliderNumber(s);
+  return levels.find((l) => l.upto === undefined || v <= l.upto) ?? levels[levels.length - 1];
+}
+
+/** What the slider's targets do now: run while no level says otherwise. */
+export function levelMode(s: Pick<SliderRow, "value" | "decimals" | "levels">): SliderLevelMode {
+  return levelFor(s)?.mode ?? "run";
+}
+
 function parseWords(raw: unknown): SliderWord[] {
   const out: SliderWord[] = [];
   for (const w of Array.isArray(raw) ? raw : []) {
@@ -285,7 +493,9 @@ export function parseSlidersConfig(raw: unknown): SlidersConfig {
     if (words.length) s.words = words;
     if (o.internal === true) s.internal = true;
     if (o.out_type === "int" || o.out_type === "float") s.out_type = o.out_type;
-    if (o.off === "mute" || o.off === "bypass") s.off = o.off;
+    const levels = parseLevels(o.levels);
+    if (levels.length) s.levels = levels;
+    if (o.hide_dot === true) s.hide_dot = true;
     if (o.lock === true) s.lock = true;
     if (o.free === true) s.free = true;
     if (o.hide_var === true) s.hide_var = true;
@@ -294,6 +504,8 @@ export function parseSlidersConfig(raw: unknown): SlidersConfig {
     if (hex(o.icon_color)) s.icon_color = hex(o.icon_color);
     if (hex(o.text_color)) s.text_color = hex(o.text_color);
     if (hex(o.tint)) s.tint = hex(o.tint);
+    const frames = parseFrameMap(o.frames, (v): v is number => typeof v === "number" && Number.isFinite(v));
+    if (frames) s.frames = frames;
     rows.push(s);
   }
   const cfg: SlidersConfig = { version: 1, rows };
@@ -314,6 +526,8 @@ function hasRows(raw: unknown): boolean {
   return !!data && typeof data === "object" && Array.isArray((data as { rows?: unknown }).rows);
 }
 
+/** Most dots per side the Dots field takes. */
+export const PAD_DOTS_MAX = 64;
 const PAD_STYLES = new Set(["size", "stick", "orbit", "mix"]);
 function parsePad(raw: unknown): PadLooks | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
@@ -327,11 +541,70 @@ function parsePad(raw: unknown): PadLooks | undefined {
   if (o.area === true) pad.area = true;
   if (o.no_crosshair === true) pad.no_crosshair = true;
   if (o.no_tint === true) pad.no_tint = true;
-  if (typeof o.grid === "number" && Number.isInteger(o.grid) && o.grid >= 0 && o.grid <= 16) pad.grid = o.grid;
+  if (typeof o.grid === "number" && Number.isInteger(o.grid) && o.grid >= 0 && o.grid <= PAD_DOTS_MAX) pad.grid = o.grid;
   if (o.snap_dots === true) pad.snap_dots = true;
+  if (Array.isArray(o.sizes)) {
+    const sizes = [...new Set(o.sizes.filter((v): v is string => typeof v === "string" && SIZE_SET_IDS.has(v)))];
+    if (sizes.length) pad.sizes = sizes;
+  }
+  if (o.marks === true) pad.marks = true;
   if (o.size === "s" || o.size === "m") pad.size = o.size;
   if (o.light === true) pad.light = true;
+  const zones = parseZones(o.zones);
+  if (zones.length) pad.zones = zones;
+  const zoneVar = str(o.zone_var);
+  if (zoneVar) {
+    pad.zone_var = zoneVar;
+    const otherwise = str(o.zone_else);
+    if (otherwise) pad.zone_else = otherwise;
+    const otherNeg = str(o.zone_else_negative);
+    if (otherNeg) pad.zone_else_negative = otherNeg;
+    if (o.zone_internal === true) pad.zone_internal = true;
+  }
   return pad;
+}
+
+function parseZoneRange(raw: unknown): PadZoneRange | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const o = raw as Record<string, unknown>;
+  const r: PadZoneRange = {};
+  if (typeof o.from === "number" && Number.isFinite(o.from)) r.from = o.from;
+  if (typeof o.to === "number" && Number.isFinite(o.to)) r.to = o.to;
+  if (r.from !== undefined && r.to !== undefined && r.from > r.to) [r.from, r.to] = [r.to, r.from];
+  return r.from === undefined && r.to === undefined ? undefined : r;
+}
+
+function parseZones(raw: unknown): PadZone[] {
+  const out: PadZone[] = [];
+  const seen = new Set<string>();
+  for (const z of Array.isArray(raw) ? raw : []) {
+    if (out.length >= MAX_PAD_ZONES) break;
+    if (!z || typeof z !== "object" || Array.isArray(z)) continue;
+    const o = z as Record<string, unknown>;
+    let id = typeof o.id === "string" && /^[0-9a-f]{8}$/.test(o.id) ? o.id : newSliderId();
+    while (seen.has(id)) id = newSliderId();
+    seen.add(id);
+    const zone: PadZone = {
+      id,
+      name: typeof o.name === "string" && o.name.trim() ? o.name.trim() : `Zone ${out.length + 1}`,
+      mode: o.mode === "mute" ? "mute" : o.mode === "run" ? "run" : "bypass",
+    };
+    const word = str(o.word);
+    if (word) zone.word = word;
+    const negative = str(o.negative);
+    if (negative) zone.negative = negative;
+    for (const a of ["x", "y", "z"] as const) {
+      const r = parseZoneRange(o[a]);
+      if (r) zone[a] = r;
+    }
+    const groups = Array.isArray(o.groups) ? [...new Set(o.groups.filter((g): g is string => typeof g === "string").map((g) => g.trim()).filter(Boolean))] : [];
+    if (groups.length) zone.groups = groups;
+    if (o.hide_dot === true && groups.length) zone.hide_dot = true;
+    const color = hex(o.color);
+    if (color) zone.color = color;
+    out.push(zone);
+  }
+  return out;
 }
 
 /** The pad's width over height: its own, or (with `fit`) the two ranges'. */
@@ -374,8 +647,8 @@ function untouchedAxis(s: SliderRow, tag: string): boolean {
 /** What Size and Stick fill in on axes that are still untouched. */
 const STYLE_AXES: Partial<Record<NonNullable<PadLooks["style"]>, [Partial<SliderRow>, Partial<SliderRow>]>> = {
   size: [
-    { name: "Width", var: "width", icon: "arrows-h", min: 512, max: 2048, step: 64, decimals: 0, value: 1024 },
-    { name: "Height", var: "height", icon: "arrows-v", min: 512, max: 2048, step: 64, decimals: 0, value: 1024 },
+    { name: "Width", var: "width", icon: "arrows-h", min: 0, max: 2048, step: 64, decimals: 0, value: 1024 },
+    { name: "Height", var: "height", icon: "arrows-v", min: 0, max: 2048, step: 64, decimals: 0, value: 1024 },
   ],
   stick: [
     { name: "Left / right", var: "stick_x", icon: "arrows-h", min: -1, max: 1, step: 0.05, decimals: 2, value: 0 },
@@ -454,6 +727,52 @@ export function padAxes(cfg: SlidersConfig, dims: 2 | 3): SliderRow[] {
   return sliderRows(cfg).slice(0, dims);
 }
 
+/** Id of the zone variable's row in a pad's run config. */
+export const ZONE_ROW_ID = "zonevar0";
+
+/** The first zone the point is in (0-based), or -1 (`zone_index`). Each
+ *  axis a zone names must be in its range, read rounded as written. */
+export function zoneIndex(zones: readonly PadZone[], axes: readonly SliderRow[]): number {
+  const keys = ["x", "y", "z"] as const;
+  return zones.findIndex((z) => axes.every((s, i) => {
+    const r = z[keys[i] ?? "x"];
+    if (!r || i > 2) return true;
+    const v = sliderNumber(s);
+    return (r.from === undefined || v >= r.from) && (r.to === undefined || v <= r.to);
+  }));
+}
+
+/** The zone variable as a text row (word + negative of the zone the point
+ *  is in, its number the zone's place, 0 elsewhere), or undefined while
+ *  zone words are off. Mirrors `engine/sliders.py:zone_row`. */
+export function zoneRow(cfg: SlidersConfig, axes: readonly SliderRow[]): SliderRow | undefined {
+  const pad = cfg.pad;
+  if (!pad?.zone_var) return undefined;
+  const zones = pad.zones ?? [];
+  const i = zoneIndex(zones, axes);
+  const z = i >= 0 ? zones[i] : undefined;
+  const row: SliderRow = {
+    id: ZONE_ROW_ID, kind: "slider", name: "Zone", var: pad.zone_var,
+    value: i + 1, min: 0, max: Math.max(1, zones.length), step: 1, decimals: 0,
+    mode: "text", text: z ? (z.word ?? "") : (pad.zone_else ?? ""), pin: false, out: 0, style: "row",
+  };
+  const neg = (z ? z.negative : pad.zone_else_negative) ?? "";
+  if (neg) row.negative = neg;
+  if (pad.zone_internal) row.internal = true;
+  return row;
+}
+
+/** What WP Slider 2D / 3D runs (`axes_and_phrase` in the engine): the axes,
+ *  the zone variable's row when zone words are on, then the template. */
+export function padRunConfig(cfg: SlidersConfig, dims: 2 | 3): SlidersConfig {
+  const axes = padAxes(cfg, dims);
+  const zone = zoneRow(cfg, axes);
+  const phrase = padPhrase(cfg, dims);
+  const out: SlidersConfig = { version: 1, rows: [...axes, ...(zone ? [zone] : []), ...(phrase ? [phrase] : [])] };
+  if (cfg.pad) out.pad = cfg.pad;
+  return out;
+}
+
 /** The pad's template row (text mode, after the axes), if any. */
 export function padPhrase(cfg: SlidersConfig, dims: 2 | 3 = 3): SliderRow | undefined {
   return sliderRows(cfg).slice(dims).find((s) => s.mode === "text");
@@ -474,7 +793,7 @@ export function newPadPhrase(cfg: SlidersConfig, dims: 2 | 3): SliderRow {
 export function phrasePreview(cfg: SlidersConfig, dims: 2 | 3 = 3): string {
   const p = padPhrase(cfg, dims);
   if (!p?.text) return "";
-  const vals = resolveSliders({ version: 1, rows: padAxes(cfg, dims) });
+  const vals = resolveSliders({ version: 1, rows: padRunConfig(cfg, dims).rows.filter((r) => r !== p) });
   return p.text.replace(/\$([a-zA-Z][a-zA-Z0-9_]*)/g, (m, name: string) => vals[name] ?? m);
 }
 
@@ -653,8 +972,8 @@ export function wordFor(s: SliderRow): SliderWord | undefined {
 }
 
 const usable = (s: SliderRow): boolean => !!s.var && VAR_RE.test(s.var);
-/** Whether the row writes its variable at all (a muted row doesn't). */
-const writes = (s: SliderRow): boolean => usable(s) && s.off !== "mute";
+/** Whether the row writes its variable at all. */
+const writes = usable;
 
 /** Words mode: what the variable holds, the picked word set into `text`
  *  where it says `{word}` (the word alone otherwise). */
@@ -670,8 +989,7 @@ export function resolveSliders(cfg: SlidersConfig): Record<string, string> {
   const out: Record<string, string> = {};
   for (const s of sliderRows(cfg)) {
     if (!writes(s)) continue;
-    if (s.off === "bypass") out[s.var] = fmtSlider(s);
-    else if (s.mode === "text") out[s.var] = s.text ?? "";
+    if (s.mode === "text") out[s.var] = s.text ?? "";
     else if (s.mode === "words") out[s.var] = wordText(s);
     else out[s.var] = fmtSlider(s);
   }
@@ -682,8 +1000,6 @@ export function resolveSliders(cfg: SlidersConfig): Record<string, string> {
  *  or its text with this node's `$name.num` and `$name` filled in (variables
  *  from other nodes stay as written; the node resolves them at run time). */
 export function sliderWrites(cfg: SlidersConfig, s: SliderRow): string {
-  if (s.off === "mute") return "";
-  if (s.off === "bypass") return fmtSlider(s);
   const wordIn = s.mode === "words" && (s.text ?? "").includes(WORD_SLOT);
   if (s.mode === "words" && !wordIn) return wordText(s);
   if (s.mode !== "text" && !wordIn) return fmtSlider(s);
@@ -701,13 +1017,26 @@ export function sliderNums(cfg: SlidersConfig): Record<string, string> {
   return out;
 }
 
-/** The negative a slider's variable carries now ("" for none). */
+/** Drop the empty pieces a missing word negative leaves ("a, , b"). */
+function tidyNegative(text: string): string {
+  return text.replace(/(?:\s*,){2,}\s*/g, ", ").trim().replace(/^,+|,+$/g, "").trim();
+}
+
+/**
+ * The negative a slider's variable carries now ("" for none): its own, with
+ * the matched word's (words mode) set in at `{neg}`, else added after it.
+ */
 export function sliderNegative(s: SliderRow): string {
-  if (s.mode === "words") {
-    const w = wordFor(s);
-    if (w?.negative) return w.negative;
-  }
-  return s.negative ?? "";
+  const own = s.negative ?? "";
+  const word = s.mode === "words" ? (wordFor(s)?.negative ?? "") : "";
+  return addNegative(own, word);
+}
+
+/** `extra` set into `own` at `{neg}`, else added after it. */
+export function addNegative(own: string, extra: string): string {
+  const word = extra.trim();
+  if (own.includes(NEG_SLOT)) return tidyNegative(own.split(NEG_SLOT).join(word));
+  return tidyNegative(own.trim() && word ? `${own.trim()}, ${word}` : own || word);
 }
 
 /** Variable → its negative, left out when empty; the last row decides. */
@@ -715,7 +1044,7 @@ export function ownSliderNegatives(cfg: SlidersConfig): Record<string, string> {
   const out: Record<string, string> = {};
   for (const s of sliderRows(cfg)) {
     if (!writes(s)) continue;
-    const text = s.off === "bypass" ? "" : sliderNegative(s).trim();
+    const text = sliderNegative(s).trim();
     if (text) out[s.var] = text;
     else delete out[s.var];
   }
@@ -992,12 +1321,19 @@ export function isSliderNode(type: string | undefined): boolean {
 }
 
 interface SlidersNodeLike {
+  type?: string;
   widgets?: { name: string; value?: unknown }[];
 }
 
-/** The node's config, read off its widget (graph walkers). */
-export function nodeSlidersConfig(node: SlidersNodeLike): SlidersConfig {
-  return parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? "");
+/** The node's config, read off its widget (graph walkers), as Context Loop
+ *  frame `frame` (0-based; `null`: Base) runs it. The frame's values go
+ *  in before a pad's axes, as the engine's `at_frame` does. */
+export function nodeSlidersConfig(node: SlidersNodeLike, frame: number | null = null): SlidersConfig {
+  const cfg = slidersAtFrame(parseSlidersConfig(node.widgets?.find((w) => w.name === "wp_sliders")?.value ?? ""), frame);
+  // A pad runs its axes, zone variable and template (`axes_and_phrase`).
+  if (node.type === SLIDER_2D_NODE) return padRunConfig(cfg, 2);
+  if (node.type === SLIDER_3D_NODE) return padRunConfig(cfg, 3);
+  return cfg;
 }
 
 /** What the node writes, for the static chain preview. */
@@ -1026,8 +1362,8 @@ export function staticSliderNums(node: SlidersNodeLike): Record<string, string> 
 
 /** fixed_values steps standing in for the node (preview API): one for the
  *  variables that show in the prompt, one internal one for the rest. */
-export function slidersPreviewModules(node: SlidersNodeLike): Record<string, unknown>[] {
-  const cfg = nodeSlidersConfig(node);
+export function slidersPreviewModules(node: SlidersNodeLike, frame: number | null = null): Record<string, unknown>[] {
+  const cfg = nodeSlidersConfig(node, frame);
   const hidden = internalSliderVars(cfg);
   const negs = ownSliderNegatives(cfg);
   const all = Object.entries(resolveSliders(cfg)).map(([variable_name, value]) => ({

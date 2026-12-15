@@ -10,6 +10,7 @@ import {
 import {
   MAX_OUTPUTS,
   defaultTogglesConfig,
+  togglesAtFrame,
   dropToggleRow,
   visibleRows,
   withUpstream,
@@ -45,7 +46,7 @@ function cfg(rows: TogglesConfig["rows"], mode: TogglesConfig["mode"] = "any"): 
 describe("toggles corpus (shared with engine/toggles.py)", () => {
   for (const c of corpus.cases) {
     it(c.name, () => {
-      const parsed = withUpstream(parseTogglesConfig(JSON.stringify(c.config)), "upstream" in c ? c.upstream : null).config;
+      const parsed = withUpstream(togglesAtFrame(parseTogglesConfig(JSON.stringify(c.config)), "frame" in c ? (c.frame ?? null) : null), "upstream" in c ? c.upstream : null).config;
       expect(resolveToggles(parsed)).toEqual(c.values);
       expect(toggleBools(parsed)).toEqual(c.bools);
       expect(ownToggleNegatives(parsed)).toEqual("negatives" in c ? c.negatives : {});

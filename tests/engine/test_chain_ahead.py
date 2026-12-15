@@ -52,3 +52,33 @@ def test_a_locked_target_in_a_later_node_keeps_the_source_fitting():
 def test_without_later_nodes_the_source_rolls_as_before():
     poses = {PipelineEngine().run([_poses(), _rule()], seed=s)["pose"] for s in range(40)}
     assert len(poses) > 1
+
+
+def test_a_later_target_is_never_run_ahead_for(monkeypatch):
+    # A filter variable a rule in the later node sets is unknown here: the
+    # source is not narrowed by it and nothing runs ahead (a run through the
+    # next nodes per target made the WP Parts workflow take 28 s).
+    from engine.modules import _backward
+    from tests.engine.test_backward_rules import _writer
+
+    def no_scratch_runs(*_a, **_k):
+        raise AssertionError("ran ahead into a later node")
+
+    monkeypatch.setattr(_backward, "_dry_start", no_scratch_runs)
+    later = [_writer("want", "bed"), _places({"category_filter": "$want"})]
+    poses = {
+        PipelineEngine().run([_poses(), _rule()], ctx={AHEAD_KEY: [later]}, seed=s)["pose"]
+        for s in range(40)
+    }
+    assert len(poses) > 1
+
+
+def test_a_later_target_reads_what_is_set_already():
+    # `want` is set upstream and nothing between writes it, so the later
+    # Place row's filter still narrows the pose without running ahead.
+    later = [_places({"category_filter": "$want"})]
+    for seed in range(40):
+        ctx = PipelineEngine().run(
+            [_poses(), _rule()], ctx={AHEAD_KEY: [later], "want": "bed"}, seed=seed,
+        )
+        assert ctx["pose"] == "lying", seed

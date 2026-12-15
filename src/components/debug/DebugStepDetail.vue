@@ -347,6 +347,12 @@ function modeGlyph(mode: string | undefined): string {
             <span v-if="ai > 0" class="wp-dbg-and" data-test="dbg-rule-and">and</span>
             <code class="wp-dbg-var">${{ act.target }}</code>
             <span
+              v-if="act.keep === true"
+              class="wp-dbg-fact wp-dbg-fact--accent"
+              title="Kept across frames: the next loop frame starts with this value"
+              data-test="dbg-rule-keep"
+            ><i class="pi pi-replay" /> kept</span>
+            <span
               :class="isNegativeMode(act.mode) ? 'wp-dbg-neg-mode' : 'wp-dbg-dim'"
               data-test="dbg-rule-mode"
             >{{ modeGlyph(act.mode) }}</span>

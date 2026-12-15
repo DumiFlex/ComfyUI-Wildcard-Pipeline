@@ -2,7 +2,8 @@
 import Input from "@/kit/Input.vue";
 import { inputEl } from "@/manager/utils/kit-field-el";
 import WpNumber from "@/kit/WpNumber.vue";
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
+import { OPTION_FLASH_MS, OptionFocusKey, pendingOptionFocus } from "../../../option-focus";
 import type { VarProducerLike } from "@/manager/components/RefChip.vue";
 import type { ModuleEntry } from "../../../../../widgets/_shared";
 import type { PairingBadge } from "../../../../../extension/constraint-pairs";
@@ -209,6 +210,33 @@ const advanced = ref(false);
  *  ticked, and the chevron is accented while shut so it still reads as
  *  something to press. */
 const poolOpen = ref(props.defaultOpen);
+
+// A constraint-pair card's option id jumps here: scroll that option's row
+// into view and flash it. A card on the canvas opens this editor first and
+// leaves the id in `pendingOptionFocus`.
+const optsEl = ref<HTMLElement | null>(null);
+const flashId = ref<string | null>(null);
+let flashTimer: ReturnType<typeof setTimeout> | null = null;
+function focusOption(optionId: string): void {
+  flashId.value = null;
+  if (flashTimer) clearTimeout(flashTimer);
+  void nextTick(() => {
+    flashId.value = optionId;
+    const row = [...(optsEl.value?.querySelectorAll<HTMLElement>("[data-option-id]") ?? [])]
+      .find((el) => el.dataset.optionId === optionId);
+    // jsdom has no scrollIntoView.
+    if (typeof row?.scrollIntoView === "function") row.scrollIntoView({ block: "center", behavior: "smooth" });
+    flashTimer = setTimeout(() => { flashId.value = null; }, OPTION_FLASH_MS);
+  });
+}
+provide(OptionFocusKey, (optionId) => focusOption(optionId));
+onMounted(() => {
+  const pending = pendingOptionFocus.value;
+  if (!pending) return;
+  pendingOptionFocus.value = null;
+  focusOption(pending);
+});
+onBeforeUnmount(() => { if (flashTimer) clearTimeout(flashTimer); });
 const tickedCount = computed(() => ticked.value.size + filterVars.value.length);
 const draft = ref(filterExpr.value);
 
@@ -641,7 +669,7 @@ const skewedTowards = computed(() => {
         : "Exclude null option" }}</span>
     </span>
 
-    <div class="pool__opts">
+    <div ref="optsEl" class="pool__opts">
       <div class="pool__opt-head">
         <span></span>
         <span class="pool__opt-head-cell">Option</span>
@@ -659,6 +687,7 @@ const skewedTowards = computed(() => {
         :tag-groups="tagGroups"
         :pair-badges="viaOptionPairs.get(option.id) ?? []"
         :multi-active="multiActive"
+        :flash="flashId === option.id"
         @toggle="onOptionToggle"
         @weight="onOptionWeight"
       />

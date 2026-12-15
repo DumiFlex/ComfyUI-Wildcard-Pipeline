@@ -15,6 +15,10 @@
 .wp-rt-preview .wp-rt-block-scaf--alt { color: var(--wp-warn, #fcd34d); font-weight: 600; }
 .wp-rt .wp-rt-block-scaf--multi,
 .wp-rt-preview .wp-rt-block-scaf--multi { color: var(--wp-rt-token-good); font-weight: 500; }
+.wp-rt .wp-rt-block-scaf--math,
+.wp-rt-preview .wp-rt-block-scaf--math,
+.wp-rt .wp-rt-math,
+.wp-rt-preview .wp-rt-math { color: var(--wp-teal); font-weight: 500; }
 
 .wp-rt .wp-rt-dp-brace,
 .wp-rt-preview .wp-rt-dp-brace { color: var(--wp-warn, #fcd34d); font-weight: 600; }

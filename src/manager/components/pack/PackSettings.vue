@@ -2,7 +2,8 @@
 /**
  * PackSettings — what the user decides before the planner does: library
  * reuse, negatives, sub-bundles, writing style, rating, options per
- * wildcard and whether it adapts to the model family: preferences that
+ * wildcard, whether it adapts to the model family and how much the
+ * model thinks (only the levels the chosen model takes): preferences that
  * hold for any pack. What a pack is about (its subject, LoRAs, a story
  * over a Loop) the planner reads from the request or asks. Sent with every
  * plan request; no model involved.
@@ -11,6 +12,10 @@ import WpNumber from "@/kit/WpNumber.vue";
 import Select from "@/kit/Select.vue";
 import type { SelectOption } from "@/kit/select-types";
 import type { AiPackSettings } from "../../api/types";
+import { computed } from "vue";
+import { useAiConfig } from "../../composables/useAiConfig";
+import { useAiThinking } from "../../composables/useAiThinking";
+import { THINKING_OPTIONS } from "../../utils/ai-thinking";
 import { FIELDS, type Field } from "./pack-settings-fields";
 
 const props = defineProps<{
@@ -27,8 +32,30 @@ function hintFor(key: Field): string {
   return FIELDS.find((f) => f.key === key)?.options.find((o) => o.value === props.modelValue[key])?.hint ?? "";
 }
 
+const { config } = useAiConfig();
+const { info: thinkingInfo } = useAiThinking();
+
+/** "Same as the chat (High)": what the chat's Thinking is now. */
+const chatThinking = computed(() => {
+  const v = config.value?.thinking;
+  return THINKING_OPTIONS.find((o) => o.value === v)?.short ?? "Auto";
+});
+
+/** Thinking lists the choices the chosen model takes (plus the one picked,
+ *  so a pack set up for another model still shows it). */
+function shownFor(f: (typeof FIELDS)[number]): (typeof FIELDS)[number]["options"] {
+  if (f.key !== "thinking") return f.options;
+  const shown = thinkingInfo.value?.shown;
+  return f.options.filter((o) => o.value === "chat" || o.value === props.modelValue.thinking
+    || (shown?.length ? shown.includes(o.value as never) : ["auto", "off", "low", "medium", "high"].includes(String(o.value))));
+}
+
 function options(f: (typeof FIELDS)[number]): SelectOption[] {
-  return f.options.map(({ hint, ...o }) => ({ ...o, title: hint }));
+  return shownFor(f).map(({ hint, ...o }) => ({
+    ...o,
+    label: f.key === "thinking" && o.value === "chat" ? `${o.label} (${chatThinking.value})` : o.label,
+    title: hint,
+  }));
 }
 
 function set<K extends keyof AiPackSettings>(key: K, value: AiPackSettings[K]): void {

@@ -158,6 +158,21 @@ export function deadEndSourceValues(
   return out;
 }
 
+/** `deadEndSourceValues` per (constraint, source, target) entry. Chain
+ *  entries are rebuilt when their node's body changes and reused while it
+ *  doesn't (`collectFullChainModules`), so identity stands for content. */
+const MEMO = new WeakMap<object, WeakMap<object, WeakMap<object, string[]>>>();
+
+function memoDeadEnds(c: ChainModule, source: ChainModule, t: ChainModule): string[] {
+  let bySource = MEMO.get(c);
+  if (!bySource) MEMO.set(c, (bySource = new WeakMap()));
+  let byTarget = bySource.get(source);
+  if (!byTarget) bySource.set(source, (byTarget = new WeakMap()));
+  let hit = byTarget.get(t);
+  if (!hit) byTarget.set(t, (hit = deadEndSourceValues(c.payload as ConstraintPayload, source, t)));
+  return hit;
+}
+
 export interface ConstraintDeadEnd {
   /** Source option values that empty the target (display form). */
   sourceValues: string[];
@@ -172,10 +187,15 @@ export interface ConstraintDeadEnd {
 export function computeConstraintDeadEnds(
   chain: readonly ChainModule[],
   pairings: ReadonlyMap<string, RowPairings>,
+  /** Only check constraints whose `rowKey` starts with this (one node's
+   *  `${nodeId}#`): each Context node shows only its own, and checking the
+   *  whole chain from every node made a long chain's load quadratic. */
+  rowKeyPrefix?: string | undefined,
 ): Map<string, ConstraintDeadEnd> {
   const out = new Map<string, ConstraintDeadEnd>();
   chain.forEach((c, i) => {
     if (c.type !== "constraint" || c.enabled === false) return;
+    if (rowKeyPrefix !== undefined && !c.rowKey.startsWith(rowKeyPrefix)) return;
     const p = c.payload as ConstraintPayload;
     const srcId = p.source_wildcard_id;
     const tgtId = p.target_wildcard_id;
@@ -197,7 +217,7 @@ export function computeConstraintDeadEnds(
       const covered = (pairings.get(t.rowKey)?.contributors ?? [])
         .some((b) => b.targetUuid === tgtId && b.number === direct.number);
       if (!covered) continue;
-      for (const v of deadEndSourceValues(p, source, t)) values.add(v);
+      for (const v of memoDeadEnds(c, source, t)) values.add(v);
     }
     if (values.size) out.set(c.rowKey, { sourceValues: [...values] });
   });

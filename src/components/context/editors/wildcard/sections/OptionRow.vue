@@ -46,12 +46,14 @@ const props = withDefaults(
      *  true the null option is excluded from the pool, so its row renders
      *  disabled/greyed + non-toggleable. Real option rows are unaffected. */
     multiActive?: boolean;
+    /** Flash the row (a constraint-pair card jumped to it). */
+    flash?: boolean;
     /** `$var` → who writes it upstream, so a var chip's hover card names the
      *  producer instead of falling back to "binds at runtime". */
     varProducers?: ReadonlyMap<string, VarProducerLike>;
   }>(),
   {
-    pairBadges: () => [], tagGroups: () => ({}), multiActive: false,
+    pairBadges: () => [], tagGroups: () => ({}), multiActive: false, flash: false,
     varProducers: () => new Map(),
   },
 );
@@ -379,7 +381,9 @@ const hiddenTagCount = computed(() => allTags.value.length - visibleTags.value.l
       'opt--weighted': overrideWeight,
       'opt--filtered': filteredByCategory,
       'opt--broken': hasBrokenRef,
+      'opt--flash': flash,
     }"
+    :data-option-id="option.id"
     :title="hasBrokenRef ? 'References a module that is not in the library' : undefined"
   >
     <Checkbox
@@ -501,6 +505,17 @@ const hiddenTagCount = computed(() => allTags.value.length - visibleTags.value.l
 </template>
 
 <style scoped>
+/* A constraint-pair card jumped here: a short accent pulse. */
+.opt--flash {
+  animation: wp-opt-flash 1.6s ease-out;
+}
+@keyframes wp-opt-flash {
+  0%, 30% { box-shadow: inset 0 0 0 2px var(--wp-accent); background: color-mix(in srgb, var(--wp-accent) 16%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .opt--flash { animation: none; box-shadow: inset 0 0 0 2px var(--wp-accent); }
+}
 .opt {
   display: grid;
   /* Columns: check · option name (1fr — generous for long values) ·

@@ -6,13 +6,14 @@
  */
 import { upstreamChainOf, walkAllNodes, type LiteGraphLike, type LiteNodeLike } from "../extension/graph";
 import { assignCodenames } from "../extension/node-codename";
-import { nodeBadge, nodeFrameSeeds, nodeLastPicks, nodeLastUsedPerModule, nodeLastUsedSeed } from "../extension/_stashes";
+import { nodeBadge, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed } from "../extension/_stashes";
 import { bumpBadgeRevision, ensureBadgeSlot, hasBadgeSlot } from "../extension/badge-slot";
 import { parseTogglesConfig } from "../extension/toggles";
 import {
   contextChoices,
   missingByToggle,
   emptyRun,
+  EVERY_FRAME,
   lockOwner,
   lockRows,
   releaseRows,
@@ -88,15 +89,17 @@ export function lastRunOf(node: object): LastRun {
     run.picks = { ...picks.all };
     run.framePicks = picks.frames;
   }
+  const refs = nodeLastRefs.get(node);
+  if (refs) {
+    run.refs = { ...refs.all };
+    run.frameRefs = refs.frames;
+  }
   const frames = nodeFrameSeeds.get(node);
   if (frames) run.frameSeeds = frames;
   return run;
 }
 
 export interface LockOutcome {
-  /** Toggle id → the frame it locked (null: every frame), for each toggle
-   *  that locked something. */
-  frames: Map<string, number | null>;
   locked: number;
   released: number;
   /** Rows left alone (locked by hand or by another toggle). */
@@ -110,10 +113,8 @@ export function applyLockActions(
   root: LiteGraphLike | null | undefined,
   togglesId: string | number,
   actions: readonly LockAction[],
-  /** The Loop's Edit frame (0-based), null for the base. */
-  frame: number | null = null,
 ): LockOutcome {
-  const total: LockOutcome = { frames: new Map(), locked: 0, released: 0, kept: 0, noRun: 0 };
+  const total: LockOutcome = { locked: 0, released: 0, kept: 0, noRun: 0 };
   if (!actions.length) return total;
   const looped = new Map<LiteNodeLike, boolean>();
   const inLoop = (n: LiteNodeLike): boolean => {
@@ -136,10 +137,17 @@ export function applyLockActions(
       values.set(node, r.value);
     }
     for (const [node, uids] of byNode(nodes, a.lock)) {
-      // A Context under a Loop with a frame picked locks that frame only.
-      const at = frame != null && inLoop(node) ? frame : null;
+      // Frames only mean something to a Context under a Loop: elsewhere a
+      // toggle on at Base locks the row, one on only on frames lets go.
+      const looped = inLoop(node);
+      if (!looped && !a.layout.base) {
+        const r = releaseRows(valueOf(node), owner, uids);
+        total.released += r.released;
+        values.set(node, r.value);
+        continue;
+      }
+      const at = looped ? a.layout : EVERY_FRAME;
       const r = lockRows(valueOf(node), uids, a.mode, owner, lastRunOf(node), at);
-      if (r.locked) total.frames.set(a.toggleId, at ?? total.frames.get(a.toggleId) ?? null);
       total.locked += r.locked;
       total.kept += r.kept;
       total.noRun += r.noRun;
