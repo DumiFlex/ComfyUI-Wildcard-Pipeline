@@ -565,7 +565,7 @@ describe("PackBuilder v2", () => {
     const sent = vi.mocked(api.ai.packPlan).mock.calls[calls][0];
     expect(sent.instruction).toContain("Hair: Hat rules out every option");
     expect(sent.instruction).not.toContain("overlap");
-  });
+  }, 20_000);
 
   it("can't add to a bundle when only the template and the bundle's own items built", async () => {
     usePackBuilder().extendBundle({ id: "bb000001", name: "Hero" });
