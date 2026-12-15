@@ -2892,6 +2892,18 @@ export function collectDownstreamKeptVars(
  * LGraph that contains it. Use for graph-wide scans (e.g. pre-run
  * validation finding every WP_PromptAssembler regardless of nesting depth).
  */
+/** Every node that can run: muted / bypassed nodes and everything inside a
+ *  muted / bypassed subgraph are left out. */
+function* walkLiveNodes(graph: LiteGraphLike, seen = new Set<LiteGraphLike>()): Generator<LiteNodeLike> {
+  if (seen.has(graph)) return;
+  seen.add(graph);
+  for (const n of graph._nodes ?? []) {
+    if (isSkippedMode(n)) continue;
+    yield n;
+    if (n.subgraph) yield* walkLiveNodes(n.subgraph, seen);
+  }
+}
+
 export function* walkAllNodes(
   rootGraph: LiteGraphLike,
 ): Generator<{ graph: LiteGraphLike; node: LiteNodeLike }> {
@@ -3001,7 +3013,10 @@ function wirelessLoop(
   const loops: LiteNodeLike[] = [];
   for (const { node: n } of walkAllNodes(rootGraph)) {
     if (n.type === "WP_Context") contexts.push(n);
-    else if (n.type === "WP_ContextLoop" && !isSkippedMode(n)) loops.push(n);
+  }
+  // A Loop inside a muted or bypassed subgraph never runs: it doesn't count.
+  for (const n of walkLiveNodes(rootGraph)) {
+    if (n.type === "WP_ContextLoop" && !loops.includes(n)) loops.push(n);
   }
   if (targets.length > 0 && contexts.length > 0) {
     const names = assignCodenames(contexts.map((n) => n.id));

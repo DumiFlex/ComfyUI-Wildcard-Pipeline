@@ -196,7 +196,9 @@ import VarToken from "../../../components/docs/VarToken.vue";
         the WP Context nodes its lock toggles point at, else the workflow's one Context Loop. Such a
         node runs once for every frame, so only its lock toggles change per frame; its other
         switches show the globe. To give a BOOLEAN output a value per frame, wire the node's
-        context in after the Loop.
+        context in after the Loop. With two Loops and no lock toggle pointing at either one, the
+        node can't tell which it follows, so it shows no Frame bar; a Loop that is bypassed (or
+        inside a bypassed subgraph) doesn't count.
       </p>
     </DocSection>
 

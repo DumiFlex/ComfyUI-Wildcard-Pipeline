@@ -89,3 +89,14 @@ describe("wireless toggle frames", () => {
     expect(toggleRows(next).map((t) => [t.on, t.frames])).toEqual([[false, undefined], [false, { "2": true }]]);
   });
 });
+
+describe("wirelessLoopFrames and subgraphs", () => {
+  it("a Loop inside a bypassed subgraph doesn't count", () => {
+    const inner = graph([loop(21, 6)]);
+    const sub: LiteNodeLike = { id: 20, type: "sub-uuid", mode: 4, inputs: [], outputs: [], widgets: [], subgraph: inner };
+    const g = graph([loop(1, 3), sub, toggles(9)]);
+    expect(wirelessLoopFrames(g, toggles(9))?.count).toBe(3);
+    sub.mode = 0;
+    expect(wirelessLoopFrames(g, toggles(9))).toBeNull();
+  });
+});
