@@ -22,7 +22,7 @@ USAGE
     python scripts/ai_pack_evals.py [--set full|smoke] [--limit N] [--only 11,15]
                                     [--model NAME] [--out report.md]
                                     [--planner graph|items] [--drafts auto|one|three]
-                                    [--save DIR]
+                                    [--vendor-sampling on|off] [--save DIR]
 
 ``--set smoke`` runs a shorter set (plain packs, the feature requests and
 two packs with a rule on a drawn list / a multi-value accepts target).
@@ -577,6 +577,9 @@ def main() -> int:
                          "wires the pack; items: the model writes every item and payload")
     ap.add_argument("--drafts", choices=("auto", "one", "three"), default="auto",
                     help="plan drafts on the first plan (the Plan drafts setting)")
+    ap.add_argument("--vendor-sampling", choices=("on", "off"), default="",
+                    help="the model makers' sampling for a local Qwen/DeepSeek-R1/Gemma/"
+                         "Nemotron (Model's own sampling); default: the saved setting")
     args = ap.parse_args()
     from wp_api import _ai_client
 
@@ -586,6 +589,8 @@ def main() -> int:
                "api_key": "", "local": True, "model": args.model or _served_model(args.base_url)}
     if args.model:
         cfg = {**cfg, "model": args.model}
+    if args.vendor_sampling:
+        cfg = {**cfg, "vendor_sampling": args.vendor_sampling == "on"}
     if not cfg.get("model"):
         print("No model set. Pick one under Settings › AI assistant, or pass --model.")
         return 0
@@ -601,7 +606,7 @@ def main() -> int:
     title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts})"
     print("Settings: " + json.dumps({k: cfg.get(k) for k in (
         "provider", "base_url", "model", "thinking", "sampling", "context_max",
-        "lean_prompt")}, default=str))
+        "lean_prompt", "vendor_sampling")}, default=str))
     Path(args.out).write_text(report(rows, title), encoding="utf-8")
     Path(args.out).with_suffix(".json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     print(f"Wrote {args.out}")
