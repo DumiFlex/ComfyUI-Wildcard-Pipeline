@@ -758,6 +758,8 @@ def _feature_cards(lib: Any, text: str, route: str, meta: dict[str, Any],
     """The feature cards one message needs, from its words (``check``: the
     English restatement of one in another language), the kinds of the
     items it @-picks and the page it was sent from."""
+    if not ai_budget.on("cards"):
+        return []
     kinds = {lib.kind_of(i) for i in ai_cards.picked_ids(text)} - {""}
     return ai_cards.pick(check or text, kinds=kinds, route=route,
                          shown=ai_cards.sent(meta, log_len))
@@ -794,7 +796,7 @@ def _card_tools(meta: dict[str, Any], short: list[str] | None,
 def _tool_card(t: _Turn, tool: str) -> str:
     """A change tool's feature card, the first time it is used or fails
     while the model can't see it yet, for the end of that call's result."""
-    if not t.split or tool not in ai_chat.CHANGE_TOOLS:
+    if not t.split or tool not in ai_chat.CHANGE_TOOLS or not ai_budget.on("cards"):
         return ""
     at = len(t.log) + len(t.new)
     card = ai_cards.for_tool(tool, ai_cards.sent(t.meta, at))
