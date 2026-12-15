@@ -22,13 +22,17 @@ import {
   parseContextLoopConfig,
   serializeContextLoopConfig,
   sweepFrameCount,
+  sweepFrameMover,
+  sweepKeepsFrames,
   type ContextLoopConfig,
 } from "../components/context-loop/types";
+import { frameValueWidget, keepsFrameValues, moveNodeFrames } from "../extension/frame-remap";
 import type { SweepSourceRaw } from "../components/context-loop/sweep-candidates";
 import { assignCodenames, baseCodename } from "../extension/node-codename";
 import {
   collectDownstreamContextNodes,
   findRootGraph,
+  nodesFollowingLoop,
   type LiteGraphLike,
   type LiteNodeLike,
 } from "../extension/graph";
@@ -187,6 +191,7 @@ function build(node: ContextLoopHostNode, inputName: string, scope: EffectScope)
   const wrapper: Component = {
     setup() {
       function onUpdate(next: ContextLoopConfig): void {
+        moveFollowerFrames(node, config.value, next);
         config.value = next;
         // Keep ComfyUI's widget state in sync so getValue (which feeds
         // execute kwargs) returns the canonical JSON.
@@ -211,6 +216,7 @@ function build(node: ContextLoopHostNode, inputName: string, scope: EffectScope)
 
   if (!mirrored) loopEditors.set(node, (edit) => {
     const next = edit(config.value);
+    moveFollowerFrames(node, config.value, next);
     config.value = next;
     host?.setValue(serializeContextLoopConfig(next));
     (node as unknown as { setDirtyCanvas?: (fg: boolean, bg: boolean) => void })
@@ -301,4 +307,27 @@ export function onCountEdited(
     if (Number.isInteger(n) && n >= 1) onChange(n);
     return r;
   } as typeof w.callback;
+}
+
+/**
+ * A sweep edit moves the Loop's own frames (`remapSweepFrames`); this moves
+ * the frame values of every node the Loop drives the same way (a Context's
+ * per-frame rows, Toggles / Slider frames, Seeds locks, Assembler frame
+ * prompts), so each stays on the combination it was set for.
+ */
+function moveFollowerFrames(loop: ContextLoopHostNode, prev: ContextLoopConfig, next: ContextLoopConfig): void {
+  if (sweepKeepsFrames(prev, next)) return;
+  const move = sweepFrameMover(prev, next);
+  if (!move) return;
+  const start = (loop as unknown as { graph?: LiteGraphLike }).graph ?? (app.graph as unknown as LiteGraphLike | undefined);
+  if (!start) return;
+  for (const n of nodesFollowingLoop(findRootGraph(start), loop as unknown as LiteNodeLike, keepsFrameValues)) {
+    const name = frameValueWidget(n.type);
+    const w = (n.widgets ?? []).find((x) => x.name === name);
+    if (!w || !n.type) continue;
+    const moved = moveNodeFrames(n.type, w.value, move);
+    if (moved === null) continue;
+    w.value = moved;
+    (n as unknown as { setDirtyCanvas?: (fg: boolean, bg: boolean) => void }).setDirtyCanvas?.(true, true);
+  }
 }
