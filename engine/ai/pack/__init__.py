@@ -127,6 +127,7 @@ from engine.ai.pack.build import (
     owners,
     ref_index,
     style_examples,
+    worker_context,
 )
 from engine.ai.pack.build_notes import (
     _ANY_REF,
@@ -779,6 +780,7 @@ __all__ = [
     "_CUT",
     "CUT_RETRY",
     "item_request",
+    "worker_context",
     "_item_request",
     "_strip_sibling_picks",
     "_siblings_line",

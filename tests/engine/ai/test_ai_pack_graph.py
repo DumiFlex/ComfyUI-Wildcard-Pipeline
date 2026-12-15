@@ -295,12 +295,20 @@ async def test_run_pack_on_the_graph_planner():
         assert kw["schema_name"] == "pack_slot"
         name = kw["user"].split('"')[1]
         assert "Other wildcards cover" in kw["user"]
+        # Every worker reads the user's own request (research F4).
+        assert 'The user asked for this pack: "fantasy race' in kw["user"]
         return _answer(name)
 
     result = await pack.run_pack(complete, "fantasy race, class and weapon; outfit by season, "
                                  "with 2 to 3 weapons each",
                                  seeds=40, settings={"planner": "graph"})
     assert result["failed"] == []
+    plan, built = result["plan"], result["built"]
+    assert plan["request"].startswith("fantasy race")
+    # A slot's call lists what the slots its rules tie it to already say.
+    weapon = next(i["key"] for i in plan["items"] if i.get("var") == "weapon")
+    ctx = pack.worker_context(plan, weapon, built)
+    assert "Race already has:" in ctx and "elf" in ctx
     # The eval compiles with the request, like the route: the pick is read off it.
     assert pg.slot_by_var(result["plan"]["graph"], "weapon")["pick"] == "2-3"
     assert calls.count("pack_graph") == 1 and calls.count("pack_refs") == 1
