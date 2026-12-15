@@ -527,7 +527,11 @@ def tidy(plan: dict[str, Any], built: dict[str, Any], *,
          base: dict[str, Any] | None = None) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
     """Both fixes, before a check. Returns the new ``built`` and, for each
     item changed, ``{payload, preview, warnings}`` (``warnings``: the lines
-    to add to the item's own)."""
+    to add to the item's own). Nothing changes while the eval switch
+    ``guess.OFF`` holds "tidy"."""
+    from engine.ai.pack import guess
+    if not guess.on("tidy"):
+        return built, {}
     built, siblings = strip_siblings(plan, built)
     built, repeats = strip_repeats(plan, built, library=library, base=base)
     built, attrs = strip_attributes(plan, built, library=library, base=base)
