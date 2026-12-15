@@ -25,7 +25,7 @@ import copy
 from dataclasses import replace
 from typing import Any
 
-from engine.ai import client_tools
+from engine.ai import budget, client_tools
 from engine.ai.tools.registry import Tool
 
 #: Longest enum put in a grammar: past it the field stays free text.
@@ -62,6 +62,8 @@ AFTER_READ: dict[str, tuple[str, ...]] = {
 def next_tools(called: set[str], read_kinds: set[str]) -> set[str]:
     """Tools the next step offers because of what this answer did."""
     out: set[str] = set()
+    if not budget.on("next_tools"):
+        return out
     for tool in called:
         out.update(NEXT.get(tool, ()))
     for kind in read_kinds:
@@ -131,6 +133,8 @@ def _with_enums(t: Tool, fields: dict[str, list[str]]) -> Tool | None:
 def narrow(offer: list[Tool], lib: Any) -> list[Tool]:
     """The offer with each tool's fields limited to what exists and what may
     be changed. Never empties it: if every tool would go, it is unchanged."""
+    if not budget.on("narrow"):
+        return offer
     limits = enums(lib)
     out = []
     for t in offer:
