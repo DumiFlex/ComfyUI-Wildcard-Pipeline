@@ -1564,6 +1564,26 @@ def show_unread(graph: dict[str, Any]) -> list[str]:
     return lines
 
 
+#: A value that names a way of writing the prompt or a model family:
+#: what a "Phrasing" slot [tags, sentences] rolls.
+_REGISTER_VALUE = re.compile(r"^(?:(?:danbooru|booru|natural|plain|short|long|descriptive|"
+                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)\s*)*"
+                             r"(?:tags?|sentences?|natural language|prose|phrases?|captions?|"
+                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)"
+                             r"(?:\s*(?:style|format|syntax|prompts?))?$", re.I)
+
+
+def _register_values(slot: dict[str, Any]) -> bool:
+    """A slot whose every axis value is a way of writing ("tags",
+    "sentences") or a model family, named for it: it printed "sentences"
+    in the prompts of a Pony + Flux pack (Qwen 4 smoke #11, 2026-12-15).
+    The checkpoint and the Written as setting decide that."""
+    values = [v for a in slot.get("axes") or [] for v in a.get("values") or []]
+    return (len(values) >= 2 and bool(_WRITING.search(
+        f"{slot['name']} {slot.get('what') or ''}".replace("_", " ")))
+        and all(_REGISTER_VALUE.match(str(v).replace("_", " ").strip()) for v in values))
+
+
 def drop_writing_slots(graph: dict[str, Any], locked: list[str]) -> list[str]:
     """An internal slot that picks how the prompt is written, that no
     relation reads and nothing prints, goes: the checkpoint and the
@@ -1580,13 +1600,16 @@ def drop_writing_slots(graph: dict[str, Any], locked: list[str]) -> list[str]:
         *(r.get("text") or "" for r in graph["relations"]),
         *(s["what"] for s in graph["slots"])]))}
     gone = [s for s in graph["slots"]
-            if s["show"] == "internal" and s["name"] not in read and s["var"] not in said
-            and s["var"] not in locked and s["var"] not in t["order"]
-            and _WRITING.search(f"{s['name']} {s['what']}".replace("_", " "))]
+            if s["name"] not in read and s["var"] not in locked
+            and ((s["show"] == "internal" and s["var"] not in said
+                  and s["var"] not in t["order"]
+                  and _WRITING.search(f"{s['name']} {s['what']}".replace("_", " ")))
+                 or _register_values(s))]
     if not gone or len(gone) == len(graph["slots"]):
         return []
     names = {s["name"] for s in gone}
     graph["slots"] = [s for s in graph["slots"] if s["name"] not in names]
+    t["order"] = [v for v in t["order"] if v not in {s["var"] for s in gone}]
     graph["warnings"] = [w for w in graph["warnings"]
                          if not any(w.startswith(f"{n} is internal but no relation reads it")
                                     for n in names)]
@@ -3139,7 +3162,9 @@ of the image when this option is picked ("" when nothing); tags gives, for \
 every axis named, the value(s) that fit this option, from that axis's own \
 values only. Spread the options over the axis values so no value is left \
 without options. Never list another slot's words (hair in an outfit, a \
-pose in a setting). Vary the options; no two should mean the same thing.\
+pose in a setting). The tags say which values an option goes with: never \
+write them into the text ("business suit → heels, boots" printed the arrow \
+and the shoes). Vary the options; no two should mean the same thing.\
 """
 
 
