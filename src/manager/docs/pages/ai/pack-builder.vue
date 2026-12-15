@@ -107,14 +107,19 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         for a second opinion on the design.
       </p>
       <p>
-        After the build, each problem on an item has <b>Fix with AI</b> (rebuild it with the problem
-        as a note), <b>Explain</b> and <b>Dismiss</b>. The test run also shows each variable's most
-        common values, options that never came up, and a few sample prompts. A story pack plays
-        every frame of its Loop. An item the code wrote from the plan (a constraint, derivation or
-        template on a graph plan) has <b>Change the plan</b> instead of Fix with AI, since a rebuild
-        would write the same thing. A problem marked <b>still</b> after a fix says why under it.
-        <b>Fix all with AI</b> under the test run rebuilds every item with a problem at once, each
-        with its problems as the note (wildcards first, then the rules on them), and tests again.
+        After the build, every problem says who can fix it. A problem with the item's own options
+        (two items saying the same words, a missing tag) has <b>Fix with AI</b>, which rebuilds the
+        item with the problem as a note. A problem that comes from the plan (a rule that leaves an
+        item with nothing, a pick the prompt never reads, an item the code wrote from the plan) has
+        <b>Fix in the plan</b>: it goes back to the plan with the problem as the change and updates
+        it, and you build again from there. A rebuild of the item couldn't fix those. A problem the
+        builder itself made is marked <b>Builder's own</b> and has no fix button; it is in the AI
+        debug log. Every problem also has <b>Explain</b> and <b>Dismiss</b>. The test run shows each
+        variable's most common values, options that never came up, and a few sample prompts. A
+        story pack plays every frame of its Loop. A problem marked <b>still</b> after a fix says why
+        under it. <b>Fix all with AI</b> under the test run rebuilds every item with a problem of its
+        own at once (wildcards first, then the rules on them) and tests again; <b>Fix in the plan</b>
+        beside it sends every plan problem to the plan at once.
       </p>
       <p>
         The quick checks under the plan only look at names: an empty list means every rule names

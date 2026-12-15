@@ -214,7 +214,58 @@ def item_request(
     return req
 
 
+#: Options of a related slot shown to a worker, and how many slots.
+_CONTEXT_OPTIONS = 12
+_CONTEXT_SLOTS = 6
+
+
+def worker_context(plan: dict[str, Any], key: str, built: dict[str, Any]) -> str:
+    """What every item call reads before its own ask: the user's request,
+    the checklist the pack must meet (``plan["spec"]``) and, for a slot,
+    the options already written for the slots its rules tie it to. A
+    worker that sees only the slot's one-line ``what`` wrote "denim
+    jacket" into a fantasy pack (research F4, 24/11/2026)."""
+    lines: list[str] = []
+    asked = str(plan.get("request") or "").strip()
+    if asked:
+        lines.append(f'The user asked for this pack: "{asked}"')
+    spec = [s for s in plan.get("spec") or [] if isinstance(s, dict) and s.get("text")]
+    if spec:
+        lines.append("The pack must meet: " + "; ".join(str(s["text"]) for s in spec[:12]) + ".")
+    slot = pack_graph.slot_for(plan, key)
+    graph = plan.get("graph")
+    if slot is not None and isinstance(graph, dict):
+        tied: list[str] = []
+        for r in graph.get("relations") or []:
+            ends = [(r.get("from") or {}).get("slot"), (r.get("to") or {}).get("slot")]
+            if slot["name"] in ends:
+                tied += [e for e in ends if e and e != slot["name"] and e not in tied]
+        for name in tied[:_CONTEXT_SLOTS]:
+            other = next((s for s in graph["slots"] if s["name"] == name), None)
+            okey = next((i["key"] for i in plan["items"] if other and i.get("var") == other["var"]
+                         and i["kind"] in ("wildcard", "library")), None)
+            payload = ((built or {}).get(okey) or {}).get("payload") if okey else None
+            opts = [str(o.get("value"))[:40] for o in (payload or {}).get("options") or []
+                    if isinstance(o, dict) and o.get("value") and not o.get("is_null")]
+            if opts:
+                lines.append(f"{name} already has: " + "; ".join(opts[:_CONTEXT_OPTIONS]) + ".")
+    return "\n".join(lines)
+
+
 def _item_request(
+    plan: dict[str, Any], key: str, built: dict[str, Any], note: str = "",
+    library: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    req = _item_request_bare(plan, key, built, note, library)
+    ctx = worker_context(plan, key, built)
+    if ctx and not pack_graph.is_wired(plan, key):
+        # After the ask, so the ask leads: what the pack is for, to keep
+        # every option inside the user's world.
+        req["user"] += "\n\nContext:\n" + ctx
+    return req
+
+
+def _item_request_bare(
     plan: dict[str, Any], key: str, built: dict[str, Any], note: str = "",
     library: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:

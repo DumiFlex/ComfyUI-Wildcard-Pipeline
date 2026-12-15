@@ -885,7 +885,8 @@ function stopExtending(): void {
               <li v-for="(w, j) in problems(i.key)" :key="j">
                 <i class="pi pi-exclamation-triangle" aria-hidden="true" /> <span>{{ w }}</span>
                 <template v-if="!pb.working.value">
-                  <Button v-if="pb.states.value[i.key].result?.wired" variant="ghost" size="sm" class="wp-pack__mini" hint="The code writes this item from the plan, so a rebuild gives the same: change the plan" data-test="pack-problem-plan" @click="pb.backToPlan">Change the plan</Button>
+                  <Button v-if="pb.ownerOf(i.key, w) === 'plan'" variant="ghost" size="sm" class="wp-pack__mini" hint="A rule, read or slot of the plan causes this, so a rebuild of this item can't fix it: the plan is changed to fix it" data-test="pack-problem-plan" @click="pb.fixInPlan([`${i.name}: ${w}`])">Fix in the plan</Button>
+                  <span v-else-if="pb.ownerOf(i.key, w) === 'code'" class="wp-pack__dim" data-test="pack-problem-code" v-tooltip="'The builder made this and no model answer changes it. It is in the AI debug log.'">Builder's own</span>
                   <Button v-else-if="i.kind !== 'library'" variant="ghost" size="sm" class="wp-pack__mini" hint="Build this item again with the warning as the note" data-test="pack-problem-fix" @click="pb.rebuild(i.key, w)">Fix with AI</Button>
                   <Button variant="ghost" size="sm" class="wp-pack__mini" :disabled="chat.loading.value" hint="Ask the assistant what this means" data-test="pack-problem-explain" @click="explain(w, i)">Explain</Button>
                   <Button variant="ghost" size="sm" class="wp-pack__mini" data-test="pack-problem-dismiss" @click="pb.dismissNote(i.key, w)">Dismiss</Button>
@@ -933,13 +934,19 @@ function stopExtending(): void {
             </template>
             <li v-for="(n, j) in pb.check.value.notes" :key="`n${j}`">
               <span>{{ n }}</span>
+              <Button v-if="pb.ownerOf(null, n) === 'plan' && !pb.working.value" variant="ghost" size="sm" class="wp-pack__mini" data-test="pack-note-plan" @click="pb.fixInPlan([n])">Fix in the plan</Button>
               <Button variant="ghost" size="sm" class="wp-pack__mini" :disabled="chat.loading.value" data-test="pack-note-explain" @click="explain(n)">Explain</Button>
             </li>
           </ul>
           <div v-if="pb.fixAllCount.value && !pb.working.value && pb.phase.value === 'build'" class="wp-pack__row" data-test="pack-problems-actions">
-            <span class="wp-pack__dim">Rebuilds {{ pb.fixAllCount.value === 1 ? 'the item' : `the ${pb.fixAllCount.value} items` }} with a problem, each with its problems as the note, then tests again.</span>
+            <span class="wp-pack__dim">Rebuilds {{ pb.fixAllCount.value === 1 ? 'the item' : `the ${pb.fixAllCount.value} items` }} with a problem of its own options, each with its problems as the note, then tests again.</span>
             <span class="wp-pack__spacer" />
             <Button size="sm" icon="pi-wrench" data-test="pack-problems-fix-all" @click="pb.fixAll">Fix all with AI</Button>
+          </div>
+          <div v-if="pb.planFixes.value.length && !pb.working.value && pb.phase.value === 'build'" class="wp-pack__row" data-test="pack-plan-fixes">
+            <span class="wp-pack__dim">{{ pb.planFixes.value.length === 1 ? 'One problem comes' : `${pb.planFixes.value.length} problems come` }} from the plan's rules, reads or slots. A rebuild can't fix {{ pb.planFixes.value.length === 1 ? 'it' : 'them' }}: the plan is changed, then you build again.</span>
+            <span class="wp-pack__spacer" />
+            <Button size="sm" icon="pi-sitemap" data-test="pack-plan-fix-all" @click="pb.fixInPlan()">Fix in the plan</Button>
           </div>
           <p v-if="rulesChecked.length" class="wp-pack__dim" data-test="pack-rules">
             Rules checked on the runs: {{ rulesChecked.filter((r) => r.holds).length }} of {{ rulesChecked.length }} held<template v-if="rulesChecked.some((r) => !r.holds)">; the broken ones are listed above</template>.
