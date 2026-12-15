@@ -23,7 +23,7 @@ import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
 import LibraryNoteGroup from "../LibraryNoteGroup.vue";
 import { api } from "../../../api/client";
-import type { AiConfigPatch, AiEmbedApi, AiThinkingHandLevel, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
+import type { AiConfigPatch, AiEmbedApi, AiThinkingHandLevel, AiThinkingTemplate, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
 import { useAiConfig } from "../../../composables/useAiConfig";
 import { SUGGESTIONS_SOURCE_NOTE, suggestionsFor } from "../ai-models";
 import { CHAT_DETAILS, useUiStore, type ChatDetail } from "../../../stores/uiStore";
@@ -382,8 +382,8 @@ const toolFormatOptions: SelectOption[] = [
   { value: "json", label: "JSON steps" },
 ];
 const { info: thinkingInfo, refresh: refreshThinking } = useAiThinking();
-async function saveThinkingLevels(levels: AiThinkingHandLevel[]): Promise<void> {
-  if (await patch({ thinking_levels: levels })) await refreshThinking();
+async function saveThinkingLevels(levels: AiThinkingHandLevel[], template: AiThinkingTemplate): Promise<void> {
+  if (await patch({ thinking_levels: levels, thinking_template: template })) await refreshThinking();
 }
 const thinkingOptions = computed<SelectOption[]>(() =>
   thinkingChoices(thinkingInfo.value, config.value?.thinking ?? "auto").map(({ value, label }) => ({
@@ -1012,6 +1012,7 @@ const off = computed(() => !config.value?.enabled);
                 v-if="thinkingInfo?.hand"
                 class="wp-ai-set__think-levels"
                 :levels="config.thinking_levels ?? []"
+                :template="config.thinking_template ?? ''"
                 :info="thinkingInfo"
                 @save="saveThinkingLevels"
               />

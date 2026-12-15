@@ -989,6 +989,9 @@ export interface AiConfig {
   /** Thinking levels set by hand for this model, each with the request
    *  fields it adds (Settings › Thinking levels). Empty: the detected ones. */
   thinking_levels?: AiThinkingHandLevel[] | undefined;
+  /** The Fill from preset those levels came from ("" = none): a level
+   *  changed or added later is written the same way. */
+  thinking_template?: AiThinkingTemplate | undefined;
   /** Meaning search: the embedding model ("" = off). */
   embed_model: string;
   /** Where the embedding model runs ("" = the server address). */
@@ -1067,6 +1070,10 @@ export type AiThinking = "auto" | "off" | "on" | "minimal" | "low" | "medium" | 
 export type AiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 /** One thinking level set by hand: what it adds to each request. */
+/** Settings › Thinking levels' Fill from presets (`config.THINKING_TEMPLATES`). */
+export type AiThinkingTemplate =
+  "" | "detected" | "effort" | "template-effort" | "template-switch" | "openrouter";
+
 export interface AiThinkingHandLevel {
   level: "off" | "on" | AiThinkingLevel;
   send: Record<string, unknown>;
@@ -1109,6 +1116,7 @@ export interface AiConfigPatch {
   tool_format?: AiToolFormat;
   thinking?: AiThinking;
   thinking_levels?: AiThinkingHandLevel[];
+  thinking_template?: AiThinkingTemplate;
   embed_model?: string;
   embed_base_url?: string;
   embed_api?: AiEmbedApi;

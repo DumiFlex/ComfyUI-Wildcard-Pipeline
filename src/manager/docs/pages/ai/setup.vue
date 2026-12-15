@@ -129,7 +129,9 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
           <code>{"chat_template_kwargs": {"enable_thinking": false}}</code>. Only Off may send
           nothing, and fields that belong to the request itself (model, messages, tools,
           max_tokens …) are refused. <b>Fill from</b> starts from what the model takes now or from
-          a preset (effort field, template effort, template switch, OpenRouter). The levels are
+          a preset (effort field, template effort, template switch, OpenRouter), and the rows
+          remember it: a level you change (High to Extra high) or add is written by the same preset,
+          while a row you edited by hand keeps what you wrote. The levels are
           saved for that model and replace the detected ones; <b>Use the detected levels</b> goes
           back. Only for servers that take plain request fields (LM Studio, llama.cpp, OpenRouter,
           other OpenAI-compatible ones), not Claude, Ollama or OpenAI itself.
