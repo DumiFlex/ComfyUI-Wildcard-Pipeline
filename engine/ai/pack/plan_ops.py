@@ -109,6 +109,22 @@ def ops_prompt(plan: dict[str, Any], findings: list[str], errors: list[str] | No
     return "\n".join(parts)
 
 
+MAX_APPLIED = 12
+
+
+def applied_note(plan: dict[str, Any] | None) -> str:
+    """What the code changed in the planner's last answer before it was
+    shown (``plan["applied"]``, research F3): said to the planner with the
+    next request, so it builds on the plan as it is and can undo a change
+    it disagrees with, instead of the code rewriting it silently."""
+    lines = [str(x) for x in (plan or {}).get("applied") or [] if str(x).strip()]
+    if not lines:
+        return ""
+    return ("The code changed your last plan before showing it (the plan above is the "
+            "result). Keep these changes, or undo one that is wrong and say why:\n"
+            + "\n".join(f"- {x}" for x in lines[:MAX_APPLIED]))
+
+
 def _named(rows: list[dict[str, Any]], name: Any) -> int:
     low = str(name or "").strip().lower()
     for i, r in enumerate(rows):

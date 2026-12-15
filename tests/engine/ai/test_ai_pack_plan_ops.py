@@ -134,3 +134,33 @@ def test_test_run_findings_start_the_loop_and_refused_ops_go_back():
     # stops there, as a round that changes nothing ends it.
     assert len(asked) == 1
     assert len(plan["graph"]["relations"]) == 5
+
+
+def test_a_slot_repair_shows_the_last_options_to_keep():
+    plan = _plan()
+    key = next(i["key"] for i in plan["items"] if i["kind"] == "wildcard" and i["var"] == "weapon")
+    built = {key: {"id": "x", "payload": {"options": [
+        {"value": "longsword", "sub_categories": ["blade"]},
+        {"value": "musket", "sub_categories": ["gun"]},
+        {"value": "", "is_null": True}]}}}
+    req = ai_pack.item_request(plan, key, built, "musket says gun twice")
+    assert "Your last options:\n- longsword [blade]\n- musket [gun]" in req["user"]
+    assert "word for word" in req["user"]
+    # A first build has nothing to keep.
+    assert "Your last options" not in ai_pack.item_request(plan, key, {}, "")["user"]
+    assert ai_pack.keep_line({"options": []}) == "" and ai_pack.keep_line(None) == ""
+
+
+def test_applied_note_tells_the_planner_what_the_code_changed():
+    assert po.applied_note({"applied": []}) == "" and po.applied_note(None) == ""
+    note = po.applied_note({"applied": ["Matched to your request: Hat shows 30%"]})
+    assert note.startswith("The code changed your last plan")
+    assert "- Matched to your request: Hat shows 30%" in note
+
+
+def test_model_review_findings_are_advice_only():
+    plan = _plan()
+    got = ai_pack.compile_review({"findings": [
+        {"item": "Weapon", "type": "dead_end", "severity": "fix", "text": "Elves get nothing"}]},
+        plan)
+    assert all(f["level"] == "tip" for f in got)

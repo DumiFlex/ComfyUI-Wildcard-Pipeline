@@ -111,13 +111,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         exist, two constraints that loop, a story without beats, a LoRA input nothing reads. Each
         finding has <b>Apply</b> (when there's a ready fix) and <b>Dismiss</b>. Tick findings and
         press <b>Fix with AI</b>, or <b>Fix all with AI</b>. <b>Review with AI</b> asks the model
-        for a second opinion on the design.
+        for a second opinion on the design; what it finds are suggestions, never problems that
+        hold the plan back.
       </p>
       <p>
         Before you see a plan, the code checks it the same way, plus your checklist and any rule
         that names a part the plan doesn't have. What fails goes back to the planner as edits to
         make, up to two rounds, and the plan you get says "Fixed what the plan check found" under
-        How this plan was made. A round that changes nothing ends it.
+        How this plan was made. A round that changes nothing ends it. When the code itself changes a
+        plan (a rule it adds, a slot it folds or drops), the planner is told on the next round, so it
+        doesn't undo it. A rebuilt item keeps every option the problem doesn't touch, word for word.
       </p>
       <p>
         After the build, every problem says who can fix it. A problem with the item's own options

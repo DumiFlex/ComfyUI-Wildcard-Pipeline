@@ -254,6 +254,8 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                    "from them unless asked otherwise.")
     if turns and previous is not None and ai_pack.locks_note(previous):
         follow += "\n\n" + ai_pack.locks_note(previous)
+    if turns and previous is not None and pack_ops.applied_note(previous):
+        follow += "\n\n" + pack_ops.applied_note(previous)
     answer: Any = None
     plan: Any = None  # set by the loop, which returns when it can't
     drafts_seen: list[dict[str, Any]] = []

@@ -3142,6 +3142,30 @@ pose in a setting). Vary the options; no two should mean the same thing.\
 """
 
 
+#: Options of the last version a repair shows (the rest are summed up).
+KEEP_SHOWN = 40
+
+
+def keep_line(payload: Any) -> str:
+    """A repair's clean prefix (research F6): the last version's options,
+    to keep word for word unless the problems are about them, so a fix
+    replaces the bad options instead of writing every option again."""
+    opts = [o for o in (payload or {}).get("options") or []
+            if isinstance(o, dict) and o.get("value") and not o.get("is_null")] \
+        if isinstance(payload, dict) else []
+    if not opts:
+        return ""
+    lines = []
+    for o in opts[:KEEP_SHOWN]:
+        tags = o.get("sub_categories") or []
+        lines.append(f"- {str(o['value'])[:160]}" + (f" [{', '.join(map(str, tags))}]"
+                                                    if tags else ""))
+    more = f"\n(and {len(opts) - KEEP_SHOWN} more)" if len(opts) > KEEP_SHOWN else ""
+    return ("\n\nYour last options:\n" + "\n".join(lines) + more
+            + "\nKeep every option the problems above don't touch, word for word with its "
+            "tags, and change or replace only the ones that cause them.")
+
+
 def slot_request(plan: dict[str, Any], key: str, note: str = "",
                  built: dict[str, Any] | None = None) -> dict[str, Any]:
     """``{system, user, schema, schema_name, temperature}`` of one slot's
@@ -3167,6 +3191,8 @@ def slot_request(plan: dict[str, Any], key: str, note: str = "",
         name = "pack_slot_fill"
     else:
         user = slot_prompt(graph, slot, note=note)
+        if isinstance(old, dict) and (note or "").strip():
+            user += keep_line(old.get("payload"))
         if _SCOPE_NOTE.search(note or "") and built:
             for other, words in clash_words(plan, built, key).items():
                 user += "\n" + (f"{other} already says: {', '.join(words)}. Keep every one of "

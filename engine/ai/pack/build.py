@@ -280,6 +280,8 @@ def _item_request_bare(
         return req
     fix = f"\n\nThe last version had these problems; fix them: {note.strip()}" \
         if note.strip() else ""
+    if fix and kind == "wildcard" and isinstance(built.get(key), dict):
+        fix += pack_graph.keep_line(built[key].get("payload"))
     if kind == "wildcard":
         own = built.get(key, {}).get("id")
         idx = ref_index(plan, built, library)

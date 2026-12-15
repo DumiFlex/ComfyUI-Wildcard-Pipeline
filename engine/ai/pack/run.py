@@ -16,6 +16,7 @@ from engine.ai.pack.graph import (
     GRAPH_SYSTEM,
     compile_graph_plan,
     fills,
+    graph_answer,
     is_wired,
     refs_prompt,
     refs_schema,
@@ -24,7 +25,7 @@ from engine.ai.pack.graph import (
 )
 from engine.ai.pack.owners import split as split_owners
 from engine.ai.pack.plan import build_order, compile_plan
-from engine.ai.pack.plan_ops import check_plan, plan_loop
+from engine.ai.pack.plan_ops import applied_note, check_plan, plan_loop
 from engine.ai.pack.prompts import plan_prompt, refine_text
 from engine.ai.pack.review import review_note, review_plan
 from engine.ai.pack.settings import PLAN_SYSTEM, parse_settings
@@ -163,18 +164,22 @@ async def run_pack(
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
             log.append(f"plan: {line}")
-    history = [(first, answer)]
+    # The planner sees the plan as the code made it, and what the code
+    # changed (research F3), as the route does.
+    history = [(first, graph_answer(plan) if graph else answer)]
     decisions: list[dict[str, str]] = []
     if plan["questions"]:
         decisions = [{"question": q["question"], "answer": DECIDE_ANSWER}
                      for q in plan["questions"]]
         log.append(f"plan: left {len(decisions)} question(s) to the model")
         follow = refine_text("I answered your questions.", decisions, cfg, graph=graph)
+        if graph and applied_note(plan):
+            follow += "\n\n" + applied_note(plan)
         answer = await complete(system=system, user=follow, history=history,
                                 schema=schema, schema_name=schema_name,
                                 temperature=0.4)
-        history = [*history, (follow, answer)]
         plan = await compiled(answer, previous=plan, decisions=decisions)
+        history = [*history, (follow, graph_answer(plan) if graph else answer)]
     async def compile_raw(raw: Any, previous: dict[str, Any]) -> dict[str, Any]:
         return await compiled(raw, previous=previous, decisions=decisions)
 
