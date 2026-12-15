@@ -2395,7 +2395,15 @@ export interface AiPackCheck {
    *  pieces another wildcard picks): their new payload and preview, and the
    *  lines to add to their warnings. The report was run on these. */
   tidied?: Record<string, { payload: Record<string, unknown>; preview: string[]; warnings: string[] }>;
+  /** Who can fix each problem, in the order of `problems[key]`: the plan
+   *  (a rule, read or slot), the item's own options, or the code. */
+  owners?: Record<string, AiPackOwner[]>;
+  /** Who can fix each note, in the order of `notes`. */
+  note_owners?: AiPackOwner[];
 }
+
+/** Who can fix a test-run finding (`engine/ai/pack/owners.py`). */
+export type AiPackOwner = "plan" | "slot" | "code";
 
 export interface AiPackInstallResult {
   undo_entry_id: string;
