@@ -36,6 +36,7 @@ from engine.ai.pack.text_fixes import (
     _ARTICLE_PICK,
     _PLACEHOLDER,
     _append_onto_nothing,
+    _arrow_lists,
     _bare_join,
     _combine_notes,
     _dangling,
@@ -243,6 +244,7 @@ def compile_item(
                                      or t in {x for v in (payload.get("tag_groups") or {})
                                               .values() for x in v}]
         warnings += _wrap_pipes(payload.get("options") or [])
+        warnings += _arrow_lists(payload.get("options") or [])
         warnings += _strip_sibling_picks(plan, built, item, payload)
         warnings += _split_glued(payload["options"])
         lists = _list_options(payload["options"])
