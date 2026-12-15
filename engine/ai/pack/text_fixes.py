@@ -313,6 +313,31 @@ def _split_glued(options: list[dict[str, Any]]) -> list[str]:
     return said
 
 
+_ARROW = re.compile(r"\s*(?:→|⇒|->|=>|⟶)\s*")
+
+
+def _arrow_lists(options: list[dict[str, Any]]) -> list[str]:
+    """An option that lists what it goes with after an arrow ("business
+    suit → heels, boots") prints the arrow and those picks, which another
+    slot makes: "business suit → heels, heels" with boots on (Qwen 4 smoke
+    #15, 2026-12-15). The option keeps the text before the arrow; its tags
+    already say what it goes with. An option with nothing before the arrow
+    stays. Edits in place."""
+    cut = []
+    for o in options:
+        v = o.get("value") if isinstance(o, dict) else None
+        if not isinstance(v, str) or "@{" in v or "$" in v:
+            continue
+        head = _ARROW.split(v, maxsplit=1)
+        if len(head) == 2 and head[0].strip(" ,;:"):
+            o["value"] = head[0].strip(" ,;:")
+            cut.append(v)
+    if not cut:
+        return []
+    return [f"Cut \"{cut[0][:50]}\"{' and others' if len(cut) > 1 else ''} at the arrow: "
+            "the words after it printed as text, and the tags already say what it goes with"]
+
+
 _SNAKE = re.compile(r"(\$[A-Za-z_]\w*|@\{[^}]*\}|<[^>]*>)|(?<=[A-Za-z])_(?=[A-Za-z])")
 
 

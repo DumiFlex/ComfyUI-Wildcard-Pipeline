@@ -50,6 +50,14 @@ def spec_prompt(request: str) -> str:
     return f"The request:\n{request.strip()}\n\nWrite its checklist."
 
 
+#: A line about how the prompt is written (tags vs sentences) for a model
+#: family or checkpoint.
+_REGISTER = re.compile(
+    r"^(?=.*\b(?:danbooru|booru|tags?|sentences?|natural language|prose|phrasing|captions?)\b)"
+    r"(?=.*\b(?:pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*|checkpoints?|models?|"
+    r"phrasing|written|writing|format)\b)", re.I)
+
+
 def parse_spec(raw: Any) -> list[dict[str, str]]:
     """Checked lines ``{id, kind, text}``; ids ``s1``… are kept when sent
     back, so an edited line stays the same line."""
@@ -67,6 +75,11 @@ def parse_spec(raw: Any) -> list[dict[str, str]]:
             continue
         seen.add(text.lower())
         kind = row.get("kind") if row.get("kind") in SPEC_KINDS else "other"
+        if kind in ("subject", "part") and _REGISTER.search(text):
+            # "Tags (for Pony checkpoints)" is how the prompt is written, not
+            # a part a slot picks: as a part it asked for a "Phrasing" slot
+            # that printed "sentences" (Qwen 4 smoke #11, 2026-12-15).
+            kind = "style"
         sid = row.get("id")
         sid = sid if isinstance(sid, str) and re.fullmatch(r"s\d{1,3}", sid) else ""
         out.append({"id": sid, "kind": str(kind), "text": text})
