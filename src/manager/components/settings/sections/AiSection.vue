@@ -105,7 +105,7 @@ const perModelNote = computed(() => {
  * and the Danbooru lookup (its recommendation depends on the image model). */
 const RECOMMENDED = {
   model_size: "auto", thinking: "auto", unload_after_s: 60, context_auto: true,
-  tool_format: "auto", choose_first: false, lean_prompt: false, vendor_sampling: true,
+  tool_format: "auto", choose_first: false, lean_prompt: false,
   allow_delete: false,
   auto_apply: false, request_language: "auto",
   web_always_allow: false,
@@ -126,7 +126,7 @@ const RESET_LABELS: Record<string, string> = {
   model_size: "Model size", context_auto: "Most context to use", thinking: "Thinking",
   unload_after_s: "Unload the model after", tool_format: "Tool format",
   choose_first: "Choose the tool first", lean_prompt: "Short tool list",
-  vendor_sampling: "Model's own sampling", allow_delete: "Let the assistant delete items",
+  allow_delete: "Let the assistant delete items",
   auto_apply: "Apply small changes automatically", web_always_allow: "Don't ask before web calls",
   request_language: "Language you write in",
   explainChip: "Show Explain on selected text", chatThinking: "Show thinking",
@@ -337,6 +337,7 @@ async function commitContext(): Promise<void> {
  * server. Empty means the server's own setting for the model. Claude and
  * OpenAI's own API get none (their newest models refuse them). */
 const SAMPLERS: ReadonlyArray<{ id: AiSamplerId; label: string; min: number; max: number; step: number }> = [
+  { id: "temperature", label: "Temperature", min: 0, max: 2, step: 0.05 },
   { id: "top_k", label: "Top K", min: 0, max: 1000, step: 1 },
   { id: "top_p", label: "Top P", min: 0, max: 1, step: 0.05 },
   { id: "min_p", label: "Min P", min: 0, max: 1, step: 0.01 },
@@ -344,7 +345,8 @@ const SAMPLERS: ReadonlyArray<{ id: AiSamplerId; label: string; min: number; max
   { id: "presence_penalty", label: "Presence penalty", min: -2, max: 2, step: 0.1 },
 ];
 const samplingDraft = ref<Record<AiSamplerId, number | null>>({
-  top_k: null, top_p: null, min_p: null, repeat_penalty: null, presence_penalty: null,
+  temperature: null, top_k: null, top_p: null, min_p: null, repeat_penalty: null,
+  presence_penalty: null,
 });
 watch(() => config.value?.sampling, (v) => {
   for (const { id } of SAMPLERS) samplingDraft.value[id] = v?.[id] ?? null;
@@ -1489,7 +1491,7 @@ const off = computed(() => !config.value?.enabled);
           </p>
         </SettingGroup>
 
-        <SettingGroup title="Advanced" note="Tool format, Sampling, Model's own sampling, Choose the tool first and Short tool list are kept for each model too, like the settings under How the model runs.">
+        <SettingGroup title="Advanced" note="Tool format, Sampling, Choose the tool first and Short tool list are kept for each model too, like the settings under How the model runs.">
           <SettingRow
             form
             label="Tool format"
@@ -1509,7 +1511,7 @@ const off = computed(() => !config.value?.enabled);
             form
             label="Sampling"
             recommended="Empty, unless the model's card lists its own"
-            hint="Optional samplers sent with every request for this model. Empty uses the server's own setting (LM Studio's, Ollama's). The assistant still picks the temperature itself, low for tool steps. For Qwen 3.5 and later, top K 20, top P 0.8, min P 0 and repeat penalty 1.0 follow the model card; a presence penalty can make a model copy ids and names less exactly."
+            hint="Optional temperature and samplers sent with every request for this model: chat, Pack builder and Draft with AI. Empty uses the server's own setting (llama.cpp's, LM Studio's, Ollama's), which usually follows the model card for thinking and non-thinking; the assistant never sends any of its own. A presence penalty can make a model copy ids and names less exactly."
             setting-key="ai-sampling"
           >
             <div class="wp-ai-set__sampling">
@@ -1542,20 +1544,6 @@ const off = computed(() => !config.value?.enabled);
               @click="clearSampling"
             >Use the server's settings</Button>
             </div>
-          </SettingRow>
-          <SettingRow
-            label="Model's own sampling"
-            recommended="On"
-            hint="A local Qwen 3 or later, DeepSeek R1, Gemma 3 or Nemotron model gets the temperature and samplers its makers recommend for the Pack builder and Draft with AI (Qwen thinking: 0.6, top P 0.95, top K 20, min P 0), instead of the assistant's low temperatures, which these model cards warn make them repeat. Samplers you set above still win. The chat keeps its own. On by default."
-            setting-key="ai-vendor-sampling"
-          >
-            <WpSwitch
-              size="md"
-              :model-value="config.vendor_sampling !== false"
-              aria-label="Model's own sampling"
-              data-test="ai-vendor-sampling"
-              @update:model-value="(v: boolean) => patch({ vendor_sampling: v })"
-            />
           </SettingRow>
           <SettingRow
             label="Choose the tool first"

@@ -57,7 +57,7 @@ from typing import Any
 
 import aiohttp
 
-from engine.ai import budget, vendor_sampling
+from engine.ai import budget
 from wp_api import _ai_debug, _ai_progress
 
 _MAX_BODY = 4 * 1024 * 1024
@@ -663,46 +663,6 @@ def sampling_fields(cfg: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-#: The file llama.cpp loaded per (address, model), "" when it doesn't say.
-_MODEL_FILES: dict[tuple[str, str], str] = {}
-
-
-async def _model_file(cfg: dict[str, Any]) -> str:
-    """The model file a local llama.cpp server loaded (`/props`
-    `model_path`): a launcher may serve it under any name."""
-    if cfg.get("provider") != "llamacpp":
-        return ""
-    key = _model_key(cfg)
-    if key not in _MODEL_FILES:
-        from wp_api import _ai_thinking  # imports this module
-        path = ""
-        try:
-            data = await _send(_ai_thinking._root(cfg), "GET", props_path(cfg),
-                               body=None, timeout=_LIST_TIMEOUT)
-            if isinstance(data, dict):
-                path = str(data.get("model_path") or "")
-        except AIError:
-            pass
-        _MODEL_FILES[key] = path
-    return _MODEL_FILES[key]
-
-
-async def vendor_fields(cfg: dict[str, Any], *, thinking: bool) -> dict[str, Any]:
-    """The sampling the model's makers recommend for this mode
-    (`engine/ai/vendor_sampling.py`), for a local model of a listed family
-    while `vendor_sampling` is on: the temperature plus samplers the user
-    didn't set. Names as `sampling_fields` sends them."""
-    if cfg.get("vendor_sampling") is False or not (cfg.get("local") or cfg.get("api") == "ollama"):
-        return {}
-    fam = vendor_sampling.family(str(cfg.get("model") or ""))
-    if fam is None:
-        fam = vendor_sampling.family(await _model_file(cfg))
-    mine = cfg.get("sampling")
-    mine = mine if isinstance(mine, dict) else {}
-    return {k: v for k, v in vendor_sampling.defaults(fam, thinking=thinking).items()
-            if k not in mine}
-
-
 def _official_openai(cfg: dict[str, Any]) -> bool:
     """OpenAI's own API, which gets the Responses API (as `_ai_chat.uses_responses`)."""
     if cfg.get("api") != "openai" or cfg.get("local"):
@@ -940,6 +900,10 @@ async def complete_json(
     checked images (`_ai_images.clean`: ``{media_type, data}``) sent with
     the request; the caller decides whether the model can see them.
 
+    `temperature` is the caller's old per-call hint and is no longer sent:
+    the server's own sampling applies, or the user's Sampling settings
+    (`sampling_fields`, which may hold a temperature).
+
     An answer the server cut off at its limit is an error, unless `partial`
     says the caller can use what came before the cut (marked `CUT_OFF`).
 
@@ -994,7 +958,6 @@ async def _complete_json(
             data = await claude_send(cfg, {
                 "model": cfg["model"],
                 "max_tokens": max_tokens,
-                "temperature": temperature,
                 "system": system,
                 "messages": _anthropic_messages(history, user, images),
                 "tools": [{
@@ -1034,9 +997,7 @@ async def _complete_json(
                 "think": think,
                 "options": {
                     **sampling_fields(cfg),
-                    "temperature": temperature,
                     "num_predict": max(max_tokens, thinking_room(cfg)) if think else max_tokens,
-                    **await vendor_fields(cfg, thinking=think),
                     # Ollama's default window is 2-4k tokens and it cuts a
                     # longer prompt without saying so, so size it per request.
                     # A chat's own window when given: a new size reloads the
@@ -1076,9 +1037,6 @@ async def _complete_json(
         }
         body.update(sampling_fields(cfg))
         if cfg.get("local"):
-            # OpenAI's reasoning models refuse any temperature but the
-            # default, so it is only sent to local servers, which all take it.
-            body["temperature"] = temperature
             # LM Studio unloads a JIT-loaded model after `ttl` idle seconds.
             # Other servers ignore unknown fields.
             ttl = int(cfg.get("unload_after_s", 60))
@@ -1101,7 +1059,6 @@ async def _complete_json(
             body.update(off)
             think_keys = tuple(off)
         thinks_off = bool(think_keys) and (sticky_off or quick_off or setting == "off")
-        body.update(await vendor_fields(cfg, thinking=not thinks_off))
         if quick and not thinks_off:
             body["max_tokens"] = max(max_tokens, THINKING_MAX_TOKENS)
         elif think and not thinks_off and cfg.get("local"):

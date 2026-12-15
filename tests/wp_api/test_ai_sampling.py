@@ -23,7 +23,7 @@ def test_fields_per_server():
     assert _ai_client.sampling_fields({"api": "openai", "provider": "lmstudio"}) == {}
 
 
-async def test_a_chat_sends_them_beside_its_own_temperature(wp_client, fake_llm):
+async def test_a_chat_sends_them_and_no_temperature_of_its_own(wp_client, fake_llm):
     ai_config.update({"enabled": True, "provider": "lmstudio",
                       "base_url": str(fake_llm.make_url("/v1")), "model": "qwen3.5-9b",
                       "sampling": QWEN})
@@ -34,7 +34,7 @@ async def test_a_chat_sends_them_beside_its_own_temperature(wp_client, fake_llm)
     assert asks
     for body in asks:
         assert {k: body[k] for k in QWEN} == QWEN
-        assert body["temperature"] in (0.15, 0.4)
+        assert "temperature" not in body
 
 
 async def test_ollama_gets_them_in_options(wp_client, fake_llm):
@@ -45,4 +45,4 @@ async def test_ollama_gets_them_in_options(wp_client, fake_llm):
     n = len(fake_llm.seen)
     await _chat(wp_client, "hi there, what can you do?")
     opts = [x["body"].get("options") for x in fake_llm.seen[n:] if x["path"] == "/api/chat"]
-    assert opts and all(o["top_k"] == 20 and "temperature" in o for o in opts)
+    assert opts and all(o["top_k"] == 20 and "temperature" not in o for o in opts)

@@ -1509,7 +1509,7 @@ async def _step_anthropic(cfg: dict[str, Any], system: str, log: list[dict[str, 
                           temperature: float, max_tokens: int,
                           allowed: set[str], emit: Any = None) -> dict[str, Any]:
     body: dict[str, Any] = {
-        "model": cfg["model"], "max_tokens": max_tokens, "temperature": temperature,
+        "model": cfg["model"], "max_tokens": max_tokens,
         # The instructions and the frozen library snapshot are the same for
         # the whole chat: cache them, and let automatic caching move a
         # second breakpoint along the conversation.
@@ -1575,7 +1575,7 @@ async def _step_ollama(cfg: dict[str, Any], system: str, log: list[dict[str, Any
         # num_ctx changes, and a reload throws its cache away.
         # num_predict: Ollama has no output cap by default (the others get
         # max_tokens), so a looping model would run until the timeout.
-        "options": {**client.sampling_fields(cfg), "temperature": temperature,
+        "options": {**client.sampling_fields(cfg),
                     "num_ctx": num_ctx, "num_predict": 8192},
         "messages": openai_messages(system, log, fmt, api="ollama"),
     }
@@ -1738,8 +1738,8 @@ async def _step_openai(cfg: dict[str, Any], system: str, log: list[dict[str, Any
     if cfg.get("provider") != "openai":
         # Local servers and OpenAI-compatible services (OpenRouter, …): a
         # server's own default can be short, and replies stopped
-        # mid-sentence.
-        body["temperature"] = temperature
+        # mid-sentence. No temperature: the server's own (or the user's
+        # Sampling) applies.
         body["max_tokens"] = max_tokens
         body.update(client.sampling_fields(cfg))
     think_sent = _thinking_fields(cfg)
