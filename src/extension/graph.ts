@@ -2053,6 +2053,29 @@ export function loopFrameVars(
   return { vars, internal };
 }
 
+/** The sweep block of the Context Loop upstream of `node`, as its config
+ *  stores it, when that sweep runs (on, not bypassed); else null. The
+ *  preview sends it so each frame pins its swept options and, with "hold
+ *  other picks", rolls the rest on frame 0's seed, as the run does. */
+export function upstreamLoopSweep(rootGraph: LiteGraphLike, node: LiteNodeLike): Record<string, unknown> | null {
+  const loop = upstreamChain(rootGraph, node).find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n));
+  if (!loop) return null;
+  const cfg = parseCached<{ bypass?: boolean; sweep?: unknown }>(widgetValue(loop, "wp_context_loop_config"), {});
+  const sweep = cfg.sweep;
+  if (cfg.bypass === true || !sweep || typeof sweep !== "object" || Array.isArray(sweep)) return null;
+  return (sweep as { enabled?: unknown }).enabled === true ? (sweep as Record<string, unknown>) : null;
+}
+
+/** Whether a preview of later frames must replay the earlier ones: some
+ *  step keeps a variable across frames, or a step or `texts` reads
+ *  `$name.prev` (engine/frames.py `uses_frames`). */
+export function chainUsesFrames(chain: readonly unknown[], texts: readonly string[] = []): boolean {
+  const PREV = /(?<!\$)\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])/;
+  if (texts.some((t) => PREV.test(t))) return true;
+  const json = JSON.stringify(chain);
+  return json.includes('"keep":true') || PREV.test(json);
+}
+
 /**
  * Like {@link collectUpstreamResolved}, read at one loop frame (0-based):
  * that frame's module switches and instance patches, its `$iteration` and

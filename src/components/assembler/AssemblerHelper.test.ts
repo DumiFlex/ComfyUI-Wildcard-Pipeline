@@ -169,6 +169,24 @@ describe("AssemblerHelper resolvedMap (#12 — boundary-disambiguation fix)", ()
     expect(preview.findAll("span.res").length).toBe(1);
   });
 
+  it("shows $name.prev as written until a replayed preview knows it", () => {
+    const props = {
+      upstreamVars: ["count"],
+      templateVars: ["count"],
+      template: "frame $count after $count.prev {= $count.prev + 10 }",
+      resolvedMap: { count: "3" },
+    };
+    const raw = mount(AssemblerHelper, { props });
+    expect(raw.find('[data-test="asm-preview-prev"]').text()).toBe("$count.prev");
+    const known = mount(AssemblerHelper, { props: { ...props, prevMap: { count: "2" } } });
+    expect(known.find('[data-test="asm-preview-prev"]').exists()).toBe(false);
+    expect(known.find('[data-test="asm-preview"]').text()).toBe("frame 3 after 2 12");
+    // Frame 1 of a replayed preview: no previous frame, so empty (and the
+    // math block on an empty operand prints nothing, as in the engine).
+    const first = mount(AssemblerHelper, { props: { ...props, prevMap: {} } });
+    expect(first.find('[data-test="asm-preview"]').text()).toBe("frame 3 after");
+  });
+
   it("renders unresolved vars as `$name` when not in the map", () => {
     const wrapper = mount(AssemblerHelper, {
       props: {
