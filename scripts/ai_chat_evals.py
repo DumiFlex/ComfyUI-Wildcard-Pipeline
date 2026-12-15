@@ -495,6 +495,9 @@ def main() -> int:
                     help="tool-step temperature for small and medium models")
     ap.add_argument("--lean", action="store_true",
                     help="lean prompt: one line per tool (Settings › AI › Advanced)")
+    ap.add_argument("--off", default="",
+                    help="small-model features to switch off, comma-separated: "
+                         "slim, scoped, split, cards, narrow, next_tools, request_check")
     ap.add_argument("--seed", type=int, default=None,
                     help="fixed sampling seed, so two builds see the same draws")
     args = ap.parse_args()
@@ -538,6 +541,11 @@ def main() -> int:
             ai_budget.PROFILES[size]["write_temp"] = args.write_temp
         if args.act_temp is not None:
             ai_budget.PROFILES[size]["act_temp"] = args.act_temp
+    off = {f.strip() for f in args.off.split(",") if f.strip()}
+    if unknown := off - set(ai_budget.FEATURES):
+        ap.error(f"--off: unknown {', '.join(sorted(unknown))}; "
+                 f"known: {', '.join(ai_budget.FEATURES)}")
+    ai_budget.ABLATE.update(off)
     if args.seed is not None:
         seed_requests(args.seed)
     if not cfg.get("enabled") or not cfg.get("model"):
@@ -551,9 +559,12 @@ def main() -> int:
           f"{ai_budget.PROFILES['small']['act_temp']} write "
           f"{ai_budget.PROFILES['small']['write_temp']}; seed {args.seed}"
           + ("; empty library" if args.empty else "")
-          + ("; lean prompt" if args.lean else ""), flush=True)
+          + ("; lean prompt" if args.lean else "")
+          + (f"; off {','.join(sorted(off))}" if off else ""), flush=True)
+    note = args.note + (f" (switched off: {', '.join(sorted(off))})" if off else "")
+
     def write(rows: list[dict[str, Any]]) -> None:
-        Path(args.out).write_text(report(rows, cfg["model"], args.note), encoding="utf-8")
+        Path(args.out).write_text(report(rows, cfg["model"], note), encoding="utf-8")
         Path(args.out).with_suffix(".json").write_text(
             json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
 
