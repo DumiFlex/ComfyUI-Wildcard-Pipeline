@@ -2915,6 +2915,18 @@ export function collectDownstreamKeptVars(
  * LGraph that contains it. Use for graph-wide scans (e.g. pre-run
  * validation finding every WP_PromptAssembler regardless of nesting depth).
  */
+/** Every node that can run: muted / bypassed nodes and everything inside a
+ *  muted / bypassed subgraph are left out. */
+function* walkLiveNodes(graph: LiteGraphLike, seen = new Set<LiteGraphLike>()): Generator<LiteNodeLike> {
+  if (seen.has(graph)) return;
+  seen.add(graph);
+  for (const n of graph._nodes ?? []) {
+    if (isSkippedMode(n)) continue;
+    yield n;
+    if (n.subgraph) yield* walkLiveNodes(n.subgraph, seen);
+  }
+}
+
 export function* walkAllNodes(
   rootGraph: LiteGraphLike,
 ): Generator<{ graph: LiteGraphLike; node: LiteNodeLike }> {
@@ -3001,6 +3013,21 @@ export function wirelessLoopFrames(
   node: LiteNodeLike,
   targets: readonly string[] = [],
 ): LoopRunFrames | null {
+  const loop = wirelessLoop(rootGraph, node, targets);
+  return loop ? loopRunFrames(loop) : null;
+}
+
+/** The running Context Loop upstream of `node` in its context chain, or null. */
+function chainLoop(rootGraph: LiteGraphLike, node: LiteNodeLike): LiteNodeLike | null {
+  return upstreamChain(rootGraph, node).find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n)) ?? null;
+}
+
+/** The Loop node a wireless node follows (see `wirelessLoopFrames`), or null. */
+function wirelessLoop(
+  rootGraph: LiteGraphLike,
+  node: LiteNodeLike,
+  targets: readonly string[] = [],
+): LiteNodeLike | null {
   if (upstreamChain(rootGraph, node).length > 0) return null;
   // Its context output feeding a chain runs once, outside any Loop.
   const ctxOut = node.outputs?.find((o) => o.name === "context");
@@ -3009,19 +3036,56 @@ export function wirelessLoopFrames(
   const loops: LiteNodeLike[] = [];
   for (const { node: n } of walkAllNodes(rootGraph)) {
     if (n.type === "WP_Context") contexts.push(n);
-    else if (n.type === "WP_ContextLoop" && !isSkippedMode(n)) loops.push(n);
+  }
+  // A Loop inside a muted or bypassed subgraph never runs: it doesn't count.
+  for (const n of walkLiveNodes(rootGraph)) {
+    if (n.type === "WP_ContextLoop" && !loops.includes(n)) loops.push(n);
   }
   if (targets.length > 0 && contexts.length > 0) {
     const names = assignCodenames(contexts.map((n) => n.id));
     const wanted = new Set(targets);
     for (const c of contexts) {
       if (!wanted.has(names.get(String(c.id)) ?? "")) continue;
-      const loop = upstreamChain(rootGraph, c).find((n) => n.type === "WP_ContextLoop" && !isSkippedMode(n));
-      if (loop) return loopRunFrames(loop);
+      const loop = chainLoop(rootGraph, c);
+      if (loop) return loop;
     }
   }
-  const only = loops.length === 1 ? loops[0] : undefined;
-  return only ? loopRunFrames(only) : null;
+  return loops.length === 1 ? (loops[0] ?? null) : null;
+}
+
+/**
+ * The nodes whose frames are `loop`'s frames: every node (of a type
+ * `wanted` accepts) with `loop` as the running Loop of its context chain,
+ * plus wireless WP Toggles that follow it (their lock targets' Loop, else
+ * the only Loop). Graph-wide, subgraphs included. Used to move per-frame
+ * values when the Loop's sweep is edited (`extension/frame-remap.ts`).
+ */
+export function nodesFollowingLoop(
+  rootGraph: LiteGraphLike,
+  loop: LiteNodeLike,
+  wanted: (type: string | undefined) => boolean,
+): LiteNodeLike[] {
+  const out: LiteNodeLike[] = [];
+  const id = String(loop.id);
+  for (const { node: n } of walkAllNodes(rootGraph)) {
+    if (n === loop || !wanted(n.type)) continue;
+    const own = chainLoop(rootGraph, n);
+    if (own) {
+      if (own === loop || String(own.id) === id) out.push(n);
+      continue;
+    }
+    if (n.type !== TOGGLES_NODE) continue;
+    const cfg = parseCached<{ rows?: Array<{ lock?: boolean; lock_targets?: Array<{ node?: unknown }> }> }>(
+      widgetValue(n, "wp_toggles"),
+      {},
+    );
+    const targets = (cfg.rows ?? []).flatMap((r) =>
+      r.lock ? (r.lock_targets ?? []).map((t) => String(t.node ?? "")).filter(Boolean) : [],
+    );
+    const free = wirelessLoop(rootGraph, n, targets);
+    if (free === loop) out.push(n);
+  }
+  return out;
 }
 
 /** A variable this canvas sets at run time, for the manager's AI
