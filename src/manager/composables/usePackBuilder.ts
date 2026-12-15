@@ -26,7 +26,7 @@ import type {
   AiPackGraph, AiPackLocks, AiPackRelation, AiPackSlot,
   AiPackBuilt, AiPackCheck, AiPackDecision, AiPackFinding, AiPackInstallResult, AiPackItem,
   AiPackItemResult, AiPackKind, AiPackPatch, AiPackPlan, AiPackPlanResult, AiPackQuestion,
-  AiPackStreamEvent, AiPackTrace,
+  AiPackOwner, AiPackStreamEvent, AiPackTrace,
   AiPackRecommended, AiPackSettings,
 } from "../api/types";
 import { pendingResearch, useAiConversation } from "./useAiConversation";
@@ -1494,9 +1494,11 @@ async function build(): Promise<void> {
     // sent a second time (a repair that changed nothing doubled the wait).
     const sent = new Map<string, string>();
     for (let round = 0; report && round < MAX_REPAIRS; round += 1) {
-      const broken = Object.entries(report.problems).filter(
-        ([k, ps]) => states.value[k]?.result && sent.get(k) !== ps.join("; "),
-      );
+      // Only what the item's own options can fix: a rule's dead end
+      // filed under its target is the plan's ("Fix in the plan").
+      const broken = Object.entries(report.problems)
+        .map(([k, ps]) => [k, ps.filter((t) => ownerOf(k, t) === "slot")] as [string, string[]])
+        .filter(([k, ps]) => ps.length && states.value[k]?.result && sent.get(k) !== ps.join("; "));
       if (!broken.length) break;
       for (const [k, ps] of broken) sent.set(k, ps.join("; "));
       const notes = new Map<string, string[]>(broken);
@@ -1555,6 +1557,42 @@ async function rebuild(key: string, note = ""): Promise<void> {
   }
 }
 
+/** Who can fix one check finding: the plan, the item's own options or the
+ *  code. An older server sends no owners: every item problem is the item's. */
+function ownerOf(key: string | null, text: string): AiPackOwner {
+  const c = check.value;
+  if (!c) return "slot";
+  if (key === null) return c.note_owners?.[c.notes.indexOf(text)] ?? "plan";
+  return c.owners?.[key]?.[(c.problems[key] ?? []).indexOf(text)] ?? "slot";
+}
+
+/** Findings only a plan change fixes, not dismissed: item problems and
+ *  pack-wide notes. */
+const planFixes = computed<string[]>(() => {
+  const c = check.value;
+  if (!c) return [];
+  const out: string[] = [];
+  for (const [key, list] of Object.entries(c.problems)) {
+    const name = plan.value?.items.find((i) => i.key === key)?.name ?? key;
+    for (const t of list) {
+      if (ownerOf(key, t) === "plan" && !dismissedNotes.value.has(`${key}:${t}`)) out.push(`${name}: ${t}`);
+    }
+  }
+  for (const n of c.notes) if (ownerOf(null, n) === "plan") out.push(n);
+  return out;
+});
+
+/** Send findings the plan owns to the planner: back to the plan with them
+ *  as the change, then Update plan. Build again from there. */
+async function fixInPlan(findings: string[] = planFixes.value): Promise<boolean> {
+  if (!findings.length || working.value) return false;
+  backToPlan();
+  convo.instruction.value = "The test run of the built pack found problems that come from the plan "
+    + "(its rules, reads or slots). Change the plan to fix all of them and keep the rest:\n"
+    + findings.map((f) => `- ${f}`).join("\n");
+  return await refinePlan();
+}
+
 /** What "Fix all with AI" rebuilds after a build: each item the check
  *  flags, with its problems (less the dismissed ones) as the note. Library
  *  items and items the code writes from the plan (`wired`) are left out,
@@ -1568,7 +1606,7 @@ function fixAllNotes(): Map<string, string[]> {
     const item = p.items.find((i) => i.key === key);
     const result = states.value[key]?.result;
     if (!item || !result || result.wired || item.kind === "library") continue;
-    const open = list.filter((t) => !dismissedNotes.value.has(`${key}:${t}`));
+    const open = list.filter((t) => !dismissedNotes.value.has(`${key}:${t}`) && ownerOf(key, t) === "slot");
     if (open.length) notes.set(key, open);
   }
   return notes;
@@ -1728,7 +1766,7 @@ export function usePackBuilder() {
   return {
     convo, plan, draft, removed, edited, states, phase, working, stage, current, check,
     installed, error, builtCount, summary, askPlan, refinePlan, canRefine, awaitingSearch, removeItem, build,
-    rebuild, fixAll, fixAllCount, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
+    rebuild, fixAll, fixAllCount, ownerOf, planFixes, fixInPlan, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
     reviewPlan, fixFindings, unfixed, stuck, notice, settings, decisions, picks, questions, answeredCount, choose,
     setOther, decideFor, decideAll, pickFor, reopenDecision, changeAssumption, editItem, slotOf, relationsOf, editGraph, editSlot, slotEdited, resetSlot, editRelation, removeRelation, addRelation, addSlot, editTemplate, locked, changes, dropped, reopened, resendImages,
     addItem, editPlan, applyFinding, dismissFinding, selected, toggleSelected, changeItem,

@@ -8,7 +8,7 @@ import { _resetAiConfigForTests } from "../../composables/useAiConfig";
 import {
   _resetPackBuilderForTests, applyPatch, mentionsImages, pickAnswer, savedSettings, usePackBuilder,
 } from "../../composables/usePackBuilder";
-import type { AiConfig, AiPackItem, AiPackPlanResult } from "../../api/types";
+import type { AiConfig, AiPackItem, AiPackOwner, AiPackPlanResult } from "../../api/types";
 
 const CONFIG = {
   enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, context_auto: false, model_size: "auto", model_size_auto: "small",
@@ -500,6 +500,34 @@ describe("PackBuilder v2", () => {
     expect(sent).toEqual([["i1", "$hair is empty in 4% of runs"]]);
     expect(w.find('[data-test="pack-ok"]').exists()).toBe(true);
     expect(w.find('[data-test="pack-problems-fix-all"]').exists()).toBe(false);
+  });
+
+  it("sends a problem the plan owns to the plan, not to the item's rebuild", async () => {
+    vi.mocked(api.ai.packItem).mockImplementation(({ key }) => Promise.resolve({
+      key, id: key === "i1" ? "00000001" : "00000002", kind: "wildcard",
+      payload: { options: [{ value: "x" }] }, preview: [], warnings: [], repair: "", model: "m",
+    }));
+    const flagged = {
+      runs: 200, failed: 0, notes: ["2 of 200 runs failed"], variables: [], prompts: [], quality: [],
+      problems: { i1: ["Hat rules out every option when $season is winter", "overlap with $outfit"] },
+      owners: { i1: ["plan", "slot"] as AiPackOwner[] }, note_owners: ["code"] as AiPackOwner[],
+    };
+    vi.mocked(api.ai.packCheck).mockResolvedValue(flagged);
+    const w = await mountIt();
+    await w.get('[data-test="pack-build"]').trigger("click");
+    await flushPromises();
+    // The build's own repair sent only the item's own problem.
+    const notes = vi.mocked(api.ai.packItem).mock.calls.map((c) => c[0].note).filter(Boolean);
+    expect(notes).toEqual(["overlap with $outfit"]);
+    expect(w.findAll('[data-test="pack-problem-plan"]')).toHaveLength(1);
+    expect(w.find('[data-test="pack-note-plan"]').exists()).toBe(false);
+    expect(w.get('[data-test="pack-plan-fixes"]').text()).toContain("One problem comes from the plan");
+    const calls = vi.mocked(api.ai.packPlan).mock.calls.length;
+    await w.get('[data-test="pack-plan-fix-all"]').trigger("click");
+    await flushPromises();
+    const sent = vi.mocked(api.ai.packPlan).mock.calls[calls][0];
+    expect(sent.instruction).toContain("Hair: Hat rules out every option");
+    expect(sent.instruction).not.toContain("overlap");
   });
 
   it("can't add to a bundle when only the template and the bundle's own items built", async () => {
