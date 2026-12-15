@@ -23,6 +23,7 @@ import { useRouter } from "vue-router";
 import Button from "@/kit/Button.vue";
 import Card from "@/kit/Card.vue";
 import Chip from "@/kit/Chip.vue";
+import InlineEdit from "@/kit/InlineEdit.vue";
 import ListRow from "@/kit/ListRow.vue";
 import { vTooltip } from "@/kit/tooltip";
 import Select from "@/kit/Select.vue";
@@ -48,7 +49,7 @@ import { useModuleStore } from "../stores/moduleStore";
 import { useBundleStore } from "../stores/bundleStore";
 import { useTemplateStore } from "../stores/templateStore";
 import { stillThere as problemStill } from "../utils/pack-problems";
-import type { AiPackItem, AiPackRun } from "../api/types";
+import type { AiPackItem, AiPackRun, AiPackSpecKind } from "../api/types";
 import LoadingMark from "@/kit/LoadingMark.vue";
 
 const pb = usePackBuilder();
@@ -105,6 +106,21 @@ const showSettings = ref(false);
  *  composable keeps it, so coming back while the first plan is asked
  *  lands on that step, not on Describe. */
 const { settingUp } = pb;
+
+/** The checklist's line kinds, as the plan shows them. */
+const SPEC_KINDS: Record<AiPackSpecKind, { label: string; hint: string }> = {
+  subject: { label: "Subject", hint: "What the pack is about" },
+  part: { label: "Part", hint: "A part that varies: needs a slot" },
+  rule: { label: "Rule", hint: "A rule between parts: needs a relation" },
+  share: { label: "Share", hint: "How often something shows" },
+  style: { label: "Style", hint: "How it looks or is written" },
+  other: { label: "Other", hint: "Anything else the request asks" },
+};
+const newSpecLine = ref("");
+
+function addSpecLine(): void {
+  if (pb.addSpecLine(newSpecLine.value)) newSpecLine.value = "";
+}
 
 function startOver(): void {
   pb.reset();
@@ -562,6 +578,42 @@ function stopExtending(): void {
           <ol class="wp-pack__asks">
             <li v-for="(a, i) in convo.asked.value" :key="i">{{ a }}</li>
           </ol>
+          <section v-if="pb.draft.value" class="wp-pack__spec" aria-label="What the pack must meet" data-test="pack-spec">
+            <p class="wp-pack__label">What the pack must meet</p>
+            <ul v-if="pb.spec.value.length" class="wp-pack__spec-list">
+              <li v-for="l in pb.spec.value" :key="l.id" class="wp-pack__spec-line" :data-test="`pack-spec-${l.id}`">
+                <Chip v-tooltip="SPEC_KINDS[l.kind].hint">{{ SPEC_KINDS[l.kind].label }}</Chip>
+                <InlineEdit
+                  class="wp-pack__spec-text"
+                  :model-value="l.text"
+                  label="Checklist line"
+                  size="sm"
+                  :required="false"
+                  :maxlength="200"
+                  :disabled="busy"
+                  @update:model-value="(v: string) => pb.setSpecLine(l.id, v)"
+                />
+                <Button variant="ghost" size="sm" icon="times" :aria-label="`Take out: ${l.text}`" :disabled="busy" @click="pb.removeSpecLine(l.id)" />
+              </li>
+            </ul>
+            <div class="wp-pack__row wp-pack__spec-add">
+              <Input
+                v-model="newSpecLine"
+                size="sm"
+                class="wp-pack__spec-input"
+                placeholder="Add a line, e.g. elves never carry guns"
+                aria-label="Add a checklist line"
+                data-test="pack-spec-new"
+                :disabled="busy"
+                @keydown.enter.prevent="addSpecLine"
+              />
+              <Button size="sm" variant="outline" icon="pi-plus" :disabled="busy || !newSpecLine.trim()" data-test="pack-spec-add" @click="addSpecLine">Add</Button>
+            </div>
+            <p class="wp-pack__dim" data-test="pack-spec-note">
+              <template v-if="pb.specChanged.value">Changed: Update the plan to send it.</template>
+              <template v-else>Made from your request. The planner meets every line, each item reads them, and the test run checks them.</template>
+            </p>
+          </section>
           <div class="wp-pack__row">
             <span v-if="convo.count.value > 1" class="wp-pack__nav">
               <Button variant="outline" size="sm" icon="pi-chevron-left" aria-label="Earlier plan" :disabled="convo.index.value <= 0 || busy" @click="convo.go(-1)" />
@@ -1054,6 +1106,12 @@ function stopExtending(): void {
 .wp-pack__asks { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .wp-pack__asks li { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wp-pack__asks li:not(:last-child) { color: var(--wp-text-muted); }
+.wp-pack__spec { margin-top: 4px; }
+.wp-pack__spec-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.wp-pack__spec-line { display: flex; align-items: center; gap: 6px; font-size: 13px; min-width: 0; }
+.wp-pack__spec-text { flex: 1; min-width: 0; }
+.wp-pack__spec-add { margin-top: 6px; }
+.wp-pack__spec-input { flex: 1; min-width: 0; }
 .wp-pack__nav { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--wp-text-muted); }
 .wp-pack__question p { margin: 0 0 6px; font-size: 13px; }
 .wp-pack__question + .wp-pack__question { margin-top: 12px; }

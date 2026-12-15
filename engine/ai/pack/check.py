@@ -246,6 +246,8 @@ def check_pack(
     # Build list: build order puts every constraint last, which reads wrong.
     order = list(dict.fromkeys(by_id[str(m["_uid"])] for m in modules
                                if str(m.get("_uid")) in by_id))
+    from engine.ai.pack.spec import check_spec
+    notes += check_spec(plan, [str(p.get("text") or "") for p in prompts])
     from engine.ai.pack.owners import with_owners
     return with_owners(plan, {
         "runs": report["runs"], "failed": report["failed"], "problems": problems,

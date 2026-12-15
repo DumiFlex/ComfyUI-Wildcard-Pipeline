@@ -126,6 +126,43 @@ describe("PackBuilder v2", () => {
     expect(pb.edited.value).toBe(true);
   });
 
+  it("shows the checklist on the plan, lets the user edit it, and sends it only once changed", async () => {
+    vi.mocked(api.ai.packPlan).mockImplementation(async () => {
+      const p = plan(++round);
+      p.plan.spec = [
+        { id: "s1", kind: "rule", text: "Elves never carry guns" },
+        { id: "s2", kind: "part", text: "a hat" },
+      ];
+      return p;
+    });
+    const w = await mountIt();
+    const pb = usePackBuilder();
+    expect(w.findAll('[data-test^="pack-spec-s"]')).toHaveLength(2);
+    expect(w.get('[data-test="pack-spec"]').text()).toContain("Rule");
+    expect(pb.specChanged.value).toBe(false);
+    // An update with the checklist as it was doesn't send it.
+    await w.get('[data-test="pack-edit"]').setValue("more hats");
+    await w.get('[data-test="pack-refine"]').trigger("click");
+    await flushPromises();
+    expect(vi.mocked(api.ai.packPlan).mock.calls[1][0].spec).toBeUndefined();
+    // Take one out, change one, add one.
+    pb.removeSpecLine("s2");
+    pb.setSpecLine("s1", "Elves never carry bows");
+    await w.get('[data-test="pack-spec-new"]').setValue("a hat 30% of the time");
+    await w.get('[data-test="pack-spec-add"]').trigger("click");
+    await flushPromises();
+    expect(pb.spec.value.map((l) => [l.id, l.text])).toEqual([
+      ["s1", "Elves never carry bows"], ["s2", "a hat 30% of the time"]]);
+    expect(w.get('[data-test="pack-spec-note"]').text()).toContain("Update the plan");
+    await w.get('[data-test="pack-refine"]').trigger("click");
+    await flushPromises();
+    const sent = vi.mocked(api.ai.packPlan).mock.calls[2][0];
+    expect(sent.spec?.map((l) => l.text)).toEqual(["Elves never carry bows", "a hat 30% of the time"]);
+    // An emptied line is taken out.
+    pb.setSpecLine("s2", "  ");
+    expect(pb.spec.value).toHaveLength(1);
+  });
+
   it("takes several choices, typed answers and 'decide for me', then asks new questions only", async () => {
     const w = await mountIt();
     const qs = w.findAll('[data-test="pack-question"]');
