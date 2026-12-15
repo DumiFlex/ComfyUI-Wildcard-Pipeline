@@ -1,5 +1,6 @@
 """The workflow agent eval's prepare and score (scripts/ai_agent_evals.py)."""
 import importlib.util
+import json
 import shutil
 from pathlib import Path
 
@@ -40,3 +41,25 @@ def test_prepare_and_score_repair(tmp_path):
     untouched = ev.score_task(tmp_path / "T1")
     assert "the agent saved no edited workflow" in untouched["fails"]
     assert "Passed 1/2" in ev.report([ev.score_task(tmp_path / "T7"), untouched])
+
+
+def test_saving_over_the_start_counts_as_an_edit(tmp_path):
+    ev.prepare(tmp_path, {"T7"}, None)
+    wf = tmp_path / "T7" / "workflow.json"
+    assert not ev.score_task(tmp_path / "T7")["edited"]
+    shutil.copy(tmp_path / "T7" / "original.json", wf)
+    row = ev.score_task(tmp_path / "T7")
+    assert row["edited"] and row["replaced"] and row["pass"]
+
+
+def test_log_stats_reads_dsh_events(tmp_path):
+    rows = [
+        {"type": "tool_call", "callId": "a", "tool": "mcp__wp__wp_guide", "input": {}},
+        {"type": "tool_result", "callId": "a", "status": "completed", "result": "{}"},
+        {"type": "tool_call", "callId": "b", "tool": "mcp__wp__wp_workflow_edit", "input": {}},
+        {"type": "tool_result", "callId": "b", "status": "error", "result": "Error: no"},
+        {"type": "tool_call", "callId": "c", "tool": "pwsh", "input": {}},
+        {"type": "tool_result", "callId": "c", "status": "error", "result": "x"},
+    ]
+    (tmp_path / "run.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    assert ev._log_stats(tmp_path) == {"tool_calls": 2, "tool_errors": 1, "own_tool_calls": 1}
