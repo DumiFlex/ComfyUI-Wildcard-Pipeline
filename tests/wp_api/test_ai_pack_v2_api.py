@@ -349,7 +349,7 @@ async def test_a_plan_with_no_wildcards_is_asked_for_once_more(wp_client, fake_l
     assert [i["name"] for i in out["plan"]["items"]][:2] == ["Season", "Outfit"]
     retry = fake_llm.seen[-1]["body"]
     assert "Your last plan couldn't be used" in retry["messages"][-1]["content"]
-    assert retry["temperature"] <= 0.2
+    assert "temperature" not in retry  # the server samples (server_sampling)
     # Twice wrong: the error comes back.
     fake_llm.overrides["pack_plan"] = [empty]
     resp = await wp_client.post("/wp/api/ai/pack/plan", json={"instruction": "seasons"})

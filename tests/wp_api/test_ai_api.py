@@ -238,7 +238,7 @@ async def test_edit_maps_numbers_back_to_real_option_ids(wp_client, fake_llm):
     # The null option isn't shown, real ids never are.
     assert "1. red cloak" in prompt and "2. hoodie, jeans" in prompt
     assert "aaaa0001" not in prompt
-    assert sent["temperature"] == 0.3
+    assert "temperature" not in sent  # the server samples (server_sampling)
 
 
 async def test_edit_rewrite_returns_before_and_after(wp_client, fake_llm):

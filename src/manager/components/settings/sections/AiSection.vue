@@ -105,7 +105,7 @@ const perModelNote = computed(() => {
  * and the Danbooru lookup (its recommendation depends on the image model). */
 const RECOMMENDED = {
   model_size: "auto", thinking: "auto", unload_after_s: 60, context_auto: true,
-  tool_format: "auto", choose_first: false, lean_prompt: false, vendor_sampling: true,
+  tool_format: "auto", choose_first: false, lean_prompt: false, server_sampling: true,
   allow_delete: false,
   auto_apply: false, request_language: "auto",
   web_always_allow: false,
@@ -126,7 +126,7 @@ const RESET_LABELS: Record<string, string> = {
   model_size: "Model size", context_auto: "Most context to use", thinking: "Thinking",
   unload_after_s: "Unload the model after", tool_format: "Tool format",
   choose_first: "Choose the tool first", lean_prompt: "Short tool list",
-  vendor_sampling: "Model's own sampling", allow_delete: "Let the assistant delete items",
+  server_sampling: "Server's temperature", allow_delete: "Let the assistant delete items",
   auto_apply: "Apply small changes automatically", web_always_allow: "Don't ask before web calls",
   request_language: "Language you write in",
   explainChip: "Show Explain on selected text", chatThinking: "Show thinking",
@@ -1544,17 +1544,17 @@ const off = computed(() => !config.value?.enabled);
             </div>
           </SettingRow>
           <SettingRow
-            label="Model's own sampling"
+            label="Server's temperature"
             recommended="On"
-            hint="A local Qwen 3 or later, DeepSeek R1, Gemma 3 or Nemotron model gets the temperature and samplers its makers recommend for the Pack builder and Draft with AI (Qwen thinking: 0.6, top P 0.95, top K 20, min P 0), instead of the assistant's low temperatures, which these model cards warn make them repeat. Samplers you set above still win. The chat keeps its own. On by default."
-            setting-key="ai-vendor-sampling"
+            hint="On by default. Pack builder and Draft with AI calls to a local server send no temperature, so the server's own setting for the model applies: llama.cpp, Basalt or LM Studio already know the model card's values for thinking and non-thinking, and they change with each new model. Off sends the assistant's own temperatures (0.2 to 0.8 per call), which suit few current models. The chat keeps its own temperatures either way."
+            setting-key="ai-server-sampling"
           >
             <WpSwitch
               size="md"
-              :model-value="config.vendor_sampling !== false"
-              aria-label="Model's own sampling"
-              data-test="ai-vendor-sampling"
-              @update:model-value="(v: boolean) => patch({ vendor_sampling: v })"
+              :model-value="config.server_sampling !== false"
+              aria-label="Server's temperature"
+              data-test="ai-server-sampling"
+              @update:model-value="(v: boolean) => patch({ server_sampling: v })"
             />
           </SettingRow>
           <SettingRow
