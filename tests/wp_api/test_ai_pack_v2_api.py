@@ -541,7 +541,8 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     fors = [c["for"] for c in trace["calls"]]
     assert fors[:2] == ["Listing what your request asks for", "Writing the plan"]
     assert "Another draft to compare (2 of 3)" in fors
-    assert len(fors) == 7
+    # The kept draft then went through the plan check once.
+    assert fors[-1] == "Fixing what the check found" and len(fors) == 8
     assert sum(d["kept"] for d in trace["drafts"]) == 1
     groups = out["plan"]["applied_groups"]
     assert all(g["lines"] for g in groups)
@@ -605,3 +606,32 @@ async def test_the_request_becomes_a_checklist_the_planner_must_meet(wp_client, 
     assert got["spec"] == edited
     last = fake_llm.seen[n:][-1]["body"]["messages"][-1]["content"]
     assert "The user changed the checklist." in last
+
+
+async def test_fix_in_the_plan_sends_edit_operations_not_a_new_plan(wp_client, fake_llm):
+    from tests.engine.ai.test_ai_pack_graph import GRAPH
+    _on(fake_llm)
+    fake_llm.overrides["pack_graph"] = GRAPH
+    fake_llm.overrides["pack_spec"] = {"lines": []}
+    fake_llm.overrides["pack_ops"] = {
+        "note": "dropped the gun rule", "remove_slots": [], "replace_slots": [], "add_slots": [],
+        "remove_relations": [1], "add_relations": [], "remove_fixed": [], "add_fixed": [],
+        "set_template": []}
+    first = await _plan(wp_client, settings={"planner": "graph", "drafts": "one"})
+    rels = len(first["plan"]["graph"]["relations"])
+    n = len(fake_llm.seen)
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "Fix these", "previous": first["plan"],
+        "settings": {"planner": "graph", "drafts": "one"},
+        "fix": ["Rule broken in 3 of 200 runs: elves get guns"],
+        "history": [{"instruction": "seasons", "answer": first["answer"]}]})
+    assert resp.status == 200, await resp.text()
+    out = await resp.json()
+    asked = [x["body"]["response_format"]["json_schema"]["name"] for x in fake_llm.seen[n:]]
+    assert "pack_graph" not in asked and asked[0] == "pack_ops"
+    user = fake_llm.seen[n]["body"]["messages"][-1]["content"]
+    assert user.startswith("The built pack was tested on the engine")
+    assert "Rule broken in 3 of 200 runs" in user and "\nRelations:\n1. " in user
+    assert len(out["plan"]["graph"]["relations"]) < rels
+    # The history goes on from the plan as it is now.
+    assert len(out["answer"]["relations"]) == len(out["plan"]["graph"]["relations"])

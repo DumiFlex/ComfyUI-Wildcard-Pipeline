@@ -20,6 +20,7 @@ from engine.ai import patterns as ai_patterns
 from engine.ai import safety as ai_safety
 from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
+from engine.ai.pack import plan_ops as pack_ops
 from engine.ai.pack import recommend as pack_recommend
 from engine.ai.pack import spec as pack_spec
 from engine.db.repositories import (
@@ -253,6 +254,8 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                    "from them unless asked otherwise.")
     if turns and previous is not None and ai_pack.locks_note(previous):
         follow += "\n\n" + ai_pack.locks_note(previous)
+    if turns and previous is not None and pack_ops.applied_note(previous):
+        follow += "\n\n" + pack_ops.applied_note(previous)
     answer: Any = None
     plan: Any = None  # set by the loop, which returns when it can't
     drafts_seen: list[dict[str, Any]] = []
@@ -285,7 +288,19 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         if turns and isinstance(sent_spec, list):
             follow += "\n\n" + pack_spec.changed_note(spec)
 
-    for attempt in range(2):
+    # "Fix in the plan": the test run's plan-owned findings, fixed with
+    # edit operations on the plan as it is, never a plan written again.
+    fix = [str(x)[:400] for x in body["fix"] if isinstance(x, str) and x.strip()][:20] \
+        if isinstance(body.get("fix"), list) else []
+    fixing = bool(fix) and graph and bool(turns) and previous is not None \
+        and isinstance(previous.get("graph"), dict)
+    if fixing:
+        assert previous is not None
+        plan = ai_pack.compile_graph_plan(previous, library=library, base=base, canvas=canvas,
+                                          previous=previous, settings=settings,
+                                          decisions=decisions, request=asked)
+        answer = ai_pack.graph_answer(plan)
+    for attempt in range(0 if fixing else 2):
         _ai_progress.step(
             ("Updating the plan" if turns else "Writing the plan") if not attempt
             else "Asking again: the plan ran out of room" if retry == ai_pack.CUT_OFF_NOTE
@@ -372,6 +387,34 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
     plan["spec"] = spec
+    if graph:
+        # The plan loop: checked in code, what fails comes back as edit
+        # operations (`plan_ops.py`), at most two rounds here.
+        hist, now = ai_followup.conversation(first, turns, follow)
+        hist = [*hist, (now, answer)]
+
+        async def complete(**kw: Any) -> Any:
+            return await _ai_client.complete_json(
+                cfg, **{**kw, "system": _with_note(cfg, kw["system"])})
+
+        async def compile_raw(raw: Any, prev: dict[str, Any]) -> dict[str, Any]:
+            got = ai_pack.compile_graph_plan(raw, library=library, previous=prev,
+                                             decisions=decisions, settings=settings, base=base,
+                                             canvas=canvas, request=asked)
+            got["spec"] = spec
+            return got
+
+        loop_log: list[str] = []
+        before = plan
+        plan, _ = await pack_ops.plan_loop(
+            complete, plan, compile_raw=compile_raw, system=ai_pack.GRAPH_SYSTEM, history=hist,
+            library=library, request=asked, findings=fix or None, rounds=2, log=loop_log,
+            step=_ai_progress.step)
+        if plan is not before:
+            # What the planner sees next time: the plan as it is now.
+            answer = ai_pack.graph_answer(plan)
+            plan["applied"] = [*plan.get("applied", []),
+                               "Fixed what the plan check found with edits to the plan"]
     if not web_on:
         plan["research"] = []
     plan["research"] = [q for q in plan["research"]

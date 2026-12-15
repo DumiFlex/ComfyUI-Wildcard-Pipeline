@@ -587,7 +587,10 @@ def compile_review(answer: Any, plan: dict[str, Any],
             if not _same(text, same["text"]):
                 same["text"] = f"{same['text']}; {text}"
             continue
-        level = "fix" if f.get("severity") == "fix" else "tip"
+        # Advisory only (research F7): a model reviewing its own kind of plan
+        # without the engine's feedback breaks about as much as it fixes, so
+        # its findings are shown and never sent by Fix all on their own.
+        level = "tip"
         out.append({"id": fid, "key": key, "level": level, "text": text, "by": "model",
                     "type": typ})
     return out[:8]

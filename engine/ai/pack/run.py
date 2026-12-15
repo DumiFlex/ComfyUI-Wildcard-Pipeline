@@ -16,6 +16,7 @@ from engine.ai.pack.graph import (
     GRAPH_SYSTEM,
     compile_graph_plan,
     fills,
+    graph_answer,
     is_wired,
     refs_prompt,
     refs_schema,
@@ -24,6 +25,7 @@ from engine.ai.pack.graph import (
 )
 from engine.ai.pack.owners import split as split_owners
 from engine.ai.pack.plan import build_order, compile_plan
+from engine.ai.pack.plan_ops import applied_note, check_plan, plan_loop
 from engine.ai.pack.prompts import plan_prompt, refine_text
 from engine.ai.pack.review import review_note, review_plan
 from engine.ai.pack.settings import PLAN_SYSTEM, parse_settings
@@ -162,21 +164,35 @@ async def run_pack(
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
             log.append(f"plan: {line}")
-    history = [(first, answer)]
+    # The planner sees the plan as the code made it, and what the code
+    # changed (research F3), as the route does.
+    history = [(first, graph_answer(plan) if graph else answer)]
     decisions: list[dict[str, str]] = []
     if plan["questions"]:
         decisions = [{"question": q["question"], "answer": DECIDE_ANSWER}
                      for q in plan["questions"]]
         log.append(f"plan: left {len(decisions)} question(s) to the model")
         follow = refine_text("I answered your questions.", decisions, cfg, graph=graph)
+        if graph and applied_note(plan):
+            follow += "\n\n" + applied_note(plan)
         answer = await complete(system=system, user=follow, history=history,
                                 schema=schema, schema_name=schema_name,
                                 temperature=0.4)
-        history = [*history, (follow, answer)]
         plan = await compiled(answer, previous=plan, decisions=decisions)
-    # The plan review's fixes, as a user pressing "Fix all" would send them.
-    fixes = [f for f in review_plan(plan, library, request=instruction)
-             if f["level"] == "fix"]
+        history = [*history, (follow, graph_answer(plan) if graph else answer)]
+    async def compile_raw(raw: Any, previous: dict[str, Any]) -> dict[str, Any]:
+        return await compiled(raw, previous=previous, decisions=decisions)
+
+    # A graph plan goes through the plan loop: checked in code, and what
+    # fails comes back as edit operations (`plan_ops.py`).
+    fixes = [] if graph else [f for f in review_plan(plan, library, request=instruction)
+                              if f["level"] == "fix"]
+    if graph:
+        plan, history = await plan_loop(complete, plan, compile_raw=compile_raw, system=system,
+                                        history=history, library=library, request=instruction,
+                                        log=log)
+        left = check_plan(plan, library, instruction)
+        log += [f"plan: still to fix: {t}" for t in left]
     if fixes:
         log.append(f"plan: fixing {len(fixes)} review finding(s)")
         note = review_note(fixes)
@@ -290,14 +306,22 @@ async def run_pack(
             plan_sent = plan_note
             log.append(f"plan repair: {plan_note}")
             try:
-                answer = await complete(system=system, user=plan_fix_note(plan_todo),
-                                        history=history, schema=schema,
-                                        schema_name=schema_name, temperature=0.4)
-                new = await compiled(answer, previous=plan, decisions=decisions)
+                if graph:
+                    # Edit operations on the plan, one round for the test
+                    # run's findings, then the code's own check.
+                    new, history = await plan_loop(
+                        complete, plan, compile_raw=compile_raw, system=system,
+                        history=history, library=library, request=instruction,
+                        findings=plan_todo, log=log)
+                else:
+                    answer = await complete(system=system, user=plan_fix_note(plan_todo),
+                                            history=history, schema=schema,
+                                            schema_name=schema_name, temperature=0.4)
+                    new = await compiled(answer, previous=plan, decisions=decisions)
+                    history = [*history, (plan_fix_note(plan_todo), answer)]
             except Exception as e:  # noqa: BLE001 - the plan stays as it was
                 log.append(f"plan repair: kept the last plan ({type(e).__name__}: {e})")
             else:
-                history = [*history, (plan_fix_note(plan_todo), answer)]
                 changed = changed_items(plan, new)
                 plan = new
                 for gone in [k for k in built if k not in {i["key"] for i in plan["items"]}]:

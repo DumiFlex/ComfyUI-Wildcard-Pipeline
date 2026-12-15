@@ -53,7 +53,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         :items="[
           { term: 'Planner', desc: 'Pack graph (the default): the model plans the picks and how they relate, and the code writes every rule and the template from that. Items one by one: the older planner, where the model writes each rule itself.' },
           { term: 'Plan drafts', desc: 'When needed (the default) drafts the plan once, and once more only when the code sees a problem in the first, keeping the better one. Best of three drafts the first plan three times and keeps the one that fits your request best; about three times as long, helps small local models most. One: a single draft.' },
-          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Same as the chat (the default) uses Settings › AI assistant › Thinking; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking.' },
+          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Same as the chat (the default) uses Settings › AI assistant › Thinking; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking. Plans think even on Auto, with room set aside for it; a plan that spends its whole room thinking is asked again without. Claude plans with its thinking on and the answer held to the plan\'s shape.' },
           { term: 'Your library', desc: 'New, in its style (the default), Reuse what fits (your existing wildcards and fixed values, marked yours), or Everything new.' },
           { term: 'Negatives', desc: 'Standing + per option, Template only, or None.' },
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
@@ -111,15 +111,26 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         exist, two constraints that loop, a story without beats, a LoRA input nothing reads. Each
         finding has <b>Apply</b> (when there's a ready fix) and <b>Dismiss</b>. Tick findings and
         press <b>Fix with AI</b>, or <b>Fix all with AI</b>. <b>Review with AI</b> asks the model
-        for a second opinion on the design.
+        for a second opinion on the design; what it finds are suggestions, never problems that
+        hold the plan back.
+      </p>
+      <p>
+        Before you see a plan, the code checks it the same way, plus your checklist and any rule
+        that names a part the plan doesn't have. What fails goes back to the planner as edits to
+        make, up to two rounds, and the plan you get says "Fixed what the plan check found" under
+        How this plan was made. A round that changes nothing ends it. When the code itself changes a
+        plan (a rule it adds, a slot it folds or drops), the planner is told on the next round, so it
+        doesn't undo it. A rebuilt item keeps every option the problem doesn't touch, word for word.
       </p>
       <p>
         After the build, every problem says who can fix it. A problem with the item's own options
         (two items saying the same words, a missing tag) has <b>Fix with AI</b>, which rebuilds the
         item with the problem as a note. A problem that comes from the plan (a rule that leaves an
         item with nothing, a pick the prompt never reads, an item the code wrote from the plan) has
-        <b>Fix in the plan</b>: it goes back to the plan with the problem as the change and updates
-        it, and you build again from there. A rebuild of the item couldn't fix those. A problem the
+        <b>Fix in the plan</b>: it goes back to the planner with the problem, which answers with
+        edits to the plan as it is (take out or change a slot, add or remove a rule, change the
+        template) instead of writing a new plan, so the rest stays as it was; you build again from
+        there. A rebuild of the item couldn't fix those. A problem the
         builder itself made is marked <b>Builder's own</b> and has no fix button; it is in the AI
         debug log. Every problem also has <b>Explain</b> and <b>Dismiss</b>. The test run shows each
         variable's most common values, options that never came up, and a few sample prompts. A
