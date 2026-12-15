@@ -179,6 +179,16 @@ def _empty_library(path: Path) -> None:
     conn.close()
 
 
+def _start(t: dict[str, Any], broken: bool = True) -> dict[str, Any]:
+    """The workflow a task starts from (broken first when the task says so).
+    The same every time, so the scorer can tell whether the agent changed it."""
+    data = json.loads(json.dumps(EMPTY)) if t["start"] == "empty" else \
+        json.loads((EXAMPLES / t["start"]).read_text(encoding="utf-8"))
+    if broken and t.get("break") == "chain":
+        _break_chain(data)
+    return data
+
+
 def prepare(folder: Path, only: set[str], library: Path | None) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for t in TASKS:
@@ -186,12 +196,12 @@ def prepare(folder: Path, only: set[str], library: Path | None) -> None:
             continue
         d = folder / t["id"]
         d.mkdir(exist_ok=True)
-        data = json.loads(json.dumps(EMPTY)) if t["start"] == "empty" else \
-            json.loads((EXAMPLES / t["start"]).read_text(encoding="utf-8"))
-        note = ""
         if t.get("break") == "chain":
-            (d / "original.json").write_text(json.dumps(data, indent=1), encoding="utf-8")
-            note = _break_chain(data)
+            (d / "original.json").write_text(json.dumps(_start(t, broken=False), indent=1),
+                                             encoding="utf-8")
+        data, note = _start(t), ""
+        if t.get("break") == "chain":
+            note = _break_chain(_start(t, broken=False))
         wf = d / "workflow.json"
         wf.write_text(json.dumps(data, indent=1), encoding="utf-8")
         db = d / "library.db"
@@ -293,13 +303,38 @@ def _checks(expect: dict[str, Any], runs: list[list[dict[str, str]]]) -> list[st
 
 
 def _log_stats(d: Path) -> dict[str, Any]:
-    """Tool calls in the agent's event log (any NDJSON that names the wp_
-    tools), and the ones that came back as an error."""
+    """Tool calls in the agent's event log (``run.jsonl``): how many went to
+    the wp tools, how many of those failed, and how many used the agent's own
+    tools (shell, file reads) instead. Reads DeepSeek Harness's events
+    (``tool_call`` {callId, tool, input} / ``tool_result`` {callId, status});
+    other logs fall back to counting lines that name a wp_ tool."""
     log = d / "run.jsonl"
     if not log.exists():
         return {}
-    calls = errors = 0
-    for line in log.read_text(encoding="utf-8", errors="replace").splitlines():
+    calls = errors = own = 0
+    wp_ids: set[str] = set()
+    structured = False
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    for line in lines:
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(ev, dict) or ev.get("type") not in ("tool_call", "tool_result"):
+            continue
+        structured = True
+        if ev["type"] == "tool_call":
+            tool = str(ev.get("tool") or "")
+            if "wp_" in tool:
+                calls += 1
+                wp_ids.add(str(ev.get("callId")))
+            else:
+                own += 1
+        elif ev.get("status") == "error" and str(ev.get("callId")) in wp_ids:
+            errors += 1
+    if structured:
+        return {"tool_calls": calls, "tool_errors": errors, "own_tool_calls": own}
+    for line in lines:
         if '"wp_' not in line:
             continue
         low = line.lower()
@@ -316,8 +351,14 @@ def score_task(d: Path) -> dict[str, Any]:
     task = json.loads((d / "task.json").read_text(encoding="utf-8"))
     expect = task.get("expect") or {}
     wf = _result(d)
+    # An agent may save over workflow.json (wp_workflow_edit replace=true, or
+    # its own file tool) instead of writing a .edited copy: that is an edit too.
+    start = _start(task)
+    replaced = wf.name == "workflow.json" and \
+        json.loads(wf.read_text(encoding="utf-8")) != start
     row: dict[str, Any] = {"id": task["id"], "title": task["title"],
-                           "edited": wf.name != "workflow.json", **_log_stats(d)}
+                           "edited": wf.name != "workflow.json" or replaced,
+                           "replaced": replaced, **_log_stats(d)}
     agent = Agent(library_path=str(d / "library.db"))
     fails: list[str] = []
     try:
@@ -343,7 +384,9 @@ def score_task(d: Path) -> dict[str, Any]:
             if want != got:
                 fails.append("the prompts differ from the workflow before it broke")
         if expect.get("same_runs"):
-            before, _ = _run(agent, str(d / "workflow.json"), 4)
+            first = d / ".start.json"
+            first.write_text(json.dumps(start), encoding="utf-8")
+            before, _ = _run(agent, str(first), 4)
             after, _ = _run(agent, str(wf), 4)
             if before != after:
                 fails.append("the prompts changed (the task said change nothing else)")
@@ -366,13 +409,17 @@ def score_task(d: Path) -> dict[str, Any]:
 def report(rows: list[dict[str, Any]]) -> str:
     lines = ["# Agent workflow evals", "",
              f"Passed {sum(r['pass'] for r in rows)}/{len(rows)}", "",
-             "| Task | Pass | Check err | Run err | Tool calls | Failed checks |",
-             "|---|---|---|---|---|---|"]
+             "| Task | Pass | Check err | Run err | Tool calls | Own tools | Saved "
+             "| Failed checks |",
+             "|---|---|---|---|---|---|---|---|"]
     for r in rows:
+        saved = "over the start" if r.get("replaced") else "copy" if r.get("edited") else "none"
         lines.append(f"| {r['id']} {r['title']} | {'✓' if r['pass'] else '✗'} | "
                      f"{r.get('check_errors', '–')} | {r.get('run_errors', '–')} | "
                      f"{r.get('tool_calls', '–')}"
                      f"{' (' + str(r['tool_errors']) + ' failed)' if r.get('tool_errors') else ''}"
+                     f" | {r.get('own_tool_calls', '–')}"
+                     f" | {saved}"
                      f" | {'; '.join(r['fails'])[:300]} |")
     lines += ["", "## Samples", ""]
     for r in rows:
