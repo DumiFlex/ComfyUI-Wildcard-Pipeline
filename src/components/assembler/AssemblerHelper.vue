@@ -47,6 +47,10 @@ const props = defineProps<{
    *  "sandals" beside an option with no shoes and beside a pick whose
    *  constrained target had rolled heels. */
   rolledAxes?: Record<string, RolledAxes>;
+  /** `$name.prev`: last frame's variables from a preview that replayed the
+   *  earlier frames ({} on frame 1). Absent when the preview didn't, and a
+   *  `.prev` read then shows as written. */
+  prevMap?: Record<string, ResolvedValue> | undefined;
   /**
    * Pre-resolved string — template with $var replaced by resolved values.
    * Legacy fallback when `resolvedMap` not provided. Suffers from
@@ -261,6 +265,14 @@ function numText(name: string, value: ResolvedValue | undefined): string {
   return v && Number.isFinite(Number(v)) ? v : "";
 }
 
+/** `$name.prev` from a replayed preview: last frame's value ("" on frame 1
+ *  or for a name last frame didn't set), as the engine reads it. */
+function prevText(name: string, index: number | undefined): string {
+  const prev = props.prevMap;
+  if (!prev || !Object.prototype.hasOwnProperty.call(prev, name)) return "";
+  return applyVarAccessor(prev[name], index);
+}
+
 /** What a `$var` inside a math block reads, from the preview run (empty
  *  when the variable has no value, which fails the block as in the engine). */
 function varText(raw: string): string {
@@ -269,8 +281,8 @@ function varText(raw: string): string {
   const has = Object.prototype.hasOwnProperty.call(map, name);
   if (axis === "bool") return boolText(name, has ? map[name] : undefined);
   if (axis === "num") return numText(name, has ? map[name] : undefined);
-  // The previous frame only exists in a run.
-  if (axis === "prev") return "";
+  // The previous frame: known when the preview replayed the earlier ones.
+  if (axis === "prev") return prevText(name, index);
   if (axis) {
     const out = axisText(name, axis, index, raw);
     return out === raw ? "" : out;
@@ -306,7 +318,9 @@ const previewTokens = computed<PreviewToken[]>(() => {
       // `$name.prev` reads the previous loop frame, which only a run has:
       // show it as written, marked, rather than guess.
       if (axis === "prev") {
-        tokens.push({ kind: "prev", text: raw, varName: name });
+        tokens.push(props.prevMap
+          ? { kind: "var", text: prevText(name, index), varName: name }
+          : { kind: "prev", text: raw, varName: name });
         continue;
       }
       tokens.push({

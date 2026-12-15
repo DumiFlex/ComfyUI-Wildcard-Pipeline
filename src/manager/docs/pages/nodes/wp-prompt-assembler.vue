@@ -57,7 +57,11 @@ import VarToken from "../../../components/docs/VarToken.vue";
           Loop's <b>Edit frame</b>; the <b>‹ 1/4 ›</b> arrows above it step through them
           (see <DocRef id="iteration-overrides" />). Each frame rolls as the run does: on its own
           seed (from its Context's <b>Seed from</b>: a WP Seeds row, the Loop or its own seed),
-          with that frame's <VarToken>$iteration</VarToken>, and held rows keep frame 1's pick.</li>
+          with that frame's <VarToken>$iteration</VarToken>, and held rows keep frame 1's pick. A
+          Loop sweep pins each frame's swept options, and with <b>Hold other picks</b> the rest
+          roll on frame 1's seed. When a rule keeps a value across frames or the template reads
+          <code>$name.prev</code>, the preview plays the earlier frames first, so a kept counter
+          shows its frame's count and <code>$name.prev</code> shows the frame before's value.</li>
         <li><code>$$</code> prints a single dollar sign.</li>
         <li><b>Save</b> and <b>Load</b> in the toolbar keep templates in your library (see
           <DocRef id="templates" />).</li>

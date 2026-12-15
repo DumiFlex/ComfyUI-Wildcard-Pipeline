@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { collectUpstreamChain, contextRunSeeds, loopFrameVars, type LiteGraphLike, type LiteNodeLike } from "./graph";
+import { chainUsesFrames, collectUpstreamChain, contextRunSeeds, loopFrameVars, upstreamLoopSweep, type LiteGraphLike, type LiteNodeLike } from "./graph";
 import { applySeedLocks, deriveLoopSeeds, effectiveChainSeed } from "../components/shared/seed-derive";
 import { rowSeed, type SeedRow } from "./seeds";
 
 const ROW: SeedRow = { id: "r1", kind: "seed", name: "Stage", mode: "fixed", value: 777, per_frame: "new", pin: false, out: 0 };
 
 /** Loop (1) → WP Seeds (4) → Context (2) → Assembler (3). */
-function build(opts: { seedFrom?: string; override?: boolean; ownSeed?: number; count?: number; iterationInternal?: boolean } = {}) {
+function build(opts: { seedFrom?: string; override?: boolean; ownSeed?: number; count?: number; iterationInternal?: boolean; sweep?: unknown; bypass?: boolean } = {}) {
   const loop: LiteNodeLike = {
     id: 1,
     type: "WP_ContextLoop",
@@ -22,6 +22,8 @@ function build(opts: { seedFrom?: string; override?: boolean; ownSeed?: number; 
           override_seed: opts.override === true,
           strategy: "hash_index",
           ...(opts.iterationInternal === false ? { iteration_internal: false } : {}),
+          ...(opts.sweep !== undefined ? { sweep: opts.sweep } : {}),
+          ...(opts.bypass ? { bypass: true } : {}),
         }),
       },
     ],
@@ -113,5 +115,30 @@ describe("loopFrameVars", () => {
   it("leaves a counter the user shows out of the internal list", () => {
     const { g, asm } = build({ iterationInternal: false });
     expect(loopFrameVars(g, asm, 0)?.internal).toEqual(["beat_total"]);
+  });
+});
+
+describe("upstreamLoopSweep", () => {
+  const sweep = { enabled: true, limit: 64, hold_others: true, axes: [{ uid: "u1", option_ids: ["a", "b"] }] };
+  it("hands on the Loop's running sweep", () => {
+    const { g, asm } = build({ sweep });
+    expect(upstreamLoopSweep(g, asm)).toEqual(sweep);
+  });
+  it("is null when the sweep is off or the Loop bypasses its frames", () => {
+    const off = build({ sweep: { ...sweep, enabled: false } });
+    expect(upstreamLoopSweep(off.g, off.asm)).toBeNull();
+    const bypassed = build({ sweep, bypass: true });
+    expect(upstreamLoopSweep(bypassed.g, bypassed.asm)).toBeNull();
+    const none = build();
+    expect(upstreamLoopSweep(none.g, none.asm)).toBeNull();
+  });
+});
+
+describe("chainUsesFrames", () => {
+  it("spots a kept action or a .prev read in the chain or the texts", () => {
+    expect(chainUsesFrames([[{ payload: { rules: [{ else: { action: { keep: true } } }] } }]])).toBe(true);
+    expect(chainUsesFrames([[{ payload: { value: "was $count.prev" } }]])).toBe(true);
+    expect(chainUsesFrames([[]], ["now $n.2.prev"])).toBe(true);
+    expect(chainUsesFrames([[{ payload: { value: "$$count.prev and $previous" } }]], ["$n.previous"])).toBe(false);
   });
 });
