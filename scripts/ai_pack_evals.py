@@ -23,6 +23,7 @@ USAGE
                                     [--model NAME] [--out report.md]
                                     [--planner graph|items] [--drafts auto|one|three]
                                     [--sampling name=value,…] [--save DIR]
+                                    [--settings name=value,…] [--guess-off request,tidy,text]
 
 ``--set smoke`` runs a shorter set (plain packs, the feature requests and
 two packs with a rule on a drawn list / a multi-value accepts target).
@@ -620,6 +621,9 @@ def main() -> int:
     ap.add_argument("--sampling", default="",
                     help="name=value,… incl. temperature (Settings › AI › Sampling); "
                          "default: the saved setting, else the server's own")
+    ap.add_argument("--settings", default="",
+                    help="pack settings as name=value,…, e.g. negatives=none,count=4 "
+                         "(engine/ai/pack/settings.py SETTINGS; --planner and --drafts win)")
     ap.add_argument("--guess-off", default="",
                     help="switch off groups of the code's guessing layer, e.g. request,tidy,text "
                          "(engine/ai/pack/guess.py); compile, checks and repairs still run")
@@ -632,6 +636,18 @@ def main() -> int:
         ap.error(f"--guess-off: unknown {', '.join(sorted(unknown))}; "
                  f"known: {', '.join(guess.GROUPS)}")
     guess.OFF.update(off)
+    from engine.ai.pack.settings import SETTINGS
+    chosen: dict[str, Any] = {}
+    for pair in (p for p in args.settings.split(",") if p.strip()):
+        name, _, value = (x.strip() for x in pair.partition("="))
+        if name == "count" and value.isdigit():
+            chosen[name] = int(value)
+        elif value in SETTINGS.get(name, ()):
+            chosen[name] = value
+        else:
+            known = "a number" if name == "count" else ", ".join(SETTINGS.get(name, ())) \
+                or "a known setting"
+            ap.error(f"--settings: {name}={value} is not one of {known}")
 
     cfg = ai_config.load_effective()
     if args.base_url:
@@ -651,10 +667,11 @@ def main() -> int:
 
     requests = SMOKE if args.set == "smoke" else REQUESTS
     rows = asyncio.run(evaluate(complete, requests[: args.limit or len(requests)], seeds=args.seeds,
-                                settings={"planner": args.planner, "drafts": args.drafts},
+                                settings={**chosen, "planner": args.planner, "drafts": args.drafts},
                                 save=Path(args.save) if args.save else None,
                                 only={int(x) for x in args.only.split(",") if x.strip().isdigit()}))
-    title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts}" + (
+    title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts}" + "".join(
+        f", {k}: {v}" for k, v in chosen.items()) + (
         f", guessing off: {', '.join(sorted(off))})" if off else ")")
     print("Settings: " + json.dumps({k: cfg.get(k) for k in (
         "provider", "base_url", "model", "thinking", "sampling", "context_max",
