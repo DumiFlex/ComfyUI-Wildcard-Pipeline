@@ -259,6 +259,10 @@ def _match_previous(it: dict[str, Any], kind: str, name: str, var: str,
     return None
 
 
+#: How much of the request a plan keeps for its item calls.
+MAX_REQUEST = 2000
+
+
 def compile_plan(
     raw: Any, library: list[dict[str, Any]] | None = None, *,
     previous: Any = None, decisions: Any = None, settings: Any = None,
@@ -661,6 +665,10 @@ def compile_plan(
         "summary": _clean(raw.get("summary"), 300),
         "design": _clean(raw.get("design"), 900) or (
             _clean(previous.get("design"), 900) if isinstance(previous, dict) else ""),
+        # The user's own words, kept across refines and sent back with the
+        # plan, so every item call (``worker_context``) reads them.
+        "request": _clean(request, MAX_REQUEST) or _clean(raw.get("request"), MAX_REQUEST) or (
+            _clean(previous.get("request"), MAX_REQUEST) if isinstance(previous, dict) else ""),
         "rating": rating,
         "style": style,
         "model": _model(raw.get("model")),
