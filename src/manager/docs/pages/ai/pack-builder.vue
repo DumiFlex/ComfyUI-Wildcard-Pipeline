@@ -262,6 +262,10 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>An item or review cut off at the output limit is asked once more for a shorter
             answer. A plan or item that was all thinking (Thinking on a high level) is asked once
             more with thinking off.</li>
+          <li>Plans think first, unless Thinking is Off: Claude writes the plan as a structured answer
+            with its own thinking on (a model that can't is asked the old way), Ollama gets thinking
+            on, and a local server gets room to think. Items and Draft with AI answers stay short and
+            don't think on Auto.</li>
           <li>An item that takes longer than 4 minutes is stopped; <b>Skip this item</b> moves on. If
             the template fails twice, a plain one that reads every pick is written for you.</li>
           <li>Findings are known by what they're about, not their wording, so a dismissal holds. One
@@ -273,8 +277,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             What the planner took from them is listed under <b>From your images</b>.</li>
           <li>A meter under the request shows how much context the last plan request took; every
             update sends the whole conversation again. A thinking model that spends its whole
-            output reasoning is asked once more with thinking off, and the plan, item and Draft with
-            AI calls stay that way for that model.</li>
+            output reasoning is asked once more with thinking off, and the item and Draft with AI
+            calls stay that way for that model; the next plan may think again.</li>
           <li>While a plan is made or updated, a panel under the working line lists each step as it
             happens ("Writing the plan", "Another draft to compare (2 of 3)", "Checking the
             plan") and shows the model's reasoning as it arrives. It follows the chat's <b>Show
