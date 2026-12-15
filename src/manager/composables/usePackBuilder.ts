@@ -27,7 +27,7 @@ import type {
   AiPackBuilt, AiPackCheck, AiPackDecision, AiPackFinding, AiPackInstallResult, AiPackItem,
   AiPackItemResult, AiPackKind, AiPackPatch, AiPackPlan, AiPackPlanResult, AiPackQuestion,
   AiPackOwner, AiPackStreamEvent, AiPackTrace,
-  AiPackRecommended, AiPackSettings,
+  AiPackRecommended, AiPackSettings, AiPackSpecKind, AiPackSpecLine,
 } from "../api/types";
 import { pendingResearch, useAiConversation } from "./useAiConversation";
 import { useAiImages } from "./useAiImages";
@@ -352,6 +352,8 @@ const convo = useAiConversation<AiPackPlanResult, null>({
       ...(followUp && webResults.value.length ? { web: webResults.value } : {}),
       ...(searched.value.length ? { searched: searched.value } : {}),
       ...(target.value ? { bundle_id: target.value.id } : {}),
+      // The checklist goes along only when the user changed it.
+      ...(followUp && sendPrevious && specChanged.value ? { spec: sendPrevious.spec ?? [] } : {}),
     }, signal, startActivity());
   },
   note: (res) => {
@@ -938,6 +940,40 @@ function editPlan(set: Partial<Pick<AiPackPlan, "title" | "summary" | "anchor" |
   // the next update is the run the user set, never the one it last wrote.
   const graph = p.graph && set.run ? { ...p.graph, run: set.run } : p.graph;
   editDraft({ ...p, ...set, ...(graph ? { graph } : {}) });
+}
+
+/* ── checklist (what the pack must meet) ─────────────────────────────── */
+
+/** The checklist on the plan as the user sees it. */
+const spec = computed<AiPackSpecLine[]>(() => draft.value?.spec ?? []);
+/** Whether the user changed it since the planner last answered. */
+const specChanged = computed<boolean>((): boolean =>
+  JSON.stringify(draft.value?.spec ?? []) !== JSON.stringify(convo.result.value?.plan.spec ?? []));
+
+function editSpec(lines: AiPackSpecLine[]): void {
+  const p = draft.value;
+  if (p) editDraft({ ...p, spec: lines });
+}
+
+/** Change a line's words; an empty line is taken out. */
+function setSpecLine(id: string, text: string): void {
+  const t = text.trim();
+  editSpec(t ? spec.value.map((l) => (l.id === id ? { ...l, text: t } : l))
+    : spec.value.filter((l) => l.id !== id));
+}
+
+function removeSpecLine(id: string): void {
+  editSpec(spec.value.filter((l) => l.id !== id));
+}
+
+/** Add a line; returns its id ("" when there is no plan or no text). */
+function addSpecLine(text: string, kind: AiPackSpecKind = "other"): string {
+  const t = text.trim();
+  if (!t || !draft.value) return "";
+  const n = Math.max(0, ...spec.value.map((l) => Number(l.id.slice(1)) || 0)) + 1;
+  const id = `s${n}`;
+  editSpec([...spec.value, { id, kind, text: t }]);
+  return id;
 }
 
 function removeItem(key: string): void {
@@ -1774,7 +1810,7 @@ export function usePackBuilder() {
     web, useFound, skipFound,
     extendBundle, skipCurrent, skipItem, dismissNote, dismissedNotes, planThinking, activity, latestTrace,
     suggested, recommended, recommendedChanges, loadRecommended, takeRecommended,
-    settingUp, onPage,
+    settingUp, onPage, spec, specChanged, setSpecLine, removeSpecLine, addSpecLine,
   };
 }
 

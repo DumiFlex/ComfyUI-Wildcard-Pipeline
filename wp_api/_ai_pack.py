@@ -21,6 +21,7 @@ from engine.ai import safety as ai_safety
 from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
 from engine.ai.pack import recommend as pack_recommend
+from engine.ai.pack import spec as pack_spec
 from engine.db.repositories import (
     BundleRepository,
     ModuleRepository,
@@ -271,6 +272,19 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     def _asked_for(answer: Any) -> str:
         return ai_lang.for_content(raw_asked, english, answer)
 
+    # The checklist (`spec.py`): the one the user edited, else the plan's,
+    # else made now for a first plan.
+    sent_spec = body.get("spec")
+    spec = pack_spec.parse_spec(sent_spec) if isinstance(sent_spec, list) else (
+        pack_spec.parse_spec(previous.get("spec")) if previous is not None else [])
+    if not spec and not turns:
+        spec = await _make_spec(cfg, english or first_text)
+    if spec:
+        first += "\n\n" + pack_spec.spec_note(spec)
+        # The manager sends `spec` on a follow-up only when the user edited it.
+        if turns and isinstance(sent_spec, list):
+            follow += "\n\n" + pack_spec.changed_note(spec)
+
     for attempt in range(2):
         _ai_progress.step(
             ("Updating the plan" if turns else "Writing the plan") if not attempt
@@ -357,6 +371,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         line = ai_pack.draft_line(best, scores)
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
+    plan["spec"] = spec
     if not web_on:
         plan["research"] = []
     plan["research"] = [q for q in plan["research"]
@@ -427,6 +442,41 @@ async def post_pack_search(request: web.Request) -> web.Response:
             results.append({"query": q, "text": f"web_search: error: {e.message}", "rows": [],
                             "error": e.message})
     return json_ok({"results": results})
+
+
+async def _make_spec(cfg: dict[str, Any], text: str) -> list[dict[str, str]]:
+    """The request's checklist: one short model call, or made in code
+    from its clauses when the call fails or comes back empty."""
+    _ai_progress.step("Listing what your request asks for")
+    try:
+        answer = await _ai_client.complete_json(
+            cfg, system=_with_note(cfg, pack_spec.SPEC_SYSTEM), user=pack_spec.spec_prompt(text),
+            schema=pack_spec.SPEC_SCHEMA, schema_name="pack_spec", temperature=0.3,
+            max_tokens=1500, quick=True)
+        spec = pack_spec.parse_spec(answer)
+    except _ai_client.AIError:
+        spec = []
+    return spec or pack_spec.from_request(text)
+
+
+async def post_pack_spec(request: web.Request) -> web.Response:
+    """Body: {request}. The request as a checklist the pack must meet:
+    ``{spec: [{id, kind, text}]}`` (`engine/ai/pack/spec.py`)."""
+    cfg = _enabled_cfg()
+    if isinstance(cfg, web.Response):
+        return cfg
+    body = await _body(request)
+    if isinstance(body, web.Response):
+        return body
+    text = body.get("request")
+    text = text[:ai_wildcard.MAX_INSTRUCTION_LEN].strip() if isinstance(text, str) else ""
+    if not text:
+        return json_error("describe the pack first", status=400)
+    refused = ai_adult.refused_request(text)
+    if refused:
+        return json_error(refused, status=400)
+    cfg = _pack_thinking(cfg, body)
+    return json_ok({"spec": await _make_spec(cfg, await _ai_lang.check_text(cfg, text))})
 
 
 async def post_pack_recommend(request: web.Request) -> web.Response:

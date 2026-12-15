@@ -27,6 +27,7 @@ from engine.ai.pack.plan import build_order, compile_plan
 from engine.ai.pack.prompts import plan_prompt, refine_text
 from engine.ai.pack.review import review_note, review_plan
 from engine.ai.pack.settings import PLAN_SYSTEM, parse_settings
+from engine.ai.pack.spec import make_spec, spec_note
 
 #: ``await complete(system=, user=, schema=, schema_name=, temperature=)``
 #: returns the model's JSON answer; raises on a failed call.
@@ -97,8 +98,16 @@ async def run_pack(
     schema = GRAPH_SCHEMA if graph else PLAN_SCHEMA
     schema_name = "pack_graph" if graph else "pack_plan"
 
+    spec: list[dict[str, str]] = []
+
     async def compiled(answer: Any, previous: Any = None,
                        decisions: Any = None) -> dict[str, Any]:
+        plan = await _compiled(answer, previous, decisions)
+        plan["spec"] = spec
+        return plan
+
+    async def _compiled(answer: Any, previous: Any = None,
+                        decisions: Any = None) -> dict[str, Any]:
         if not graph:
             return compile_plan(answer, library=library, previous=previous,
                                 decisions=decisions, settings=cfg, request=instruction)
@@ -117,6 +126,10 @@ async def run_pack(
     lib_note = ai_patterns.note(ai_patterns.summarize(library or []))
     first = plan_prompt(instruction, library_note=lib_note, settings=cfg, library=library,
                         graph=graph)
+    spec = await make_spec(complete, instruction)
+    log.append(f"spec: {len(spec)} line(s)")
+    if spec:
+        first += "\n\n" + spec_note(spec)
     try:
         answer = await complete(system=system, user=first,
                                 schema=schema, schema_name=schema_name, temperature=0.4)

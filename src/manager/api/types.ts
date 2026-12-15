@@ -2163,6 +2163,15 @@ export interface AiPackDropped {
   why: string;
 }
 
+export type AiPackSpecKind = "subject" | "part" | "rule" | "share" | "style" | "other";
+
+/** One line of the checklist a pack must meet (`engine/ai/pack/spec.py`). */
+export interface AiPackSpecLine {
+  id: string;
+  kind: AiPackSpecKind;
+  text: string;
+}
+
 export interface AiPackPlan {
   title: string;
   summary: string;
@@ -2170,6 +2179,8 @@ export interface AiPackPlan {
   design?: string;
   /** The user's request, kept on the plan so every item call reads it. */
   request?: string;
+  /** What the pack must meet, from the request; the user can edit it. */
+  spec?: AiPackSpecLine[];
   rating: "safe" | "nsfw";
   /** How every option is written: Danbooru-style tags or natural phrases. */
   style: "tags" | "sentences";
@@ -2257,6 +2268,8 @@ export interface AiPackPlanRequest extends AiConversational {
   searched?: string[];
   /** "Extend with AI": the bundle the plan adds to. */
   bundle_id?: string;
+  /** The checklist as the user edited it (a follow-up sends it only then). */
+  spec?: AiPackSpecLine[];
 }
 
 /** A change a finding can make to the plan without the model. */

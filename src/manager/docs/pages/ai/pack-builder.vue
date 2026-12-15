@@ -75,6 +75,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <b>Decide for me</b> (<b>Decide the rest</b> for all open ones). Then <b>Send answers</b>.
           Your answers show under <b>You decided</b> and the model's guesses under <b>The assistant
           assumed</b>; click either to change it.</li>
+        <li><b>What the pack must meet.</b> Under your request, the assistant lists what you asked
+          for as a checklist: the subject, each part that varies, each rule ("elves never carry
+          guns"), each share ("a hat 30% of the time") and the style. The planner must meet every
+          line, each item reads them, and the test run checks them: a rule line needs a rule
+          between the parts it names, a part line a slot or words in the sample prompts. One that
+          isn't met shows as a problem that comes from the plan. Click a line to change it, × takes
+          it out, <b>Add</b> adds one; the next <b>Update plan</b> sends the changed list.</li>
         <li><b>Edit an item.</b> Click it to change it by hand, ask the AI to change just that item,
           or remove it. <b>Add an item</b>, <b>Add a slot</b> or <b>Add a relation</b> adds your own.
           What you edit by hand is marked "yours" and kept through every update.</li>

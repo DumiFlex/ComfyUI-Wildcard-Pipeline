@@ -248,10 +248,12 @@ async def test_run_pack_and_eval_report():
         [bad_saved] = await evals.evaluate(broken, ["x"], seeds=5, save=Path(tmp))
         failed = (Path(tmp) / "01-x.calls.jsonl").read_text(encoding="utf-8")
     assert saved["calls"] == len(calls) > 0 and saved["calls_by_schema"]["pack_plan"] == 3
-    assert calls[0]["schema_name"] == "pack_plan" and calls[0]["user"] and "answer" in calls[0]
+    # The checklist first (a failed call there falls back to the code's).
+    assert calls[0]["schema_name"] == "pack_spec"
+    assert calls[1]["schema_name"] == "pack_plan" and calls[1]["user"] and "answer" in calls[1]
     assert [c["n"] for c in calls] == list(range(1, len(calls) + 1))
     assert len(saved["issues"]) == saved["problems"] == 1, saved["issues"]
-    assert bad_saved["call_errors"] == 1 and "down" in failed
+    assert bad_saved["call_errors"] == 2 and "down" in failed
     assert seen_progress and all(seen_progress) and not _ai_progress.active()
 
 

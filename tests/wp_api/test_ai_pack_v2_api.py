@@ -531,7 +531,7 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     assert resp.status == 200
     events = [json.loads(line) for line in (await resp.text()).splitlines() if line]
     steps = [e["label"] for e in events if e["type"] == "step"]
-    assert steps[0] == "Writing the plan"
+    assert steps[:2] == ["Listing what your request asks for", "Writing the plan"]
     assert "Another draft to compare (3 of 3)" in steps and steps[-1] == "Checking the plan"
     assert events[-1]["type"] == "done"
     out = events[-1]["result"]
@@ -539,8 +539,9 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     assert [s["label"] for s in trace["steps"]] == steps
     # Each draft, and the repair call each one needed for its missing parts.
     fors = [c["for"] for c in trace["calls"]]
-    assert fors[0] == "Writing the plan" and "Another draft to compare (2 of 3)" in fors
-    assert len(fors) == 6
+    assert fors[:2] == ["Listing what your request asks for", "Writing the plan"]
+    assert "Another draft to compare (2 of 3)" in fors
+    assert len(fors) == 7
     assert sum(d["kept"] for d in trace["drafts"]) == 1
     groups = out["plan"]["applied_groups"]
     assert all(g["lines"] for g in groups)
@@ -570,3 +571,37 @@ def test_pack_thinking_keeps_hand_levels():
     assert out["thinking"] == "low" and "thinking_setting" not in out
     assert out["thinking_levels"] == cfg["thinking_levels"]
     assert _ai_pack._pack_thinking(cfg, {"plan": {"settings": {}}}) is cfg
+
+
+async def test_the_request_becomes_a_checklist_the_planner_must_meet(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.overrides["pack_spec"] = {"lines": [
+        {"kind": "rule", "text": "Outdoor scenes only"},
+        {"kind": "part", "text": "an outfit per season"}]}
+    resp = await wp_client.post("/wp/api/ai/pack/spec", json={"request": "seasons"})
+    assert resp.status == 200, await resp.text()
+    spec = (await resp.json())["spec"]
+    assert [x["id"] for x in spec] == ["s1", "s2"]
+    assert (await wp_client.post("/wp/api/ai/pack/spec", json={"request": " "})).status == 400
+
+    # A first plan without one makes it, and the planner reads every line.
+    fake_llm.overrides["pack_plan"] = PLAN
+    n = len(fake_llm.seen)
+    out = await _plan(wp_client)
+    plan = out["plan"]
+    assert [x["text"] for x in plan["spec"]] == ["Outdoor scenes only", "an outfit per season"]
+    asked = [x["body"] for x in fake_llm.seen[n:]
+             if x["body"]["response_format"]["json_schema"]["name"] == "pack_plan"]
+    assert "- Outdoor scenes only" in asked[0]["messages"][-1]["content"]
+
+    # An edited checklist goes with the refine and is said to have changed.
+    edited = [{"id": "s1", "kind": "rule", "text": "Indoor scenes only"}]
+    n = len(fake_llm.seen)
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "keep it", "previous": plan, "spec": edited,
+        "history": [{"instruction": "seasons", "answer": out["answer"]}]})
+    assert resp.status == 200, await resp.text()
+    got = (await resp.json())["plan"]
+    assert got["spec"] == edited
+    last = fake_llm.seen[n:][-1]["body"]["messages"][-1]["content"]
+    assert "The user changed the checklist." in last

@@ -23,6 +23,7 @@
     POST /wp/api/ai/pack/change     pack builder: rewrite or add one plan item
     POST /wp/api/ai/pack/images     pack builder: what added images add to a graph plan
     POST /wp/api/ai/pack/search     pack builder: run web searches the user allowed
+    POST /wp/api/ai/pack/spec       pack builder: the request as a checklist
     POST /wp/api/ai/pack/review     check a plan against the guide (+ model review)
     POST /wp/api/ai/pack/item       build one planned item (not saved)
     POST /wp/api/ai/pack/check      run the built pack on the engine
@@ -114,6 +115,7 @@ from wp_api._ai_pack import (
     post_pack_recommend,
     post_pack_review,
     post_pack_search,
+    post_pack_spec,
 )
 from wp_api._ai_turn import (
     post_chat,
@@ -306,6 +308,7 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/thinking", post_thinking)
     add("POST", "/wp/api/ai/wildcard/draft", post_wildcard_draft)
     add("POST", "/wp/api/ai/pack/review", post_pack_review)
+    add("POST", "/wp/api/ai/pack/spec", post_pack_spec)
     add("POST", "/wp/api/ai/bundle/split", post_bundle_split)
     add("POST", "/wp/api/ai/wildcard/edit", post_wildcard_edit)
     add("POST", "/wp/api/ai/derivation/draft", post_derivation_draft)
