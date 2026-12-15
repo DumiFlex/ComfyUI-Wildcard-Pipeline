@@ -121,13 +121,13 @@ from engine.ai.pack.build import (
     _wildcard_view,
     consumers,
     item_request,
-    worker_context,
     library_item,
     model_lines,
     negative_line,
     owners,
     ref_index,
     style_examples,
+    worker_context,
 )
 from engine.ai.pack.build_notes import (
     _ANY_REF,
