@@ -663,15 +663,6 @@ def sampling_fields(cfg: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def sends_temperature(cfg: dict[str, Any]) -> bool:
-    """Whether a JSON call to a local server or Ollama carries the
-    assistant's own temperature. Only with `server_sampling` off: by
-    default the server's own setting for the model applies, which knows
-    the model card's values per mode (thinking or not) and changes with
-    each model, as no table here would."""
-    return cfg.get("server_sampling") is False
-
-
 def _official_openai(cfg: dict[str, Any]) -> bool:
     """OpenAI's own API, which gets the Responses API (as `_ai_chat.uses_responses`)."""
     if cfg.get("api") != "openai" or cfg.get("local"):
@@ -909,6 +900,10 @@ async def complete_json(
     checked images (`_ai_images.clean`: ``{media_type, data}``) sent with
     the request; the caller decides whether the model can see them.
 
+    `temperature` is the caller's old per-call hint and is no longer sent:
+    the server's own sampling applies, or the user's Sampling settings
+    (`sampling_fields`, which may hold a temperature).
+
     An answer the server cut off at its limit is an error, unless `partial`
     says the caller can use what came before the cut (marked `CUT_OFF`).
 
@@ -963,7 +958,6 @@ async def _complete_json(
             data = await claude_send(cfg, {
                 "model": cfg["model"],
                 "max_tokens": max_tokens,
-                "temperature": temperature,
                 "system": system,
                 "messages": _anthropic_messages(history, user, images),
                 "tools": [{
@@ -1003,7 +997,6 @@ async def _complete_json(
                 "think": think,
                 "options": {
                     **sampling_fields(cfg),
-                    **({"temperature": temperature} if sends_temperature(cfg) else {}),
                     "num_predict": max(max_tokens, thinking_room(cfg)) if think else max_tokens,
                     # Ollama's default window is 2-4k tokens and it cuts a
                     # longer prompt without saying so, so size it per request.
@@ -1044,11 +1037,6 @@ async def _complete_json(
         }
         body.update(sampling_fields(cfg))
         if cfg.get("local"):
-            # OpenAI's reasoning models refuse any temperature but the
-            # default, so it is only sent to local servers, and only when
-            # the user chose the assistant's own (`sends_temperature`).
-            if sends_temperature(cfg):
-                body["temperature"] = temperature
             # LM Studio unloads a JIT-loaded model after `ttl` idle seconds.
             # Other servers ignore unknown fields.
             ttl = int(cfg.get("unload_after_s", 60))

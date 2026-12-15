@@ -150,7 +150,7 @@ def test_samplers_are_optional_per_provider_and_checked():
     # Another provider has its own (none); switching back keeps them.
     assert ai_config.update({"provider": "ollama"})["sampling"] == {}
     assert ai_config.update({"provider": "lmstudio"})["sampling"]["top_k"] == 20
-    for bad in ({"top_k": 2.5}, {"top_p": 1.5}, {"temperature": 0.7}, {"min_p": True},
+    for bad in ({"top_k": 2.5}, {"top_p": 1.5}, {"temperature": 2.5}, {"min_p": True},
                 {"repeat_penalty": "1.1"}):
         with pytest.raises(ai_config.ConfigError):
             ai_config.update({"sampling": bad})

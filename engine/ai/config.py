@@ -187,18 +187,15 @@ DEFAULTS: dict[str, Any] = {
     # line, and a tool's arguments and example come with the step that
     # first offers it (Settings › AI assistant › Advanced; off by default).
     "lean_prompt": False,
-    # Pack builder and Draft with AI calls to a local server send no
-    # temperature, so the server's own setting for the model applies (it
-    # knows the model card's values per mode); off sends the assistant's
-    # own low temperatures (Settings › AI assistant › Advanced; on by default).
-    "server_sampling": True,
 }
 #: Optional samplers sent with every request to a local or
 #: OpenAI-compatible server (Settings › AI assistant › Advanced): name →
 #: (lowest, highest, whole number). Left out, the server's own setting for
-#: the model applies. Temperature is not here: the assistant picks it per
-#: task (`budget.PROFILES`), low for tool steps.
+#: the model applies: the assistant never sends a temperature or sampler of
+#: its own (Dumi 15/12: the server and the user decide, since ours can
+#: degrade a model's replies).
 SAMPLING: dict[str, tuple[float, float, bool]] = {
+    "temperature": (0.0, 2.0, False),
     "top_p": (0.0, 1.0, False),
     "top_k": (0.0, 1000.0, True),
     "min_p": (0.0, 1.0, False),
@@ -209,8 +206,7 @@ TOOL_FORMATS = ("auto", "native", "json")
 #: Settings that follow the provider and model (see the module docstring).
 #: `RESET_ON_NEW_MODEL` start at "auto" for a model with nothing saved.
 MODEL_FIELDS = ("thinking", "thinking_levels", "model_size", "context_max", "context_auto",
-                "tool_format", "sampling", "choose_first", "lean_prompt",
-                "server_sampling")
+                "tool_format", "sampling", "choose_first", "lean_prompt")
 RESET_ON_NEW_MODEL = ("thinking", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
@@ -427,9 +423,6 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
         "sampling": sampling,
         "choose_first": flag("choose_first"),
         "lean_prompt": flag("lean_prompt"),
-        # On unless turned off.
-        "server_sampling": src.get("server_sampling",
-                                   fallback.get("server_sampling")) is not False,
     }
 
 
@@ -619,7 +612,6 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "library_note": cfg["library_note"],
         "choose_first": slot["choose_first"],
         "lean_prompt": slot["lean_prompt"],
-        "server_sampling": slot["server_sampling"],
         "embed_model": slot["embed_model"],
         "embed_base_url": slot["embed_base_url"],
         "embed_api": slot["embed_api"],
@@ -865,8 +857,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
     with _lock:
         cfg = _read()
         for flag in ("enabled", "allow_delete", "auto_apply", "danbooru_lookup",
-                     "web_always_allow", "choose_first", "lean_prompt", "context_auto",
-                     "server_sampling"):
+                     "web_always_allow", "choose_first", "lean_prompt", "context_auto"):
             if flag in patch and not isinstance(patch[flag], bool):
                 raise ConfigError(f"{flag} must be true or false")
         for flag in ("enabled", "allow_delete", "auto_apply", "danbooru_lookup",
@@ -894,7 +885,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(patch["model"], str):
                 raise ConfigError("model must be a string")
             _switch_model(slot, patch["model"].strip()[:200])
-        for flag in ("choose_first", "lean_prompt", "context_auto", "server_sampling"):
+        for flag in ("choose_first", "lean_prompt", "context_auto"):
             if flag in patch:
                 slot[flag] = patch[flag]
         if "embed_model" in patch:

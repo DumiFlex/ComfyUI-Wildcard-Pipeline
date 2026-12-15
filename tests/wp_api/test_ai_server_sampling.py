@@ -1,5 +1,5 @@
-"""JSON calls to a local server leave the temperature to the server unless
-the user picks the assistant's own (`server_sampling` off)."""
+"""The assistant sends no temperature or sampler of its own: the server's
+setting applies, or the user's Sampling settings (which may hold one)."""
 from __future__ import annotations
 
 import pytest
@@ -39,10 +39,18 @@ async def test_the_users_own_samplers_still_go(streamer):  # noqa: F811
     assert sent["top_k"] == 40 and "temperature" not in sent
 
 
-async def test_switched_off_sends_the_assistants_temperature(streamer):  # noqa: F811
+async def test_a_temperature_the_user_set_goes(streamer):  # noqa: F811
     streamer.state["plain"] = _OK
-    await _ai_client.complete_json(_local(streamer, server_sampling=False), system="s",
-                                   user="u", schema=_SCHEMA, schema_name="pack_slot",
-                                   temperature=0.2)
-    sent = streamer.state["seen"][0]
-    assert sent["temperature"] == 0.2 and "top_k" not in sent
+    await _ai_client.complete_json(_local(streamer, sampling={"temperature": 0.7}),
+                                   system="s", user="u", schema=_SCHEMA,
+                                   schema_name="pack_slot", temperature=0.2)
+    assert streamer.state["seen"][0]["temperature"] == 0.7
+
+
+async def test_chat_steps_send_none_either(streamer):  # noqa: F811
+    streamer.state["plain"] = {"choices": [{"message": {"content": "hi"},
+                                            "finish_reason": "stop"}]}
+    cfg = _local(streamer)
+    await _ai_chat.step(cfg, system="s", log=[{"role": "user", "content": "hi"}], fmt="native",
+                        tools=[], names=[], schema={}, temperature=0.15, num_ctx=4096)
+    assert "temperature" not in streamer.state["seen"][0]

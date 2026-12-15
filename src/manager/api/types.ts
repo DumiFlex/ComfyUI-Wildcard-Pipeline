@@ -1045,7 +1045,6 @@ export interface AiConfig {
   lean_prompt?: boolean;
   /** Advanced: a local model of a family with published sampling gets it on
    *  JSON calls (on when absent). */
-  server_sampling?: boolean;
   /** Advanced: samplers sent to a local or OpenAI-compatible server for the
    *  model set here. Absent ones use the server's setting. */
   sampling?: AiSampling;
@@ -1132,7 +1131,6 @@ export interface AiConfigPatch {
   library_note?: string;
   choose_first?: boolean;
   lean_prompt?: boolean;
-  server_sampling?: boolean;
   /** A partial update: `null` puts one sampler back to the server's setting. */
   sampling?: Partial<Record<AiSamplerId, number | null>>;
   allow_delete?: boolean;
@@ -1141,7 +1139,7 @@ export interface AiConfigPatch {
 
 export type AiRequestLanguage = "auto" | "english" | "other";
 
-export type AiSamplerId = "top_p" | "top_k" | "min_p" | "repeat_penalty" | "presence_penalty";
+export type AiSamplerId = "temperature" | "top_p" | "top_k" | "min_p" | "repeat_penalty" | "presence_penalty";
 export type AiSampling = Partial<Record<AiSamplerId, number>>;
 
 export interface AiTestResult {

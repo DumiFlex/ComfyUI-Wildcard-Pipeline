@@ -488,11 +488,9 @@ def main() -> int:
     ap.add_argument("--model", default="")
     ap.add_argument("--note", default="", help="model, chat template, commit")
     ap.add_argument("--out", default="chat-evals.md")
-    ap.add_argument("--sampling", default="", help="name=value,… (Settings › AI › Sampling)")
-    ap.add_argument("--write-temp", type=float, default=None,
-                    help="reply-step temperature for small and medium models")
-    ap.add_argument("--act-temp", type=float, default=None,
-                    help="tool-step temperature for small and medium models")
+    ap.add_argument("--sampling", default="",
+                    help="name=value,… incl. temperature (Settings › AI › Sampling); "
+                         "default: the server's own")
     ap.add_argument("--lean", action="store_true",
                     help="lean prompt: one line per tool (Settings › AI › Advanced)")
     ap.add_argument("--off", default="",
@@ -536,11 +534,6 @@ def main() -> int:
         ai_config.update({"lean_prompt": True})
         cfg = ai_config.load_effective()
     from engine.ai import budget as ai_budget
-    for size in ("small", "medium"):
-        if args.write_temp is not None:
-            ai_budget.PROFILES[size]["write_temp"] = args.write_temp
-        if args.act_temp is not None:
-            ai_budget.PROFILES[size]["act_temp"] = args.act_temp
     off = {f.strip() for f in args.off.split(",") if f.strip()}
     if unknown := off - set(ai_budget.FEATURES):
         ap.error(f"--off: unknown {', '.join(sorted(unknown))}; "
@@ -555,9 +548,7 @@ def main() -> int:
     only = {s.strip() for s in args.only.split(",") if s.strip()}
     scenarios = [s for s in SETS[args.set] if not only or s["name"] in only]
     print(f"Library copy and settings in {work}; model {cfg['model']}; sampling "
-          f"{cfg.get('sampling') or 'server'}; temps act "
-          f"{ai_budget.PROFILES['small']['act_temp']} write "
-          f"{ai_budget.PROFILES['small']['write_temp']}; seed {args.seed}"
+          f"{cfg.get('sampling') or 'server'}; seed {args.seed}"
           + ("; empty library" if args.empty else "")
           + ("; lean prompt" if args.lean else "")
           + (f"; off {','.join(sorted(off))}" if off else ""), flush=True)

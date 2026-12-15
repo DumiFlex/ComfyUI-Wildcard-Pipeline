@@ -142,8 +142,8 @@ async def test_unknown_claude_is_fitted_after_its_400_and_remembered(wp_client, 
     resp = await wp_client.post("/wp/api/ai/wildcard/draft", json=_draft_body())
     assert resp.status == 200, await resp.text()
     assert [o["value"] for o in (await resp.json())["options"]] == ["silver hair"]
-    # Refused temperature, then the forced choice, then answered.
-    assert len(fake_llm.seen) == 3
+    # Refused the forced choice, then answered (no temperature is sent).
+    assert len(fake_llm.seen) == 2
     fake_llm.seen.clear()
     resp = await wp_client.post("/wp/api/ai/wildcard/draft", json=_draft_body())
     assert resp.status == 200
@@ -238,7 +238,7 @@ async def test_edit_maps_numbers_back_to_real_option_ids(wp_client, fake_llm):
     # The null option isn't shown, real ids never are.
     assert "1. red cloak" in prompt and "2. hoodie, jeans" in prompt
     assert "aaaa0001" not in prompt
-    assert "temperature" not in sent  # the server samples (server_sampling)
+    assert "temperature" not in sent  # the server samples
 
 
 async def test_edit_rewrite_returns_before_and_after(wp_client, fake_llm):
@@ -1023,10 +1023,8 @@ async def test_chat_asks_again_when_a_step_is_not_json(wp_client, fake_llm):
     assert (await resp.json())["message"] == "Hi."
     retry = fake_llm.seen[-2]["body"]  # the pick half, asked again
     assert "couldn't be used (it wasn't valid JSON)" in retry["messages"][-1]["content"]
-    # A small model gets the short prompt and a steady temperature for the
-    # pick, a freer one for writing.
-    assert retry["temperature"] == 0.15
-    assert fake_llm.seen[-1]["body"]["temperature"] == 0.4
+    # A small model gets the short prompt; the temperature is the server's.
+    assert "temperature" not in retry and "temperature" not in fake_llm.seen[-1]["body"]
     assert "Making prompts coherent" not in retry["messages"][0]["content"]
 
 
@@ -1106,7 +1104,7 @@ async def test_chat_native_tools_keep_the_turn_for_the_follow_up(wp_client, fake
     assert act["tools"] == turn1["tools"]
     offered = [t["function"]["name"] for t in turn1["tools"]]
     assert "search" in offered and "create_wildcard" in offered and offered[-1] == "answer"
-    assert act["temperature"] == 0.15 and turn1["temperature"] == 0.4
+    assert "temperature" not in act and "temperature" not in turn1
     assert "call answer instead of a tool" in turn1["messages"][0]["content"]
     tool_msgs = [m for m in turn1["messages"] if m["role"] == "tool"]
     assert [m["tool_call_id"] for m in tool_msgs] == ["call_a", "call_b"]
@@ -1253,11 +1251,11 @@ async def test_a_small_model_acts_then_answers(wp_client, fake_llm):
     act, act2, answer = [x["body"] for x in fake_llm.seen[-3:]]
     schema = act["response_format"]["json_schema"]["schema"]
     assert set(schema["properties"]) == {"plan", "calls"}
-    assert schema["properties"]["calls"]["maxItems"] == 1 and act["temperature"] == 0.15
+    assert schema["properties"]["calls"]["maxItems"] == 1 and "temperature" not in act
     options = schema["properties"]["calls"]["items"]["anyOf"]
     assert ["search"] in [o["properties"]["tool"]["enum"] for o in options]
     wrote = answer["response_format"]["json_schema"]["schema"]
-    assert wrote["required"] == ["message"] and answer["temperature"] == 0.4
+    assert wrote["required"] == ["message"] and "temperature" not in answer
     assert answer["messages"] == act2["messages"]
     # The next step sees one ordinary JSON step, with the call and its args.
     said = json.loads(act2["messages"][-2]["content"])
