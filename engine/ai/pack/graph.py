@@ -54,6 +54,7 @@ import re
 from typing import Any
 
 from engine.ai import derivation as ai_derivation
+from engine.ai.pack import guess
 from engine.ai.pack._common import (
     _STR,
     _STRS,
@@ -3830,18 +3831,22 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         # A refine: how the pack runs is the user's setting by now, never
         # re-decided by the model's next answer.
         graph["run"] = parse_run(kw["previous"]["run"], graph["run"])
-    else:
+    elif guess.on("request"):
         applied += said("How it runs", loop_run(graph, asked, kw.get("decisions")))
     applied += said("Your settings", apply_settings(graph, kw.get("settings")))
     applied += said("How it runs", code_beat(graph))
-    applied += said("Matched to your request", apply_picks(graph, asked, locks["slots"]))
+    if guess.on("request"):
+        applied += said("Matched to your request", apply_picks(graph, asked, locks["slots"]))
     applied += said("Rules", drop_multi_pick_rules(graph))
-    applied += said("Matched to your request", apply_request_slots(graph, asked))
-    from engine.ai.pack.request_needs import apply_request_needs
-    applied += said("Matched to your request", apply_request_needs(graph, asked))
-    applied += said("Image model", drop_model_slots(graph))
-    applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
-    applied += said("Image model", trim_model(graph, asked))
+    if guess.on("request"):
+        applied += said("Matched to your request", apply_request_slots(graph, asked))
+        from engine.ai.pack.request_needs import apply_request_needs
+        applied += said("Matched to your request", apply_request_needs(graph, asked))
+    if guess.on("tidy"):
+        applied += said("Image model", drop_model_slots(graph))
+        applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
+    if guess.on("request"):
+        applied += said("Image model", trim_model(graph, asked))
     if model_quality(graph, kw.get("settings")):
         own = [f["name"] for f in graph["fixed"] if f["var"] == QUALITY_VAR]
         if own:
@@ -3862,7 +3867,8 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         if held:
             applied += said("How it runs",
                             ["Single images: nothing held (" + ", ".join(held) + " vary)"])
-    lead, gone = unasked_lead(graph["template"]["lead"], kw.get("request") or "")
+    lead, gone = unasked_lead(graph["template"]["lead"], kw.get("request") or "") \
+        if guess.on("request") else (graph["template"]["lead"], [])
     if gone:
         graph["template"]["lead"] = lead
         applied += said("Matched to your request",
@@ -3870,7 +3876,8 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
                          "names no person"])
     applied += said("Your settings",
                     apply_library(graph, kw.get("library"), kw.get("settings")))
-    applied += said("Slots tidied", show_unread(graph))
+    if guess.on("tidy"):
+        applied += said("Slots tidied", show_unread(graph))
     _story_holds(graph["slots"], parse_run(graph["run"]), graph["warnings"])
     if graph["anchor"] not in {s["var"] for s in graph["slots"]}:
         # The code took the anchor's slot out (a Quality slot now fixed

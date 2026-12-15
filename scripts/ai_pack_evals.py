@@ -620,8 +620,18 @@ def main() -> int:
     ap.add_argument("--sampling", default="",
                     help="name=value,… incl. temperature (Settings › AI › Sampling); "
                          "default: the saved setting, else the server's own")
+    ap.add_argument("--guess-off", default="",
+                    help="switch off groups of the code's guessing layer, e.g. request,tidy,text "
+                         "(engine/ai/pack/guess.py); compile, checks and repairs still run")
     args = ap.parse_args()
+    from engine.ai.pack import guess
     from wp_api import _ai_client
+
+    off = {g.strip() for g in args.guess_off.split(",") if g.strip()}
+    if unknown := off - set(guess.GROUPS):
+        ap.error(f"--guess-off: unknown {', '.join(sorted(unknown))}; "
+                 f"known: {', '.join(guess.GROUPS)}")
+    guess.OFF.update(off)
 
     cfg = ai_config.load_effective()
     if args.base_url:
@@ -644,7 +654,8 @@ def main() -> int:
                                 settings={"planner": args.planner, "drafts": args.drafts},
                                 save=Path(args.save) if args.save else None,
                                 only={int(x) for x in args.only.split(",") if x.strip().isdigit()}))
-    title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts})"
+    title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts}" + (
+        f", guessing off: {', '.join(sorted(off))})" if off else ")")
     print("Settings: " + json.dumps({k: cfg.get(k) for k in (
         "provider", "base_url", "model", "thinking", "sampling", "context_max",
         "lean_prompt")}, default=str))

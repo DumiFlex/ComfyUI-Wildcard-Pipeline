@@ -13,6 +13,7 @@ from engine.ai import ratings as ai_ratings
 from engine.ai import text_items
 from engine.ai import wildcard as ai_wildcard
 from engine.ai.pack import graph as pack_graph
+from engine.ai.pack import guess
 from engine.ai.pack._common import _HEX8, _item, is_wild, new_id
 from engine.ai.pack.adult_pack import adult_check
 from engine.ai.pack.build import (
@@ -234,25 +235,28 @@ def compile_item(
                 existing_payload={"options": [], "sub_categories": list(item["tags"])},
             )
         payload = compiled["payload"]
-        if plan.get("style") != "tags":
+        text_fixes = guess.on("text")
+        if plan.get("style") != "tags" and text_fixes:
             # Booru tags are written with underscores on purpose.
             warnings += _snake_text(payload.get("options") or [])
-        warnings += _kin_options(plan, item, payload)
+        if text_fixes:
+            warnings += _kin_options(plan, item, payload)
         used = {t for o in payload["options"] for t in o.get("sub_categories") or []}
         payload["sub_categories"] = [t for t in payload["sub_categories"] if t in used
                                      or t in {x for v in (payload.get("tag_groups") or {})
                                               .values() for x in v}]
         warnings += _wrap_pipes(payload.get("options") or [])
-        warnings += _strip_sibling_picks(plan, built, item, payload)
-        warnings += _split_glued(payload["options"])
-        lists = _list_options(payload["options"])
+        if text_fixes:
+            warnings += _strip_sibling_picks(plan, built, item, payload)
+            warnings += _split_glued(payload["options"])
+        lists = _list_options(payload["options"]) if text_fixes else []
         if lists and len(lists) < len(payload["options"]):
             payload["options"] = [o for o in payload["options"] if o not in lists]
             warnings.append(f"Left out \"{lists[0]['value'][:40]}…\": one option that lists "
                             "the others prints them all at once")
         empty = [o for o in payload["options"] if isinstance(o.get("value"), str)
                  and _PLACEHOLDER.search(o["value"])]
-        if empty and len(empty) < len(payload["options"]):
+        if empty and len(empty) < len(payload["options"]) and text_fixes:
             payload["options"] = [o for o in payload["options"] if o not in empty]
             warnings.append(f"Left out \"{empty[0]['value'][:40]}\": an option that means "
                             "\"nothing\" prints those words")
