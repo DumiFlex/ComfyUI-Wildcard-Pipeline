@@ -33,13 +33,14 @@ USAGE
 -----
     python scripts/ai_chat_evals.py --db PATH [--runs 3] [--only NAME,...]
         [--set default|smoke] [--model NAME] [--out chat-evals.md]
-        [--sampling top_k=20,top_p=0.8,min_p=0,repeat_penalty=1.0]
-        [--write-temp 0.7] [--act-temp 0.15] [--seed 1] [--empty]
+        [--sampling temperature=0.7,top_k=20,…] [--base-url URL]
+        [--off slim,cards,…] [--seed 1] [--empty]
 
---sampling sets the copy's Settings › AI › Sampling (sent with each
-request, so LM Studio's own settings stay untouched); --write-temp and
---act-temp override the small and medium profiles' temperatures for the
-run (the reply step and the tool step). --seed sends a fixed sampling seed
+--sampling sets the copy's Settings › AI › Sampling (the only sampling
+sent; without it the server's own settings apply). --base-url runs the copy
+against an OpenAI-compatible server (llama.cpp and forks) instead of the
+saved provider. --off switches small-model features off
+(`engine/ai/budget.py`). --seed sends a fixed sampling seed
 with each request, the same for a scenario's run N in every report, so two
 builds are compared on the same draws (seed + 1000 * run + scenario index).
 
@@ -476,6 +477,17 @@ def parse_sampling(text: str) -> dict[str, float]:
     return out
 
 
+def _served_model(base_url: str) -> str:
+    """The model a llama.cpp-style server serves (its first /models entry)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(base_url.rstrip("/") + "/models", timeout=10) as r:
+            data = json.loads(r.read())
+        return str((data.get("data") or [{}])[0].get("id") or "local")
+    except Exception:  # noqa: BLE001 - llama.cpp takes any name
+        return "local"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", default="", help="library database to copy")
@@ -486,6 +498,9 @@ def main() -> int:
     ap.add_argument("--set", default="default", choices=sorted(SETS),
                     help="which scenarios: the default chats or the small-model smoke set")
     ap.add_argument("--model", default="")
+    ap.add_argument("--base-url", default="",
+                    help="an OpenAI-compatible server (llama.cpp and forks) to run against "
+                         "instead of the saved provider, e.g. http://127.0.0.1:8080/v1")
     ap.add_argument("--note", default="", help="model, chat template, commit")
     ap.add_argument("--out", default="chat-evals.md")
     ap.add_argument("--sampling", default="",
@@ -524,6 +539,12 @@ def main() -> int:
     os.environ["WP_AI_CONFIG_PATH"] = str(work / "ai.json")
     os.environ["WP_SETTINGS_PATH"] = str(work / "wp-settings.json")
     cfg = ai_config.load_effective()
+    if args.base_url:
+        # The copy's provider becomes the server; the user's own config
+        # file is never touched (it was copied above).
+        ai_config.update({"enabled": True, "provider": "llamacpp", "base_url": args.base_url,
+                          "api_key": "", "model": args.model or _served_model(args.base_url)})
+        cfg = ai_config.load_effective()
     if args.model:
         ai_config.update({"model": args.model})
         cfg = ai_config.load_effective()
