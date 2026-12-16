@@ -213,9 +213,12 @@ async def test_run_pack_and_eval_report():
     # The plan's "Bad" constraint (on $race, which no wildcard sets) was left
     # out: that counts as the run's one problem instead of passing quietly.
     assert row["plan"] and row["built"] == row["items"] == 6 and row["problems"] == 1, row
-    assert len(refines) == 2 and "decide for me" in refines[0].lower()
+    assert len(refines) == 3 and "decide for me" in refines[0].lower()
     # The left-out constraint is a review fix, sent back as "Fix all" would.
     assert refines[1].startswith("Revise the plan to fix ALL")
+    # An item plan gets the test run's plan findings too, as "Fix in the plan"
+    # sends them in the manager (once: the fake answers the same plan).
+    assert refines[2].startswith("The built pack was tested on the engine")
     text = evals.report(rows, "fake")
     assert "Packs with a clean test run: 0 / 1" in text and "portrait of" in text
 
@@ -247,7 +250,7 @@ async def test_run_pack_and_eval_report():
         calls = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
         [bad_saved] = await evals.evaluate(broken, ["x"], seeds=5, save=Path(tmp))
         failed = (Path(tmp) / "01-x.calls.jsonl").read_text(encoding="utf-8")
-    assert saved["calls"] == len(calls) > 0 and saved["calls_by_schema"]["pack_plan"] == 3
+    assert saved["calls"] == len(calls) > 0 and saved["calls_by_schema"]["pack_plan"] == 4
     # The checklist first (a failed call there falls back to the code's).
     assert calls[0]["schema_name"] == "pack_spec"
     assert calls[1]["schema_name"] == "pack_plan" and calls[1]["user"] and "answer" in calls[1]
