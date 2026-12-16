@@ -18,6 +18,13 @@ from engine.ai.pack._common import (
 )
 
 
+def drop_read(text: str, var: str) -> str:
+    """``text`` without its reads of ``$var`` and the comma that joined
+    each one ("Reads $subject, $quality" → "Reads $quality")."""
+    v = re.escape(var)
+    return re.sub(r",\s*\$" + v + r"\b|\$" + v + r"\b,?\s*", "", text)
+
+
 def _split_groups(wild: list[dict[str, Any]],
                   others: list[dict[str, Any]]) -> list[tuple[str, dict[str, dict[str, Any]]]]:
     """``[(role, {case: item})]`` for wildcards that split one subject per
@@ -771,7 +778,7 @@ def _drop_loose_groups(raw_items: list[dict[str, Any]],
             continue
         for v in gone:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out
 
@@ -834,7 +841,7 @@ def _drop_unasked_drivers(raw_items: list[dict[str, Any]], request: str,
             continue
         for v in gone:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out
 
@@ -874,6 +881,6 @@ def _drop_unasked_subject(raw: dict[str, Any], raw_items: list[dict[str, Any]],
             continue
         for v in vars_:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out

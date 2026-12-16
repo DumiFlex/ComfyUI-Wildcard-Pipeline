@@ -51,6 +51,7 @@ from engine.ai.pack.plan_rules import (
     _only_in_rules,
     _stray_rule_tags,
     _strip_case_suffixes,
+    drop_read,
 )
 from engine.ai.pack.settings import (
     _CANVAS_LABEL,
@@ -379,10 +380,9 @@ def compile_plan(
             warnings.append(f"Made the input ${i['var']} a wildcard: the request doesn't "
                             "say you'll give it")
     for v in unasked:
-        pat = re.compile(r",?\s*\$" + re.escape(v) + r"\b")
         for x in raw_items:
             if isinstance(x.get("about"), str):
-                x["about"] = pat.sub("", x["about"])
+                x["about"] = drop_read(x["about"], v)
     if request:
         raw_items = _drop_unasked_subject(raw, raw_items, request, warnings)
         raw_items = _drop_unasked_drivers(raw_items, request, warnings)
