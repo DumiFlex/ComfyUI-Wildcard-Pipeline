@@ -299,7 +299,9 @@ async def run_pack(
                 if k and k in built and sent.get(k) != "; ".join(ps)}
         plan_todo = [t for ps in by_owner["plan"].values() for t in ps]
         plan_note = "; ".join(plan_todo)
-        do_plan = bool(plan_todo) and graph and plan_note != plan_sent
+        # Both planners: the manager's "Fix in the plan" refines either kind
+        # (an item plan's unread variable or missing rule is the plan's too).
+        do_plan = bool(plan_todo) and plan_note != plan_sent
         if not todo and not do_plan:
             break
         if do_plan:
