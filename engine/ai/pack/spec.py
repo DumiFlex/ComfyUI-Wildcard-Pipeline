@@ -149,16 +149,31 @@ def _words_in(text: str, line: str) -> bool:
     return any(_stems(w) & low for w in _content_words(line))
 
 
+def _item_names(plan: dict[str, Any]) -> str:
+    """The plan items' names, variables and descriptions: a part line
+    ("a weather wildcard") is met by the item that IS the part, since its
+    options print rain or fog, never the word weather."""
+    bits: list[str] = []
+    for it in plan.get("items") or []:
+        if isinstance(it, dict):
+            for k in ("name", "variable", "var", "about", "description"):
+                v = it.get(k)
+                if isinstance(v, str):
+                    bits.append(v.replace("_", " ").replace("$", " "))
+    return " \n".join(bits)
+
+
 def check_spec(plan: dict[str, Any], prompts: list[str] | None = None) -> list[str]:
     """Checklist lines the plan or the built pack doesn't meet, as notes
     starting ``CHECK_PREFIX``. A rule or share line is checked on the
     plan's relations and slots (``request_needs`` on that line alone); a
-    subject or part line needs a slot that names it, or a word of it in the
-    sample ``prompts`` (when given). Item plans (no graph) are checked on
-    the prompts only."""
+    subject or part line needs a slot or item that names it, or a word of
+    it in the sample ``prompts`` (when given). Item plans (no graph) check
+    part lines on their items' names and the prompts."""
     spec = parse_spec(plan.get("spec"))
     graph = plan.get("graph") if isinstance(plan.get("graph"), dict) else None
     shown = " \n".join(prompts or [])
+    names = _item_names(plan)
     out: list[str] = []
     for line in spec:
         text = line["text"]
@@ -169,10 +184,12 @@ def check_spec(plan: dict[str, Any], prompts: list[str] | None = None) -> list[s
                 continue
             if line["kind"] in ("subject", "part"):
                 named = _named(text, _slot_words(graph))
-                if not named and not (shown and _words_in(shown, text)):
+                if not named and not (names and _words_in(names, text)) \
+                        and not (shown and _words_in(shown, text)):
                     out.append(f"{CHECK_PREFIX}: \"{text}\": no slot of the plan names it"
                                + (" and no sample prompt shows it" if shown else "")
                                + "; add the slot or the words")
-        elif line["kind"] in ("subject", "part") and shown and not _words_in(shown, text):
+        elif line["kind"] in ("subject", "part") and shown and not _words_in(shown, text) \
+                and not (names and _words_in(names, text)):
             out.append(f"{CHECK_PREFIX}: \"{text}\": no sample prompt shows it")
     return out

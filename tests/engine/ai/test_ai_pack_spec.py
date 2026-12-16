@@ -72,3 +72,17 @@ def test_spec_note_and_changed_note():
     assert "- Elves never carry guns" in ps.spec_note(spec)
     assert ps.spec_note([]) == ""
     assert ps.changed_note(spec).startswith("The user changed the checklist.")
+
+
+def test_an_item_plan_meets_a_part_line_by_the_item_that_is_the_part():
+    # A weather wildcard prints "rain" or "fog", never the word weather:
+    # its item's name or variable meets the line (2026-12-15 items-mode run).
+    plan = {"items": [{"key": "a", "kind": "wildcard", "name": "Weather",
+                       "variable": "weather"},
+                      {"key": "b", "kind": "wildcard", "name": "Time of day",
+                       "variable": "time_of_day"}],
+            "spec": [{"kind": "part", "text": "a weather wildcard"},
+                     {"kind": "part", "text": "time of day"},
+                     {"kind": "part", "text": "a season"}]}
+    notes = ps.check_spec(plan, ["rain, dusk, castle"])
+    assert len(notes) == 1 and '"a season": no sample prompt shows it' in notes[0]
