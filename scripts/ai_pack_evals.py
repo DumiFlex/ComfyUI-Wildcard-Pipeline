@@ -665,7 +665,7 @@ def main() -> int:
     ap.add_argument("--planner", choices=("graph", "items"), default="graph",
                     help="graph: the model writes slots, axes and relations and the code "
                          "wires the pack; items: the model writes every item and payload")
-    ap.add_argument("--drafts", choices=("auto", "one", "three"), default="auto",
+    ap.add_argument("--drafts", choices=("auto", "one", "three"), default="one",
                     help="plan drafts on the first plan (the Plan drafts setting)")
     ap.add_argument("--sampling", default="",
                     help="name=value,… incl. temperature (Settings › AI › Sampling); "
