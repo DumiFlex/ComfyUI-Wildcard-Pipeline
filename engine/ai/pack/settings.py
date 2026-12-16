@@ -56,7 +56,7 @@ SETTINGS: dict[str, tuple[str, ...]] = {
 DEFAULT_SETTINGS: dict[str, Any] = {
     "library": "inspire", "negatives": "auto", "structure": "sections", "style": "auto",
     "rating": "auto", "count": DEFAULT_COUNT, "model": "any", "youth_negative": "on",
-    "planner": "graph", "drafts": "auto", "thinking": "chat", "canvas": "standalone",
+    "planner": "graph", "drafts": "one", "thinking": "chat", "canvas": "standalone",
 }
 #: Most options a sweep axis should have (the Loop sweeps every ticked one).
 MAX_SWEEP_OPTIONS = 6

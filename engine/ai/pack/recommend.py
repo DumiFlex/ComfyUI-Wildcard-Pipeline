@@ -105,8 +105,8 @@ def from_request(request: str, cfg: dict[str, Any] | None = None) -> dict[str, A
         name = str(cfg.get("model") or "the assistant's model")
         out["planner"], why["planner"] = "graph", (
             f"the shape-first planner is the one tested on every model size ({name} is {size})")
-        out["drafts"], why["drafts"] = "auto", (
-            "a second draft only when the first has a problem, so a clean plan costs nothing extra")
+        out["drafts"], why["drafts"] = "one", (
+            "one draft planned cleanest on our tests; the code's checks and repairs fix the rest")
     return {"settings": out, "reasons": why}
 
 

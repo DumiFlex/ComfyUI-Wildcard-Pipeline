@@ -71,10 +71,10 @@ def test_run_pack_with_three_drafts_keeps_the_best_one():
 
 
 def test_drafts_setting_defaults_to_auto():
-    assert pack.parse_settings({})["drafts"] == "auto"
+    assert pack.parse_settings({})["drafts"] == "one"
     assert pack.parse_settings({"drafts": "three"})["drafts"] == "three"
     assert pack.parse_settings({"drafts": "one"})["drafts"] == "one"
-    assert pack.parse_settings({"drafts": "nine"})["drafts"] == "auto"
+    assert pack.parse_settings({"drafts": "nine"})["drafts"] == "one"
 
 
 def test_auto_asks_a_second_draft_only_for_a_first_with_problems():
@@ -103,7 +103,8 @@ def test_run_pack_on_auto_keeps_the_better_of_two():
             return {"relations": []}
         raise ValueError("no item builds in this test")
 
-    out = asyncio.run(pack.run_pack(complete, REQUEST, seeds=5, repairs=0))
+    out = asyncio.run(pack.run_pack(complete, REQUEST, seeds=5, repairs=0,
+                                    settings={"drafts": "auto"}))
     assert temps[:2] == list(drafts.DRAFT_TEMPERATURES[:2])
     assert any("Kept draft 2 of 2" in line for line in out["log"])
     assert out["plan"]["graph"]["relations"]
