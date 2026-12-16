@@ -104,7 +104,8 @@ CARDS: dict[str, dict[str, Any]] = {
             "every node below starts empty. To put a node into the chain use wp_workflow_edit "
             "add_node with after=<node>: it takes over that node's outgoing wires. Muted nodes "
             "stop the chain, bypassed ones pass it through unchanged. A workflow built from an "
-            "empty canvas only prints prompts until it has the image half: add_render after "
+            "empty canvas is not finished until it can make an image, even when the task only "
+            "talks about prompts: add_render after "
             "the Assembler adds checkpoint → encodes → sampler → decode → save and wires WP "
             "Model Info's model from the checkpoint."
         ),

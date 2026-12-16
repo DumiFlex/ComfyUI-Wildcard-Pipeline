@@ -163,7 +163,9 @@ def build(agent: Agent) -> Any:
                     "add_render {assembler?:<node>, checkpoint?, width?, height?, steps?, "
                     "cfg?, prefix?}: the image half (checkpoint, encodes, sampler, decode, "
                     "save) after the Assembler; also wires WP Model Info's model. A "
-                    "workflow built from an empty canvas needs it to make images.\n"
+                    "workflow built from an empty canvas is not finished until it can make "
+                    "an image, even when the task only talks about prompts: end with "
+                    "add_render.\n"
                     "A row is its name, _uid or #N; a node its id or title."
                 )
             ),

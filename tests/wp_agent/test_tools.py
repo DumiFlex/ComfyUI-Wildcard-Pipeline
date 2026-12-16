@@ -645,8 +645,9 @@ def test_numbers_in_a_rule_become_the_text_the_engine_stores():
 def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
     wf = os.fspath(_workflow(tmp_path, template="$hair"))
     data = _read(wf)
-    before = {f.check for f in render_findings(load_workflow(copy.deepcopy(data)))}
-    assert "no_image" in before
+    before = {f.check: f.severity for f in render_findings(load_workflow(copy.deepcopy(data)))}
+    # A warning, not info: agents moved on past an info note (dev run 16/12).
+    assert before.get("no_image") == "warning"
     res = _agent(lib_path).edit(wf, [
         {"op": "add_node", "type": "WP_ModelInfo", "title": "Model"},
         {"op": "add_render", "checkpoint": "sdxl.safetensors"},
