@@ -79,9 +79,22 @@ async def _pack_base(request: web.Request, body: dict[str, Any],
     return ai_pack.bundle_base(bundle, bundles, library)
 
 
+def _settings_of(body: dict[str, Any]) -> dict[str, Any]:
+    """The pack settings of the request, else of its plan."""
+    raw = body.get("settings")
+    if not isinstance(raw, dict):
+        plan = body.get("plan")
+        raw = plan.get("settings") if isinstance(plan, dict) else None
+    return ai_pack.parse_settings(raw)
+
+
 def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
     """The canvas variables the manager sent (``canvas``), or None when it
-    sent none (a plan sent back keeps the ones it had)."""
+    sent none (a plan sent back keeps the ones it had). Pack settings ›
+    Canvas "standalone" (the default) sends none: a pack that counted an
+    open tab's toggle as set read a variable nothing sets elsewhere."""
+    if _settings_of(body)["canvas"] == "standalone":
+        return []
     raw = body.get("canvas")
     return raw if isinstance(raw, list) else None
 
@@ -92,11 +105,7 @@ def _pack_thinking(cfg: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
     Thinking), read from the request's ``settings`` or its plan's; "chat"
     keeps the one in Settings › AI assistant. Fitted to the model by
     `complete_json` like the saved setting."""
-    raw = body.get("settings")
-    if not isinstance(raw, dict):
-        plan = body.get("plan")
-        raw = plan.get("settings") if isinstance(plan, dict) else None
-    level = ai_pack.parse_settings(raw)["thinking"]
+    level = _settings_of(body)["thinking"]
     return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 async def _check_request(cfg: dict[str, Any], body: dict[str, Any]) -> str:

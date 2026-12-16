@@ -47,11 +47,15 @@ SETTINGS: dict[str, tuple[str, ...]] = {
     # chat: the Thinking setting of Settings › AI assistant; any other value
     # replaces it for this pack's model calls (plan, items, review, fixes).
     "thinking": ("chat", *THINKING),
+    # standalone: the open canvas's run-time variables (Toggles, Sliders,
+    # Injector rows …) aren't sent, so a pack never counts on a tab that
+    # happened to be open; canvas: they count as set (Use my canvas).
+    "canvas": ("standalone", "canvas"),
 }
 DEFAULT_SETTINGS: dict[str, Any] = {
     "library": "inspire", "negatives": "auto", "structure": "sections", "style": "auto",
     "rating": "auto", "count": 0, "model": "any", "youth_negative": "on",
-    "planner": "graph", "drafts": "auto", "thinking": "chat",
+    "planner": "graph", "drafts": "auto", "thinking": "chat", "canvas": "standalone",
 }
 #: Most options a sweep axis should have (the Loop sweeps every ticked one).
 MAX_SWEEP_OPTIONS = 6

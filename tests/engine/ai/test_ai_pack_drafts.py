@@ -107,3 +107,13 @@ def test_run_pack_on_auto_keeps_the_better_of_two():
     assert temps[:2] == list(drafts.DRAFT_TEMPERATURES[:2])
     assert any("Kept draft 2 of 2" in line for line in out["log"])
     assert out["plan"]["graph"]["relations"]
+
+
+def test_a_pack_stands_alone_unless_told_to_use_the_canvas():
+    from wp_api import _ai_pack
+
+    canvas = [{"name": "rain", "source": "toggle"}]
+    assert pack.parse_settings({})["canvas"] == "standalone"
+    assert _ai_pack._canvas({"canvas": canvas}) == []
+    assert _ai_pack._canvas({"canvas": canvas, "settings": {"canvas": "canvas"}}) == canvas
+    assert _ai_pack._canvas({"canvas": canvas, "plan": {"settings": {"canvas": "canvas"}}}) == canvas
