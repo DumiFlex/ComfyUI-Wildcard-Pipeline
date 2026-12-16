@@ -1603,3 +1603,44 @@ def test_drop_read_takes_the_joining_comma():
     assert drop_read("Reads $subject, $quality", "subject") == "Reads $quality"
     assert drop_read("$a, $subject, $b", "subject") == "$a, $b"
     assert drop_read("$a, $subjects", "subject") == "$a, $subjects"
+
+
+def _ids(plan):
+    return {x["key"]: {"id": x["id"], "payload": {}} for x in plan["items"]}
+
+
+def test_a_rule_the_item_pass_adds_gets_its_cells_from_its_words():
+    # 16/12 Qwen 4 sweep: "outfits and shoes must match" planned no relation,
+    # the item pass added "#casual gets only #casual", and the graph build
+    # made it from relations alone: an installed rule with no rules.
+    slots = [_slot("Outfit", "outfit"), _slot("Shoes", "shoes")]
+    for s in slots:
+        s["axes"] = [{"name": "style", "values": ["casual", "formal"]}]
+    slots[1]["what"] = "shoes that match the outfit"
+    plan = pack.compile_graph_plan({**DRAWN, "slots": slots, "relations": [], "template": {
+        "lead": "1girl", "order": ["Outfit", "Shoes"], "tail": "", "negative": ""}},
+        request="outfits and shoes must match")
+    rule = next(i for i in plan["items"] if i["kind"] == "constraint")
+    matrix = pg._wired(plan, rule["key"], _ids(plan))["payload"]["matrix"]
+    assert matrix == {"casual": {"casual": {"mode": "only", "factor": 1}},
+                      "formal": {"formal": {"mode": "only", "factor": 1}}}
+
+
+def test_no_rule_between_a_list_and_the_slot_that_draws_from_it():
+    # p15 #14: "Colours → Colour" (#warm gets only #warm …) next to three
+    # draws built as an empty constraint; the draws already follow the tags.
+    slots = [_slot("Colours", "colours"), _slot("Colour", "colour"),
+             _slot("Season", "season", show="internal")]
+    for s in slots[:2]:
+        s["axes"] = [{"name": "warmth", "values": ["warm", "cool", "pastel"]}]
+    slots[2]["axes"] = [{"name": "season", "values": ["winter", "summer"]}]
+    draws = [{**_rel("draw", "Colours", "Colour", "warmth"), "from_value": v}
+             for v in ("warm", "cool", "pastel")]
+    never = {**_rel("exclude", "Season", "Colours"), "from_axis": "season",
+             "from_value": "winter", "to_axis": "warmth", "to_value": "pastel"}
+    plan = pack.compile_graph_plan({**DRAWN, "slots": slots, "relations": [*draws, never]},
+                                   request="the colour drawn from one shared colour list; "
+                                           "winter never gets pastel colours")
+    rules = [i for i in plan["items"] if i["kind"] == "constraint"]
+    assert [i["name"] for i in rules] == ["Season → Colours"]
+    assert any("Colours → Colour: no rule to build" in a for a in plan["applied"])
