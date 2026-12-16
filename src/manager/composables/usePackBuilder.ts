@@ -72,7 +72,7 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   // 12 options per wildcard (16/12 Qwen 4 sweep: the most varied packs, no
   // cost in clean packs); 0 is Auto, the planner sizes each one.
   count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
-  thinking: "chat",
+  thinking: "chat", canvas: "standalone",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
 /** Mirrors `engine/ai/pack.py:build_order`: vocabularies (wildcards with

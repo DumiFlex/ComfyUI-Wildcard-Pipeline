@@ -26,7 +26,8 @@ def test_settings_hold_only_pack_wide_preferences():
     for gone in ("run", "loras", "inputs", "frames"):
         assert gone not in cfg
     assert set(pack.SETTINGS) == {"library", "negatives", "structure", "style", "rating",
-                                  "model", "youth_negative", "planner", "drafts", "thinking"}
+                                  "model", "youth_negative", "planner", "drafts", "thinking",
+                                  "canvas"}
     assert pack.parse_settings({})["planner"] == "graph"
     assert pack.parse_settings({})["thinking"] == "chat"
     assert pack.parse_settings({"thinking": "medium"})["thinking"] == "medium"
@@ -155,3 +156,16 @@ def test_a_story_with_no_cast_asks_for_no_hold():
                  run={"mode": "story", "frames": 4})
     texts = " | ".join(f["text"] for f in pack.review_plan(plan))
     assert "changes every frame" not in texts and "hold it" not in texts
+
+
+def test_a_pack_built_on_the_canvas_says_which_nodes_it_needs():
+    items = [{"kind": "wildcard", "name": "Weather", "var": "weather", "about": "skies",
+              "count": 4},
+             {"kind": "template", "name": "Scene", "about": "$weather, $rain_words"}]
+    canvas = [{"name": "rain_words", "source": "toggle"}, {"name": "age", "source": "slider"}]
+    plan = pack.compile_plan({"title": "Walk", "summary": "", "style": "tags", "anchor": "",
+                              "items": items, "inputs": []}, canvas=canvas)
+    assert [n["var"] for n in pack.needs_of(plan)] == ["rain_words"]
+    assert any("WP Toggles switch that sets $rain_words" in n for n in pack.wiring_notes(plan))
+    plan["canvas"] = []
+    assert pack.needs_of(plan) == []

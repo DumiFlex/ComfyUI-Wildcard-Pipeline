@@ -113,3 +113,14 @@ def test_options_default_to_twelve_and_zero_stays_auto():
     assert pack.parse_settings({})["count"] == 12
     assert pack.parse_settings({"count": 0})["count"] == 0
     assert pack.parse_settings({"count": 2})["count"] == 4
+
+
+def test_a_pack_stands_alone_unless_told_to_use_the_canvas():
+    from wp_api import _ai_pack
+
+    canvas = [{"name": "rain", "source": "toggle"}]
+    assert pack.parse_settings({})["canvas"] == "standalone"
+    assert _ai_pack._canvas({"canvas": canvas}) == []
+    assert _ai_pack._canvas({"canvas": canvas, "settings": {"canvas": "canvas"}}) == canvas
+    plan = {"settings": {"canvas": "canvas"}}
+    assert _ai_pack._canvas({"canvas": canvas, "plan": plan}) == canvas
