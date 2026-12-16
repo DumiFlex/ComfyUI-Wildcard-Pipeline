@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from wp_agent import edit as edit_mod
-from wp_agent.checks import structure_findings
+from wp_agent.checks import render_findings, structure_findings
 from wp_agent.guide import CARDS, EXAMPLES
 from wp_agent.runner import run_workflow
 from wp_agent.tools import Agent, ToolProblem
@@ -629,3 +629,35 @@ def test_test_tool_runs_a_standin_between_modules(lib_path, ids):
         a.test([ids["mood"], {"standin": {"kind": "loop", "count": 2}}], seeds=2)
     with pytest.raises(ToolProblem, match="module or bundle"):
         a.test([calm])
+
+
+def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$hair"))
+    data = _read(wf)
+    before = {f.check for f in render_findings(load_workflow(copy.deepcopy(data)))}
+    assert "no_image" in before
+    res = _agent(lib_path).edit(wf, [
+        {"op": "add_node", "type": "WP_ModelInfo", "title": "Model"},
+        {"op": "add_render", "checkpoint": "sdxl.safetensors"},
+    ])
+    data = _read(res["written"])
+    by_type = {n["type"]: n for n in data["nodes"]}
+    for t in ("CheckpointLoaderSimple", "CLIPTextEncode", "EmptyLatentImage", "KSampler",
+              "VAEDecode", "SaveImage"):
+        assert t in by_type, t
+    kinds = {(lk[1], lk[3], lk[5]) for lk in data["links"]}
+    asm, ckpt = edit_mod.find_node(data, "Out"), by_type["CheckpointLoaderSimple"]
+    info = edit_mod.find_node(data, "Model")
+    assert (ckpt["id"], info["id"], "MODEL") in kinds
+    assert sum(1 for lk in data["links"] if lk[1] == asm["id"] and lk[5] == "STRING") == 2
+    after = {f.check for f in render_findings(load_workflow(copy.deepcopy(data)))}
+    assert "no_image" not in after and "model_unwired" not in after
+    assert not run_workflow(load_workflow(data)).errors
+    with pytest.raises(ToolProblem, match="already wired"):
+        _agent(lib_path).edit(res["written"], [{"op": "add_render"}])
+
+
+def test_new_nodes_get_their_drawn_size(lib_path, tmp_path):
+    res = _agent(lib_path).edit(os.fspath(_workflow(tmp_path)), [
+        {"op": "add_node", "type": "WP_Debug", "title": "Big"}])
+    assert edit_mod.find_node(_read(res["written"]), "Big")["size"] == [1080, 320]

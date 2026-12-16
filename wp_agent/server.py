@@ -160,6 +160,10 @@ def build(agent: Agent) -> Any:
                     "WP_ModelInfo|WP_PromptAssembler|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"
                     "wire {from:<node>, to:<node>} (context output → context input).\n"
+                    "add_render {assembler?:<node>, checkpoint?, width?, height?, steps?, "
+                    "cfg?, prefix?}: the image half (checkpoint, encodes, sampler, decode, "
+                    "save) after the Assembler; also wires WP Model Info's model. A "
+                    "workflow built from an empty canvas needs it to make images.\n"
                     "A row is its name, _uid or #N; a node its id or title."
                 )
             ),
@@ -174,7 +178,11 @@ def build(agent: Agent) -> Any:
             ),
         ] = None,
         force: Annotated[bool, Field(description="Write even if the edits add problems.")] = False,
-        replace: Annotated[bool, Field(description="Allow out to be the input file.")] = False,
+        replace: Annotated[
+            bool,
+            Field(description="Allow out to be the input file. Leave it off: the user's "
+                  "own workflow is never written over unless they asked for that."),
+        ] = False,
     ) -> dict[str, Any]:
         """Change a workflow safely: the tool makes every id, keeps bundles whole, re-checks,
         and refuses an edit that adds a problem (saying which). Writes a new file."""

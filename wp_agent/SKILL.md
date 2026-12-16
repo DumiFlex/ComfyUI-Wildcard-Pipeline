@@ -49,7 +49,9 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 1. The context chain stays wired: WP Context Loop → WP Seeds / Model Info /
    Toggles / Slider / Injector → WP Context → … → WP Prompt Assembler. A new
    node goes in with `add_node after=<node>`; a cut wire empties every node
-   below it.
+   below it. A workflow you build from an empty canvas also needs the image
+   half: `add_render` after the Assembler (it wires WP Model Info's model too).
+   Give nodes titles that say their job ("Hair and outfit", not "Ctx").
 2. A module reads only what is written above it (earlier rows, earlier
    nodes). The checks look both ways only to warn you; the run does not.
 3. A constraint sits after its source wildcard and before its target.
