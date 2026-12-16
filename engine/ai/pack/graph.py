@@ -1986,6 +1986,19 @@ def wired_payload(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict
     return out
 
 
+_CASE_PAIR = re.compile(r"#([\w-]+) gets only #([\w-]+)")
+
+
+def _case_pairs(about: str, src: dict[str, Any], dst: dict[str, Any]) -> list[str]:
+    """The "#c gets only #c" cases of an about that both slots carry."""
+    def values(slot: dict[str, Any]) -> set[str]:
+        return {v for a in slot["axes"] for v in a["values"]}
+
+    both = values(src) & values(dst)
+    return list(dict.fromkeys(a for a, b in _CASE_PAIR.findall(about.lower())
+                              if a == b and a in both))
+
+
 def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, Any]:
     graph = plan["graph"]
     item = next(i for i in plan["items"] if i["key"] == key)
@@ -2038,6 +2051,14 @@ def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, A
                         else r.get("factor", 1)}
                 matrix.setdefault(r["from"]["value"], {})[r["to"]["value"]] = cell
             preview.append(_slot_rel_words(r))
+        if not matrix:
+            # A rule the item pass added ("#casual gets only #casual",
+            # plan_rules) has no graph relation: its cells come from its
+            # words. Built from the relations alone it came out empty, "it
+            # has no rules" (12 packs in the 16/12 Qwen 4 sweep).
+            for v in _case_pairs(item.get("about") or "", src, dst):
+                matrix.setdefault(v, {})[v] = {"mode": "only", "factor": 1}
+                preview.append(f"{src['name']} {v} → only {dst['name']} {v}")
         return {"kind": kind, "payload": {"source_wildcard_id": sid, "target_wildcard_id": tid,
                                          "matrix": matrix, "exceptions": []},
                 "preview": preview, "warnings": []}
@@ -3962,6 +3983,7 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
             graph["template"]["lead"] = drop_read(graph["template"]["lead"], v)
             graph["template"]["tail"] = drop_read(graph["template"]["tail"], v)
     plan["graph"] ={k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
+    applied += said("Slots tidied", _drop_ruleless_constraints(plan))
     plan["locks"] = locks
     plan["applied"] = applied
     plan["applied_groups"] = [{"group": g, "lines": ls} for g, ls in groups.items()]
@@ -3984,6 +4006,32 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     plan["request_gaps"] = gaps
     plan["gaps_tried"] = sorted(tried & set(gaps))
     return plan
+
+
+def _drop_ruleless_constraints(plan: dict[str, Any]) -> list[str]:
+    """A constraint item with no graph relation and no case it can build
+    goes: it would install as a rule that changes nothing. A list and the
+    slot that draws from it are kept together by the draw itself (each
+    option draws under its own tag), so the item pass's "#warm gets only
+    #warm" between them is one of these (p15 #14, 16/12)."""
+    graph = plan["graph"]
+    pairs = set(constraint_pairs(graph))
+    draws = {(r["from"]["slot"], r["to"]["slot"]) for r in graph["relations"]
+             if r["kind"] == "draw"}
+    gone: list[dict[str, Any]] = []
+    for i in plan["items"]:
+        if i["kind"] != "constraint":
+            continue
+        src, dst = slot_by_var(graph, i["source"]), slot_by_var(graph, i["target"])
+        if src is None or dst is None or (src["name"], dst["name"]) in pairs:
+            continue
+        if (src["name"], dst["name"]) in draws or not _case_pairs(i["about"], src, dst):
+            gone.append(i)
+    if not gone:
+        return []
+    plan["items"] = [i for i in plan["items"] if i not in gone]
+    return [f"{i['name']}: no rule to build (a slot drawing from a list already follows "
+            "its tags)" for i in gone]
 
 
 def graph_answer(plan: dict[str, Any]) -> dict[str, Any]:
