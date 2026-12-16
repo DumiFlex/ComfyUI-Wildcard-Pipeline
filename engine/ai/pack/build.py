@@ -229,6 +229,9 @@ def worker_context(plan: dict[str, Any], key: str, built: dict[str, Any]) -> str
     asked = str(plan.get("request") or "").strip()
     if asked:
         lines.append(f'The user asked for this pack: "{asked}"')
+        pony = ai_guide.model_word_note(asked)
+        if pony:
+            lines.append(pony)
     spec = [s for s in plan.get("spec") or [] if isinstance(s, dict) and s.get("text")]
     if spec:
         lines.append("The pack must meet: " + "; ".join(str(s["text"]) for s in spec[:12]) + ".")

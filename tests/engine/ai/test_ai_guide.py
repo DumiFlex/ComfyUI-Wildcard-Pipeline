@@ -79,3 +79,14 @@ def test_bang_not_and_bare_counts_are_written_the_engine_way():
     assert ai_refs.compile_text("{2$$a|b|c}", surface="fixed", refs=refs) == "{2$$, $$a|b|c}"
     assert ai_refs.compile_text("{1-2$$ and $$a|b}", surface="fixed", refs=refs) \
         == "{1-2$$ and $$a|b}"
+
+
+def test_pony_in_a_pack_request_is_the_model_family_not_the_animal():
+    from engine.ai import guide
+    note = guide.model_word_note("An explicit Pony pack of adult women: score tags, outfit, pose")
+    assert "Pony Diffusion" in note and "not the animal" in note
+    assert guide.model_word_note("A pony ranch with foals and mares") == ""
+    assert guide.model_word_note("Hairstyles with a high ponytail") == ""
+    assert guide.model_word_note("A Flux pack of landscapes") == ""
+    from engine.ai.pack.prompts import plan_prompt
+    assert "Pony Diffusion" in plan_prompt("An explicit Pony pack of adult women", graph=True)
