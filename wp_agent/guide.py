@@ -225,7 +225,9 @@ CARDS: dict[str, dict[str, Any]] = {
         "text": (
             "WP Context Loop sends N frames down the chain; each node runs once per frame and "
             "$iteration counts 1..N. A row's seed scope 'hold' keeps its pick the same on every "
-            "frame. WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
+            "frame: it lives on the row's instance, never in the payload (add_module "
+            "instance={\"seed_scope\": \"hold\"}, or set_instance on a row already there). "
+            "WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
             "Sliders can hold a value per frame. A derivation action with keep: true carries its "
             "value to the next frame; $name.prev reads the previous frame's value. A WP Prompt "
             "Assembler can give a frame its own prompt or negative: its wp_frames widget is JSON "

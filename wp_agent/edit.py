@@ -57,6 +57,7 @@ OPS = (
     "remove_bundle",
     "set_enabled",
     "set_binding",
+    "set_instance",
     "set_widget",
     "add_node",
     "wire",
@@ -568,9 +569,11 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
                 "or pass kind + name + payload to add a new one."
             )
         row = library_row(mod, body.taken)
+        moved: dict[str, Any] = {}
     else:
         payload = op.get("payload")
         kind = infer_kind(op.get("kind"), payload)
+        moved = _payload_instance_keys(kind, payload)
         fill_ids(kind, payload)
         _check_payload(kind, payload)
         assert isinstance(payload, dict)
@@ -587,12 +590,18 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
             "collapsed": True,
         }
     note = ""
+    inst = _instance_fields(row["type"], op.get("instance"))
+    if moved:
+        inst = {**moved, **inst}
+        note += f" (moved {', '.join(sorted(moved))} from the payload to instance)"
+    if inst:
+        row.setdefault("instance", {}).update(inst)
     if any(m.get("id") == row["id"] for m in body.modules):
         base = primary_binding(row)
         if base:
             new = next_suffix(base, body.bindings())
-            row["instance"] = {"variable_binding": new}
-            note = f" (already in the node, so this copy writes ${new})"
+            row.setdefault("instance", {})["variable_binding"] = new
+            note += f" (already in the node, so this copy writes ${new})"
     if op.get("binding"):
         row.setdefault("instance", {})["variable_binding"] = str(op["binding"]).lstrip("$")
     idx, owner = body.place(op)
@@ -765,6 +774,67 @@ def op_set_binding(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     inst["variable_binding"] = new
     body.write()
     return f"{_row_name(m)} in {_label(body.node)} now writes ${new}"
+
+
+#: Payload keys a kind really has (the engine-parity samples): anything else
+#: that is an instance field was meant for the row's ``instance``. The agent
+#: runs of 16/12 put ``seed_scope: hold`` in a payload, where the engine never
+#: reads it, so a "held" knight re-rolled every frame.
+PAYLOAD_KEYS = frozenset({
+    "options", "sub_categories", "tag_group_kinds", "tag_groups", "var_binding",
+    "input_vars", "negative", "output_var", "template", "exceptions", "matrix",
+    "source_wildcard_id", "target_wildcard_id", "target_select", "rules", "values",
+})
+
+
+def _instance_fields(kind: str, given: Any) -> dict[str, Any]:
+    """A row's instance fields, checked against the engine's instance schema."""
+    from engine.schemas.instance_schemas import INSTANCE_SCHEMAS, validate_instance
+
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise EditError('instance is an object, e.g. {"seed_scope": "hold"}.')
+    allowed = INSTANCE_SCHEMAS.get(kind, {})
+    bad = validate_instance(kind, given)
+    if bad:
+        raise EditError(
+            f"{'; '.join(bad)}. A {kind} row's instance fields: {', '.join(sorted(allowed))}."
+        )
+    scope = given.get("seed_scope")
+    if scope is not None and scope not in ("hold", "vary"):
+        raise EditError('seed_scope is "hold" (same pick on every frame) or "vary".')
+    return dict(given)
+
+
+def _payload_instance_keys(kind: str, payload: Any) -> dict[str, Any]:
+    """Pop instance-only fields out of a new row's payload."""
+    from engine.schemas.instance_schemas import INSTANCE_SCHEMAS
+
+    if not isinstance(payload, dict):
+        return {}
+    keys = [k for k in payload if k in INSTANCE_SCHEMAS.get(kind, {}) and k not in PAYLOAD_KEYS]
+    return _instance_fields(kind, {k: payload.pop(k) for k in keys}) if keys else {}
+
+
+def op_set_instance(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
+    """Set a row's instance fields (seed_scope hold, pick range, match_variable …);
+    a null value clears one."""
+    body = Body(find_node(data, op.get("node")))
+    i = body.row_index(op.get("row"))
+    m = body.modules[i]
+    fields = _instance_fields(str(m.get("type") or ""), op.get("fields"))
+    if not fields:
+        raise EditError('set_instance needs fields, e.g. {"seed_scope": "hold"}.')
+    inst = m.setdefault("instance", {})
+    for k, v in fields.items():
+        if v is None:
+            inst.pop(k, None)
+        else:
+            inst[k] = v
+    body.write()
+    shown = ", ".join(f"{k}={v!r}" for k, v in fields.items())
+    return f"set {shown} on {_row_name(m)} in {_label(body.node)}"
 
 
 def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
@@ -1143,6 +1213,7 @@ HANDLERS = {
     "remove_bundle": op_remove_bundle,
     "set_enabled": op_set_enabled,
     "set_binding": op_set_binding,
+    "set_instance": op_set_instance,
     "set_widget": op_set_widget,
     "add_node": op_add_node,
     "wire": op_wire,
