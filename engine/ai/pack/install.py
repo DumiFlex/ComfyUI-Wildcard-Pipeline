@@ -26,6 +26,27 @@ def _remap_refs(payload: dict[str, Any], remap: dict[str, str]) -> dict[str, Any
     return json.loads(text)
 
 
+#: What sets a canvas variable, as an install step names it.
+_NEEDS_NODE = {"toggle": "a WP Toggles switch", "slider": "a WP Slider",
+               "injector": "a WP Context Injector row", "loop": "the WP Context Loop",
+               "model": "WP Model Info"}
+
+
+def needs_of(plan: dict[str, Any], built: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """The canvas variables a pack built with Use my canvas reads:
+    ``[{var, source, about}]``. The pack prints nothing for them in a
+    workflow without the node that sets them."""
+    canvas = plan.get("canvas") or []
+    if not canvas:
+        return []
+    text = json.dumps([plan.get("items"), plan.get("graph"),
+                       [b.get("payload") for b in (built or {}).values()]])
+    return [{"var": c["name"], "source": c["source"], "about": c.get("about") or ""}
+            for c in canvas
+            if re.search(r"\$" + re.escape(c["name"]) + r"\b", text)
+            or f'"{c["name"]}"' in text]
+
+
 def wiring_notes(plan: dict[str, Any],
                  sub_bundles: list[dict[str, Any]] | None = None) -> list[str]:
     """How to use the pack on the canvas, one step per line."""
@@ -38,6 +59,11 @@ def wiring_notes(plan: dict[str, Any],
     for i in plan.get("inputs") or []:
         out.append(f"Bring ${i['var']} in with a WP Context Injector row named {i['var']}"
                    + (f" ({i['about']})" if i["about"] else "") + ", above the Context.")
+    for n in needs_of(plan):
+        if n["source"] in ("loop", "model"):
+            continue  # said below when the run or the model setting needs it
+        out.append(f"Keep {_NEEDS_NODE.get(n['source'], 'the node')} that sets ${n['var']} "
+                   "above the Context: the pack was built on your canvas and reads it.")
     if any(i["kind"] == "template" for i in plan["items"]):
         out.append("Add a WP Prompt Assembler after it and load the template "
                    f"\"{next(i['name'] for i in plan['items'] if i['kind'] == 'template')}\".")

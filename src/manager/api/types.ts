@@ -2016,6 +2016,9 @@ export interface AiPackSettings {
   /** chat: the Thinking setting of Settings › AI assistant; any other value
    *  replaces it for this pack's model calls (plan, items, review, fixes). */
   thinking: "chat" | AiThinking;
+  /** standalone: the open canvas's run-time variables aren't sent, so a
+   *  pack never counts on them; canvas: they count as set. */
+  canvas: "standalone" | "canvas";
 }
 
 /** Pack settings the code (and the chat, through a plan card) recommend

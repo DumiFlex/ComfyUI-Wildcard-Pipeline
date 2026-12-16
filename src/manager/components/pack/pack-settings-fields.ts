@@ -59,6 +59,10 @@ export const FIELDS: Array<{ key: Field; label: string; about: string; options: 
     { value: "any", label: "Any model", hint: "One set of quality and negative tags." },
     { value: "family", label: "Per model family", hint: "Quality and negative tags per model (Pony score tags, Illustrious / NoobAI tags…) from a WP Model Info node." },
   ] },
+  { key: "canvas", label: "Your canvas", about: "Whether the pack counts on what your open canvas sets at run time.", options: [
+    { value: "standalone", label: "Standalone", hint: "The pack sets everything it reads itself, so it works in any workflow. Toggles, sliders and Injector rows on your open canvas aren't counted." },
+    { value: "canvas", label: "Use my canvas", hint: "Variables your open canvas sets at run time (WP Toggles, WP Slider, Injector rows, the Loop, Model Info) count as set, so the pack reads them instead of rolling its own. It then needs those nodes wherever you use it." },
+  ] },
   { key: "youth_negative", label: "Youth negative", about: "Whether NSFW packs add youth words to the negative.", options: [
     { value: "on", label: "On", hint: "NSFW packs add child, loli, aged down… to the template's negative, so the model leans away from youthful looks." },
     { value: "off", label: "Off", hint: "Nothing is added; the negative is yours to write." },
