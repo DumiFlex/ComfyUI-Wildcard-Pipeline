@@ -239,7 +239,11 @@ class Agent:
         }
         if new:
             res["new_problems_forced"] = new
-        res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run."
+        if result.still:
+            res["still_to_do"] = result.still
+        res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run." + (
+            " Before you finish, deal with still_to_do (add_render gives the image half)."
+            if result.still else "")
         return res
 
     def test(
@@ -254,6 +258,7 @@ class Agent:
     ) -> dict[str, Any]:
         from engine.scenario import run_scenario
         from wp_api.test_runner import ScenarioError, _build_catalog, _build_stack, _stages
+        from wp_nodes.standins import KINDS as STANDIN_KINDS
         from wp_nodes.standins import StandinError, build_frames, seed_from_of
 
         items: list[dict[str, Any]] = []
@@ -264,9 +269,16 @@ class Agent:
                 items.append(s)
             elif isinstance(s, dict) and isinstance(s.get("standin"), dict):
                 items.append({"standin": s["standin"]})
+            elif isinstance(s, dict) and s.get("kind") in STANDIN_KINDS:
+                # A stand-in written without its {"standin": …} wrapper (agent
+                # runs, 16/12): it is one all the same.
+                items.append({"standin": s})
             else:
                 raise ToolProblem(
-                    'stack items are library ids, {"bundle": "<id>"} or {"standin": {...}}.'
+                    'stack items are library ids, {"bundle": "<id>"} or {"standin": {...}}, '
+                    'e.g. {"standin": {"kind": "toggles", "rows": [{"var": "night", '
+                    '"on": true}]}}. A module not in the library can\'t be tested here: '
+                    'save it with wp_library_write first.'
                 )
         if not any("standin" not in i for i in items):
             raise ToolProblem("stack needs at least one module or bundle id.")
@@ -359,6 +371,7 @@ class Agent:
             )
         try:
             if action in ("create_module", "update_module"):
+                kind = edit_mod.infer_kind(kind, payload) or None
                 if not kind or not isinstance(payload, dict):
                     raise ToolProblem("needs kind and payload (wp_guide topic=<kind> shows one).")
                 if action == "update_module" and not item_id:

@@ -243,7 +243,14 @@ CARDS: dict[str, dict[str, Any]] = {
             "nodes), WP Slider / 2D / 3D (numbers → $vars, $name.num), WP Context Injector "
             "(text sockets → $vars), WP Context (the modules). Readers: WP Prompt Assembler "
             "(template → prompt + negative), WP Debug, WP Var → Int/Float/Bool/Choice. Others: "
-            "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark."
+            "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark. "
+            "Widgets set_widget writes: WP Toggles wp_toggles = {\"mode\": \"any\"|\"one\", "
+            "\"rows\": [{\"name\": \"Rain\", \"var\": \"rain\", \"on\": false}]} (each row "
+            "writes \"true\"/\"false\" to $rain, internal unless \"visible\": true; ids "
+            "are added for you); WP Slider "
+            "wp_sliders; WP Context Injector wp_rows; a WP Context's modules change "
+            "only through add_module / move_module / remove_module, never set_widget. "
+            "wp_workflow_inspect lists every node's widget names."
         ),
         "docs": [
             "wp-context",
@@ -292,8 +299,8 @@ def page(page_id: str, limit: int = 6000) -> dict[str, Any]:
         return card(page_id)
     if p is None:
         raise ValueError(
-            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. "
-            "Search the docs with wp_guide search=<words>."
+            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. Pages: "
+            f"{', '.join(sorted(_docs()))[:1500]}. Search the docs with wp_guide search=<words>."
         )
     text = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in p.get("sections") or [])
     cut = len(text) > limit

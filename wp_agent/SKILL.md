@@ -52,7 +52,9 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
    below it. A workflow you build from an empty canvas is not finished until
    it can make an image, even when the task only talks about prompts: end with
    `add_render` after the Assembler (it wires WP Model Info's model too). The
-   check warns `no_image` / `model_unwired` until it has.
+   check warns `no_image` / `model_unwired` until it has. Those (and
+   `no_assembler`) never refuse an edit: a step-by-step build goes through
+   and the result lists them under `still_to_do` until they're done.
    Give nodes titles that say their job ("Hair and outfit", not "Ctx").
 2. A module reads only what is written above it (earlier rows, earlier
    nodes). The checks look both ways only to warn you; the run does not.

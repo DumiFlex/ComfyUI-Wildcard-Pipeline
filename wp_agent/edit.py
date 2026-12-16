@@ -93,6 +93,12 @@ class EditError(ValueError):
 class EditResult:
     data: dict[str, Any]
     done: list[str] = field(default_factory=list)
+    #: Findings that only say the workflow isn't finished (``UNFINISHED``).
+    still: list[str] = field(default_factory=list)
+
+
+#: Checks that only mean "not finished yet": they never refuse an edit.
+UNFINISHED = frozenset({"no_assembler", "no_image", "model_unwired"})
 
 
 # ── small helpers ────────────────────────────────────────────────────────
@@ -447,6 +453,22 @@ def _row_name(m: dict[str, Any]) -> str:
     return str((m.get("meta") or {}).get("name") or m.get("id"))
 
 
+def infer_kind(kind: Any, payload: Any) -> str:
+    """``kind`` as given, or read off the payload when it was left out or
+    null (11 refused library writes in one agent run sent ``"kind": null``
+    next to a wildcard payload)."""
+    if isinstance(kind, str) and kind.strip():
+        return kind.strip()
+    if not isinstance(payload, dict):
+        return ""
+    for key, k in (("options", "wildcard"), ("rules", "derivation"),
+                   ("source_wildcard_id", "constraint"), ("matrix", "constraint"),
+                   ("values", "fixed_values"), ("template", "combine")):
+        if key in payload:
+            return k
+    return ""
+
+
 def _check_payload(kind: str, payload: Any) -> None:
     import engine.modules  # noqa: F401  (registers the handlers)
     from engine.modules.dispatcher import get_handler
@@ -547,7 +569,8 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
             )
         row = library_row(mod, body.taken)
     else:
-        kind, payload = str(op.get("kind") or ""), op.get("payload")
+        payload = op.get("payload")
+        kind = infer_kind(op.get("kind"), payload)
         fill_ids(kind, payload)
         _check_payload(kind, payload)
         assert isinstance(payload, dict)
@@ -749,8 +772,50 @@ def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     name = str(op.get("widget") or "")
     if name in ("wp_modules",):
         raise EditError("A Context's modules change through the module operations, not set_widget.")
-    widget_set(node, name, op.get("value"))
-    return f"set {name} on {_label(node)} to {op.get('value')!r}"
+    value = op.get("value")
+    if name == "wp_toggles":
+        value = _toggles_value(value)
+    widget_set(node, name, value)
+    return f"set {name} on {_label(node)} to {value!r}"
+
+
+def _toggles_value(value: Any) -> str:
+    """A WP_Toggles widget value as the node stores it: a bare list of rows
+    becomes ``{"version": 1, "mode": "any", "rows": [...]}``, and each
+    toggle row gets its ``kind`` and an id (rows without one were dropped
+    by the node, so the template read a $var nothing set: 25 refused edits
+    in the agent runs of 16/12)."""
+    data = value
+    if isinstance(value, str):
+        try:
+            data = json.loads(value) if value.strip() else {}
+        except ValueError as exc:
+            raise EditError("wp_toggles must be JSON: {\"rows\": [{\"name\", \"var\", "
+                            "\"on\"}]}.") from exc
+    if isinstance(data, list):
+        data = {"rows": data}
+    if not isinstance(data, dict) or not isinstance(data.get("rows", []), list):
+        raise EditError('wp_toggles is {"mode": "any"|"one", "rows": [{"name": "Rain", '
+                        '"var": "rain", "on": false}, …]}.')
+    data = {"version": 1, "mode": "any", **data}
+    rows = []
+    for row in data.get("rows") or []:
+        if not isinstance(row, dict):
+            raise EditError('each wp_toggles row is an object like {"name": "Rain", '
+                            '"var": "rain", "on": false}.')
+        row = {"kind": "toggle", **row}
+        if row["kind"] == "toggle":
+            var = str(row.get("var") or "").strip().lstrip("$")
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", var):
+                raise EditError(f"toggle row {row.get('name')!r} needs a var like rain.")
+            row["var"] = var
+            row.setdefault("name", var.replace("_", " ").capitalize())
+            row["on"] = row.get("on") is True
+        if not row.get("id"):
+            row["id"] = secrets.token_hex(4)
+        rows.append(row)
+    data["rows"] = rows
+    return json.dumps(data, ensure_ascii=False)
 
 
 # ── nodes and wires ──────────────────────────────────────────────────────
@@ -1131,11 +1196,19 @@ def apply(
         except EditError as exc:
             raise EditError(f"op {n} ({op['op']}): {exc} Nothing was changed.") from exc
     after = _problems(out, library, canvas)
-    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if k not in before]
+    added = {k: msg for k, msg in after.items() if k not in before}
+    # What only says the workflow isn't finished yet (no Assembler after a
+    # new Context, no image half, Model Info's model not wired) never
+    # refuses a batch: a workflow built step by step passes through them
+    # (about 30 refused edits in the agent runs of 16/12). They are
+    # reported as ``still_to_do``.
+    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in added.items() if k[0] not in UNFINISHED]
     if new and not force:
         raise EditError(
             "These edits would add problems, so nothing was changed:\n- "
             + "\n- ".join(new)
             + "\nFix the plan (wp_order_explain helps with order), or pass force=true."
         )
-    return EditResult(out, done), new
+    result = EditResult(out, done)
+    result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if k[0] in UNFINISHED]
+    return result, new

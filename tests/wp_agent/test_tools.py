@@ -673,3 +673,56 @@ def test_new_nodes_get_their_drawn_size(lib_path, tmp_path):
     res = _agent(lib_path).edit(os.fspath(_workflow(tmp_path)), [
         {"op": "add_node", "type": "WP_Debug", "title": "Big"}])
     assert edit_mod.find_node(_read(res["written"]), "Big")["size"] == [1080, 320]
+
+
+# ── the agent runs of 16/12: refused in-between states ────────────────────
+
+
+def test_a_step_by_step_build_is_not_refused_for_being_unfinished(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$hair"))
+    a = _agent(lib_path)
+    # A Context with nothing reading it yet, and no image half: both only
+    # say the workflow isn't finished, so the batch goes through.
+    res = a.edit(wf, [{"op": "add_node", "type": "WP_Context", "title": "Extra"}])
+    assert res["applied"] == 1
+    still = " ".join(res["still_to_do"])
+    assert "no_image" in still and "add_render" in res["next"]
+    done = a.edit(res["written"], [{"op": "add_render"}])
+    assert not any("no_image" in s for s in done.get("still_to_do") or [])
+
+
+def test_toggle_rows_written_as_a_bare_list_set_their_var(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$scene, $night"))
+    res = _agent(lib_path).edit(wf, [
+        {"op": "add_node", "type": "WP_Toggles", "title": "Day-Night Switch"},
+        {"op": "set_widget", "node": "Day-Night Switch", "widget": "wp_toggles",
+         "value": [{"name": "Night time", "var": "night", "on": False}]},
+    ])
+    node = edit_mod.find_node(_read(res["written"]), "Day-Night Switch")
+    cfg = json.loads(edit_mod.widget_get(node, "wp_toggles"))
+    row = cfg["rows"][0]
+    assert cfg["mode"] == "any" and row["kind"] == "toggle" and len(row["id"]) == 8
+    assert row["var"] == "night" and row["on"] is False
+    with pytest.raises(ToolProblem, match="needs a var"):
+        _agent(lib_path).edit(wf, [
+            {"op": "add_node", "type": "WP_Toggles", "title": "T"},
+            {"op": "set_widget", "node": "T", "widget": "wp_toggles",
+             "value": {"rows": [{"name": "Rain"}]}}])
+
+
+def test_a_null_kind_is_read_off_the_payload(lib_path):
+    a = _agent(lib_path, allow_write=True)
+    made = a.library_write("create_module", "Style", None, EXAMPLES["fixed_values"])
+    assert made["writes"] == ["style"]
+    assert edit_mod.infer_kind(None, {"options": []}) == "wildcard"
+    assert edit_mod.infer_kind("", {"rules": []}) == "derivation"
+    assert edit_mod.infer_kind("combine", {"options": []}) == "combine"
+
+
+def test_a_standin_without_its_wrapper_still_runs(lib_path, ids):
+    a = _agent(lib_path)
+    out = a.test([ids["mood"], {"kind": "values", "values": {"mood": "calm"}}],
+                 seeds=10, show=["mood"])
+    assert set(out["variables"]["mood"]["top"]) == {"calm"}
+    with pytest.raises(ToolProblem, match="wp_library_write first"):
+        a.test([ids["mood"], {"rules": []}])
