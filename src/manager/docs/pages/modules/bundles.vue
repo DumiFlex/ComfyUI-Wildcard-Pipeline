@@ -101,6 +101,21 @@ import DocRef from "../../../components/docs/DocRef.vue";
       </p>
     </DocSection>
 
+    <DocSection title="What a bundle needs on the canvas">
+      <p>
+        Some bundles read a variable that a canvas node sets while the workflow runs: a WP Toggles
+        switch for <VarToken>$rain</VarToken>, a WP Slider for <VarToken>$shot</VarToken>, a WP
+        Context Loop or WP Model Info. A bundle can list these needs (the Pack Builder writes them
+        when you build a pack on your canvas). In a WP Context, the bundle's header shows an amber
+        <strong>needs $rain</strong> badge for each one nothing above that Context sets yet, and
+        hovering it says which node to add. The badge goes away once that node is wired in above.
+      </p>
+      <p>
+        The list travels with the bundle when you export, import or share it on the community site.
+        A bundle that lists needs requires this version of Wildcard Pipeline or later.
+      </p>
+    </DocSection>
+
     <DocSection title="Switch a bundle off">
       <p>
         Each bundle has an enable toggle. Turning it off silences all its modules without touching

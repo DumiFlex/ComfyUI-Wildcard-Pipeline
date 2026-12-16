@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  buildBundlePublishable,
   buildCopyableRow,
   buildPublishBody,
   isCopyableKind,
@@ -15,6 +16,7 @@ import {
   NUM_ACCESSOR_SCHEMA_VERSION,
   MATH_SCHEMA_VERSION,
   KEEP_SCHEMA_VERSION,
+  REQUIRES_SCHEMA_VERSION,
   FILTER_VARIABLES_SCHEMA_VERSION,
   NEGATED_TESTS_SCHEMA_VERSION,
   NEGATIVES_SCHEMA_VERSION,
@@ -681,5 +683,33 @@ describe("schemaVersionForPayload: keep across frames (v15)", () => {
     expect(schemaVersionForPayload({
       rules: [{ branches: [{ action: { target_var: "n", value: "1", keep: false } }] }],
     })).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe("schemaVersionForPayload: bundle run-time needs (v16)", () => {
+  const need = { var: "rain", source: "toggle", about: "rain on or off" };
+  it("stamps REQUIRES (16) for a bundle that lists what it needs", () => {
+    expect(schemaVersionForPayload({ id: "b1", children: [], requires: [need] }))
+      .toBe(REQUIRES_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ bundles: [{ id: "b1", children: [], requires: [need] }] }))
+      .toBe(REQUIRES_SCHEMA_VERSION);
+  });
+
+  it("leaves an empty list and a non-bundle at the chain head", () => {
+    expect(schemaVersionForPayload({ id: "b1", children: [], requires: [] })).toBe(CURRENT_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ requires: [need] })).toBe(CURRENT_SCHEMA_VERSION);
+  });
+
+  it("the bundle publish payload carries requires only when there are some", () => {
+    const row = {
+      id: "b1", name: "B", description: "", color: null, category_id: null, tags: [],
+      is_favorite: false, children: [], payload_hash: "", version: 1,
+      created_at: "", updated_at: "",
+    };
+    expect(buildBundlePublishable(row).payload.requires).toBeUndefined();
+    const pub = buildBundlePublishable({ ...row, requires: [{ var: "rain", source: "toggle" }] });
+    expect(pub.payload.requires).toEqual([{ var: "rain", source: "toggle" }]);
+    expect(buildPublishBody({ payload: pub.payload, name: "B", description: "" }).schema_version)
+      .toBe(REQUIRES_SCHEMA_VERSION);
   });
 });

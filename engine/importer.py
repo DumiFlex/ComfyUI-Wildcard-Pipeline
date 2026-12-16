@@ -53,6 +53,7 @@ from typing import Any
 
 from engine._fingerprint import module_fingerprint
 from engine._utils import now_iso
+from engine.db.repositories import clean_requires
 from engine.modules.snapshot import payload_hash
 
 logger = logging.getLogger(__name__)
@@ -208,8 +209,8 @@ def _insert_bundle(
         "is_favorite, children, payload_hash, version, "
         "created_at, updated_at, "
         "community_post_slug, community_version_number, "
-        "content_rating"
-        ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+        "content_rating, requires"
+        ") VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
         (
             bid, entity["name"], entity.get("description", ""),
             entity.get("color"),
@@ -226,6 +227,7 @@ def _insert_bundle(
             entity.get("community_version_number"),
             # content_rating -- see _insert_module comment above.
             entity.get("content_rating", "safe"),
+            json.dumps(clean_requires(entity.get("requires"))),
         ),
     )
     return bid
@@ -313,7 +315,8 @@ def _update_bundle(
             "tags = ?, is_favorite = ?, children = ?, payload_hash = ?, "
             "version = version + 1, updated_at = ?, "
             "community_post_slug = ?, community_version_number = ?, "
-            "content_rating = COALESCE(?, content_rating) "
+            "content_rating = COALESCE(?, content_rating), "
+            "requires = COALESCE(?, requires) "
             "WHERE id = ?;",
             (
                 content["name"], content.get("description", ""),
@@ -325,6 +328,7 @@ def _update_bundle(
                 content.get("community_post_slug"),
                 content.get("community_version_number"),
                 content.get("content_rating"),
+                _requires_or_none(content),
                 bid,
             ),
         )
@@ -334,7 +338,8 @@ def _update_bundle(
             "name = ?, description = ?, color = ?, category_id = ?, "
             "tags = ?, is_favorite = ?, children = ?, payload_hash = ?, "
             "version = version + 1, updated_at = ?, "
-            "content_rating = COALESCE(?, content_rating) "
+            "content_rating = COALESCE(?, content_rating), "
+            "requires = COALESCE(?, requires) "
             "WHERE id = ?;",
             (
                 content["name"], content.get("description", ""),
@@ -344,9 +349,15 @@ def _update_bundle(
                 int(content.get("is_favorite", False)),
                 json.dumps(children_blob), ph, now,
                 content.get("content_rating"),
+                _requires_or_none(content),
                 bid,
             ),
         )
+
+
+def _requires_or_none(content: dict[str, Any]) -> str | None:
+    """A replace keeps the row's ``requires`` unless the content carries it."""
+    return json.dumps(clean_requires(content["requires"])) if "requires" in content else None
 
 
 def _module_exists(conn: sqlite3.Connection, mid: str) -> bool:

@@ -590,7 +590,7 @@ describe("PackBuilder v2", () => {
     expect(w.get('[data-test="pack-install"]').text()).toBe("Add to the bundle");
     expect(w.get('[data-test="pack-install"]').attributes("disabled")).toBeDefined();
     expect(w.get('[data-test="pack-nothing"]').text()).toContain("Only the template built");
-  });
+  }, 15_000); // several full pack rounds: ~5.5 s on CI runners, over the 5 s default
 
   it("sends the settings with the plan", async () => {
     const pb = usePackBuilder();

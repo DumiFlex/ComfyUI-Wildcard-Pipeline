@@ -605,6 +605,28 @@ class BundleNotFound(LookupError):
     """Raised when a requested bundle id does not exist."""
 
 
+#: Most run-time needs a bundle keeps.
+MAX_REQUIRES = 20
+REQUIRES_SOURCES = ("toggle", "slider", "injector", "loop", "model")
+
+
+def clean_requires(raw: Any) -> list[dict[str, str]]:
+    """A bundle's run-time needs as stored: ``[{var, source, about}]``,
+    one per variable, anything malformed dropped (migration 024)."""
+    out: list[dict[str, str]] = []
+    for r in raw if isinstance(raw, list) else []:
+        if not isinstance(r, dict):
+            continue
+        var = str(r.get("var") or "").strip().lstrip("$")
+        source = r.get("source")
+        if not var or not var.replace("_", "a").isalnum() or source not in REQUIRES_SOURCES:
+            continue
+        if any(x["var"] == var for x in out):
+            continue
+        out.append({"var": var, "source": str(source), "about": str(r.get("about") or "")[:200]})
+    return out[:MAX_REQUIRES]
+
+
 def _row_to_bundle(row: sqlite3.Row) -> dict[str, Any]:
     """Materialize a bundles row into the SPA-facing dict shape.
 
@@ -625,6 +647,10 @@ def _row_to_bundle(row: sqlite3.Row) -> dict[str, Any]:
         content_rating = row["content_rating"]
     except (IndexError, KeyError):
         content_rating = "safe"
+    try:
+        requires = clean_requires(json.loads(row["requires"] or "[]"))
+    except (IndexError, KeyError, ValueError):
+        requires = []
     return {
         "id": row["id"],
         "name": row["name"],
@@ -641,6 +667,7 @@ def _row_to_bundle(row: sqlite3.Row) -> dict[str, Any]:
         "community_post_slug": community_post_slug,
         "community_version_number": community_version_number,
         "content_rating": content_rating,
+        "requires": requires,
     }
 
 
@@ -677,6 +704,7 @@ class BundleRepository:
         is_favorite: bool = False,
         id: str | None = None,
         content_rating: str = "safe",
+        requires: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         _validate_content_rating(content_rating)
         if id is None:
@@ -700,12 +728,13 @@ class BundleRepository:
                 "INSERT INTO bundles("
                 "id, name, description, color, category_id, tags, "
                 "is_favorite, children, payload_hash, version, "
-                "created_at, updated_at, content_rating"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?);",
+                "created_at, updated_at, content_rating, requires"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?);",
                 (
                     bid, name, description, color, category_id,
                     json.dumps(tags or []), int(is_favorite),
                     json.dumps(children_blob), ph, now, now, content_rating,
+                    json.dumps(clean_requires(requires)),
                 ),
             )
         return self.get(bid)
@@ -730,6 +759,7 @@ class BundleRepository:
         children: list[dict[str, Any]] | _Unset = _UNSET,
         is_favorite: bool | _Unset = _UNSET,
         content_rating: str | _Unset = _UNSET,
+        requires: list[dict[str, Any]] | _Unset = _UNSET,
     ) -> dict[str, Any]:
         existing = self.get(bundle_id)
         if not isinstance(content_rating, _Unset):
@@ -755,6 +785,10 @@ class BundleRepository:
                 if isinstance(content_rating, _Unset)
                 else content_rating
             ),
+            "requires": (
+                existing["requires"] if isinstance(requires, _Unset)
+                else clean_requires(requires)
+            ),
         }
         # Recompute payload_hash whenever children change. Other field
         # edits (rename, recolor, retag, NSFW toggle) don't affect runtime
@@ -771,14 +805,15 @@ class BundleRepository:
                 "UPDATE bundles SET "
                 "name = ?, description = ?, color = ?, category_id = ?, "
                 "tags = ?, is_favorite = ?, children = ?, payload_hash = ?, "
-                "version = version + 1, updated_at = ?, content_rating = ? "
+                "version = version + 1, updated_at = ?, content_rating = ?, "
+                "requires = ? "
                 "WHERE id = ?;",
                 (
                     new["name"], new["description"], new["color"],
                     new["category_id"], json.dumps(new["tags"]),
                     int(new["is_favorite"]),
                     json.dumps(new["children"]), ph, now,
-                    new["content_rating"], bundle_id,
+                    new["content_rating"], json.dumps(new["requires"]), bundle_id,
                 ),
             )
         return self.get(bundle_id)

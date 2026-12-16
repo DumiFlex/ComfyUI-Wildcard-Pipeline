@@ -16,6 +16,7 @@ import BundlePickerModal from "./BundlePickerModal.vue";
 import BundleFrame from "./bundles/BundleFrame.vue";
 import { BundleFrameCtxKey, type BundleFrameCtx } from "./bundles/bundle-frame-ctx";
 import { bundleAlerts, bundleDescendants, collapsedAround, isHiddenInCollapsedBundle } from "./bundles/bundle-alerts";
+import { missingNeeds } from "./bundles/bundle-needs";
 import { revealTarget } from "../../widgets/flash-target";
 import ModuleRow from "./ModuleRow.vue";
 import { ModuleRowCtxKey, type ModuleRowCtx } from "./module-row-ctx";
@@ -882,6 +883,7 @@ const bundleFrameCtx: BundleFrameCtx = {
       isTypeConflict,
     },
   ),
+  bundleNeeds: (b: BundleInstance) => missingNeeds(b.requires, props.upstreamVars),
   ...bundleOpsFrameCtx,
   openBundleContextMenu,
   ...dragFrameCtx,

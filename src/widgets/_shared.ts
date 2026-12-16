@@ -1134,6 +1134,14 @@ export interface ContextWidgetValue {
  *  responsibility — drag-in/drag-out of children adjusts
  *  start_idx/end_idx; dropping the last child dissolves the
  *  bundle (frame disappears, library entry preserved). */
+/** One run-time need of a bundle (schema v16): a variable a canvas node
+ *  must set, e.g. a WP Toggles switch for `$rain`. */
+export interface BundleNeed {
+  var: string;
+  source: "toggle" | "slider" | "injector" | "loop" | "model";
+  about?: string;
+}
+
 export interface BundleInstance {
   /** Per-Context stable UID, used as Vue `:key` + cross-reference
    *  target for child `bundle_origin` fields. Separate from
@@ -1166,6 +1174,9 @@ export interface BundleInstance {
    *  bundle library entry has been updated since this instance was
    *  inserted — informational only, not a conflict. */
   inserted_at_hash: string;
+  /** The library bundle's run-time needs at insert time (schema v16).
+   *  Absent when it needs nothing. */
+  requires?: BundleNeed[];
   /** Bundle name denormalized from the library entry at insert time.
    *  Carried on the instance so the bundle header can render
    *  immediately without waiting for a library fetch — and so saved

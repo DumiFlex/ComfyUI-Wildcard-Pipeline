@@ -29,6 +29,7 @@ function libEntryOf(entry: LibraryBundle): BundleLibraryEntry {
     color: entry.color,
     children: entry.children as BundleLibraryEntry["children"],
     payload_hash: entry.payload_hash,
+    requires: entry.requires,
   };
 }
 
