@@ -631,6 +631,17 @@ def test_test_tool_runs_a_standin_between_modules(lib_path, ids):
         a.test([calm])
 
 
+def test_numbers_in_a_rule_become_the_text_the_engine_stores():
+    payload = {"rules": [{"branches": [{
+        "condition": {"var": "mood", "op": "equals", "value": 0.5},
+        "action": {"target_var": "face", "mode": "replace", "value": 3}}],
+        "else": {"action": {"target_var": "face", "mode": "replace", "value": True}}}]}
+    edit_mod.fill_ids("derivation", payload)
+    rule = payload["rules"][0]
+    assert rule["branches"][0]["condition"]["value"] == "0.5"
+    assert rule["branches"][0]["action"]["value"] == "3"
+    assert rule["else"]["action"]["value"] == "true"
+    edit_mod._check_payload("derivation", payload)
 def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
     wf = os.fspath(_workflow(tmp_path, template="$hair"))
     data = _read(wf)

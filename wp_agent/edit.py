@@ -488,9 +488,30 @@ def workflow_rows(data: dict[str, Any], ref: str) -> list[dict[str, Any]]:
 _ID_LISTS = {"wildcard": "options", "fixed_values": "values", "derivation": "rules"}
 
 
+def _text_numbers(node: Any) -> None:
+    """A number or true/false written where the payload takes text (a rule's
+    ``condition.value`` 0.5, a value's ``value`` 3): the engine stores text, so
+    it becomes the text the user would type ("0.5", "3"). An agent writing a
+    slider rule kept sending numbers and losing turns on the refusal."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "value" and isinstance(v, bool):
+                node[k] = "true" if v else "false"
+            elif k == "value" and isinstance(v, (int, float)):
+                node[k] = format(v, "g") if isinstance(v, float) else str(v)
+            else:
+                _text_numbers(v)
+    elif isinstance(node, list):
+        for v in node:
+            _text_numbers(v)
+
+
 def fill_ids(kind: str, payload: Any) -> list[str]:
     """Give every option / value / rule of a new payload that has no `id` a fresh one,
-    so an agent never has to make one up. Returns what it filled."""
+    so an agent never has to make one up (and turn numbers written as text
+    values into text). Returns the ids it filled."""
+    if kind in ("derivation", "fixed_values"):
+        _text_numbers(payload)
     key = _ID_LISTS.get(kind)
     items = payload.get(key) if key and isinstance(payload, dict) else None
     if not isinstance(items, list):
@@ -849,7 +870,9 @@ def _free_spot(data: dict[str, Any], x: float, y: float, w: float, h: float) -> 
 def op_add_node(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     node_type = str(op.get("type") or "")
     if node_type not in ADDABLE:
-        raise EditError(f"add_node makes {', '.join(ADDABLE)}.")
+        raise EditError(f"add_node makes {', '.join(ADDABLE)}."
+                        + ("" if node_type.startswith("WP_") else
+                           " For the image half (checkpoint, sampler, save) use add_render."))
     inputs, outputs, named = _defaults_named(node_type)
     nid = (
         max(
