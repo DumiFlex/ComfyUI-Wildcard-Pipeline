@@ -399,6 +399,25 @@ def families_in(text: str) -> list[str]:
     return out
 
 
+#: Words that say a request is about horses, not the Pony model family.
+_HORSE_ASK = re.compile(r"\b(?:horses?|equine|mares?|stallions?|foals?|ponies|unicorns?|"
+                        r"centaurs?|my little pony|pony ?tails?|riding|ranch|farm animals?)\b",
+                        re.I)
+
+
+def model_word_note(text: str) -> str:
+    """A line telling the planner and the item calls that "Pony" in the
+    request is the Pony Diffusion model family, not the animal ("an
+    explicit Pony pack" came out with "earth pony" and "mare" options,
+    Qwen 4 sweep 2026-12-16). "" when the request names no Pony or is
+    about horses."""
+    if "pony" not in families_in(text) or _HORSE_ASK.search(text or ""):
+        return ""
+    return ("\"Pony\" in the request is the Pony Diffusion image model family (score_9, "
+            "source_ and rating_ tags), not the animal: no ponies, horses, mares or hooves "
+            "anywhere in the pack.")
+
+
 def family(model: str) -> str:
     """The FORMATS key a model name means ("PonyXL v6" → "pony"), or ""."""
     for rx, key in _FAMILY:

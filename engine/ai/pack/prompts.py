@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from engine.ai import guide as ai_guide
 from engine.ai.pack._common import MAX_WEB_CHARS
 from engine.ai.pack.plan import REUSABLE, _row_var
 from engine.ai.pack.settings import MAX_SWEEP_OPTIONS, _words_of, parse_settings
@@ -200,6 +201,9 @@ def plan_prompt(instruction: str, *, library_note: str = "", sample: str = "",
     they like to rebuild as a pack, and reference images."""
     cfg = parse_settings(settings)
     out = f"Request: {instruction.strip()}"
+    pony = ai_guide.model_word_note(instruction)
+    if pony:
+        out += "\n" + pony
     sample = sample.strip()[:MAX_SAMPLE]
     if sample:
         out += (
