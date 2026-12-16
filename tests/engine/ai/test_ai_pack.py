@@ -400,3 +400,19 @@ def test_the_graph_planner_gets_settings_it_can_act_on():
     assert "Model quality" not in graph and "plan no quality slot" in graph
     again = pack.refine_text("more", [], {"negatives": "none"}, graph=True)
     assert "leave the template's negative" in again
+
+
+def test_the_pack_eval_sends_the_packs_own_thinking_setting():
+    # Qwen 4 sweep (2026-12-16): --settings thinking=off reached only the
+    # plan, and every call went with the chat's Thinking (45 of 125 thought).
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "ai_pack_evals", Path(__file__).resolve().parents[3] / "scripts" / "ai_pack_evals.py")
+    evals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evals)
+    cfg = {"model": "m", "thinking": "auto", "thinking_setting": "auto"}
+    assert evals.pack_cfg(cfg, {"thinking": "off"})["thinking"] == "off"
+    assert "thinking_setting" not in evals.pack_cfg(cfg, {"thinking": "off"})
+    assert evals.pack_cfg(cfg, {}) is cfg

@@ -638,6 +638,14 @@ def _served_model(base_url: str) -> str:
         return "local"
 
 
+def pack_cfg(cfg: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
+    """``cfg`` with the pack's own Thinking setting from ``settings``
+    ("chat" keeps the chat's)."""
+    from wp_api import _ai_thinking
+    level = pack.parse_settings(settings)["thinking"]
+    return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--set", choices=("full", "smoke", "adult"), default="full",
@@ -702,6 +710,12 @@ def main() -> int:
     if not cfg.get("model"):
         print("No model set. Pick one under Settings › AI assistant, or pass --model.")
         return 0
+
+    # The pack's own Thinking setting, as the app applies it to every pack
+    # call (`_ai_pack._pack_thinking`). Left out, `--settings thinking=off`
+    # only reached the plan and every call still went with the chat's
+    # setting (Qwen 4 sweep, 2026-12-16: "off" thought on 45 of 125 calls).
+    cfg = pack_cfg(cfg, chosen)
 
     async def complete(**kwargs: Any) -> Any:
         return await _ai_client.complete_json(cfg, **kwargs)
