@@ -9,6 +9,7 @@ from engine.ai import guide as ai_guide
 from engine.ai import use as ai_use
 from engine.ai.config import THINKING
 from engine.ai.pack._common import (
+    DEFAULT_COUNT,
     DEFAULT_FRAMES,
     MAX_COUNT,
     MAX_DECISIONS,
@@ -50,7 +51,7 @@ SETTINGS: dict[str, tuple[str, ...]] = {
 }
 DEFAULT_SETTINGS: dict[str, Any] = {
     "library": "inspire", "negatives": "auto", "structure": "sections", "style": "auto",
-    "rating": "auto", "count": 0, "model": "any", "youth_negative": "on",
+    "rating": "auto", "count": DEFAULT_COUNT, "model": "any", "youth_negative": "on",
     "planner": "graph", "drafts": "auto", "thinking": "chat",
 }
 #: Most options a sweep axis should have (the Loop sweeps every ticked one).
@@ -65,8 +66,10 @@ def parse_settings(raw: Any) -> dict[str, Any]:
             if raw.get(k) in allowed:
                 out[k] = raw[k]
         n = raw.get("count")
-        if isinstance(n, (int, float)) and not isinstance(n, bool) and n:
-            out["count"] = max(MIN_COUNT, min(MAX_COUNT, int(n)))
+        if isinstance(n, (int, float)) and not isinstance(n, bool):
+            # 0 is Auto (the planner sizes each wildcard); absent is the
+            # default, 12, which gave the most varied packs on 16/12.
+            out["count"] = max(MIN_COUNT, min(MAX_COUNT, int(n))) if n else 0
     return out
 
 

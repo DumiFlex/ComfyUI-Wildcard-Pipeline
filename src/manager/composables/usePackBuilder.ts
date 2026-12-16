@@ -69,7 +69,9 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   // New items by default (Dumi, 2026-10-18): a pack reuses your own only
   // when you pick "Reuse what fits".
   library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto",
-  count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
+  // 12 options per wildcard (16/12 Qwen 4 sweep: the most varied packs, no
+  // cost in clean packs); 0 is Auto, the planner sizes each one.
+  count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
   thinking: "chat",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
@@ -180,7 +182,7 @@ const view = shallowRef<PlanView | null>(null);
 /** The pack settings are kept in this browser, so the Settings step
  *  starts from what was chosen last time. */
 const SETTINGS_KEY = "wp-pack-settings";
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 3;
 
 export function savedSettings(): AiPackSettings {
   try {
@@ -192,9 +194,12 @@ export function savedSettings(): AiPackSettings {
     }
     // Saved before the default became "inspire": "reuse" was the old
     // default riding along with another change, not a choice.
-    if ((raw as { v?: number }).v !== SETTINGS_VERSION && out.library === "reuse") {
+    const v = (raw as { v?: number }).v ?? 1;
+    if (v < 2 && out.library === "reuse") {
       out.library = DEFAULT_SETTINGS.library;
     }
+    // Saved before the default became 12: Auto (0) was the old default.
+    if (v < 3 && out.count === 0) out.count = DEFAULT_SETTINGS.count;
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };
