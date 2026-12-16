@@ -116,4 +116,5 @@ def test_a_pack_stands_alone_unless_told_to_use_the_canvas():
     assert pack.parse_settings({})["canvas"] == "standalone"
     assert _ai_pack._canvas({"canvas": canvas}) == []
     assert _ai_pack._canvas({"canvas": canvas, "settings": {"canvas": "canvas"}}) == canvas
-    assert _ai_pack._canvas({"canvas": canvas, "plan": {"settings": {"canvas": "canvas"}}}) == canvas
+    plan = {"settings": {"canvas": "canvas"}}
+    assert _ai_pack._canvas({"canvas": canvas, "plan": plan}) == canvas
