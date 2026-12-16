@@ -739,3 +739,32 @@ def test_roots_keep_the_workflow_tools_inside_their_folders(lib_path, tmp_path):
         a.inspect(os.fspath(outside))
     with pytest.raises(ToolProblem, match="outside the folders"):
         a.edit(os.fspath(wf), [{"op": "add_render"}], out=os.fspath(tmp_path / "x.json"))
+
+
+def test_hold_goes_on_the_instance_not_the_payload(lib_path, ids, tmp_path):
+    # Agent run of 16/12: seed_scope "hold" written into the payload, where the
+    # engine never reads it, so the "held" knight re-rolled every frame.
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$hair $look"))
+    payload = {**copy.deepcopy(EXAMPLES["wildcard"]), "var_binding": "look",
+               "seed_scope": "hold"}
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "kind": "wildcard", "name": "Look",
+         "payload": payload},
+        {"op": "add_module", "node": "Main", "id": ids["hair"],
+         "instance": {"seed_scope": "hold"}},
+    ])
+    rows = _body(_read(res["written"]))["modules"]
+    assert "seed_scope" not in rows[0]["payload"]
+    assert rows[0]["instance"]["seed_scope"] == "hold" and "moved seed_scope" in res["done"][0]
+    assert rows[1]["instance"] == {"seed_scope": "hold"}
+    again = a.edit(res["written"], [
+        {"op": "set_instance", "node": "Main", "row": "Hair", "fields": {"seed_scope": None}},
+    ])
+    assert "seed_scope" not in (_body(_read(again["written"]))["modules"][1].get("instance") or {})
+    with pytest.raises(ToolProblem, match='"hold"'):
+        a.edit(wf, [{"op": "add_module", "node": "Main", "id": ids["hair"],
+                     "instance": {"seed_scope": "always"}}])
+    with pytest.raises(ToolProblem, match="instance fields"):
+        a.edit(wf, [{"op": "add_module", "node": "Main", "id": ids["hair"],
+                     "instance": {"hold": True}}])
