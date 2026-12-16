@@ -2051,7 +2051,7 @@ def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, A
                         else r.get("factor", 1)}
                 matrix.setdefault(r["from"]["value"], {})[r["to"]["value"]] = cell
             preview.append(_slot_rel_words(r))
-        if not matrix:
+        if not matrix and src is not None and dst is not None:
             # A rule the item pass added ("#casual gets only #casual",
             # plan_rules) has no graph relation: its cells come from its
             # words. Built from the relations alone it came out empty, "it
