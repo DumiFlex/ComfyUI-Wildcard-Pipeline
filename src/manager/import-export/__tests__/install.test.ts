@@ -400,13 +400,13 @@ describe("installEnvelope — natively-supported future versions install as-is",
     expect((added.entity.payload as { options: Array<{ value: string }> }).options[0].value).toBe("(details:{= 1 + 0.2})");
   });
 
-  it("rejects a v16 envelope (> MAX_KNOWN) at parse with the future-version error", async () => {
-    const v16Envelope = {
-      schema_version: 16,
+  it("rejects a v17 envelope (> MAX_KNOWN) at parse with the future-version error", async () => {
+    const v17Envelope = {
+      schema_version: 17,
       bundles: [], wildcards: [], fixed_values: [], combines: [], derivations: [], constraints: [], categories: [], templates: [],
     };
     const { importExport, seen } = fakeCommit();
-    const result = await installEnvelope({ envelope: v16Envelope }, { importExport });
+    const result = await installEnvelope({ envelope: v17Envelope }, { importExport });
 
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("parse_failed");
