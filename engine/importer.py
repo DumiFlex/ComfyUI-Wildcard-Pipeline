@@ -53,8 +53,8 @@ from typing import Any
 
 from engine._fingerprint import module_fingerprint
 from engine._utils import now_iso
-from engine.modules.snapshot import payload_hash
 from engine.db.repositories import clean_requires
+from engine.modules.snapshot import payload_hash
 
 logger = logging.getLogger(__name__)
 

@@ -26,3 +26,30 @@ def test_clean_requires_drops_what_is_malformed():
     assert clean_requires([{"var": "$age", "source": "slider"}, "x", {"var": "a b",
                            "source": "toggle"}, {"var": "age", "source": "slider"}]) == [
         {"var": "age", "source": "slider", "about": ""}]
+
+
+def test_requires_survives_export_and_import(tmp_path):
+    from engine.exporter import build_export_payload
+    from engine.importer import commit_import
+    from engine.migrations import REQUIRES_SCHEMA_VERSION
+
+    src = get_connection(tmp_path / "a.db")
+    migrate(src)
+    row = BundleRepository(src).create(name="rainy", requires=[NEED])
+    env = build_export_payload(
+        src, bundle_uuids=[row["id"]], wildcard_uuids=[], fixed_values_uuids=[],
+        combine_uuids=[], derivation_uuids=[], constraint_uuids=[], category_uuids=[],
+        template_uuids=[])
+    assert env["schema_version"] == REQUIRES_SCHEMA_VERSION
+    dst = get_connection(tmp_path / "b.db")
+    migrate(dst)
+    entity = env["bundles"][0]
+    out = commit_import(dst, {"adds": [{"kind": "bundle", "entity": entity}]})
+    assert out["ok"], out
+    assert BundleRepository(dst).get(row["id"])["requires"] == [NEED]
+    # Replacing it with content that names no needs keeps the row's own.
+    entity = {k: v for k, v in entity.items() if k != "requires"}
+    out = commit_import(dst, {"replaces": [
+        {"kind": "bundle", "id": row["id"], "new_content": entity}]})
+    assert out["ok"], out
+    assert BundleRepository(dst).get(row["id"])["requires"] == [NEED]

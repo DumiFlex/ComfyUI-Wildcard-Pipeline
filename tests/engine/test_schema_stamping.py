@@ -15,6 +15,7 @@ from engine.migrations import (
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
     NUM_ACCESSOR_SCHEMA_VERSION,
+    REQUIRES_SCHEMA_VERSION,
     SP2B_SCHEMA_VERSION,
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
@@ -389,3 +390,23 @@ def test_math_block_needs_v14(node, expected):
 def test_keep_needs_v15(node, expected):
     assert schema_version_for_payload(node) == expected
     assert MAX_KNOWN_SCHEMA_VERSION >= KEEP_SCHEMA_VERSION
+
+
+_NEED = {"var": "rain", "source": "toggle", "about": "rain on or off"}
+
+
+@pytest.mark.parametrize("node,expected", [
+    ({"id": "b1", "children": [], "requires": [_NEED]}, REQUIRES_SCHEMA_VERSION),
+    # An export holds its bundles in a list.
+    ({"bundles": [{"id": "b1", "children": [], "requires": [_NEED]}]}, REQUIRES_SCHEMA_VERSION),
+    # Nothing needed, or a `requires` key on something that is no bundle.
+    ({"id": "b1", "children": [], "requires": []}, CURRENT_SCHEMA_VERSION),
+    ({"requires": [_NEED]}, CURRENT_SCHEMA_VERSION),
+])
+def test_requires_needs_v16(node, expected):
+    from engine.migrations.stamping import _schema_version_per_scan, uses_requires
+
+    assert schema_version_for_payload(node) == expected
+    assert _schema_version_per_scan(node) == expected
+    assert uses_requires(node) is (expected == REQUIRES_SCHEMA_VERSION)
+    assert MAX_KNOWN_SCHEMA_VERSION >= REQUIRES_SCHEMA_VERSION

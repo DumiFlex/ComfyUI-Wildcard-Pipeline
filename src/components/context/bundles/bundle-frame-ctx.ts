@@ -1,5 +1,5 @@
 import type { InjectionKey, Ref } from "vue";
-import type { BundleInstance } from "../../../widgets/_shared";
+import type { BundleInstance, BundleNeed } from "../../../widgets/_shared";
 import type { BundleAlerts } from "./bundle-alerts";
 
 /** Shared state + handlers ContextWidget provides for any BundleFrame
@@ -50,6 +50,8 @@ export interface BundleFrameCtx {
   /** Worst conflict + library state among the rows the bundle holds. A
    *  collapsed header shows them as dots, so trouble inside stays visible. */
   bundleAlerts: (b: BundleInstance) => BundleAlerts;
+  /** The bundle's run-time needs nothing upstream of this Context sets. */
+  bundleNeeds: (b: BundleInstance) => BundleNeed[];
   recentDropUids: Ref<Set<string>>;
   pulseDelayFor: (uid: string | null | undefined) => string;
   toggleBundleCollapsed: (uid: string) => void;

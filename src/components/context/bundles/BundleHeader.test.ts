@@ -28,6 +28,18 @@ describe("BundleHeader", () => {
     expect(w.find(".wp-bundle-chip").text()).toBe("bundle");
   });
 
+  it("shows the run-time needs nothing upstream sets", () => {
+    const none = mount(BundleHeader, { props: { instance: instance(), name: "x", childCount: 1 } });
+    expect(none.find('[data-test="bundle-needs"]').exists()).toBe(false);
+    const w = mount(BundleHeader, {
+      props: { instance: instance(), name: "x", childCount: 1,
+        needs: [{ var: "rain", source: "toggle" }] },
+    });
+    const badge = w.find('[data-test="bundle-needs"]');
+    expect(badge.text()).toBe("needs $rain");
+    expect(badge.attributes("title")).toContain("WP Toggles switch that sets $rain");
+  });
+
   it("uses singular 'mod' for childCount === 1", () => {
     const w = mount(BundleHeader, {
       props: { instance: instance(), name: "x", childCount: 1 },

@@ -118,7 +118,7 @@ def test_defaults_missing_arrays_to_empty():
 
 
 def test_max_known_schema_version_is_15():
-    assert MAX_KNOWN_SCHEMA_VERSION == 15
+    assert MAX_KNOWN_SCHEMA_VERSION == 16
 
 
 def test_v3_payload_passes_through_unchanged():

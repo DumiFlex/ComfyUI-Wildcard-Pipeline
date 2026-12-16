@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { BundleInstance } from "../../../widgets/_shared";
+import type { BundleInstance, BundleNeed } from "../../../widgets/_shared";
 import type { BundleAlerts } from "./bundle-alerts";
+import { needsLabel, needsTitle } from "./bundle-needs";
 import Checkbox from "@/kit/Checkbox.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
 import DragHandle from "@/kit/DragHandle.vue";
@@ -69,8 +70,10 @@ const props = withDefaults(
      *  the rows show their own chips then). Drawn as dots only, so it
      *  fits beside EXAMPLE / MISSING on a narrow node. */
     alerts?: BundleAlerts | null;
+    /** Run-time needs nothing above this Context sets (schema v16). */
+    needs?: BundleNeed[];
   }>(),
-  { alerts: null, example: false, nested: false, color: null, driftedCount: 0, libraryDrifted: false, internalState: "none", lockState: null, snapshotModified: false, libraryMissing: false },
+  { alerts: null, needs: () => [], example: false, nested: false, color: null, driftedCount: 0, libraryDrifted: false, internalState: "none", lockState: null, snapshotModified: false, libraryMissing: false },
 );
 
 const emit = defineEmits<{
@@ -184,6 +187,8 @@ const summary = computed(() => {
       <span v-if="alerts.state" class="wp-bundle-alert"
         :class="`wp-mod-dot--${alerts.state}`" :data-alert="alerts.state"></span>
     </span>
+    <span v-if="needs.length > 0" class="wp-mod-badge wp-mod-badge--needs"
+      data-test="bundle-needs" :title="needsTitle(needs)">needs {{ needsLabel(needs) }}</span>
     <span v-if="libraryMissing || libraryDrifted || snapshotModified" class="wp-mod-dots">
       <!-- Visual hierarchy: MISSING (no live library entry) is the most severe
            and shows first; LIBRARY UPDATED (drift) dominates next; MOD
@@ -415,6 +420,16 @@ const summary = computed(() => {
  * dots; the colour comes from the shared `.wp-conflict-dot--*` /
  * `.wp-mod-dot--*` modifier rules. Never shrinks, so a narrow node still
  * shows them while the name ellipsises. */
+.wp-mod-badge--needs {
+  flex-shrink: 4;
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: help;
+  background: color-mix(in oklab, var(--wp-amber) 16%, transparent);
+  color: var(--wp-amber);
+}
 .wp-bundle-alerts {
   display: inline-flex;
   align-items: center;

@@ -346,6 +346,17 @@ export interface BundleRow {
   community_version_number?: number | null;
   /** See ModuleRow.content_rating — same semantics for bundles. */
   content_rating?: "safe" | "nsfw";
+  /** Run-time needs (migration 024, schema v16): canvas nodes this bundle
+   *  reads, e.g. a WP Toggles switch that sets `$rain`. */
+  requires?: BundleRequirement[];
+}
+
+export type BundleRequirementSource = "toggle" | "slider" | "injector" | "loop" | "model";
+
+export interface BundleRequirement {
+  var: string;
+  source: BundleRequirementSource;
+  about?: string;
 }
 
 export interface BundleListResponse {
@@ -364,6 +375,7 @@ export interface BundleCreateInput {
   children?: Array<Record<string, unknown>>;
   is_favorite?: boolean;
   content_rating?: "safe" | "nsfw";
+  requires?: BundleRequirement[];
 }
 
 export interface BundleUpdateInput {
@@ -375,6 +387,7 @@ export interface BundleUpdateInput {
   children?: Array<Record<string, unknown>>;
   is_favorite?: boolean;
   content_rating?: "safe" | "nsfw";
+  requires?: BundleRequirement[];
 }
 
 /** Library health (`/wp/api/health`, `engine/health.py`). */
