@@ -764,6 +764,11 @@ def test_guessed_names_resolve_or_say_what_is_there(lib_path, ids, tmp_path):
         a.edit(loop["written"], [{"op": "wire", "from": "Main", "to": "L"}])
 
 
+@pytest.mark.skipif(
+    not (shutil.which("node") and (ROOT / "wp_agent" / "checks.mjs").is_file())
+    and not os.environ.get("WP_AGENT_REQUIRE_NODE"),
+    reason="missing_template_variable is a canvas check: needs node + wp_agent/checks.mjs",
+)
 def test_a_template_ahead_of_its_rows_is_still_to_do(lib_path, ids, tmp_path):
     a = _agent(lib_path)
     wf = os.fspath(_workflow(tmp_path, template="$mood"))
