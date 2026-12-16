@@ -2670,7 +2670,25 @@ def _draw_prefix(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
     in front of each option's text (once: a fill's kept options already
     carry theirs). A source not built yet is a warning."""
     warnings: list[str] = []
-    for r in draw_sources(graph, slot):
+    sources = draw_sources(graph, slot)
+    # Several valued draws from one list ("warm", "cool", "pastel"): each
+    # option takes only the pick of its own tag. Every option used to get
+    # all three, so a rule shutting one tag out ("winter never pastel")
+    # left that ref with nothing to draw (p15 #14: 30 of 100 runs empty).
+    by_tag: dict[str, list[str]] = {}
+    for r in sources:
+        if r["from"]["value"]:
+            by_tag.setdefault(r["from"]["slot"], []).append(r["from"]["value"])
+    split = {k for k, vs in by_tag.items() if len(set(vs)) > 1}
+    done: set[str] = set()
+    for r in sources:
+        if r["from"]["slot"] in split:
+            if r["from"]["slot"] in done:
+                continue
+            done.add(r["from"]["slot"])
+            warnings += _draw_by_tag(graph, slot, rows, refs, r["from"]["slot"],
+                                     by_tag[r["from"]["slot"]])
+            continue
         sid = refs.get(r["from"]["slot"])
         if not sid:
             warnings.append(f"{r['from']['slot']} isn't built yet, so its pick isn't in "
@@ -2696,6 +2714,28 @@ def _draw_prefix(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
                 continue
             row["value"] = f"{ref} {row['value']}".strip()
     return warnings
+
+
+def _draw_by_tag(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[str, Any]],
+                 refs: dict[str, str], source: str, tags: list[str]) -> list[str]:
+    """One list drawn under several tags: each option gets the ``@{id:tag}``
+    of the tag it carries itself, else a pick from the whole list."""
+    sid = refs.get(source)
+    if not sid:
+        return [f"{source} isn't built yet, so its pick isn't in front of "
+                f"{slot['name']}'s options"]
+    own = [f"@{{{sid}:{t}}}" for t in dict.fromkeys(tags)]
+    for row in rows:
+        if row.get("is_null") or not isinstance(row.get("value"), str):
+            continue
+        if any(ref in row["value"] for ref in [*own, "@{" + sid + "}"]):
+            continue
+        have = {_norm(str(t)) for t in row.get("sub_categories") or []}
+        mine = [t for t in dict.fromkeys(tags) if _norm(t) in have
+                or any(h.endswith(_norm(t)) or _norm(t).endswith(h) for h in have if h)]
+        ref = f"@{{{sid}:{mine[0]}}}" if len(mine) == 1 else "@{" + sid + "}"
+        row["value"] = f"{ref} {row['value']}".strip()
+    return []
 
 
 def slot_prompt(graph: dict[str, Any], slot: dict[str, Any], *, note: str = "") -> str:
