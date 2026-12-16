@@ -59,7 +59,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
           { term: 'Written as', desc: 'Tags, Natural phrases, or let the planner decide.' },
           { term: 'Rating', desc: 'Safe or NSFW, or let the planner decide.' },
-          { term: 'Options per wildcard', desc: 'How many options each wildcard gets. Auto sizes each one.' },
+          { term: 'Options per wildcard', desc: 'How many options each wildcard gets: 12 by default. Empty is Auto, which sizes each one.' },
           { term: 'Model', desc: 'Any model, or Per model family: quality and negative tags per model (Pony score tags, Illustrious / NoobAI tags), chosen from $model_variant set by WP Model Info.' },
         ]"
       />
