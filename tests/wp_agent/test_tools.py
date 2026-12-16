@@ -741,6 +741,44 @@ def test_roots_keep_the_workflow_tools_inside_their_folders(lib_path, tmp_path):
         a.edit(os.fspath(wf), [{"op": "add_render"}], out=os.fspath(tmp_path / "x.json"))
 
 
+def test_guessed_names_resolve_or_say_what_is_there(lib_path, ids, tmp_path):
+    # 16/12 agent runs: a bare row number, a node type used as a title and a
+    # wire into a chain start all failed with errors that named nothing.
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$mood $hair"))
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "id": ids["mood"]},
+        {"op": "add_module", "node": "Main", "id": ids["hair"]},
+        {"op": "set_enabled", "node": "Main", "row": "2", "enabled": False},
+    ])
+    rows = _body(_read(res["written"]))["modules"]
+    assert rows[1]["enabled"] is False
+    with pytest.raises(ToolProblem, match=r"#1 Mood, #2 Hair"):
+        a.edit(res["written"], [{"op": "set_enabled", "node": "Main", "row": "Nope",
+                                 "enabled": True}])
+    with pytest.raises(ToolProblem, match=r"Main #"):
+        a.edit(res["written"], [{"op": "add_module", "node": "Nowhere", "id": ids["mood"]}])
+    loop = a.edit(res["written"], [{"op": "add_node", "type": "WP_ContextLoop", "title": "L"}])
+    assert edit_mod.find_node(_read(loop["written"]), "wp_contextloop")["type"] == "WP_ContextLoop"
+    with pytest.raises(ToolProblem, match="starts a chain"):
+        a.edit(loop["written"], [{"op": "wire", "from": "Main", "to": "L"}])
+
+
+@pytest.mark.skipif(
+    not (shutil.which("node") and (ROOT / "wp_agent" / "checks.mjs").is_file())
+    and not os.environ.get("WP_AGENT_REQUIRE_NODE"),
+    reason="missing_template_variable is a canvas check: needs node + wp_agent/checks.mjs",
+)
+def test_a_template_ahead_of_its_rows_is_still_to_do(lib_path, ids, tmp_path):
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$mood"))
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "id": ids["mood"]},
+        {"op": "set_widget", "node": "Out", "widget": "template", "value": "$mood, $weather"},
+    ])
+    assert any("weather" in s for s in res["still_to_do"])
+
+
 def test_hold_goes_on_the_instance_not_the_payload(lib_path, ids, tmp_path):
     # Agent run of 16/12: seed_scope "hold" written into the payload, where the
     # engine never reads it, so the "held" knight re-rolled every frame.
