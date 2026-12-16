@@ -1574,3 +1574,32 @@ def test_a_list_drawn_under_several_tags_gives_each_option_its_own_pick():
     # Once is enough: a kept option is left as it is.
     pg._draw_prefix(g, shirt, rows, {"Colors": "e307cbbf"})
     assert rows[0]["value"] == "@{e307cbbf:warm} rich earthy tone"
+
+
+def test_an_input_the_item_pass_drops_leaves_the_template():
+    # A weather pack with a planner-made "subject" input: compile_plan makes
+    # it a wildcard, then drops it (no subject asked for). The template is
+    # wired from the graph, which used to keep printing $subject.
+    g = _graph(anchor="weather", relations=[],
+               inputs=[{"var": "subject", "about": "who is in the scene",
+                        "example": "a knight"}],
+               slots=[{"name": "Weather", "var": "weather", "what": "weather", "section": "",
+                       "count": 5, "show": "prompt", "pick": "", "hold": False,
+                       "sometimes_none": 0, "axes": []}],
+               template={"lead": "", "order": ["$subject", "Quality", "Weather"],
+                         "tail": "", "negative": ""})
+    plan = pack.compile_graph_plan(
+        g, request="A weather wildcard and a time of day; night scenes get moody lighting.")
+    assert plan["graph"]["inputs"] == []
+    assert "subject" not in plan["graph"]["template"]["order"]
+    tpl = next(i for i in plan["items"] if i["kind"] == "template")
+    assert tpl["about"].startswith("Reads $quality")
+    body = pack.wired_payload(plan, tpl["key"], {})["payload"]["template_string"]
+    assert "$subject" not in body
+
+
+def test_drop_read_takes_the_joining_comma():
+    from engine.ai.pack.plan_rules import drop_read
+    assert drop_read("Reads $subject, $quality", "subject") == "Reads $quality"
+    assert drop_read("$a, $subject, $b", "subject") == "$a, $b"
+    assert drop_read("$a, $subjects", "subject") == "$a, $subjects"

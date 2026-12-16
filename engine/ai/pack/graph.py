@@ -3862,6 +3862,7 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     lines saying what the code did. ``kw`` goes to ``compile_plan``
     (library, previous, decisions, settings, base, canvas)."""
     from engine.ai.pack.plan import compile_plan
+    from engine.ai.pack.plan_rules import drop_read
     sent_back = isinstance(raw, dict) and isinstance(raw.get("graph"), dict)
     graph = raw["graph"] if sent_back else raw
     previous = _got if isinstance(_got := kw.get("previous"), dict) else None
@@ -3949,7 +3950,18 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         # values, a Beat slot the story owns): the first prompt pick leads.
         graph["anchor"] = next((s["var"] for s in graph["slots"] if s["show"] == "prompt"), "")
     plan = compile_plan(graph_plan(graph, kw.get("settings"), kw.get("library")), **kw)
-    plan["graph"] = {k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
+    # An input the item pass took out (no subject asked for, nothing says
+    # the user gives it) leaves the graph too: the template is wired from
+    # the graph's order and printed $subject with nothing setting it.
+    kept = {i["var"] for i in plan["inputs"]} | {i["var"] for i in plan["items"] if i["var"]}
+    gone = {i["var"] for i in graph["inputs"]} - kept
+    if gone:
+        graph["inputs"] = [i for i in graph["inputs"] if i["var"] not in gone]
+        graph["template"]["order"] = [v for v in graph["template"]["order"] if v not in gone]
+        for v in gone:
+            graph["template"]["lead"] = drop_read(graph["template"]["lead"], v)
+            graph["template"]["tail"] = drop_read(graph["template"]["tail"], v)
+    plan["graph"] ={k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
     plan["locks"] = locks
     plan["applied"] = applied
     plan["applied_groups"] = [{"group": g, "lines": ls} for g, ls in groups.items()]
