@@ -2,7 +2,7 @@ import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
 import PackSettings from "../PackSettings.vue";
 import Select from "@/kit/Select.vue";
-import { DEFAULT_SETTINGS } from "../../../composables/usePackBuilder";
+import { DEFAULT_SETTINGS, savedSettings } from "../../../composables/usePackBuilder";
 import type { AiPackSettings } from "../../../api/types";
 
 function last(e: unknown[][] | undefined): AiPackSettings {
@@ -10,6 +10,15 @@ function last(e: unknown[][] | undefined): AiPackSettings {
 }
 
 describe("PackSettings", () => {
+  it("defaults to 12 options, and moves an old saved Auto to it", () => {
+    expect(DEFAULT_SETTINGS.count).toBe(12);
+    localStorage.setItem("wp-pack-settings", JSON.stringify({ ...DEFAULT_SETTINGS, count: 0, v: 2 }));
+    expect(savedSettings().count).toBe(12);
+    localStorage.setItem("wp-pack-settings", JSON.stringify({ ...DEFAULT_SETTINGS, count: 0, v: 3 }));
+    expect(savedSettings().count).toBe(0);
+    localStorage.removeItem("wp-pack-settings");
+  });
+
   it("holds only preferences that apply to any pack", async () => {
     const w = mount(PackSettings, { props: { modelValue: { ...DEFAULT_SETTINGS }, detailed: true } });
     const keys = w.findAllComponents(Select).map((c) => c.attributes("data-test"));

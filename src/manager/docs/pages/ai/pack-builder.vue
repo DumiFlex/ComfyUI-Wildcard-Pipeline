@@ -59,7 +59,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
           { term: 'Written as', desc: 'Tags, Natural phrases, or let the planner decide.' },
           { term: 'Rating', desc: 'Safe or NSFW, or let the planner decide.' },
-          { term: 'Options per wildcard', desc: 'How many options each wildcard gets. Auto sizes each one.' },
+          { term: 'Options per wildcard', desc: 'How many options each wildcard gets: 12 by default. Empty is Auto, which sizes each one.' },
           { term: 'Model', desc: 'Any model, or Per model family: quality and negative tags per model (Pony score tags, Illustrious / NoobAI tags), chosen from $model_variant set by WP Model Info.' },
           { term: 'Your canvas', desc: 'Standalone (the default): the pack sets everything it reads, so it works in any workflow; toggles, sliders and Injector rows on your open canvas are not counted. Use my canvas: the variables your open canvas sets at run time (WP Toggles, WP Slider, Injector rows, the Loop, Model Info) count as set, so the pack reads them instead of rolling its own, and it then needs those nodes wherever you use it.' },
         ]"
