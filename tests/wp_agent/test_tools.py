@@ -726,3 +726,16 @@ def test_a_standin_without_its_wrapper_still_runs(lib_path, ids):
     assert set(out["variables"]["mood"]["top"]) == {"calm"}
     with pytest.raises(ToolProblem, match="wp_library_write first"):
         a.test([ids["mood"], {"rules": []}])
+
+
+def test_roots_keep_the_workflow_tools_inside_their_folders(lib_path, tmp_path):
+    inside = tmp_path / "task"
+    inside.mkdir()
+    wf = _workflow(inside)
+    outside = _workflow(tmp_path)
+    a = Agent(library_path=os.fspath(lib_path), roots=(os.fspath(inside),))
+    assert a.inspect(os.fspath(wf))
+    with pytest.raises(ToolProblem, match="outside the folders"):
+        a.inspect(os.fspath(outside))
+    with pytest.raises(ToolProblem, match="outside the folders"):
+        a.edit(os.fspath(wf), [{"op": "add_render"}], out=os.fspath(tmp_path / "x.json"))

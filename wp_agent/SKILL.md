@@ -90,5 +90,6 @@ python <ComfyUI>/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent mcp
 
 Use the Python ComfyUI uses (the portable build's `python_embeded\python.exe`).
 It uses the same library as ComfyUI; `--library <file>` picks another. Add
-`--allow-write` to let the agent save to the library. Node.js on the PATH adds the canvas checks; without it the structure
+`--allow-write` to let the agent save to the library, and `--root <folder>`
+(repeatable) to keep the workflow tools to those folders. Node.js on the PATH adds the canvas checks; without it the structure
 checks still run.

@@ -61,7 +61,9 @@ python wp_agent skill --to ~/.claude/skills
         It uses the same library as ComfyUI;
         add <code>"--library", "&lt;file&gt;"</code> to the args to use another one. Add
         <code>"--allow-write"</code> to let the agent save modules and bundles to the library; without
-        it the library is read-only and the agent can only change workflow files. With Node.js on
+        it the library is read-only and the agent can only change workflow files. Add
+        <code>"--root", "&lt;folder&gt;"</code> (more than once for more folders) to keep the
+        workflow tools to those folders; without it they open any path they're given. With Node.js on
         the PATH the checks include everything the canvas flags; without it the structure checks
         still run.
       </p>

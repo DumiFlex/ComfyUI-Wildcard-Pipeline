@@ -30,6 +30,10 @@ class ToolProblem(ValueError):
 class Agent:
     library_path: str | None = None
     allow_write: bool = False
+    #: Folders the workflow tools may read and write in (``mcp --root``);
+    #: empty means anywhere. An agent run once pointed its shell at the
+    #: whole PC (16/12): with roots set, the tools can't follow.
+    roots: tuple[str, ...] = ()
 
     # ── helpers ──
     def lib(self, required: bool = False) -> Library | None:
@@ -40,9 +44,22 @@ class Agent:
                 raise ToolProblem(str(exc)) from exc
             return None
 
-    @staticmethod
-    def _load(workflow: str) -> tuple[dict[str, Any], Path]:
-        path = Path(workflow).expanduser()
+    def _inside(self, path: Path) -> Path:
+        """``path``, refused when roots are set and it lies outside them."""
+        if not self.roots:
+            return path
+        real = path.resolve()
+        for root in self.roots:
+            base = Path(root).expanduser().resolve()
+            if real == base or base in real.parents:
+                return path
+        raise ToolProblem(
+            f"{path} is outside the folders this server may use ("
+            + ", ".join(str(Path(r).expanduser().resolve()) for r in self.roots) + ")."
+        )
+
+    def _load(self, workflow: str) -> tuple[dict[str, Any], Path]:
+        path = self._inside(Path(workflow).expanduser())
         if path.suffix.lower() != ".json":
             raise ToolProblem("workflow must be a .json file saved from ComfyUI (Workflow › Save).")
         try:
@@ -217,6 +234,7 @@ class Agent:
             target = path.with_name(f"{path.stem}.edited.json")
         if target.suffix.lower() != ".json":
             raise ToolProblem("out must be a .json path.")
+        self._inside(target)
         if target.resolve() == path.resolve() and not (replace or chained):
             raise ToolProblem(
                 "out is the input file: pass replace=true to overwrite it, or "
