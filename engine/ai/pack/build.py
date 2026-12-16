@@ -373,6 +373,21 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
             if isinstance(o, dict) and not o.get("is_null") and len(text) >= 3 \
                     and "," not in text and "@{" not in text:
                 others.setdefault(text, i["name"])
+    # A later piece ending in the head noun of another wildcard's options
+    # ("…, chelsea boots" in an Outfit next to a Footwear that picks
+    # "ankle boots"): two shoes in one prompt (Qwen 4 sweep, 2026-12-16,
+    # the top "names what $footwear picks" note). Not this wildcard's own
+    # head noun, and never an option's first piece (what it is).
+    heads: dict[str, str] = {}
+    for text, name in others.items():
+        head = text.split()[-1]
+        if len(head) >= 4 and "@{" not in head:
+            heads.setdefault(head, name)
+    firsts = [str(o.get("value") or "").split(",")[0].split() for o in payload.get("options")
+              or [] if isinstance(o, dict) and not o.get("is_null")]
+    own_heads = [f[-1].lower() for f in firsts if f]
+    for h in set(own_heads):
+        heads.pop(h, None)
     taken: dict[str, list[str]] = {}
     kept: list[dict[str, Any]] = []
     doubled = 0
@@ -387,12 +402,14 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
         gone: list[tuple[str, str]] = []
         seen: set[str] = set()
         twice = 0
-        for piece in (p.strip() for p in value.split(",")):
+        for n, piece in enumerate(p.strip() for p in value.split(",")):
             low = " ".join(piece.split()).lower()
             if not low:
                 continue
             if low in others:
                 gone.append((others[low], piece))
+            elif n and low.split()[-1] in heads:
+                gone.append((heads[low.split()[-1]], piece))
             elif low in seen:
                 twice += 1
             else:
