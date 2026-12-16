@@ -554,6 +554,8 @@ def _never_from_request(raw_items: list[dict[str, Any]], request: str,
 # "hairstyles and hair colours": a colour the request asks for by name.
 _ASKED_COLOUR = re.compile(r"\b([a-z]{3,})\s+colou?rs?\b", re.I)
 _COLOURISH = re.compile(r"colou?r|tone|shade|hue|tint", re.I)
+#: A graph slot's about naming a colour axis (``graph_plan``: ". Axes: colour: …").
+_COLOUR_AXIS = re.compile(r"\bAxes:[^.]*?\b(?:colou?r|tone|shade|hue|tint)\w*\s*:", re.I)
 #: Words before "colour" that aren't a subject ("different colours").
 _NOT_SUBJECT = {"different", "many", "various", "the", "and", "with", "all", "some", "two",
                 "matching", "random", "bright", "dark", "pastel", "warm", "cool", "more",
@@ -580,7 +582,13 @@ def _asked_colours(raw_items: list[dict[str, Any]], request: str,
             # By name or variable only: a Hair Styles item whose about says
             # "with colours" left round 31's hair prompts with no colour.
             words = f"{x.get('name') or ''} {x.get('var') or ''}"
-            return bool(_COLOURISH.search(words)) and subject[:4] in words.lower()
+            if subject[:4] not in words.lower():
+                return False
+            # A graph slot that picks the colour as an axis ("Collar …
+            # Axes: colour: red, blue") covers it too: a second "Collar
+            # Colour" wildcard never reached the graph's template (Qwen 4
+            # sweep, 2026-12-16: 30 of 32 prompts with no collar colour).
+            return bool(_COLOURISH.search(words) or _COLOUR_AXIS.search(str(x.get("about") or "")))
         if any(covers(x) for x in items if x.get("kind") in ("wildcard", "library",
                                                              "fixed_values", "combine")):
             continue

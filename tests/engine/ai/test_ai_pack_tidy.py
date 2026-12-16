@@ -361,3 +361,20 @@ def test_an_outfit_that_accepts_two_shoes_is_no_dead_end():
                                         if o["value"] != "heels"]
     assert set(pack_tidy.dead_ends(plan, built)) == {"s"}
     assert '"sundress"' in pack_tidy.dead_ends(plan, built)["s"]
+
+
+def test_a_graph_slot_with_a_colour_axis_already_covers_the_colour():
+    # Qwen 4 sweep (2026-12-16), pets with a collar colour: the graph's
+    # Collar picks its colour as an axis, and a second "Collar Colour"
+    # wildcard was added that the graph's template never printed.
+    raw = _raw()
+    raw["items"] = [_item(name="Pet", var="pet"),
+                    _item(name="Collar", var="collar",
+                          about="pet collars. Axes: colour: red, blue, neon"),
+                    _item(kind="template", name="Prompt", about="$pet, $collar")]
+    plan = pack.compile_plan(raw, request="Pets with a collar colour; it must never be empty.")
+    assert "Collar Colour" not in [i["name"] for i in plan["items"]]
+    # Without the axis, the colour is still added.
+    raw["items"][1] = _item(name="Collar", var="collar", about="pet collars")
+    plan = pack.compile_plan(raw, request="Pets with a collar colour; it must never be empty.")
+    assert "Collar Colour" in [i["name"] for i in plan["items"]]
