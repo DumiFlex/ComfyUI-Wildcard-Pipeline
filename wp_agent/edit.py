@@ -60,7 +60,29 @@ OPS = (
     "set_widget",
     "add_node",
     "wire",
+    "add_render",
 )
+
+#: A new node's size, as the canvas draws it with default widgets (medians of
+#: the example workflows). Guessing smaller made stacked nodes overlap once
+#: the workflow was loaded.
+SIZES: dict[str, tuple[int, int]] = {
+    "WP_Context": (600, 420),
+    "WP_ContextInjector": (600, 370),
+    "WP_ContextLoop": (400, 460),
+    "WP_Toggles": (560, 230),
+    "WP_Slider": (560, 230),
+    "WP_Seeds": (420, 390),
+    "WP_ModelInfo": (400, 320),
+    "WP_PromptAssembler": (500, 640),
+    "WP_Debug": (1080, 320),
+    "CheckpointLoaderSimple": (490, 100),
+    "CLIPTextEncode": (400, 160),
+    "EmptyLatentImage": (400, 110),
+    "KSampler": (320, 280),
+    "VAEDecode": (320, 50),
+    "SaveImage": (500, 560),
+}
 
 
 class EditError(ValueError):
@@ -839,7 +861,7 @@ def op_add_node(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
         + 1
     )
     data["last_node_id"] = nid
-    size = [420, 300] if node_type == "WP_Context" else [320, 180]
+    size = list(SIZES.get(node_type, (400, 300)))
     anchor = find_node(data, op["after"]) if op.get("after") is not None else None
     if (
         anchor is not None
@@ -898,6 +920,132 @@ def op_wire(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     return f"wired {_label(src)} → {_label(dst)}"
 
 
+# ── the image half ───────────────────────────────────────────────────────
+
+
+def _core(data: dict[str, Any], node_type: str, x: float, y: float,
+          inputs: list[tuple[str, str, bool]], outputs: list[tuple[str, str]],
+          widgets: list[Any] | None, title: str | None = None) -> dict[str, Any]:
+    """A plain ComfyUI node (not WP) as the frontend saves it. ``inputs`` are
+    (name, type, is_widget)."""
+    nid = max([int(data.get("last_node_id") or 0),
+               *[int(n["id"]) for n in _nodes(data) if isinstance(n.get("id"), int)]]) + 1
+    data["last_node_id"] = nid
+    w, h = SIZES.get(node_type, (320, 120))
+    node: dict[str, Any] = {
+        "id": nid, "type": node_type, "pos": [x, y], "size": [w, h], "flags": {},
+        "order": len(_nodes(data)), "mode": 0,
+        "inputs": [{"localized_name": n, "name": n, "type": t, "link": None,
+                    **({"widget": {"name": n}} if wid else {})} for n, t, wid in inputs],
+        "outputs": [{"localized_name": n, "name": n, "type": t, "links": []}
+                    for n, t in outputs],
+        "properties": {"Node name for S&R": node_type},
+        "widgets_values": widgets,
+    }
+    if title:
+        node["title"] = title
+    data["nodes"].append(node)
+    return node
+
+
+def _in_slot(node: dict[str, Any], name: str) -> int:
+    for i, s in enumerate(node.get("inputs") or []):
+        if isinstance(s, dict) and s.get("name") == name:
+            return i
+    raise EditError(f"{_label(node)} has no input {name}.")
+
+
+def _out_slot(node: dict[str, Any], name: str) -> int:
+    for i, s in enumerate(node.get("outputs") or []):
+        if isinstance(s, dict) and s.get("name") == name:
+            return i
+    raise EditError(f"{_label(node)} has no output {name}.")
+
+
+def _wire_named(data: dict[str, Any], src: dict[str, Any], out: str,
+                dst: dict[str, Any], inp: str) -> None:
+    o = _out_slot(src, out)
+    _link(data, src, o, dst, _in_slot(dst, inp), str(src["outputs"][o]["type"]))
+
+
+def op_add_render(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
+    """The image half after an Assembler: checkpoint → two text encodes (its
+    prompt and negative) → KSampler on an empty latent → VAE decode → Save.
+    A WP Model Info whose ``model`` input is free gets the checkpoint's
+    MODEL, so it reads the real model in ComfyUI."""
+    asms = [n for n in _nodes(data) if n.get("type") == "WP_PromptAssembler"]
+    asm = find_node(data, op["assembler"]) if op.get("assembler") is not None else \
+        (asms[-1] if asms else None)
+    if asm is None or asm.get("type") != "WP_PromptAssembler":
+        raise EditError("add_render needs a WP Prompt Assembler to take the prompt from: "
+                        "add one first, or pass assembler=<its id or title>.")
+    for out in asm.get("outputs") or []:
+        if isinstance(out, dict) and out.get("name") in ("prompt", "negative") \
+                and out.get("links"):
+            raise EditError(f"{_label(asm)}'s {out['name']} output is already wired: "
+                            "this workflow seems to render already.")
+    pos, size = asm.get("pos"), asm.get("size")
+    ax = float(pos[0]) if isinstance(pos, list) else 0.0
+    ay = float(pos[1]) if isinstance(pos, list) else 0.0
+    aw = float(size[0]) if isinstance(size, list) else 500.0
+    x0, gap = ax + aw + 80, 40.0
+    width, height = int(op.get("width") or 1024), int(op.get("height") or 1024)
+    ckpt = _core(data, "CheckpointLoaderSimple", x0, ay, [("ckpt_name", "COMBO", True)],
+                 [("MODEL", "MODEL"), ("CLIP", "CLIP"), ("VAE", "VAE")],
+                 [str(op.get("checkpoint") or "pick a checkpoint.safetensors")],
+                 "Checkpoint")
+    pos_enc = _core(data, "CLIPTextEncode", x0, ay + 100 + gap,
+                    [("clip", "CLIP", False), ("text", "STRING", True)],
+                    [("CONDITIONING", "CONDITIONING")], [""], "Positive")
+    neg_enc = _core(data, "CLIPTextEncode", x0, ay + 260 + 2 * gap,
+                    [("clip", "CLIP", False), ("text", "STRING", True)],
+                    [("CONDITIONING", "CONDITIONING")], [""], "Negative")
+    latent = _core(data, "EmptyLatentImage", x0, ay + 420 + 3 * gap,
+                   [("width", "INT", True), ("height", "INT", True),
+                    ("batch_size", "INT", True)], [("LATENT", "LATENT")],
+                   [width, height, 1], "Image size")
+    x1 = x0 + 490 + 80
+    sampler = _core(data, "KSampler", x1, ay,
+                    [("model", "MODEL", False), ("positive", "CONDITIONING", False),
+                     ("negative", "CONDITIONING", False), ("latent_image", "LATENT", False),
+                     ("seed", "INT", True), ("steps", "INT", True), ("cfg", "FLOAT", True),
+                     ("sampler_name", "COMBO", True), ("scheduler", "COMBO", True),
+                     ("denoise", "FLOAT", True)], [("LATENT", "LATENT")],
+                    [0, "randomize", int(op.get("steps") or 25), float(op.get("cfg") or 6),
+                     "euler_ancestral", "normal", 1], "Sampler")
+    decode = _core(data, "VAEDecode", x1, ay + 280 + gap,
+                   [("samples", "LATENT", False), ("vae", "VAE", False)],
+                   [("IMAGE", "IMAGE")], None, "Decode")
+    save = _core(data, "SaveImage", x1 + 320 + 80, ay,
+                 [("images", "IMAGE", False), ("filename_prefix", "STRING", True)], [],
+                 [str(op.get("prefix") or "wp")], "Save")
+    _wire_named(data, ckpt, "CLIP", pos_enc, "clip")
+    _wire_named(data, ckpt, "CLIP", neg_enc, "clip")
+    _wire_named(data, asm, "prompt", pos_enc, "text")
+    _wire_named(data, asm, "negative", neg_enc, "text")
+    _wire_named(data, ckpt, "MODEL", sampler, "model")
+    _wire_named(data, pos_enc, "CONDITIONING", sampler, "positive")
+    _wire_named(data, neg_enc, "CONDITIONING", sampler, "negative")
+    _wire_named(data, latent, "LATENT", sampler, "latent_image")
+    _wire_named(data, sampler, "LATENT", decode, "samples")
+    _wire_named(data, ckpt, "VAE", decode, "vae")
+    _wire_named(data, decode, "IMAGE", save, "images")
+    msg = (f"added the image half after {_label(asm)}: checkpoint, positive and negative "
+           "encodes, image size, sampler, decode and save")
+    infos = [n for n in _nodes(data) if n.get("type") == "WP_ModelInfo"]
+    for info in infos:
+        try:
+            slot = _in_slot(info, "model")
+        except EditError:
+            continue
+        if info["inputs"][slot].get("link") is None:
+            _link(data, ckpt, 0, info, slot, "MODEL")
+            msg += f"; {_label(info)} reads the checkpoint's model"
+    if not op.get("checkpoint"):
+        msg += " (pick the checkpoint file in ComfyUI)"
+    return msg
+
+
 HANDLERS = {
     "add_module": op_add_module,
     "add_bundle": op_add_bundle,
@@ -910,6 +1058,7 @@ HANDLERS = {
     "set_widget": op_set_widget,
     "add_node": op_add_node,
     "wire": op_wire,
+    "add_render": op_add_render,
 }
 
 
