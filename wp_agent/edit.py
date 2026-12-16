@@ -98,7 +98,11 @@ class EditResult:
 
 
 #: Checks that only mean "not finished yet": they never refuse an edit.
-UNFINISHED = frozenset({"no_assembler", "no_image", "model_unwired"})
+UNFINISHED = frozenset({"no_assembler", "no_image", "model_unwired", "assembler_unwired"})
+#: Unfinished too while nothing in the workflow writes the variable yet: a
+#: template written before the rows that set it (16/12 agent runs: refused 3
+#: times mid-build). A row that sets it in the wrong order is still refused.
+NOT_YET_SET = "missing_template_variable"
 
 
 # ── small helpers ────────────────────────────────────────────────────────
@@ -155,8 +159,19 @@ def find_node(data: dict[str, Any], ref: Any) -> dict[str, Any]:
             f"{len(hits)} nodes are titled {ref!r}: name it by id "
             f"({', '.join(_label(n) for n in hits)})."
         )
+    # A type named where a title goes ("WP_ModelInfo"): fine when only one
+    # node has it (the 16/12 agent runs tried this twice).
+    typed = [n for n in nodes if str(n.get("type") or "").lower() == key.lower()]
+    if len(typed) == 1:
+        return typed[0]
+    if len(typed) > 1:
+        raise EditError(
+            f"{len(typed)} nodes are {ref}: name one by id or title "
+            f"({', '.join(_label(n) for n in typed)})."
+        )
+    shown = ", ".join(_label(n) for n in nodes[:15]) + (" …" if len(nodes) > 15 else "")
     raise EditError(
-        f"No top-level node {ref!r}. wp_workflow_inspect lists the nodes "
+        f"No top-level node {ref!r}. Name a node by its id or title: {shown or 'none yet'} "
         "(nodes inside a subgraph can't be edited here)."
     )
 
@@ -249,6 +264,10 @@ class Body:
     # lookups
     def row_index(self, ref: Any) -> int:
         key = str(ref).strip()
+        if key.isdigit() and not any(
+            str((m.get("meta") or {}).get("name") or "").strip() == key for m in self.modules
+        ):
+            key = f"#{key}"  # a bare 1 is row #1 (16/12 agent runs)
         if key.startswith("#") and key[1:].isdigit():
             i = int(key[1:]) - 1
             if 0 <= i < len(self.modules):
@@ -271,9 +290,14 @@ class Body:
                 f"{len(hits)} rows in {_label(self.node)} are called {ref!r}: name one "
                 f"by _uid ({', '.join(str(self.modules[i]['_uid']) for i in hits)}) or #N."
             )
+        rows = ", ".join(
+            f"#{i + 1} {(m.get('meta') or {}).get('name') or m.get('type')}"
+            for i, m in enumerate(self.modules[:20])
+        )
         raise EditError(
-            f"No row {ref!r} in {_label(self.node)}. wp_workflow_inspect node="
-            f"{self.node.get('id')} lists its rows."
+            f"No row {ref!r} in {_label(self.node)}. Its rows: {rows or 'none yet'}"
+            + (" …" if len(self.modules) > 20 else "")
+            + ". Name a row by #N, its name or _uid."
         )
 
     def bundle(self, ref: Any) -> dict[str, Any]:
@@ -826,6 +850,11 @@ def _slot(node: dict[str, Any], kind: str, type_name: str = CONTEXT) -> int:
     for i, s in enumerate(slots):
         if isinstance(s, dict) and s.get("type") == type_name:
             return i
+    if kind == "inputs" and type_name == CONTEXT:
+        raise EditError(
+            f"{_label(node)} has no context input: it starts a chain. Wire from it "
+            f"(wire from={node.get('id')} to=<next node>), not into it."
+        )
     raise EditError(f"{_label(node)} has no {type_name} {kind[:-1]}.")
 
 
@@ -1165,6 +1194,17 @@ def _problems(
     }
 
 
+def _written_vars(data: dict[str, Any]) -> set[str]:
+    """Every variable a row of a Context-like node writes."""
+    out: set[str] = set()
+    for n in _nodes(data):
+        try:
+            out |= Body(n).bindings()
+        except EditError:
+            continue
+    return out
+
+
 def apply(
     data: dict[str, Any],
     ops: list[dict[str, Any]],
@@ -1202,7 +1242,15 @@ def apply(
     # refuses a batch: a workflow built step by step passes through them
     # (about 30 refused edits in the agent runs of 16/12). They are
     # reported as ``still_to_do``.
-    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in added.items() if k[0] not in UNFINISHED]
+    written = _written_vars(out)
+
+    def unfinished(k: tuple[str, ...], msg: str) -> bool:
+        if k[0] in UNFINISHED:
+            return True
+        names = set(re.findall(r"\$([A-Za-z_]\w*)", msg))
+        return k[0] == NOT_YET_SET and bool(names) and not names & written
+
+    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in added.items() if not unfinished(k, msg)]
     if new and not force:
         raise EditError(
             "These edits would add problems, so nothing was changed:\n- "
@@ -1210,5 +1258,5 @@ def apply(
             + "\nFix the plan (wp_order_explain helps with order), or pass force=true."
         )
     result = EditResult(out, done)
-    result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if k[0] in UNFINISHED]
+    result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if unfinished(k, msg)]
     return result, new
