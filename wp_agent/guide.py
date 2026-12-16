@@ -103,7 +103,10 @@ CARDS: dict[str, dict[str, Any]] = {
             "variables, and passes it on; the last write of a variable wins. A cut wire means "
             "every node below starts empty. To put a node into the chain use wp_workflow_edit "
             "add_node with after=<node>: it takes over that node's outgoing wires. Muted nodes "
-            "stop the chain, bypassed ones pass it through unchanged."
+            "stop the chain, bypassed ones pass it through unchanged. A workflow built from an "
+            "empty canvas only prints prompts until it has the image half: add_render after "
+            "the Assembler adds checkpoint → encodes → sampler → decode → save and wires WP "
+            "Model Info's model from the checkpoint."
         ),
         "docs": ["context-chaining", "wp-context"],
     },

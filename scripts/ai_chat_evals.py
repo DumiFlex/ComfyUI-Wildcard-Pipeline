@@ -49,7 +49,9 @@ Every scenario run starts from a fresh copy of it (and of the examples
 file), so what one run's cards made can't steer the next. ``--empty``
 starts every run from an empty library instead: a new user's first chat,
 with nothing to copy from (the 9B lost about 4 of 20 smoke checks there,
-2026-10-23).
+2026-10-23). The smoke set runs empty unless ``--db`` is given, since its
+asks make items by name that a real library may already have; on a copy
+the report names the ones it has.
 Writes the report and a ``.json`` beside it with every turn's answer,
 steps and cards. Record the model AND its chat template with each round.
 """
@@ -488,6 +490,22 @@ def _served_model(base_url: str) -> str:
         return "local"
 
 
+def smoke_clashes(scenarios: list[dict[str, Any]], db: Path) -> list[str]:
+    """Item names the asks make ("Make a Colors wildcard") that the library
+    copy already has."""
+    asked = {m.group(1).lower(): m.group(1) for s in scenarios for t in s["turns"]
+             for m in re.finditer(r"\b([A-Z][a-z]+) (?:wildcard|derivation|constraint)\b", t)}
+    if not asked or not db.exists():
+        return []
+    import sqlite3
+    with sqlite3.connect(db) as conn:
+        try:
+            have = {str(r[0]).lower() for r in conn.execute("SELECT name FROM modules")}
+        except sqlite3.Error:
+            return []
+    return sorted(v for k, v in asked.items() if k in have)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", default="", help="library database to copy")
@@ -518,6 +536,11 @@ def main() -> int:
     from engine.ai import config as ai_config
     from engine.db.connection import resolve_db_path
 
+    if args.set == "smoke" and not args.db and not args.empty:
+        # The smoke asks make items by name (Colors, Outfit, Hair …); on a
+        # real library the model rightly edits the ones that exist and the
+        # "create" checks fail (15/12: 22/28 on a copy, 28/28 empty).
+        args.empty = True
     src_db = Path(args.db) if args.db else resolve_db_path()
     src_cfg = ai_config.config_path()
     work = Path(tempfile.mkdtemp(prefix="wp-chat-eval-"))
@@ -574,6 +597,11 @@ def main() -> int:
           + ("; lean prompt" if args.lean else "")
           + (f"; off {','.join(sorted(off))}" if off else ""), flush=True)
     note = args.note + (f" (switched off: {', '.join(sorted(off))})" if off else "")
+    if not args.empty and (clash := smoke_clashes(scenarios, work / "library.db")):
+        note += (f"\n\nThe library already has {', '.join(clash)}: asks that make those may "
+                 "edit them instead, and their create checks then fail. Run with --empty "
+                 "to score the asks alone.")
+        print(note.strip(), flush=True)
 
     def write(rows: list[dict[str, Any]]) -> None:
         Path(args.out).write_text(report(rows, cfg["model"], note), encoding="utf-8")

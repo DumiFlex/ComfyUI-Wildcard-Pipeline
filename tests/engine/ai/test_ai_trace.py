@@ -207,3 +207,13 @@ def test_the_eval_seed_rides_every_request(monkeypatch):
     assert _ai_client.sampling_fields({}) == {"top_k": 20, "seed": 7}
     evals._SEED[0] = None
     assert _ai_client.sampling_fields({}) == {"top_k": 20}
+
+
+def test_chat_smoke_names_the_items_the_library_already_has(tmp_path):
+    evals = _script("ai_chat_evals")
+    db = tmp_path / "lib.db"
+    with sqlite3.connect(db) as conn:
+        conn.execute("CREATE TABLE modules (name TEXT)")
+        conn.executemany("INSERT INTO modules VALUES (?)", [("Colors",), ("Mood",)])
+    assert evals.smoke_clashes(evals.SMOKE, db) == ["Colors"]
+    assert evals.smoke_clashes(evals.SMOKE, tmp_path / "none.db") == []

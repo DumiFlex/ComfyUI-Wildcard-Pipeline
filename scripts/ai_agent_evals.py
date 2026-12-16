@@ -36,6 +36,7 @@ It is not part of CI: it needs an agent and a model.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import shutil
@@ -415,6 +416,14 @@ def score_task(d: Path) -> dict[str, Any]:
         if expect.get("title") and not any(n.get("title") == expect["title"]
                                            for n in data.get("nodes") or []):
             fails.append(f"no node titled {expect['title']!r}")
+        if task["start"] == "empty" and not expect.get("prompt_only"):
+            # Built from nothing, it should also make an image in ComfyUI.
+            from wp_agent.checks import render_findings
+            from wp_agent.workflow import load_workflow
+            for f in render_findings(load_workflow(copy.deepcopy(data))):
+                fails.append({"no_image": "makes no image (no image half after the "
+                              "Assembler)", "model_unwired": "WP Model Info's model "
+                              "isn't wired"}.get(f.check, f.check))
         chk = agent.check(str(wf))
         row["check_errors"], row["check_warnings"] = chk["errors"], chk["warnings"]
         if chk["errors"] > expect.get("check_errors", 0):
