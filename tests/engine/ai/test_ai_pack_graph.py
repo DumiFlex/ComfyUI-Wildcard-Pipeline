@@ -1551,3 +1551,26 @@ def test_two_rows_on_one_value_go_in_one_branch():
     assert [b["action"]["value"] for b in branches] == [", scarf, mittens"]
     report = pack.check_pack(plan, built, seeds=40)
     assert not [n for n in report["notes"] if "mittens" in n or "scarf" in n], report["notes"]
+
+
+def test_a_list_drawn_under_several_tags_gives_each_option_its_own_pick():
+    # p15 #14 (Qwen 4): "Colour options each start with a fresh Colours pick
+    # (warm) / (cool)": every option got both refs, so a rule shutting one
+    # tag out left that ref empty in 30 of 100 runs.
+    draws = [{**_rel("draw", "Colors", "Shirt", "warmth"), "from_value": v}
+             for v in ("warm", "cool")]
+    g = pg.compile_graph({**DRAWN, "slots": [_slot("Colors", "color", axes=["warmth"]),
+                                             _slot("Shirt", "shirt", axes=["warmth"]),
+                                             DRAWN["slots"][2]],
+                          "relations": draws})
+    shirt = pg.slot_by_var(g, "shirt")
+    rows = [{"value": "rich earthy tone", "sub_categories": ["warm"]},
+            {"value": "icy clear tone", "sub_categories": ["cool"]},
+            {"value": "plain tone", "sub_categories": []}]
+    assert pg._draw_prefix(g, shirt, rows, {"Colors": "e307cbbf"}) == []
+    assert [r["value"] for r in rows] == ["@{e307cbbf:warm} rich earthy tone",
+                                          "@{e307cbbf:cool} icy clear tone",
+                                          "@{e307cbbf} plain tone"]
+    # Once is enough: a kept option is left as it is.
+    pg._draw_prefix(g, shirt, rows, {"Colors": "e307cbbf"})
+    assert rows[0]["value"] == "@{e307cbbf:warm} rich earthy tone"
