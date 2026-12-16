@@ -341,7 +341,7 @@ def structure_findings(graph: Graph) -> list[Finding]:
 
 
 def render_findings(graph: Graph) -> list[Finding]:
-    """Info notes on what ComfyUI needs to make an image from the prompts: the
+    """Warnings on what ComfyUI needs to make an image from the prompts: the
     image half after the Assembler, and Model Info's model wired. Kept out of
     ``structure_findings`` (a prompt-only workflow is still well formed)."""
     out: list[Finding] = []
@@ -352,7 +352,7 @@ def render_findings(graph: Graph) -> list[Finding]:
             fed = fam is not None and graph.link_into(node.id, fam) is not None
             if idx is not None and graph.link_into(node.id, idx) is None and not fed:
                 out.append(Finding(
-                    "info", node.id, node.label, "model_unwired",
+                    "warning", node.id, node.label, "model_unwired",
                     "WP Model Info's model input isn't wired: in ComfyUI it reads no model, "
                     "so $model_family stays empty (test runs only pretend one).",
                     "Wire the checkpoint's MODEL into it (wp_workflow_edit add_render "
@@ -363,7 +363,7 @@ def render_findings(graph: Graph) -> list[Finding]:
     if asms and not any(graph.links_out(n.id) for n in asms):
         a = asms[-1]
         out.append(Finding(
-            "info", a.id, a.label, "no_image",
+            "warning", a.id, a.label, "no_image",
             "Nothing takes the Assembler's prompt: this workflow prints prompts but makes no "
             "image in ComfyUI.",
             "wp_workflow_edit add_render adds checkpoint → encodes → sampler → decode → save.",
