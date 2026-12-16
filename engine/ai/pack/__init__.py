@@ -249,6 +249,7 @@ from engine.ai.pack.install import (
     _remap_refs,
     collection_tag,
     install_ops,
+    needs_of,
     wiring_notes,
 )
 from engine.ai.pack.layout import (
@@ -819,6 +820,7 @@ __all__ = [
     "_variety",
     "collection_tag",
     "_remap_refs",
+    "needs_of",
     "wiring_notes",
     "_new_modules",
     "_child",
