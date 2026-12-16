@@ -71,7 +71,7 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto",
   // 12 options per wildcard (16/12 Qwen 4 sweep: the most varied packs, no
   // cost in clean packs); 0 is Auto, the planner sizes each one.
-  count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
+  count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "one",
   thinking: "chat", canvas: "standalone",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
@@ -182,7 +182,7 @@ const view = shallowRef<PlanView | null>(null);
 /** The pack settings are kept in this browser, so the Settings step
  *  starts from what was chosen last time. */
 const SETTINGS_KEY = "wp-pack-settings";
-const SETTINGS_VERSION = 3;
+const SETTINGS_VERSION = 4;
 
 export function savedSettings(): AiPackSettings {
   try {
@@ -200,6 +200,8 @@ export function savedSettings(): AiPackSettings {
     }
     // Saved before the default became 12: Auto (0) was the old default.
     if (v < 3 && out.count === 0) out.count = DEFAULT_SETTINGS.count;
+    // Saved before the default became one draft: "auto" was the old default.
+    if (v < 4 && out.drafts === "auto") out.drafts = DEFAULT_SETTINGS.drafts;
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };
