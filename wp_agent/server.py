@@ -267,5 +267,7 @@ def build(agent: Agent) -> Any:
     return mcp
 
 
-def main(library: str | None = None, allow_write: bool = False) -> None:
-    build(Agent(library_path=library, allow_write=allow_write)).run("stdio")
+def main(library: str | None = None, allow_write: bool = False,
+         roots: list[str] | None = None) -> None:
+    build(Agent(library_path=library, allow_write=allow_write,
+                roots=tuple(roots or ()))).run("stdio")

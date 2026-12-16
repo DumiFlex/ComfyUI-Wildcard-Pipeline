@@ -30,6 +30,10 @@ class ToolProblem(ValueError):
 class Agent:
     library_path: str | None = None
     allow_write: bool = False
+    #: Folders the workflow tools may read and write in (``mcp --root``);
+    #: empty means anywhere. An agent run once pointed its shell at the
+    #: whole PC (16/12): with roots set, the tools can't follow.
+    roots: tuple[str, ...] = ()
 
     # ── helpers ──
     def lib(self, required: bool = False) -> Library | None:
@@ -40,9 +44,22 @@ class Agent:
                 raise ToolProblem(str(exc)) from exc
             return None
 
-    @staticmethod
-    def _load(workflow: str) -> tuple[dict[str, Any], Path]:
-        path = Path(workflow).expanduser()
+    def _inside(self, path: Path) -> Path:
+        """``path``, refused when roots are set and it lies outside them."""
+        if not self.roots:
+            return path
+        real = path.resolve()
+        for root in self.roots:
+            base = Path(root).expanduser().resolve()
+            if real == base or base in real.parents:
+                return path
+        raise ToolProblem(
+            f"{path} is outside the folders this server may use ("
+            + ", ".join(str(Path(r).expanduser().resolve()) for r in self.roots) + ")."
+        )
+
+    def _load(self, workflow: str) -> tuple[dict[str, Any], Path]:
+        path = self._inside(Path(workflow).expanduser())
         if path.suffix.lower() != ".json":
             raise ToolProblem("workflow must be a .json file saved from ComfyUI (Workflow › Save).")
         try:
@@ -217,6 +234,7 @@ class Agent:
             target = path.with_name(f"{path.stem}.edited.json")
         if target.suffix.lower() != ".json":
             raise ToolProblem("out must be a .json path.")
+        self._inside(target)
         if target.resolve() == path.resolve() and not (replace or chained):
             raise ToolProblem(
                 "out is the input file: pass replace=true to overwrite it, or "
@@ -239,7 +257,11 @@ class Agent:
         }
         if new:
             res["new_problems_forced"] = new
-        res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run."
+        if result.still:
+            res["still_to_do"] = result.still
+        res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run." + (
+            " Before you finish, deal with still_to_do (add_render gives the image half)."
+            if result.still else "")
         return res
 
     def test(
@@ -254,6 +276,7 @@ class Agent:
     ) -> dict[str, Any]:
         from engine.scenario import run_scenario
         from wp_api.test_runner import ScenarioError, _build_catalog, _build_stack, _stages
+        from wp_nodes.standins import KINDS as STANDIN_KINDS
         from wp_nodes.standins import StandinError, build_frames, seed_from_of
 
         items: list[dict[str, Any]] = []
@@ -264,9 +287,16 @@ class Agent:
                 items.append(s)
             elif isinstance(s, dict) and isinstance(s.get("standin"), dict):
                 items.append({"standin": s["standin"]})
+            elif isinstance(s, dict) and s.get("kind") in STANDIN_KINDS:
+                # A stand-in written without its {"standin": …} wrapper (agent
+                # runs, 16/12): it is one all the same.
+                items.append({"standin": s})
             else:
                 raise ToolProblem(
-                    'stack items are library ids, {"bundle": "<id>"} or {"standin": {...}}.'
+                    'stack items are library ids, {"bundle": "<id>"} or {"standin": {...}}, '
+                    'e.g. {"standin": {"kind": "toggles", "rows": [{"var": "night", '
+                    '"on": true}]}}. A module not in the library can\'t be tested here: '
+                    'save it with wp_library_write first.'
                 )
         if not any("standin" not in i for i in items):
             raise ToolProblem("stack needs at least one module or bundle id.")
@@ -359,6 +389,7 @@ class Agent:
             )
         try:
             if action in ("create_module", "update_module"):
+                kind = edit_mod.infer_kind(kind, payload) or None
                 if not kind or not isinstance(payload, dict):
                     raise ToolProblem("needs kind and payload (wp_guide topic=<kind> shows one).")
                 if action == "update_module" and not item_id:
