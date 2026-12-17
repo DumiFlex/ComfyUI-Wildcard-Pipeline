@@ -64,7 +64,9 @@ function plan(round: number): AiPackPlanResult {
   };
 }
 
-describe("PackBuilder v2", () => {
+// Each test mounts the whole Pack Builder and plays full pack rounds: on CI
+// runners several take 5-6 s, over Vitest's 5 s default.
+describe("PackBuilder v2", { timeout: 15_000 }, () => {
   let round = 0;
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -590,7 +592,7 @@ describe("PackBuilder v2", () => {
     expect(w.get('[data-test="pack-install"]').text()).toBe("Add to the bundle");
     expect(w.get('[data-test="pack-install"]').attributes("disabled")).toBeDefined();
     expect(w.get('[data-test="pack-nothing"]').text()).toContain("Only the template built");
-  }, 15_000); // several full pack rounds: ~5.5 s on CI runners, over the 5 s default
+  });
 
   it("sends the settings with the plan", async () => {
     const pb = usePackBuilder();
