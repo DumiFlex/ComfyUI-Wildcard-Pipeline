@@ -99,6 +99,23 @@ def test_template_that_lost_every_pick_reads_them_again():
     assert lines
 
 
+def test_a_pick_named_only_in_a_text_that_never_prints_goes_in_the_order():
+    """Qwen 4 run of 17/12: $hair_color sat only in a rule's text that
+    never printed, so no prompt showed a hair colour and plan repairs
+    never put it back."""
+    def graph(printed: bool) -> dict:
+        g = pg.compile_graph(GRAPH)
+        g["template"]["order"] = [v for v in g["template"]["order"] if v != "class"]
+        g["relations"].append({"kind": "append", "from": {"slot": "Race"}, "to": None,
+                               "var": "aside", "text": "a $class hero", "otherwise": ""})
+        if printed:
+            g["template"]["order"].append("aside")
+        pg.show_unread(g)
+        return g
+    assert "class" in graph(False)["template"]["order"]
+    assert "class" not in graph(True)["template"]["order"]
+
+
 def test_wired_template_fix_is_marked():
     plan = _plan()
     tpl = next(i for i in plan["items"] if i["kind"] == "template")

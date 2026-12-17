@@ -19,12 +19,19 @@ describe("frameless-node.css", () => {
     expect(r).toContain("box-shadow: none !important");
   });
 
-  it("clears the 1.58 card: drop-shadow filter, node body background and padding, badge row", () => {
-    expect(rule(".lg-node:has(.wp-frameless) { filter")).toContain("filter: none !important");
+  it("clears the 1.58 card: node body background and padding, badge row", () => {
+    // The drop-shadow filter stays, so the shadow follows the panel.
+    expect(css).not.toMatch(/filter:\s*none/);
     const body = rule('.lg-node:has(.wp-frameless) [data-testid^="node-body-"] {');
     expect(body).toContain("background: transparent !important");
     expect(body).toContain("padding: 0 !important");
     expect(rule('[data-testid^="node-body-"] > .mt-auto')).toContain("display: none !important");
+  });
+
+  it("clears the 1.61.19 card: inner wrapper, floating badges, widget row margin", () => {
+    expect(rule('[data-testid="node-inner-wrapper"]')).toContain("background: transparent !important");
+    expect(rule('[data-testid="node-badges"]')).toContain("display: none !important");
+    expect(rule(".lg-node:has(.wp-frameless) .lg-node-widget { margin")).toContain("margin: 0 !important");
   });
 
   it("stays in the extension layer", () => {

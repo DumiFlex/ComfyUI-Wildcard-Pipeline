@@ -42,6 +42,20 @@ DECIDE_ANSWER = "Your call (decide for me)"
 
 
 #: Sent with a plan asked again after the first ran into the output limit.
+#: Output room for a whole plan. 8192 (the JSON default) cut off a full graph
+#: plan with thinking off twice in the Qwen 4 runs of 17/12 (a typed-in
+#: subject pack, the Pony + Flux pack), each on a different request.
+PLAN_MAX_TOKENS = 16384
+
+
+def plan_tokens(context_max: int | None = None) -> int:
+    """`PLAN_MAX_TOKENS`, kept to half the context window when one is set
+    (never under the 8192 a plan had before)."""
+    if context_max and context_max > 0:
+        return max(8192, min(PLAN_MAX_TOKENS, context_max // 2))
+    return PLAN_MAX_TOKENS
+
+
 CUT_OFF_NOTE = ("Your last plan ran past the output limit. Write it again shorter: only the "
                 "slots the request needs, a short `what` per slot, few assumptions.")
 
@@ -133,14 +147,16 @@ async def run_pack(
     if spec:
         first += "\n\n" + spec_note(spec)
     try:
-        answer = await complete(system=system, user=first,
-                                schema=schema, schema_name=schema_name, temperature=0.4)
+        answer = await complete(system=system, user=first, schema=schema,
+                                schema_name=schema_name, temperature=0.4,
+                                max_tokens=PLAN_MAX_TOKENS)
     except Exception as e:  # noqa: BLE001 - only a cut-off is asked again
         if "cut off" not in str(getattr(e, "message", e)):
             raise
         log.append("plan: cut off at the output limit; asked again for less")
         answer = await complete(system=system, user=first + "\n\n" + CUT_OFF_NOTE,
-                                schema=schema, schema_name=schema_name, temperature=0.2)
+                                schema=schema, schema_name=schema_name, temperature=0.2,
+                                max_tokens=PLAN_MAX_TOKENS)
     try:
         plan = await compiled(answer)
     except PlanError as e:  # once more with what was wrong, as the route does

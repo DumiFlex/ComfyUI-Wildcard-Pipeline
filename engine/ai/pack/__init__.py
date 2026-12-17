@@ -402,9 +402,11 @@ from engine.ai.pack.run import (
     CUT_OFF_NOTE,
     DECIDE_ANSWER,
     ITEM_CUT_OFF_NOTE,
+    PLAN_MAX_TOKENS,
     REVIEW_CUT_OFF_NOTE,
     Complete,
     plan_retry_note,
+    plan_tokens,
     run_pack,
 )
 from engine.ai.pack.settings import (
@@ -832,6 +834,8 @@ __all__ = [
     "Complete",
     "DECIDE_ANSWER",
     "CUT_OFF_NOTE",
+    "PLAN_MAX_TOKENS",
+    "plan_tokens",
     "ITEM_CUT_OFF_NOTE",
     "REVIEW_CUT_OFF_NOTE",
     "plan_retry_note",
