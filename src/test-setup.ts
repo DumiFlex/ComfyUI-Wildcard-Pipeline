@@ -2,7 +2,7 @@
 import { vi } from "vitest";
 
 // Vite injects `__APP_VERSION__` + `__APP_LICENSE__` at build time via
-// the `define` config (see vite.config.mts). Vitest doesn't apply that
+// the `define` config (see config/vite.config.mts). Vitest doesn't apply that
 // define plugin, so any source file that reads the constants blows up
 // with a ReferenceError in jsdom. Stub sensible defaults - individual
 // tests that need a specific value override this on globalThis.

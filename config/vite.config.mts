@@ -2,7 +2,10 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import cssInjectedByJsPlugin from "vite-plugin-css-injected-by-js";
 import { resolve } from "node:path";
+
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+
+const PROJECT_ROOT = resolve(__dirname, "..");
 
 // Inject package.json `version` + `license` into the bundle as
 // `__APP_VERSION__` + `__APP_LICENSE__`. AppTopbar.vue, the release
@@ -11,7 +14,7 @@ import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 // Semantic-release writes back to `version` on every release, so the
 // SPA's displayed version follows automatically. License is stamped
 // once at publish time and stays in sync with pyproject.toml.
-const pkg = JSON.parse(readFileSync(resolve(__dirname, "package.json"), "utf-8")) as {
+const pkg = JSON.parse(readFileSync(resolve(PROJECT_ROOT, "package.json"), "utf-8")) as {
   version: string;
   license: string;
 };
@@ -21,7 +24,7 @@ const APP_LICENSE = pkg.license;
 // The shared component kit comes from npm (@dumiflex/wp-kit, source .vue /
 // .ts / CSS) and is imported as `@/kit/<file>`, so that alias points into the
 // package. Its version is `__KIT_VERSION__`, for the Settings About card.
-const KIT_DIR = resolve(__dirname, "node_modules/@dumiflex/wp-kit/src");
+const KIT_DIR = resolve(PROJECT_ROOT, "node_modules/@dumiflex/wp-kit/src");
 const kitPkg = JSON.parse(readFileSync(resolve(KIT_DIR, "../package.json"), "utf-8")) as { version: string };
 const KIT_VERSION = { version: kitPkg.version };
 
@@ -33,12 +36,13 @@ export default defineConfig(({ mode }) => {
   const isExtension = mode === "extension" || mode === "development";
 
   const common = {
+    root: PROJECT_ROOT,
     plugins: [vue()],
     resolve: {
       // "@/kit" before "@": the first prefix that matches wins.
       alias: {
         "@/kit": KIT_DIR,
-        "@": resolve(__dirname, "./src"),
+        "@": resolve(PROJECT_ROOT, "./src"),
         vue: "vue/dist/vue.runtime.esm-bundler.js",
       },
     },
@@ -53,7 +57,7 @@ export default defineConfig(({ mode }) => {
     // explicitly. Tailwind's own config path is referenced from
     // inside that file.
     css: {
-      postcss: resolve(__dirname, "config/postcss.config.js"),
+      postcss: resolve(PROJECT_ROOT, "config/postcss.config.js"),
     },
   };
 
@@ -67,7 +71,7 @@ export default defineConfig(({ mode }) => {
       resolve: {
         alias: [
           { find: /^@\/kit\//, replacement: `${KIT_DIR}/` },
-          { find: /^@\//, replacement: `${resolve(__dirname, "./src")}/` },
+          { find: /^@\//, replacement: `${resolve(PROJECT_ROOT, "./src")}/` },
           { find: /^vue$/, replacement: "vue/dist/vue.runtime.esm-bundler.js" },
         ],
       },
@@ -81,7 +85,7 @@ export default defineConfig(({ mode }) => {
       }],
       build: {
         target: "node20",
-        ssr: resolve(__dirname, "src/agent/cli.ts"),
+        ssr: resolve(PROJECT_ROOT, "src/agent/cli.ts"),
         outDir: "wp_agent",
         emptyOutDir: false,
         minify: false,
@@ -111,7 +115,7 @@ export default defineConfig(({ mode }) => {
         // before registerExtension so getCustomWidgets factories can run sync).
         target: "es2022",
         lib: {
-          entry: resolve(__dirname, "src/main.ts"),
+          entry: resolve(PROJECT_ROOT, "src/main.ts"),
           formats: ["es"] as const,
           fileName: "main",
         },
@@ -193,15 +197,15 @@ export default defineConfig(({ mode }) => {
   const renameManagerHtml = {
     name: "rename-manager-html",
     closeBundle() {
-      const dest = resolve(__dirname, "web/index.html");
+      const dest = resolve(PROJECT_ROOT, "web/index.html");
       const candidates = [
-        resolve(__dirname, "web/manager.html"),
-        resolve(__dirname, "web/src/manager.html"),
+        resolve(PROJECT_ROOT, "web/manager.html"),
+        resolve(PROJECT_ROOT, "web/src/manager.html"),
       ];
       for (const src of candidates) {
         if (existsSync(src)) {
           copyFileSync(src, dest);
-          rmSync(resolve(__dirname, src.endsWith("src/manager.html") ? "web/src" : src), {
+          rmSync(resolve(PROJECT_ROOT, src.endsWith("src/manager.html") ? "web/src" : src), {
             recursive: true,
             force: true,
           });
@@ -220,7 +224,7 @@ export default defineConfig(({ mode }) => {
       outDir: "web",
       emptyOutDir: true,
       rollupOptions: {
-        input: resolve(__dirname, "src/manager.html"),
+        input: resolve(PROJECT_ROOT, "src/manager.html"),
       },
     },
     test: {

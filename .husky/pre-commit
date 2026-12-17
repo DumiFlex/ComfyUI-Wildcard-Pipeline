@@ -24,7 +24,7 @@ has() { echo "$staged" | grep -qE "$1"; }
 FRONT=0
 PY=0
 # Anything that can change the bundle or its types.
-has '^(src/|scripts/|package\.json|pnpm-lock\.yaml|vite\.|tsconfig|eslint)' && FRONT=1
+has '^(src/|scripts/|config/|package\.json|pnpm-lock\.yaml|tsconfig)' && FRONT=1
 # Anything the Python suites cover.
 has '(\.py$|^(engine/|wp_nodes/|wp_api/|tests/|pyproject\.toml))' && PY=1
 
@@ -41,13 +41,13 @@ if [ "$FRONT" = "1" ]; then
   # the import graph, so a change to a shared module still pulls in every
   # dependent suite — narrower than the full run, not weaker for the code
   # being committed. CI still runs the whole suite with coverage.
-  if [ "$WP_FULL" = "1" ]; then
+  if [ "$WP_FULL" = "1" ] || has '^(config/(vitest|vite|eslint|tsconfig)|package\.json|pnpm-lock\.yaml|tsconfig\.json)'; then
     pnpm test || exit 1
   else
     changed_src=$(echo "$staged" | grep -E '^src/.*\.(ts|vue)$' | tr '\n' ' ')
     if [ -n "$changed_src" ]; then
       # shellcheck disable=SC2086
-      pnpm exec vitest related --run $changed_src || exit 1
+      pnpm exec vitest --config config/vitest.config.ts related --run $changed_src || exit 1
     fi
   fi
 

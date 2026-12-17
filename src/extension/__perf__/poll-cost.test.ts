@@ -6,7 +6,7 @@
  * rather than suspicion. Assertions are deliberately loose — this must not go
  * red because a laptop was busy — but the console output is the point.
  *
- * Run: npx vitest run src/extension/__perf__/poll-cost.test.ts
+ * Run: pnpm exec vitest --config config/vitest.config.ts run src/extension/__perf__/poll-cost.test.ts
  */
 import { describe, it, expect } from "vitest";
 import {

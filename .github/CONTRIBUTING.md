@@ -28,7 +28,7 @@ pnpm install
 | Frontend tests | `pnpm test` |
 | Python tests | `pytest` |
 | Type check | `pnpm typecheck` |
-| Lint | `pnpm lint` (a11y rules and `!` assertions are errors outside `eslint-baseline.json`; after fixing old warnings run `pnpm lint:baseline` to drop those files) |
+| Lint | `pnpm lint` (a11y rules and `!` assertions are errors outside `config/eslint-baseline.json`; after fixing old warnings run `pnpm lint:baseline` to drop those files) |
 | Bundle-size gate | `pnpm size` |
 | CSS isolation check | `pnpm check:css-isolation` |
 | Python lint | `ruff check .` |
@@ -94,4 +94,4 @@ Conventional Commits, enforced by commitlint. Examples:
 
 ## Security
 
-Please report vulnerabilities privately; see [SECURITY.md](../SECURITY.md).
+Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).

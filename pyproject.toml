@@ -86,10 +86,10 @@ ignore = []
 "scripts/example_workflows/*" = ["E501", "E742"]
 
 [tool.pyright]
-# conftest.py prepends the project root to sys.path; mirror that for Pyright
+# tests/conftest.py prepends the project root to sys.path; mirror that for Pyright
 # so `from engine.template import ...` resolves in tests and editor.
 extraPaths = ["."]
-include = ["engine", "wp_nodes", "wp_api", "wp_agent", "tests", "conftest.py"]
+include = ["engine", "wp_nodes", "wp_api", "wp_agent", "tests"]
 exclude = ["node_modules", "js", "web", ".venv", "**/__pycache__"]
 # CI runs `pyright engine wp_nodes wp_api wp_agent` (see .github/workflows/ci.yml).
 # ComfyUI and torch aren't installed there; their imports stay unresolved.

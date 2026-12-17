@@ -16,7 +16,6 @@ src/
 tests/
 bench/
 tutorials/
-conftest.py
 pytest.ini
 
 # --- repo plumbing ---
@@ -37,8 +36,6 @@ docs/wiki-staging/
 public/images/docs/
 
 # --- frontend config + tooling ---
-vite.config.mts
-vitest.config.ts
 tsconfig*.json
 eslint.config.*
 .eslintrc*
@@ -51,8 +48,6 @@ pnpm-workspace.yaml
 .nvmrc
 
 # --- release-please + commitlint plumbing ---
-release-please-config.json
-.release-please-manifest.json
 commitlint.config.*
 config/
 
@@ -61,7 +56,6 @@ CHANGELOG.md
 CONTRIBUTING.md
 CODEOWNERS
 CODE_OF_CONDUCT.md
-SECURITY.md
 
 # --- node helper scripts (not run at install time) ---
 scripts/
