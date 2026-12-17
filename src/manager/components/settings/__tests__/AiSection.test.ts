@@ -71,7 +71,7 @@ describe("Settings › AI assistant", { timeout: 20_000 }, () => {
     const rows = w.findAll('[data-test="ai-model-row"]');
     expect(rows.map((r) => r.get("code").text())).toEqual(SUGGESTED_LOCAL_MODELS.map((m) => m.name));
     expect(w.get('[data-test="ai-models-building"]').findAll("code").map((c) => c.text()))
-      .toEqual(["Qwen3.6 35B A3B", "Qwen3.8 27B", "Qwen3.5 9B"]);
+      .toEqual(["Qwen4 35B A3B", "Qwen3.8 27B", "Qwen3.5 9B"]);
     expect(w.get('[data-test="ai-models-writing"]').findAll("code").map((c) => c.text()))
       .toEqual(["Cydonia 24B", "Gemma 4 31B"]);
     expect(card.findAll("a").length).toBe(0);
@@ -618,7 +618,7 @@ describe("Settings › AI assistant suggested models per provider", () => {
     const or = suggestionsFor("openrouter", false)?.groups[0].models ?? [];
     expect(or.every((m) => !m.price && m.pageUrl === `https://openrouter.ai/${m.name}`)).toBe(true);
     const all = Object.values(SUGGESTED_MODELS).flatMap((gs) => gs.flatMap((g) => g.models));
-    expect(all.filter((m) => m.tested).map((m) => m.name)).toEqual(["Qwen3.6 35B A3B", "Qwen3.8 27B", "Qwen3.5 9B"]);
+    expect(all.filter((m) => m.tested).map((m) => m.name)).toEqual(["Qwen4 35B A3B", "Qwen3.8 27B", "Qwen3.5 9B"]);
     for (const m of all) expect(`${m.goodFor}`).not.toMatch(/\u2014/);
   });
 });
