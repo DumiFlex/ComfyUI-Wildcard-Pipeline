@@ -211,14 +211,16 @@ def _clean_tag(raw: Any) -> str | None:
 
 
 def compile_answer(raw: Any, *, current: list[str], library: list[str],
-                   fields: tuple[str, ...] = FIELDS) -> dict[str, Any]:
+                   fields: tuple[str, ...] = FIELDS, request: str | None = None) -> dict[str, Any]:
     """Only ``fields`` are kept (see ``scope``). Returns
     ``{"description", "tags": [{"tag", "new", "has"}]}``. ``new`` is a tag
     nothing in the library uses yet; ``has`` one the item already has.
     Raises ValueError when the answer isn't the expected shape."""
     if not isinstance(raw, dict):
         raise ValueError("the model's answer wasn't an object")
-    got_change = raw.get("change")
+    # The model's own "change" counts only when there is a request to read:
+    # with none it once answered ["tags"] and the description was dropped.
+    got_change = raw.get("change") if request is None or request.strip() else None
     if isinstance(got_change, list) and (picked := tuple(
             f for f in FIELDS if f in got_change and f in fields)):
         fields = picked  # the model read a request ``scope`` couldn't

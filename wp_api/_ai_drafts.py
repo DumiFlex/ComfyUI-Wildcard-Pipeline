@@ -741,8 +741,8 @@ async def post_describe(request: web.Request) -> web.Response:
         request, lambda conn: (ModuleRepository(conn).list(), BundleRepository(conn).list()))
     names = {m["id"]: m.get("name") or "" for m in modules if isinstance(m.get("id"), str)}
     library = ai_describe.library_tags([*modules, *bundles])
-    fields = ai_describe.scope(
-        " ".join(dict.fromkeys((ai_followup.first_instruction(turns, hint), hint))))
+    asked = " ".join(dict.fromkeys((ai_followup.first_instruction(turns, hint), hint)))
+    fields = ai_describe.scope(asked)
     first = ai_describe.build_prompt(
         kind=kind, name=name[:200], description=description, tags=tags,
         summary=ai_describe.summarize(kind, body.get("payload"), names=names),
@@ -759,7 +759,7 @@ async def post_describe(request: web.Request) -> web.Response:
         return json_error(e.message, status=e.status)
     try:
         result = ai_describe.compile_answer(answer, current=tags, library=library,
-                                            fields=fields)
+                                            fields=fields, request=asked)
     except ValueError as e:
         return json_error(
             f"the model's answer couldn't be used ({e}). Try again, or a larger model.",
