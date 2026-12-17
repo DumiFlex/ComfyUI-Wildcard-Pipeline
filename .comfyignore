@@ -28,6 +28,7 @@ pytest.ini
 # --- design docs + per-contributor specs ---
 docs/superpowers/
 docs/wiki-staging/
+docs/marketing/
 
 # --- screenshots that bloat the archive ---
 # Only the per-node help docs under docs/help/ (force-included via
