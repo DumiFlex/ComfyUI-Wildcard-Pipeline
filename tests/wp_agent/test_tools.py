@@ -642,6 +642,20 @@ def test_numbers_in_a_rule_become_the_text_the_engine_stores():
     assert rule["branches"][0]["action"]["value"] == "3"
     assert rule["else"]["action"]["value"] == "true"
     edit_mod._check_payload("derivation", payload)
+
+
+def test_plain_text_options_become_options_and_rules_say_their_shape():
+    payload = {"options": ["red", "blue", 7]}
+    filled = edit_mod.fill_ids("wildcard", payload)
+    assert [o["value"] for o in payload["options"]] == ["red", "blue", "7"]
+    assert len(filled) == 3
+    edit_mod._check_payload("wildcard", payload)
+    rules = {"rules": ["if mood is calm set face to soft"]}
+    edit_mod.fill_ids("derivation", rules)
+    with pytest.raises(edit_mod.EditError, match="target_var"):
+        edit_mod._check_payload("derivation", rules)
+
+
 def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
     wf = os.fspath(_workflow(tmp_path, template="$hair"))
     data = _read(wf)
