@@ -57,7 +57,7 @@ describe("change card views", () => {
     expect(w.text()).toMatch(/none\s*→\s*Clouds/);
   });
 
-  it("draws categories, tags and bulk cards", () => {
+  it("draws categories, tags and bulk cards", async () => {
     const cats = mount(AiCardView, { props: { view: { kind: "categories",
       create: [{ name: "Sky", color: "#0af", icon: null, isNew: true }],
       rename: [{ from: { name: "Sceens", color: null, icon: null }, to: { name: "Scenes", color: null, icon: null } }],
@@ -70,10 +70,20 @@ describe("change card views", () => {
     expect(tags.text()).toContain("merges into the existing tag · 3 items");
 
     const bulk = mount(AiCardView, { props: { view: { kind: "bulk", rows: Array.from({ length: 8 }, (_, i) => ({
-      name: `Item ${i}`, itemKind: "module", changes: [{ field: "rating" as const, label: "Rating", from: "Safe", to: "NSFW" }],
+      id: `i${i}`, name: `Item ${i}`, itemKind: "module", changes: [{ field: "rating" as const, label: "Rating", from: "Safe", to: "NSFW" }],
     })) } } });
     expect(bulk.findAll(".wp-ai-bulk__item")).toHaveLength(6);
     expect(bulk.get('[data-test="ai-card-more"]').text()).toBe("+2 more items");
+    expect(bulk.find('[data-test="ai-card-bulk-tick"]').exists()).toBe(false);
+
+    // With `skip`, each item gets a tick; an unticked one is dimmed.
+    const picked = mount(AiCardView, { props: { skip: ["i1"], view: { kind: "bulk", rows: [0, 1].map((i) => ({
+      id: `i${i}`, name: `Item ${i}`, itemKind: "module", changes: [{ field: "rating" as const, label: "Rating", from: "Safe", to: "NSFW" }],
+    })) } } });
+    expect(picked.findAll('[data-test="ai-card-bulk-tick"]')).toHaveLength(2);
+    expect(picked.findAll(".wp-ai-bulk__item")[1].attributes("data-off")).toBe("true");
+    await picked.findAll('[data-test="ai-card-bulk-tick"]')[0].trigger("click");
+    expect(picked.emitted("toggle")?.[0]).toEqual(["i0"]);
   });
 });
 

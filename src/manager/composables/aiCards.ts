@@ -75,9 +75,36 @@ export function cardOptions(p: AiChatProposal): CardOption[] | null {
   }));
 }
 
-/** The card's op with the unticked options taken out. */
+/** The items a library card changes one by one, each pickable like an
+ *  option: a bulk card's items (by item id) and the categories a
+ *  Categories card creates (by name). Null for any other card, or one with
+ *  fewer than two (nothing to pick between). */
+export function cardPicks(p: AiChatProposal): Array<{ id: string; label: string }> | null {
+  const op = p.op;
+  const out = op.op === "bulk" ? op.items.map((it) => ({ id: it.id, label: it.name }))
+    : op.op === "categories" ? op.create.map((name) => ({ id: name, label: name }))
+      : null;
+  return out && out.length > 1 ? out : null;
+}
+
+/** Everything on a card the user can tick: its new options, else its
+ *  pickable items; null when it has neither. */
+export function cardTicks(p: AiChatProposal): string[] | null {
+  const opts = cardOptions(p);
+  if (opts) return opts.map((o) => o.id);
+  return cardPicks(p)?.map((x) => x.id) ?? null;
+}
+
+/** The card's op with the unticked options (or items, or new categories)
+ *  taken out. */
 export function withoutOptions<T extends AiChatOp>(op: T, skip: ReadonlySet<string>): T {
-  if (!skip.size || (op.op !== "create" && op.op !== "update")) return op;
+  if (!skip.size) return op;
+  if (op.op === "bulk") return { ...op, items: op.items.filter((it) => !skip.has(it.id)) };
+  if (op.op === "categories") {
+    return { ...op, create: op.create.filter((n) => !skip.has(n)),
+      ...(op.styles ? { styles: op.styles.filter((st) => st.id || !skip.has(st.name)) } : {}) };
+  }
+  if (op.op !== "create" && op.op !== "update") return op;
   const payload = payloadOf(op.body);
   if (!payload) return op;
   const options = optionsOf(payload).filter((o) => !skip.has(String(o.id)));

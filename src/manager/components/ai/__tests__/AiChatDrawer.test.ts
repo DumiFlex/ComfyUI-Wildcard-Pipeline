@@ -14,6 +14,7 @@ import {
 } from "../../../composables/useOpenEditor";
 import { _resetAiActionsForTests, pointers, registerAiAction } from "../../../composables/useAiActions";
 import { inlineDrawer } from "./inline-drawer";
+import { card } from "./plan-card";
 
 inlineDrawer();
 
@@ -176,11 +177,11 @@ describe("AiChatDrawer", () => {
     expect(opened).toHaveLength(1);
     expect(opened[0].attributes("data-in-group")).toBe("true");
     expect(opened[0].text()).toContain("W2 names what W1 picks");
-    // It opens in place, under its own row, with no Apply / Dismiss of its own.
+    // It opens in place, under its own row, with its own Apply / Dismiss.
     const rows = group.findAll('[data-test="ai-group-row"]');
     expect(rows[1].find('[data-test="ai-chat-proposal"]').exists()).toBe(true);
-    expect(opened[0].find('[data-test="ai-chat-apply"]').exists()).toBe(false);
-    expect(opened[0].find('[data-test="ai-chat-dismiss"]').exists()).toBe(false);
+    expect(opened[0].find('[data-test="ai-chat-apply"]').exists()).toBe(true);
+    expect(opened[0].find('[data-test="ai-chat-dismiss"]').exists()).toBe(true);
     // One row open at a time.
     await group.findAll('[data-test="ai-group-open"]')[2].trigger("click");
     await flushPromises();
@@ -219,40 +220,38 @@ describe("AiChatDrawer", () => {
     const thought = w.get('[data-test="ai-chat-thought"]');
     expect(thought.text()).toBe("Thinking · Look for outfits first.");
     expect(thought.get("button").attributes("aria-expanded")).toBe("false");
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    expect(cards).toHaveLength(3);
+    expect(w.findAll('[data-test="ai-group-row"]')).toHaveLength(3);
     // The third builds on the second, so it waits.
-    expect(cards[2].find('[data-test="ai-chat-apply"]').exists()).toBe(false);
-    expect(cards[2].get('[data-test="ai-chat-apply-all"]').text()).toBe("Apply all 2");
-    expect(cards[2].text()).toContain('Apply "Add 1 options to Outfit" first');
+    expect((await card(w, "p3")).find('[data-test="ai-chat-apply"]').exists()).toBe(false);
+    expect((await card(w, "p3")).get('[data-test="ai-chat-apply-all"]').text()).toBe("Apply all 2");
+    expect((await card(w, "p3")).text()).toContain('Apply "Add 1 options to Outfit" first');
 
-    await cards[0].get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.categories.create).toHaveBeenCalledWith({ name: "Scenes" });
     expect(vi.mocked(api.modules.create).mock.calls[0][0]).toMatchObject({
       type: "wildcard", name: "Weather", category_id: "c9",
     });
-    expect(cards[0].attributes("data-status")).toBe("applied");
-    // An applied card folds to its title line; its fold button shows it again.
-    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(false);
-    await cards[0].get('[data-test="ai-chat-fold"]').trigger("click");
-    expect(cards[0].find('[data-test="ai-chat-card-meta"]').exists()).toBe(true);
+    expect((await card(w, "p1")).attributes("data-status")).toBe("applied");
+    // Its row in the plan says so, and the opened card keeps its own Undo.
+    expect(w.get('[data-test="ai-group-row"][data-pid="p1"]').attributes("data-state")).toBe("applied");
+    expect((await card(w, "p1")).find('[data-test="ai-chat-undo"]').exists()).toBe(true);
 
-    await cards[1].get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).toHaveBeenCalledWith("m1", { payload: { options: [1, 2, 3] } });
-    expect(cards[2].get('[data-test="ai-chat-apply"]').attributes("disabled")).toBeUndefined();
+    expect((await card(w, "p3")).get('[data-test="ai-chat-apply"]').attributes("disabled")).toBeUndefined();
 
-    await cards[0].get('[data-test="ai-chat-open"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-open"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/wildcards/new1/edit");
 
-    await cards[1].get('[data-test="ai-chat-undo"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).toHaveBeenLastCalledWith("m1", { payload: { options: [1, 2] } });
-    expect(cards[1].attributes("data-status")).toBe("pending");
+    expect((await card(w, "p2")).attributes("data-status")).toBe("pending");
 
-    await cards[2].get('[data-test="ai-chat-dismiss"]').trigger("click");
+    await (await card(w, "p3")).get('[data-test="ai-chat-dismiss"]').trigger("click");
     // The next message says what happened to each card, once.
     await w.get('[data-test="ai-chat-input"]').setValue("thanks");
     await w.get('[data-test="ai-chat-send"]').trigger("click");
@@ -273,6 +272,22 @@ describe("AiChatDrawer", () => {
     await flushPromises();
     expect((vi.mocked(api.ai.chat).mock.calls[2][0] as AiChatRequest).events).toBeUndefined();
     expect(useAiChat().chatId.value).toBe("c1");
+    w.unmount();
+  });
+
+  it("folds a lone applied card to its title line", async () => {
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({ ...RESULT, proposals: RESULT.proposals.slice(0, 1) });
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("make weather");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    expect(w.find('[data-test="ai-chat-group"]').exists()).toBe(false);
+    const lone = w.get('[data-test="ai-chat-proposal"]');
+    await lone.get('[data-test="ai-chat-apply"]').trigger("click");
+    await flushPromises();
+    expect(lone.find('[data-test="ai-chat-card-meta"]').exists()).toBe(false);
+    await lone.get('[data-test="ai-chat-fold"]').trigger("click");
+    expect(lone.find('[data-test="ai-chat-card-meta"]').exists()).toBe(true);
     w.unmount();
   });
 
@@ -350,30 +365,29 @@ describe("AiChatDrawer", () => {
         content_rating: "safe", payload: { options: [1, 2] }, dirty: true,
       },
     });
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    expect(cards[0].text()).toContain("Goes into the open editor");
-    await cards[0].get('[data-test="ai-chat-apply"]').trigger("click");
+    expect((await card(w, "p1")).text()).toContain("Goes into the open editor");
+    await (await card(w, "p1")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).not.toHaveBeenCalled();
     expect(options.value).toEqual([1, 2, 3]);
-    expect(cards[0].attributes("data-status")).toBe("editor");
-    expect(cards[0].get('[data-test="ai-chat-in-editor"]').text()).toContain("Save there");
+    expect((await card(w, "p1")).attributes("data-status")).toBe("editor");
+    expect((await card(w, "p1")).get('[data-test="ai-chat-in-editor"]').text()).toContain("Save there");
     // The second builds on the first, which is now in the editor.
-    expect(cards[1].get('[data-test="ai-chat-apply"]').attributes("disabled")).toBeUndefined();
-    await cards[0].get('[data-test="ai-chat-undo"]').trigger("click");
+    expect((await card(w, "p2")).get('[data-test="ai-chat-apply"]').attributes("disabled")).toBeUndefined();
+    await (await card(w, "p1")).get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(options.value).toEqual([1, 2]);
     // An edit made in the editor after asking makes the suggestion stale.
-    await cards[0].get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     options.value = [9];
     await flushPromises();
-    expect(cards[1].text()).toContain("The editor changed since; ask again");
+    expect((await card(w, "p2")).text()).toContain("The editor changed since; ask again");
 
-    await cards[2].get('[data-test="ai-chat-open"]').trigger("click");
+    await (await card(w, "p3")).get('[data-test="ai-chat-open"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/docs/combine");
-    await cards[3].get('[data-test="ai-chat-open"]').trigger("click");
+    await (await card(w, "p4")).get('[data-test="ai-chat-open"]').trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/settings/ai");
     w.unmount();
@@ -408,8 +422,7 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-input"]').setValue("add a parka");
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    await cards[1].get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).toHaveBeenCalledWith("m1", { payload: { options: [1, 2, 3] } });
     expect(options.value).toEqual([1, 2, 3]);
@@ -417,18 +430,18 @@ describe("AiChatDrawer", () => {
     // Unsaved work in the editor: Undo would write over it, so it waits.
     dirty.value = true;
     options.value = [1, 2, 3, "mine"];
-    await cards[1].get('[data-test="ai-chat-undo"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(options.value).toEqual([1, 2, 3, "mine"]);
-    expect(cards[1].text()).toContain("unsaved changes in its editor");
+    expect((await card(w, "p2")).text()).toContain("unsaved changes in its editor");
     // Saved since by someone else: Undo would throw that away.
     dirty.value = false;
     vi.mocked(api.modules.get).mockResolvedValue(row([1, 2, 3, 4]));
     vi.mocked(api.modules.update).mockClear();
-    await cards[1].get('[data-test="ai-chat-undo"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).not.toHaveBeenCalled();
-    expect(cards[1].text()).toContain("changed since this card was applied");
+    expect((await card(w, "p2")).text()).toContain("changed since this card was applied");
     w.unmount();
     editorHost.unmount();
   });
@@ -440,11 +453,11 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-input"]').setValue("add a parka");
     await w.get('[data-test="ai-chat-send"]').trigger("click");
     await flushPromises();
-    const card = w.findAll('[data-test="ai-chat-proposal"]')[1];
-    await card.get('[data-test="ai-chat-apply"]').trigger("click");
+    const p2 = await card(w, "p2");
+    await p2.get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).not.toHaveBeenCalled();
-    expect(card.text()).toContain("Outfit changed since this card was made (its content)");
+    expect(p2.text()).toContain("Outfit changed since this card was made (its content)");
     w.unmount();
   });
 
@@ -835,12 +848,11 @@ describe("AiChatDrawer", () => {
     await w.get('[data-test="ai-chat-input"]').setValue("make weather and more outfits");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    await cards[2].get('[data-test="ai-chat-apply-all"]').trigger("click");
+    await (await card(w, "p3")).get('[data-test="ai-chat-apply-all"]').trigger("click");
     await flushPromises();
-    expect(cards[1].attributes("data-status")).toBe("applied");
-    expect(cards[2].attributes("data-status")).toBe("applied");
-    expect(cards[0].attributes("data-status")).toBe("pending");
+    expect((await card(w, "p2")).attributes("data-status")).toBe("applied");
+    expect((await card(w, "p3")).attributes("data-status")).toBe("applied");
+    expect((await card(w, "p1")).attributes("data-status")).toBe("pending");
     w.unmount();
   });
 
@@ -984,7 +996,7 @@ describe("AiChatDrawer", () => {
     vi.mocked(api.ai.chat).mockResolvedValueOnce(RESULT);
     await w.get('[data-test="ai-chat-retry"]').trigger("click");
     await flushPromises();
-    await w.get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     const again = w.get('[data-test="ai-chat-retry"]');
     expect(again.attributes("disabled")).toBeDefined();
@@ -1000,7 +1012,7 @@ describe("AiChatDrawer", () => {
     vi.mocked(api.ai.chat).mockRejectedValueOnce(new Error("undo the changes you applied from that answer first"));
     await w.get('[data-test="ai-chat-retry"]').trigger("click");
     await flushPromises();
-    expect(w.findAll('[data-test="ai-chat-proposal"]')).toHaveLength(3);
+    expect(w.findAll('[data-test="ai-group-row"]')).toHaveLength(3);
     expect(w.get('[data-test="ai-chat-error"]').text()).toContain("undo the changes");
     w.unmount();
   });
@@ -1051,8 +1063,7 @@ describe("AiChatDrawer", () => {
     expect(api.ai.getChat).toHaveBeenCalledWith("c7");
     expect(useAiChat().chatId.value).toBe("c7");
     expect(w.get('[data-test="ai-chat-user"]').text()).toBe("make weather");
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    expect(cards[0].attributes("data-status")).toBe("applied");
+    expect((await card(w, "p1")).attributes("data-status")).toBe("applied");
     expect(w.get('[data-test="ai-chat-meter"]').text()).toContain("2k");
     w.unmount();
   });

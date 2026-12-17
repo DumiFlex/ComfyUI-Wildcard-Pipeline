@@ -126,7 +126,7 @@ export type CardView =
       restyle: Array<{ from: CatChipView; to: CatChipView }>;
     }
   | { kind: "tags"; rows: Array<{ from: string; to: string; merge: boolean; count: number }> }
-  | { kind: "bulk"; rows: Array<{ name: string; itemKind: string; changes: InfoRowView[] }> };
+  | { kind: "bulk"; rows: Array<{ id: string; name: string; itemKind: string; changes: InfoRowView[] }> };
 
 /** What the builders may look up: the library's categories, for colours
  *  and icons the op itself doesn't carry. */

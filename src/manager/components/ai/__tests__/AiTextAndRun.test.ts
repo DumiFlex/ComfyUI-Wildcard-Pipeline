@@ -11,6 +11,7 @@ import { _resetAiChatForTests, useAiChat } from "../../../composables/useAiChat"
 import { _resetOpenEditorForTests } from "../../../composables/useOpenEditor";
 import type { AiChatRequest, AiChatResult, AiConfig, ScenarioRunResponse } from "../../../api/types";
 import { inlineDrawer } from "./inline-drawer";
+import { card } from "./plan-card";
 
 inlineDrawer();
 
@@ -146,14 +147,13 @@ describe("AiRunBar + chat", () => {
     chat.ask("make a template");
     const w = mount(AiChatDrawer, { global: { plugins: [router] }, attachTo: document.body });
     await flushPromises();
-    const cards = w.findAll('[data-test="ai-chat-proposal"]');
-    await cards[0].get('[data-test="ai-chat-apply"]').trigger("click");
-    await cards[1].get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-apply"]').trigger("click");
+    await (await card(w, "p2")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
     expect(api.templates.create).toHaveBeenCalledWith(
       { name: "Full", template_string: "$look", negative_template: "" });
     expect(api.bundles.update).toHaveBeenCalledWith("b1", { children: [{ id: "m1" }] });
-    await w.findAll('[data-test="ai-chat-proposal"]')[0].get('[data-test="ai-chat-undo"]').trigger("click");
+    await (await card(w, "p1")).get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(api.templates.delete).toHaveBeenCalledWith("t9");
     w.unmount();
