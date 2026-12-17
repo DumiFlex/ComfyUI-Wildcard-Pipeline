@@ -326,6 +326,7 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                 images=images or None,
                 image_note=False,  # plan_prompt says how to use them
                 partial=True,  # a cut-off plan keeps the items it finished
+                max_tokens=ai_pack.plan_tokens(_context_max(cfg)),
             )
             asked = _asked_for(answer)
             if graph:
@@ -938,3 +939,10 @@ async def post_bundle_split(request: web.Request) -> web.Response:
     except ai_split.SplitError as e:
         return json_error(str(e), status=502)
     return json_ok({"groups": groups, "model": cfg["model"]})
+
+
+def _context_max(cfg: dict[str, Any]) -> int:
+    try:
+        return int(cfg.get("context_max") or 0)
+    except (TypeError, ValueError):
+        return 0
