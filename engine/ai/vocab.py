@@ -233,14 +233,19 @@ def ground_text(lookup: Lookup, text: str, cache: dict[str, str] | None = None
 
 def loras_note(lookup: Lookup | None, kinds: set[str], words: list[str],
                limit: int = 30) -> str:
-    """The user's LoRA files matching a request's words (or the first ones),
-    for the planner. "" when the lookup is off or finds nothing."""
+    """The user's LoRA files for the planner, only when the request is about
+    LoRAs: it says "lora", or a word of it names one of their files. ""
+    otherwise. Before, the first 30 files were listed with every request
+    while LoRA autocomplete was on, so packs pulled in LoRAs nobody asked
+    for (Dumi, 17/12)."""
     if lookup is None or "loras" not in kinds:
         return ""
+    asked = any(w.startswith("lora") for w in words)
     names: list[str] = []
-    for w in dict.fromkeys(x for x in words if len(x) > 2):
-        names += [h["path"] or h["name"] for h in lookup("loras", w, 8)]
-    if len(names) < 5:
+    for w in dict.fromkeys(x for x in words if len(x) > 3 and not x.startswith("lora")):
+        names += [h["path"] or h["name"] for h in lookup("loras", w, 8)
+                  if w in str(h["path"] or h["name"]).lower()]
+    if asked and len(names) < 5:
         names += [h["path"] or h["name"] for h in lookup("loras", "", limit)]
     names = list(dict.fromkeys(names))[:limit]
     if not names:
