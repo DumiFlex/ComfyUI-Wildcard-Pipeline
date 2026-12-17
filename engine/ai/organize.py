@@ -34,8 +34,10 @@ RATINGS = ("safe", "nsfw")
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False,
-    "required": ["items"],
+    "required": ["change", "items"],
     "properties": {
+        "change": {"type": "array", "items": {"type": "string",
+                                              "enum": ["category", "tags", "rating"]}},
         "items": {
             "type": "array",
             "items": {
@@ -112,7 +114,21 @@ def schema_for(ids: list[str], fields: tuple[str, ...] = FIELDS) -> dict[str, An
         return SCHEMA
     item = {**item, "properties": props,
             "required": [k for k in item["required"] if k not in gone]}
-    return {**SCHEMA, "properties": {"items": {"type": "array", "items": item}}}
+    top = {"items": {"type": "array", "items": item}}
+    if gone:  # the code already knows the scope: no "change" to ask
+        return {**SCHEMA, "required": ["items"], "properties": top}
+    return {**SCHEMA, "properties": {"change": SCHEMA["properties"]["change"], **top}}
+
+
+def model_scope(raw: Any, fields: tuple[str, ...]) -> tuple[str, ...]:
+    """The fields the model says the request asks for (its ``change``
+    answer, written first), within ``fields``. This is how a request in any
+    language narrows: ``scope`` only reads English words, so a request it
+    can't read leaves all three to the model's pick. Nothing usable keeps
+    ``fields``."""
+    got = raw.get("change") if isinstance(raw, dict) else None
+    picked = tuple(f for f in FIELDS if isinstance(got, list) and f in got and f in fields)
+    return picked or fields
 
 
 SYSTEM_PROMPT = """\
@@ -121,7 +137,12 @@ ComfyUI extension that builds image-generation prompts from modules: wildcards \
 (lists of options, one picked per run), fixed values, combines, derivation \
 rules, constraints between wildcards, and bundles of modules.
 
-For each numbered item, decide (and give its number as "id", e.g. 1):
+First, "change": which of "category", "tags" and "rating" the user's request \
+asks you to change, whatever language it is written in. A request that names \
+only categories gets ["category"]. With no request, or one that names none of \
+them ("organize these"), list all three. Leave the others as they are.
+
+Then, for each numbered item, decide (and give its number as "id", e.g. 1):
 - category: the one category it belongs in. Prefer the library's existing \
 categories, spelled exactly as listed. Propose a new category only when none \
 fits; keep it short (one to three words, Title Case). Use "" to leave the \
@@ -250,6 +271,7 @@ def compile_answer(
     # One answer per item, in order: the n-th answer is the n-th item even
     # when its id isn't the number (small models write the name, "item 2").
     fields = scope(request) if fields is None else fields
+    fields = model_scope(raw, fields)
     in_order = len(entries) == len(items)
     guessed = 0
     for pos, entry in enumerate(entries):

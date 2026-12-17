@@ -30,8 +30,10 @@ _SUMMARY_LIMIT = 4000
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False,
-    "required": ["description", "tags"],
+    "required": ["change", "description", "tags"],
     "properties": {
+        "change": {"type": "array", "items": {"type": "string",
+                                              "enum": ["description", "tags"]}},
         "description": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
     },
@@ -65,7 +67,7 @@ def schema_for(fields: tuple[str, ...] = FIELDS) -> dict[str, Any]:
     """SCHEMA with only the asked fields, so the model can't answer others."""
     if set(fields) == set(FIELDS):
         return SCHEMA
-    return {**SCHEMA, "required": [f for f in FIELDS if f in fields],
+    return {**SCHEMA, "required": [f for f in FIELDS if f in fields],  # no "change" to ask
             "properties": {k: v for k, v in SCHEMA["properties"].items() if k in fields}}
 
 
@@ -82,6 +84,10 @@ You label items in a Wildcard Pipeline library. Wildcard Pipeline is a ComfyUI \
 extension that builds image-generation prompts from modules: wildcards (lists \
 of options, one picked per run), fixed values, combines, derivation rules, \
 constraints between wildcards, bundles of modules, and templates.
+
+First, "change": which of "description" and "tags" the user's request asks \
+for, whatever language it is written in. With no request, or one that names \
+neither ("shorter", "better"), list both. Leave out the other.
 
 Write:
 - description: one or two plain sentences saying what this item is for and \
@@ -212,6 +218,10 @@ def compile_answer(raw: Any, *, current: list[str], library: list[str],
     Raises ValueError when the answer isn't the expected shape."""
     if not isinstance(raw, dict):
         raise ValueError("the model's answer wasn't an object")
+    got_change = raw.get("change")
+    if isinstance(got_change, list) and (picked := tuple(
+            f for f in FIELDS if f in got_change and f in fields)):
+        fields = picked  # the model read a request ``scope`` couldn't
     desc = raw.get("description") if "description" in fields else None
     desc = re.sub(r"\s+", " ", desc).strip().strip('"') if isinstance(desc, str) else ""
     if len(desc) > MAX_DESCRIPTION:

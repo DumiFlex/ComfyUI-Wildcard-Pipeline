@@ -130,3 +130,23 @@ def test_a_categories_request_neither_asks_for_nor_keeps_tags():
 def test_a_full_request_keeps_the_whole_schema():
     assert organize.schema_for([], organize.FIELDS) is organize.SCHEMA
     assert organize.scope_note(organize.FIELDS) == ""
+
+
+def test_a_request_in_any_language_narrows_by_the_models_own_change_pick():
+    asked = "¿Podemos organizarlos por categorías?"
+    fields = organize.scope(asked)
+    assert fields == organize.FIELDS  # no English words to read
+    schema = organize.schema_for(["1", "2"], fields)
+    assert list(schema["properties"])[0] == "change" and "change" in schema["required"]
+    out = organize.compile_answer({"change": ["category"], "items": [
+        {"id": "2", "category": "Poses", "tags_add": ["fantasy"], "tags_remove": [],
+         "rating": "nsfw", "reason": "x"},
+    ]}, items=_items(), categories=[], library=[], request=asked)
+    (change,) = out["changes"]
+    assert change["category"]["name"] == "Poses"
+    assert change["tags_add"] == [] and change["rating"] is None
+    # The model can't widen what the code already narrowed.
+    narrowed = organize.compile_answer({"change": ["tags"], "items": [
+        {"id": "2", "category": "Poses", "tags_add": ["fantasy"], "reason": "x"},
+    ]}, items=_items(), categories=[], library=[], request="organize with categories")
+    assert narrowed["changes"][0]["tags_add"] == []

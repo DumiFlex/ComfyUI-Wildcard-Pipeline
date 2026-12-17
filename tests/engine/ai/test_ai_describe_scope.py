@@ -39,3 +39,11 @@ def test_a_tags_request_keeps_the_old_description():
     assert out["description"] == ""
     assert out["tags"] == [{"tag": "hair", "new": False, "has": False}]
     assert describe.schema_for(describe.FIELDS) is describe.SCHEMA
+
+
+def test_a_request_in_any_language_narrows_by_the_models_own_change_pick():
+    assert describe.scope("nur eine Beschreibung") == describe.FIELDS
+    assert list(describe.SCHEMA["properties"])[0] == "change"
+    out = describe.compile_answer({"change": ["description"], "description": "Haarfarben.",
+                                   "tags": ["hair"]}, current=[], library=[])
+    assert out == {"description": "Haarfarben.", "tags": []}
