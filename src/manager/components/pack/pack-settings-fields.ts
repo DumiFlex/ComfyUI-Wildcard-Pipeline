@@ -20,6 +20,7 @@ export const FIELDS: Array<{ key: Field; label: string; about: string; options: 
     { value: "three", label: "Best of three", hint: "The AI drafts the plan three times and the code keeps the one that fits your request best (every part you named, the rules you gave). About three times as long to plan; helps small local models most." },
   ] },
   { key: "thinking", label: "Thinking", about: "How much the model thinks before each plan, item and review of this pack.", options: [
+    { value: "local", label: "Off on local models", hint: "Off on a local server (fastest, and on our tests as clean or cleaner); on Claude or OpenAI, the chat's Thinking setting. The default." },
     { value: "chat", label: "Same as the chat", hint: "Uses the Thinking setting of Settings › AI assistant." },
     { value: "auto", label: "As the model does", hint: "Sends nothing; the model thinks as it is set up to." },
     { value: "off", label: "Off", hint: "Answers straight away. Fastest; small local models often plan as well without it." },
