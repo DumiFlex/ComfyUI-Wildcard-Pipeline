@@ -18,8 +18,8 @@ export function chipFor(id: unknown, ctx: CardViewContext): CatChipView | null {
 }
 
 /** The category a card makes, as a chip. */
-export function newChip(name: string, style?: AiNewCategoryStyle): CatChipView {
-  return { name, color: style?.color ?? null, icon: style?.icon ?? null, isNew: true };
+export function newChip(name: string, style?: AiNewCategoryStyle, onCard?: string): CatChipView {
+  return { name, color: style?.color ?? null, icon: style?.icon ?? null, isNew: true, ...(onCard ? { onCard } : {}) };
 }
 
 /**
@@ -56,7 +56,7 @@ export function infoView(op: AiChatOp, ctx: CardViewContext): CardView | null {
   if (op.op !== "update") return null;
   const body = op.body as unknown as Obj;
   const before = isObj(op.before) ? op.before as Obj : {};
-  const fresh = op.new_category ? newChip(op.new_category, op.new_category_style) : null;
+  const fresh = op.new_category ? newChip(op.new_category, op.new_category_style, op.new_category_card) : null;
   const rows = infoRows(body, before, ctx, fresh);
   return rows.length ? { kind: "info", rows } : null;
 }

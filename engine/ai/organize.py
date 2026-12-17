@@ -271,7 +271,8 @@ def compile_answer(
     # One answer per item, in order: the n-th answer is the n-th item even
     # when its id isn't the number (small models write the name, "item 2").
     fields = scope(request) if fields is None else fields
-    fields = model_scope(raw, fields)
+    if request.strip():  # with no request there is nothing for "change" to read
+        fields = model_scope(raw, fields)
     in_order = len(entries) == len(items)
     guessed = 0
     for pos, entry in enumerate(entries):
