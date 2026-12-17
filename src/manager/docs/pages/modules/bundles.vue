@@ -6,6 +6,7 @@ import DocImage from "../../../components/docs/DocImage.vue";
 import CrossLinks from "../../../components/docs/CrossLinks.vue";
 import StarterButton from "../../../components/docs/StarterButton.vue";
 import DocRef from "../../../components/docs/DocRef.vue";
+import VarToken from "../../../components/docs/VarToken.vue";
 </script>
 
 <template>

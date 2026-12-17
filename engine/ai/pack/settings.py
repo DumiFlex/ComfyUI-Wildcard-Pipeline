@@ -45,9 +45,11 @@ SETTINGS: dict[str, tuple[str, ...]] = {
     # one that fits the request best (`drafts.pick_draft`); auto: a second
     # draft only when the first scores below 0; one: one draft.
     "drafts": ("auto", "one", "three"),
-    # chat: the Thinking setting of Settings › AI assistant; any other value
-    # replaces it for this pack's model calls (plan, items, review, fixes).
-    "thinking": ("chat", *THINKING),
+    # local: off on a local server (14 of 15 packs clean and about three
+    # times faster on Qwen 4 35B, 17/12), else the chat's; chat: the
+    # Thinking setting of Settings › AI assistant; any other value replaces
+    # it for this pack's model calls (plan, items, review, fixes).
+    "thinking": ("local", "chat", *THINKING),
     # standalone: the open canvas's run-time variables (Toggles, Sliders,
     # Injector rows …) aren't sent, so a pack never counts on a tab that
     # happened to be open; canvas: they count as set (Use my canvas).
@@ -56,7 +58,7 @@ SETTINGS: dict[str, tuple[str, ...]] = {
 DEFAULT_SETTINGS: dict[str, Any] = {
     "library": "inspire", "negatives": "auto", "structure": "sections", "style": "auto",
     "rating": "auto", "count": DEFAULT_COUNT, "model": "any", "youth_negative": "on",
-    "planner": "graph", "drafts": "one", "thinking": "chat", "canvas": "standalone",
+    "planner": "graph", "drafts": "one", "thinking": "local", "canvas": "standalone",
 }
 #: Most options a sweep axis should have (the Loop sweeps every ticked one).
 MAX_SWEEP_OPTIONS = 6
@@ -243,6 +245,17 @@ adult; adult body words (petite, slim, curvy) are fine.
 
 CANVAS_SOURCES = ("injector", "loop", "model", "toggle", "slider")
 MAX_CANVAS = 40
+
+
+def thinking_for(level: str, cfg: dict[str, Any]) -> str:
+    """The pack's Thinking level for the model in ``cfg``: ``local`` is
+    ``off`` on a local server and ``chat`` (the chat's own) on a cloud one."""
+    if level != "local":
+        return level
+    from engine.ai.config import PRESETS, runs_local
+    provider = str(cfg.get("provider") or "")
+    local = provider in PRESETS and runs_local(provider, str(cfg.get("base_url") or ""))
+    return "off" if local else "chat"
 
 
 def canvas_vars(raw: Any) -> list[dict[str, str]]:

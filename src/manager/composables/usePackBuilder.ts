@@ -72,7 +72,9 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   // 12 options per wildcard (16/12 Qwen 4 sweep: the most varied packs, no
   // cost in clean packs); 0 is Auto, the planner sizes each one.
   count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "one",
-  thinking: "chat", canvas: "standalone",
+  // Thinking off on a local server (17/12 Qwen 4 35B: 14 of 15 packs clean,
+  // every rule held, about three times faster); the chat's on Claude / OpenAI.
+  thinking: "local", canvas: "standalone",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
 /** Mirrors `engine/ai/pack.py:build_order`: vocabularies (wildcards with
@@ -182,7 +184,7 @@ const view = shallowRef<PlanView | null>(null);
 /** The pack settings are kept in this browser, so the Settings step
  *  starts from what was chosen last time. */
 const SETTINGS_KEY = "wp-pack-settings";
-const SETTINGS_VERSION = 4;
+const SETTINGS_VERSION = 5;
 
 export function savedSettings(): AiPackSettings {
   try {
@@ -202,6 +204,8 @@ export function savedSettings(): AiPackSettings {
     if (v < 3 && out.count === 0) out.count = DEFAULT_SETTINGS.count;
     // Saved before the default became one draft: "auto" was the old default.
     if (v < 4 && out.drafts === "auto") out.drafts = DEFAULT_SETTINGS.drafts;
+    // Saved before the default became "local": "chat" was the old default.
+    if (v < 5 && out.thinking === "chat") out.thinking = DEFAULT_SETTINGS.thinking;
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };

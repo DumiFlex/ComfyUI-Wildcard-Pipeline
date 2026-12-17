@@ -552,8 +552,11 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
 async def test_pack_thinking_setting_replaces_the_chats_for_pack_calls(wp_client, fake_llm):
     _on(fake_llm)
     fake_llm.overrides["pack_plan"] = PLAN
-    await _plan(wp_client)
+    await _plan(wp_client, settings={"thinking": "chat"})
     assert "reasoning_effort" not in fake_llm.seen[-1]["body"]
+    # The default, "local": off on this local server.
+    await _plan(wp_client)
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
     out = await _plan(wp_client, settings={"thinking": "off"})
     assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
     assert out["plan"]["settings"]["thinking"] == "off"
