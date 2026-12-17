@@ -92,3 +92,18 @@ def test_message_refs_carry_the_category():
     modules = [{**_w("aaaa0001", "Weapon", "weapon"), "category_id": "cat1"}]
     refs = chat.Library(modules, [], [], []).message_refs("[[aaaa0001#Weapon]]")
     assert refs["aaaa0001#Weapon"]["category"] == "cat1"
+
+
+def test_a_category_name_stays_text_when_an_item_shares_it():
+    """Dumi 17/12/2026: **Character**, a new category, showed as the chip of
+    the bundle called Character."""
+    lib = chat.Library([_w("aaaa0001", "Weapon", "weapon")],
+                       [{"id": "bbbb0001", "name": "Character", "items": []},
+                        {"id": "bbbb0002", "name": "Gear", "items": []}],
+                       [{"id": "c1", "name": "Gear"}], [])
+    lib.run("edit_categories", {"create": ["Character", "Places"]})
+    assert lib.link_items("**Character** and `Character`") == "**Character** and `Character`"
+    assert lib.link_items("**Gear**") == "**Gear**"
+    assert lib.link_items("**Weapon**") == "[[aaaa0001#Weapon]]"
+    # By id it is still the bundle.
+    assert lib.link_items("[[bbbb0001#Character]]") == "[[bbbb0001#Character]]"
