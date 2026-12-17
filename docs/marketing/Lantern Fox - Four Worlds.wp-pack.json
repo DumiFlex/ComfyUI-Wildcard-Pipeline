@@ -1,0 +1,1155 @@
+{
+  "schema_version": 8,
+  "exported_at": "2026-12-17T10:24:09.642936Z",
+  "bundles": [
+    {
+      "id": "c5de6668",
+      "name": "Lantern Fox — Four Worlds",
+      "description": "Lantern Fox — reusable postcard art direction",
+      "color": "#3bb89e",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "children": [
+        {
+          "id": "d13040b8",
+          "type": "bundle",
+          "name": "01 · Lantern Fox — Character and style"
+        },
+        {
+          "id": "d9735b09",
+          "type": "bundle",
+          "name": "02 · Four Worlds — Art direction"
+        }
+      ],
+      "payload_hash": "a275228326dfe562375a50addee21083df2007048ea984c09582fc735b138144",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.641424Z",
+      "updated_at": "2026-12-17T10:24:09.641424Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe",
+      "requires": []
+    },
+    {
+      "id": "d13040b8",
+      "name": "01 · Lantern Fox — Character and style",
+      "description": "Lantern Fox — reusable postcard art direction",
+      "color": "#4f8cff",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "children": [
+        {
+          "id": "8d6c494c",
+          "type": "fixed_values",
+          "enabled": true,
+          "meta": {
+            "name": "Lantern Fox · Character and style",
+            "library_name": "Lantern Fox · Character and style",
+            "description": "Shared prompt attributes, style and framing. The model still interprets each image independently."
+          },
+          "entries": [],
+          "payload": {
+            "values": [
+              {
+                "id": "d067b192",
+                "name": "hero",
+                "value": "solo red fox, one fox, quadruped, animal focus, white fluffy chest, amber eyes, teal scarf, fluffy tail, small glowing brass lantern beside fox"
+              },
+              {
+                "id": "145a9628",
+                "name": "art_style",
+                "value": "masterpiece, best quality, highres, detailed atmospheric landscape, painterly storybook illustration, charming fantasy concept art, intricate detail"
+              },
+              {
+                "id": "a1b629f6",
+                "name": "framing",
+                "value": "full body fox in foreground, medium wide shot, fox prominently visible, eye level, detailed background, atmospheric depth"
+              }
+            ]
+          },
+          "instance": {}
+        }
+      ],
+      "payload_hash": "8b230f5538a60f02392f820f828efa0dd1c93748ce6c3ad6f67693e67695761b",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.639911Z",
+      "updated_at": "2026-12-17T10:24:09.639911Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe",
+      "requires": []
+    },
+    {
+      "id": "d9735b09",
+      "name": "02 · Four Worlds — Art direction",
+      "description": "Lantern Fox — reusable postcard art direction",
+      "color": "#9872dc",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "children": [
+        {
+          "id": "ce10347e",
+          "type": "wildcard",
+          "enabled": true,
+          "meta": {
+            "name": "World · Location",
+            "library_name": "World · Location",
+            "description": "Four settings, one per sweep frame."
+          },
+          "entries": [],
+          "payload": {
+            "var_binding": "realm",
+            "sub_categories": [
+              "alpine",
+              "forest",
+              "desert",
+              "twilight"
+            ],
+            "options": [
+              {
+                "id": "15c5cf27",
+                "value": "snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains",
+                "weight": 1,
+                "sub_categories": [
+                  "alpine"
+                ]
+              },
+              {
+                "id": "48da42e8",
+                "value": "ancient emerald forest, mossy stone path, towering ferns and giant trees",
+                "weight": 1,
+                "sub_categories": [
+                  "forest"
+                ]
+              },
+              {
+                "id": "8a10b649",
+                "value": "ancient desert ruins, rolling sand dunes, weathered sandstone arches",
+                "weight": 1,
+                "sub_categories": [
+                  "desert"
+                ]
+              },
+              {
+                "id": "d8623a7c",
+                "value": "mystical blue-hour woodland, luminous violet crystals, star-filled sky",
+                "weight": 1,
+                "sub_categories": [
+                  "twilight"
+                ]
+              }
+            ]
+          },
+          "instance": {}
+        },
+        {
+          "id": "9773cc5e",
+          "type": "constraint",
+          "enabled": true,
+          "meta": {
+            "name": "World → Landmark compatibility",
+            "library_name": "World → Landmark compatibility",
+            "description": "Exclude accents for other worlds before selecting a landmark."
+          },
+          "entries": [],
+          "payload": {
+            "source_wildcard_id": "ce10347e",
+            "target_wildcard_id": "f0895cdf",
+            "source_wildcard_name": "World · Location",
+            "target_wildcard_name": "World · Landmark",
+            "exceptions": [],
+            "matrix": {
+              "alpine": {
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "forest": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "desert": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "twilight": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              }
+            }
+          },
+          "instance": {}
+        },
+        {
+          "id": "f0895cdf",
+          "type": "wildcard",
+          "enabled": true,
+          "meta": {
+            "name": "World · Landmark",
+            "library_name": "World · Landmark",
+            "description": "Two possible accents per world."
+          },
+          "entries": [],
+          "payload": {
+            "var_binding": "landmark",
+            "sub_categories": [
+              "alpine",
+              "forest",
+              "desert",
+              "twilight"
+            ],
+            "options": [
+              {
+                "id": "e55f486f",
+                "value": "snow-laden torii gate",
+                "weight": 1,
+                "sub_categories": [
+                  "alpine"
+                ]
+              },
+              {
+                "id": "c26a0a87",
+                "value": "frozen stone lanterns",
+                "weight": 1,
+                "sub_categories": [
+                  "alpine"
+                ]
+              },
+              {
+                "id": "96a95771",
+                "value": "glowing mushrooms by the path",
+                "weight": 1,
+                "sub_categories": [
+                  "forest"
+                ]
+              },
+              {
+                "id": "2ef2d583",
+                "value": "small waterfall and luminous fireflies",
+                "weight": 1,
+                "sub_categories": [
+                  "forest"
+                ]
+              },
+              {
+                "id": "ba19ca4c",
+                "value": "ancient carved sandstone columns",
+                "weight": 1,
+                "sub_categories": [
+                  "desert"
+                ]
+              },
+              {
+                "id": "48839cb5",
+                "value": "windblown sandstone arch and scattered petals",
+                "weight": 1,
+                "sub_categories": [
+                  "desert"
+                ]
+              },
+              {
+                "id": "9b2fcae7",
+                "value": "luminous amethyst crystals",
+                "weight": 1,
+                "sub_categories": [
+                  "twilight"
+                ]
+              },
+              {
+                "id": "2f80cec9",
+                "value": "floating luminous petals and stars",
+                "weight": 1,
+                "sub_categories": [
+                  "twilight"
+                ]
+              }
+            ]
+          },
+          "instance": {}
+        },
+        {
+          "id": "9e0dd3b7",
+          "type": "constraint",
+          "enabled": true,
+          "meta": {
+            "name": "World → Palette compatibility",
+            "library_name": "World → Palette compatibility",
+            "description": "Keep the palette compatible with the selected world."
+          },
+          "entries": [],
+          "payload": {
+            "source_wildcard_id": "ce10347e",
+            "target_wildcard_id": "804222c2",
+            "source_wildcard_name": "World · Location",
+            "target_wildcard_name": "World · Color palette",
+            "exceptions": [],
+            "matrix": {
+              "alpine": {
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "forest": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "desert": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "twilight": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              },
+              "twilight": {
+                "alpine": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "forest": {
+                  "mode": "exclude",
+                  "factor": 0
+                },
+                "desert": {
+                  "mode": "exclude",
+                  "factor": 0
+                }
+              }
+            }
+          },
+          "instance": {}
+        },
+        {
+          "id": "804222c2",
+          "type": "wildcard",
+          "enabled": true,
+          "meta": {
+            "name": "World · Color palette",
+            "library_name": "World · Color palette",
+            "description": "Four matching color palettes."
+          },
+          "entries": [],
+          "payload": {
+            "var_binding": "palette",
+            "sub_categories": [
+              "alpine",
+              "forest",
+              "desert",
+              "twilight"
+            ],
+            "options": [
+              {
+                "id": "a2a96585",
+                "value": "icy blue and amber, white snow, muted indigo",
+                "weight": 1,
+                "sub_categories": [
+                  "alpine"
+                ]
+              },
+              {
+                "id": "e8575bab",
+                "value": "forest green and warm gold, teal and moss accents",
+                "weight": 1,
+                "sub_categories": [
+                  "forest"
+                ]
+              },
+              {
+                "id": "3b5ada8b",
+                "value": "warm ochre, turquoise and coral, copper tones",
+                "weight": 1,
+                "sub_categories": [
+                  "desert"
+                ]
+              },
+              {
+                "id": "5678e89a",
+                "value": "deep indigo, violet and rose, amber highlights",
+                "weight": 1,
+                "sub_categories": [
+                  "twilight"
+                ]
+              }
+            ]
+          },
+          "instance": {}
+        },
+        {
+          "id": "567fa4bc",
+          "type": "derivation",
+          "enabled": true,
+          "meta": {
+            "name": "World · Conditional lighting and title",
+            "library_name": "World · Conditional lighting and title",
+            "description": "Derive the lighting and a short postcard label from the realm."
+          },
+          "entries": [],
+          "payload": {
+            "rules": [
+              {
+                "branches": [
+                  {
+                    "condition": {
+                      "var": "realm",
+                      "op": "equals",
+                      "value": "snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains"
+                    },
+                    "action": {
+                      "target_var": "lighting",
+                      "mode": "replace",
+                      "value": "soft icy-blue dawn, warm golden lantern glow"
+                    },
+                    "extra_actions": [
+                      {
+                        "target_var": "world_title",
+                        "mode": "replace",
+                        "value": "Alpine shrine"
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "var": "realm",
+                      "op": "equals",
+                      "value": "ancient emerald forest, mossy stone path, towering ferns and giant trees"
+                    },
+                    "action": {
+                      "target_var": "lighting",
+                      "mode": "replace",
+                      "value": "warm shafts of sunlight through the leaves, glowing particles"
+                    },
+                    "extra_actions": [
+                      {
+                        "target_var": "world_title",
+                        "mode": "replace",
+                        "value": "Emerald forest"
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "var": "realm",
+                      "op": "equals",
+                      "value": "ancient desert ruins, rolling sand dunes, weathered sandstone arches"
+                    },
+                    "action": {
+                      "target_var": "lighting",
+                      "mode": "replace",
+                      "value": "late-afternoon sun, long shadows, gentle dust haze"
+                    },
+                    "extra_actions": [
+                      {
+                        "target_var": "world_title",
+                        "mode": "replace",
+                        "value": "Desert ruins"
+                      }
+                    ]
+                  },
+                  {
+                    "condition": {
+                      "var": "realm",
+                      "op": "equals",
+                      "value": "mystical blue-hour woodland, luminous violet crystals, star-filled sky"
+                    },
+                    "action": {
+                      "target_var": "lighting",
+                      "mode": "replace",
+                      "value": "violet moonlight, soft rim light, glowing lantern"
+                    },
+                    "extra_actions": [
+                      {
+                        "target_var": "world_title",
+                        "mode": "replace",
+                        "value": "Twilight woodland"
+                      }
+                    ]
+                  }
+                ],
+                "id": "8dc7239c",
+                "else": {
+                  "action": {
+                    "target_var": "lighting",
+                    "mode": "replace",
+                    "value": "diffuse soft daylight"
+                  },
+                  "extra_actions": [
+                    {
+                      "target_var": "world_title",
+                      "mode": "replace",
+                      "value": "New world"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "instance": {}
+        },
+        {
+          "id": "5aa18986",
+          "type": "combine",
+          "enabled": true,
+          "meta": {
+            "name": "World · Art direction",
+            "library_name": "World · Art direction",
+            "description": "One reusable art-direction phrase."
+          },
+          "entries": [],
+          "payload": {
+            "template": "$realm, $landmark, $lighting, $palette",
+            "output_var": "art_direction",
+            "input_vars": [
+              "realm",
+              "landmark",
+              "lighting",
+              "palette"
+            ]
+          },
+          "instance": {}
+        }
+      ],
+      "payload_hash": "714d440a967a9ca06518ae9de93af4d0923e0b37927f2795df96b330b51761ac",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.641424Z",
+      "updated_at": "2026-12-17T10:24:09.641424Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe",
+      "requires": []
+    }
+  ],
+  "wildcards": [
+    {
+      "id": "ce10347e",
+      "type": "wildcard",
+      "name": "World · Location",
+      "description": "Four settings, one per sweep frame.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "var_binding": "realm",
+        "sub_categories": [
+          "alpine",
+          "forest",
+          "desert",
+          "twilight"
+        ],
+        "options": [
+          {
+            "id": "15c5cf27",
+            "value": "snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains",
+            "weight": 1,
+            "sub_categories": [
+              "alpine"
+            ]
+          },
+          {
+            "id": "48da42e8",
+            "value": "ancient emerald forest, mossy stone path, towering ferns and giant trees",
+            "weight": 1,
+            "sub_categories": [
+              "forest"
+            ]
+          },
+          {
+            "id": "8a10b649",
+            "value": "ancient desert ruins, rolling sand dunes, weathered sandstone arches",
+            "weight": 1,
+            "sub_categories": [
+              "desert"
+            ]
+          },
+          {
+            "id": "d8623a7c",
+            "value": "mystical blue-hour woodland, luminous violet crystals, star-filled sky",
+            "weight": 1,
+            "sub_categories": [
+              "twilight"
+            ]
+          }
+        ]
+      },
+      "payload_hash": "99b6a2b8e57a07d721c282d598dd1bca10699bc1af001eb50824d5af9d0d2baf",
+      "snapshot_fingerprint": "e2fe4aff",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.639911Z",
+      "updated_at": "2026-12-17T10:24:09.639911Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    },
+    {
+      "id": "f0895cdf",
+      "type": "wildcard",
+      "name": "World · Landmark",
+      "description": "Two possible accents per world.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "var_binding": "landmark",
+        "sub_categories": [
+          "alpine",
+          "forest",
+          "desert",
+          "twilight"
+        ],
+        "options": [
+          {
+            "id": "e55f486f",
+            "value": "snow-laden torii gate",
+            "weight": 1,
+            "sub_categories": [
+              "alpine"
+            ]
+          },
+          {
+            "id": "c26a0a87",
+            "value": "frozen stone lanterns",
+            "weight": 1,
+            "sub_categories": [
+              "alpine"
+            ]
+          },
+          {
+            "id": "96a95771",
+            "value": "glowing mushrooms by the path",
+            "weight": 1,
+            "sub_categories": [
+              "forest"
+            ]
+          },
+          {
+            "id": "2ef2d583",
+            "value": "small waterfall and luminous fireflies",
+            "weight": 1,
+            "sub_categories": [
+              "forest"
+            ]
+          },
+          {
+            "id": "ba19ca4c",
+            "value": "ancient carved sandstone columns",
+            "weight": 1,
+            "sub_categories": [
+              "desert"
+            ]
+          },
+          {
+            "id": "48839cb5",
+            "value": "windblown sandstone arch and scattered petals",
+            "weight": 1,
+            "sub_categories": [
+              "desert"
+            ]
+          },
+          {
+            "id": "9b2fcae7",
+            "value": "luminous amethyst crystals",
+            "weight": 1,
+            "sub_categories": [
+              "twilight"
+            ]
+          },
+          {
+            "id": "2f80cec9",
+            "value": "floating luminous petals and stars",
+            "weight": 1,
+            "sub_categories": [
+              "twilight"
+            ]
+          }
+        ]
+      },
+      "payload_hash": "d1ab4db2a75aa93907e0a751bf629265a72cec4abcf014d5a3a450dc80cd1341",
+      "snapshot_fingerprint": "d5cbafa3",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.640917Z",
+      "updated_at": "2026-12-17T10:24:09.640917Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    },
+    {
+      "id": "804222c2",
+      "type": "wildcard",
+      "name": "World · Color palette",
+      "description": "Four matching color palettes.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "var_binding": "palette",
+        "sub_categories": [
+          "alpine",
+          "forest",
+          "desert",
+          "twilight"
+        ],
+        "options": [
+          {
+            "id": "a2a96585",
+            "value": "icy blue and amber, white snow, muted indigo",
+            "weight": 1,
+            "sub_categories": [
+              "alpine"
+            ]
+          },
+          {
+            "id": "e8575bab",
+            "value": "forest green and warm gold, teal and moss accents",
+            "weight": 1,
+            "sub_categories": [
+              "forest"
+            ]
+          },
+          {
+            "id": "3b5ada8b",
+            "value": "warm ochre, turquoise and coral, copper tones",
+            "weight": 1,
+            "sub_categories": [
+              "desert"
+            ]
+          },
+          {
+            "id": "5678e89a",
+            "value": "deep indigo, violet and rose, amber highlights",
+            "weight": 1,
+            "sub_categories": [
+              "twilight"
+            ]
+          }
+        ]
+      },
+      "payload_hash": "4a5a52eb20dc5f7aa4059add811f665dfade5c6b54f8f9f57bd6841f44442541",
+      "snapshot_fingerprint": "7169481d",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.640917Z",
+      "updated_at": "2026-12-17T10:24:09.640917Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    }
+  ],
+  "fixed_values": [
+    {
+      "id": "8d6c494c",
+      "type": "fixed_values",
+      "name": "Lantern Fox · Character and style",
+      "description": "Shared prompt attributes, style and framing. The model still interprets each image independently.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "values": [
+          {
+            "id": "d067b192",
+            "name": "hero",
+            "value": "solo red fox, one fox, quadruped, animal focus, white fluffy chest, amber eyes, teal scarf, fluffy tail, small glowing brass lantern beside fox"
+          },
+          {
+            "id": "145a9628",
+            "name": "art_style",
+            "value": "masterpiece, best quality, highres, detailed atmospheric landscape, painterly storybook illustration, charming fantasy concept art, intricate detail"
+          },
+          {
+            "id": "a1b629f6",
+            "name": "framing",
+            "value": "full body fox in foreground, medium wide shot, fox prominently visible, eye level, detailed background, atmospheric depth"
+          }
+        ]
+      },
+      "payload_hash": "de2905369137be53badda01c32550ef6558adf8cb456538b0da1d7beb1d888af",
+      "snapshot_fingerprint": "f8bd3ba6",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.639404Z",
+      "updated_at": "2026-12-17T10:24:09.639404Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    }
+  ],
+  "combines": [
+    {
+      "id": "5aa18986",
+      "type": "combine",
+      "name": "World · Art direction",
+      "description": "One reusable art-direction phrase.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "template": "$realm, $landmark, $lighting, $palette",
+        "output_var": "art_direction",
+        "input_vars": [
+          "realm",
+          "landmark",
+          "lighting",
+          "palette"
+        ]
+      },
+      "payload_hash": "66aeb4fc81d58fa924225d6841ced6e7aeed5baef54e20a9513eb79c8ce4fd38",
+      "snapshot_fingerprint": "48739533",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.640917Z",
+      "updated_at": "2026-12-17T10:24:09.640917Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    }
+  ],
+  "derivations": [
+    {
+      "id": "567fa4bc",
+      "type": "derivation",
+      "name": "World · Conditional lighting and title",
+      "description": "Derive the lighting and a short postcard label from the realm.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "rules": [
+          {
+            "branches": [
+              {
+                "condition": {
+                  "var": "realm",
+                  "op": "equals",
+                  "value": "snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains"
+                },
+                "action": {
+                  "target_var": "lighting",
+                  "mode": "replace",
+                  "value": "soft icy-blue dawn, warm golden lantern glow"
+                },
+                "extra_actions": [
+                  {
+                    "target_var": "world_title",
+                    "mode": "replace",
+                    "value": "Alpine shrine"
+                  }
+                ]
+              },
+              {
+                "condition": {
+                  "var": "realm",
+                  "op": "equals",
+                  "value": "ancient emerald forest, mossy stone path, towering ferns and giant trees"
+                },
+                "action": {
+                  "target_var": "lighting",
+                  "mode": "replace",
+                  "value": "warm shafts of sunlight through the leaves, glowing particles"
+                },
+                "extra_actions": [
+                  {
+                    "target_var": "world_title",
+                    "mode": "replace",
+                    "value": "Emerald forest"
+                  }
+                ]
+              },
+              {
+                "condition": {
+                  "var": "realm",
+                  "op": "equals",
+                  "value": "ancient desert ruins, rolling sand dunes, weathered sandstone arches"
+                },
+                "action": {
+                  "target_var": "lighting",
+                  "mode": "replace",
+                  "value": "late-afternoon sun, long shadows, gentle dust haze"
+                },
+                "extra_actions": [
+                  {
+                    "target_var": "world_title",
+                    "mode": "replace",
+                    "value": "Desert ruins"
+                  }
+                ]
+              },
+              {
+                "condition": {
+                  "var": "realm",
+                  "op": "equals",
+                  "value": "mystical blue-hour woodland, luminous violet crystals, star-filled sky"
+                },
+                "action": {
+                  "target_var": "lighting",
+                  "mode": "replace",
+                  "value": "violet moonlight, soft rim light, glowing lantern"
+                },
+                "extra_actions": [
+                  {
+                    "target_var": "world_title",
+                    "mode": "replace",
+                    "value": "Twilight woodland"
+                  }
+                ]
+              }
+            ],
+            "id": "8dc7239c",
+            "else": {
+              "action": {
+                "target_var": "lighting",
+                "mode": "replace",
+                "value": "diffuse soft daylight"
+              },
+              "extra_actions": [
+                {
+                  "target_var": "world_title",
+                  "mode": "replace",
+                  "value": "New world"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "payload_hash": "e987a6b500a6aacf3638ac937f9586bcbcb0f0aa4e88ddc87188c28ebeb88bdd",
+      "snapshot_fingerprint": "520e4d37",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.640917Z",
+      "updated_at": "2026-12-17T10:24:09.640917Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    }
+  ],
+  "constraints": [
+    {
+      "id": "9773cc5e",
+      "type": "constraint",
+      "name": "World → Landmark compatibility",
+      "description": "Exclude accents for other worlds before selecting a landmark.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "source_wildcard_id": "ce10347e",
+        "target_wildcard_id": "f0895cdf",
+        "source_wildcard_name": "World · Location",
+        "target_wildcard_name": "World · Landmark",
+        "exceptions": [],
+        "matrix": {
+          "alpine": {
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "forest": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "desert": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "twilight": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          }
+        }
+      },
+      "payload_hash": "fc48be895fcb9a6f1a7a218523210c37963de706de4dc62db07176a9665c2c06",
+      "snapshot_fingerprint": "dbf3943f",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.639911Z",
+      "updated_at": "2026-12-17T10:24:09.639911Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    },
+    {
+      "id": "9e0dd3b7",
+      "type": "constraint",
+      "name": "World → Palette compatibility",
+      "description": "Keep the palette compatible with the selected world.",
+      "category_id": null,
+      "tags": [],
+      "is_favorite": false,
+      "payload": {
+        "source_wildcard_id": "ce10347e",
+        "target_wildcard_id": "804222c2",
+        "source_wildcard_name": "World · Location",
+        "target_wildcard_name": "World · Color palette",
+        "exceptions": [],
+        "matrix": {
+          "alpine": {
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "forest": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "desert": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "twilight": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          },
+          "twilight": {
+            "alpine": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "forest": {
+              "mode": "exclude",
+              "factor": 0
+            },
+            "desert": {
+              "mode": "exclude",
+              "factor": 0
+            }
+          }
+        }
+      },
+      "payload_hash": "1ea78fca398048f54783e0857bdf3a9f920b09bbcee4b0ae76a4088d55e40e88",
+      "snapshot_fingerprint": "24a84d58",
+      "version": 1,
+      "created_at": "2026-12-17T10:24:09.640917Z",
+      "updated_at": "2026-12-17T10:24:09.640917Z",
+      "community_post_slug": null,
+      "community_version_number": null,
+      "content_rating": "safe"
+    }
+  ],
+  "categories": [],
+  "templates": []
+}

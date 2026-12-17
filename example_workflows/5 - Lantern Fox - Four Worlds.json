@@ -1,0 +1,2662 @@
+{
+  "id": "310eacf1-7036-5565-bb35-a04ee17ca116",
+  "revision": 0,
+  "last_node_id": 25,
+  "last_link_id": 34,
+  "nodes": [
+    {
+      "type": "WP_Note",
+      "size": [
+        700,
+        710
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"icon\", \"look\": \"card\", \"step\": 1, \"icon\": \"flag\", \"text\": \"### One lantern. Four worlds.\\n\\nMake four coordinated fantasy postcards from **one** reusable bundle.\\n\\nChoose a compatible SDXL checkpoint, then queue once. The sample lists are embedded; no library import is required.\\n\\n[Add this workflow's lists to my library](wp:library){button pi-download}\\n\\n| Key | Step |\\n|---|---|\\n| Alt+1 | Sweep the locations and build context |\\n| Alt+2 | Assemble image prompts and titles |\\n| Alt+3 | Choose a model and render |\\n| Alt+4 | Review and keep images |\\n| Alt+5 | Refine selected latents at 1.5× |\\n| Alt+6 | Save individual postcards and a labeled grid |\\n\\n:pi-bookmark: Jump with the step shortcuts or the **Bookmarks** dock. Start here is a bookmark too.\\n\\n[Explore the example workflows](docs:howto-examples){button pi-th-large}\\n\\n**Tip:** Fixed prompt attributes are not an identity guarantee. The checkpoint still interprets each image independently.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": -430, \"y\": 385}, \"zoomMode\": \"fixed\", \"zoom\": 0.72, \"shortcut\": \"\", \"order\": 0}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"icon\", \"look\": \"card\", \"step\": 1, \"icon\": \"flag\", \"text\": \"### One lantern. Four worlds.\\n\\nMake four coordinated fantasy postcards from **one** reusable bundle.\\n\\nChoose a compatible SDXL checkpoint, then queue once. The sample lists are embedded; no library import is required.\\n\\n[Add this workflow's lists to my library](wp:library){button pi-download}\\n\\n| Key | Step |\\n|---|---|\\n| Alt+1 | Sweep the locations and build context |\\n| Alt+2 | Assemble image prompts and titles |\\n| Alt+3 | Choose a model and render |\\n| Alt+4 | Review and keep images |\\n| Alt+5 | Refine selected latents at 1.5× |\\n| Alt+6 | Save individual postcards and a labeled grid |\\n\\n:pi-bookmark: Jump with the step shortcuts or the **Bookmarks** dock. Start here is a bookmark too.\\n\\n[Explore the example workflows](docs:howto-examples){button pi-th-large}\\n\\n**Tip:** Fixed prompt attributes are not an identity guarantee. The checkpoint still interprets each image independently.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": -430, \"y\": 385}, \"zoomMode\": \"fixed\", \"zoom\": 0.72, \"shortcut\": \"\", \"order\": 0}}"
+      },
+      "id": 1,
+      "pos": [
+        -780,
+        30
+      ],
+      "title": "Start here · Lantern Fox",
+      "order": 0
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        1040,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 1, \"icon\": \"info-circle\", \"text\": \"**WP Context Loop** visits every Location option once with the other picks held. Open the nested example bundles in **WP Context**: Fixed Values describes the fox; Constraints exclude mismatched landmarks and palettes; Derivation sets lighting and the title; Combine joins the art direction.\\n\\n[Context Loop](docs:wp-context-loop){button pi-th-large} [Constraints](docs:constraint){button pi-link} [Derivation](docs:derivation){button pi-sitemap}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 520, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.78, \"shortcut\": \"1\", \"order\": 1}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 1, \"icon\": \"info-circle\", \"text\": \"**WP Context Loop** visits every Location option once with the other picks held. Open the nested example bundles in **WP Context**: Fixed Values describes the fox; Constraints exclude mismatched landmarks and palettes; Derivation sets lighting and the title; Combine joins the art direction.\\n\\n[Context Loop](docs:wp-context-loop){button pi-th-large} [Constraints](docs:constraint){button pi-link} [Derivation](docs:derivation){button pi-sitemap}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 520, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.78, \"shortcut\": \"1\", \"order\": 1}}"
+      },
+      "id": 2,
+      "pos": [
+        0,
+        30
+      ],
+      "title": "1 · Sweep four locations",
+      "order": 1
+    },
+    {
+      "type": "WP_ContextLoop",
+      "size": [
+        400,
+        460
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "values",
+          "name": "values",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "count",
+          "name": "count",
+          "type": "INT",
+          "widget": {
+            "name": "count"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "context",
+          "name": "context",
+          "shape": 6,
+          "type": "PIPELINE_CONTEXT",
+          "links": [
+            1
+          ]
+        },
+        {
+          "localized_name": "loop_config",
+          "name": "loop_config",
+          "type": "WP_CONTEXT_LOOP_CONFIG",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_ContextLoop"
+      },
+      "widgets_values": [
+        20261217,
+        "fixed",
+        4,
+        "{\"strategy\": \"hash_index\", \"override_seed\": true, \"iteration_var_name\": \"iteration\", \"bypass\": false, \"iteration_internal\": true, \"total_internal\": true, \"seed_locks\": {}, \"bypass_frames\": [], \"sweep\": {\"enabled\": true, \"limit\": 64, \"hold_others\": true, \"axes\": [{\"uid\": \"5c3fdebbf0f5\", \"label\": \"World \\u00b7 Location\", \"option_ids\": [\"15c5cf27\", \"48da42e8\", \"8a10b649\", \"d8623a7c\"]}]}}"
+      ],
+      "widgets_values_named": {
+        "seed": 20261217,
+        "control_after_generate": "fixed",
+        "count": 4,
+        "wp_context_loop_config": "{\"strategy\": \"hash_index\", \"override_seed\": true, \"iteration_var_name\": \"iteration\", \"bypass\": false, \"iteration_internal\": true, \"total_internal\": true, \"seed_locks\": {}, \"bypass_frames\": [], \"sweep\": {\"enabled\": true, \"limit\": 64, \"hold_others\": true, \"axes\": [{\"uid\": \"5c3fdebbf0f5\", \"label\": \"World \\u00b7 Location\", \"option_ids\": [\"15c5cf27\", \"48da42e8\", \"8a10b649\", \"d8623a7c\"]}]}}"
+      },
+      "id": 3,
+      "pos": [
+        0,
+        350
+      ],
+      "title": "Sweep · 4 worlds",
+      "order": 2
+    },
+    {
+      "type": "WP_Context",
+      "size": [
+        580,
+        565
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "upstream",
+          "name": "upstream",
+          "shape": 7,
+          "type": "PIPELINE_CONTEXT",
+          "link": 1
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "context",
+          "name": "context",
+          "type": "PIPELINE_CONTEXT",
+          "links": [
+            2,
+            3,
+            4,
+            23
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_Context"
+      },
+      "widgets_values": [
+        1,
+        "fixed",
+        "{\"version\": 1, \"modules\": [{\"id\": \"8d6c494c\", \"_uid\": \"ee74a44939b2\", \"type\": \"fixed_values\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"Lantern Fox · Character and style\", \"library_name\": \"Lantern Fox · Character and style\", \"description\": \"Shared prompt attributes, style and framing. The model still interprets each image independently.\"}, \"entries\": [], \"payload\": {\"values\": [{\"id\": \"d067b192\", \"name\": \"hero\", \"value\": \"solo red fox, one fox, quadruped, animal focus, white fluffy chest, amber eyes, teal scarf, fluffy tail, small glowing brass lantern beside fox\"}, {\"id\": \"145a9628\", \"name\": \"art_style\", \"value\": \"masterpiece, best quality, highres, detailed atmospheric landscape, painterly storybook illustration, charming fantasy concept art, intricate detail\"}, {\"id\": \"a1b629f6\", \"name\": \"framing\", \"value\": \"full body fox in foreground, medium wide shot, fox prominently visible, eye level, detailed background, atmospheric depth\"}]}, \"payload_hash\": \"de2905369137be53badda01c32550ef6558adf8cb456538b0da1d7beb1d888af\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"d1af4129fe60\"}, {\"id\": \"ce10347e\", \"_uid\": \"5c3fdebbf0f5\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Location\", \"library_name\": \"World · Location\", \"description\": \"Four settings, one per sweep frame.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"realm\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"15c5cf27\", \"value\": \"snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"48da42e8\", \"value\": \"ancient emerald forest, mossy stone path, towering ferns and giant trees\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"8a10b649\", \"value\": \"ancient desert ruins, rolling sand dunes, weathered sandstone arches\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"d8623a7c\", \"value\": \"mystical blue-hour woodland, luminous violet crystals, star-filled sky\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"99b6a2b8e57a07d721c282d598dd1bca10699bc1af001eb50824d5af9d0d2baf\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"9773cc5e\", \"_uid\": \"9491852da48b\", \"type\": \"constraint\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World → Landmark compatibility\", \"library_name\": \"World → Landmark compatibility\", \"description\": \"Exclude accents for other worlds before selecting a landmark.\"}, \"entries\": [], \"payload\": {\"source_wildcard_id\": \"ce10347e\", \"target_wildcard_id\": \"f0895cdf\", \"source_wildcard_name\": \"World · Location\", \"target_wildcard_name\": \"World · Landmark\", \"exceptions\": [], \"matrix\": {\"alpine\": {\"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"forest\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"desert\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"twilight\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}}}}, \"payload_hash\": \"fc48be895fcb9a6f1a7a218523210c37963de706de4dc62db07176a9665c2c06\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"f0895cdf\", \"_uid\": \"1fab812c22a6\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Landmark\", \"library_name\": \"World · Landmark\", \"description\": \"Two possible accents per world.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"landmark\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"e55f486f\", \"value\": \"snow-laden torii gate\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"c26a0a87\", \"value\": \"frozen stone lanterns\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"96a95771\", \"value\": \"glowing mushrooms by the path\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"2ef2d583\", \"value\": \"small waterfall and luminous fireflies\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"ba19ca4c\", \"value\": \"ancient carved sandstone columns\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"48839cb5\", \"value\": \"windblown sandstone arch and scattered petals\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"9b2fcae7\", \"value\": \"luminous amethyst crystals\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}, {\"id\": \"2f80cec9\", \"value\": \"floating luminous petals and stars\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"d1ab4db2a75aa93907e0a751bf629265a72cec4abcf014d5a3a450dc80cd1341\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"9e0dd3b7\", \"_uid\": \"e64202ff664e\", \"type\": \"constraint\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World → Palette compatibility\", \"library_name\": \"World → Palette compatibility\", \"description\": \"Keep the palette compatible with the selected world.\"}, \"entries\": [], \"payload\": {\"source_wildcard_id\": \"ce10347e\", \"target_wildcard_id\": \"804222c2\", \"source_wildcard_name\": \"World · Location\", \"target_wildcard_name\": \"World · Color palette\", \"exceptions\": [], \"matrix\": {\"alpine\": {\"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"forest\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"desert\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"twilight\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}}}}, \"payload_hash\": \"1ea78fca398048f54783e0857bdf3a9f920b09bbcee4b0ae76a4088d55e40e88\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"804222c2\", \"_uid\": \"c95c9936f18e\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Color palette\", \"library_name\": \"World · Color palette\", \"description\": \"Four matching color palettes.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"palette\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"a2a96585\", \"value\": \"icy blue and amber, white snow, muted indigo\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"e8575bab\", \"value\": \"forest green and warm gold, teal and moss accents\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"3b5ada8b\", \"value\": \"warm ochre, turquoise and coral, copper tones\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"5678e89a\", \"value\": \"deep indigo, violet and rose, amber highlights\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"4a5a52eb20dc5f7aa4059add811f665dfade5c6b54f8f9f57bd6841f44442541\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"567fa4bc\", \"_uid\": \"bdcf3dd250e4\", \"type\": \"derivation\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Conditional lighting and title\", \"library_name\": \"World · Conditional lighting and title\", \"description\": \"Derive the lighting and a short postcard label from the realm.\"}, \"entries\": [], \"payload\": {\"rules\": [{\"branches\": [{\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"soft icy-blue dawn, warm golden lantern glow\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Alpine shrine\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"ancient emerald forest, mossy stone path, towering ferns and giant trees\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"warm shafts of sunlight through the leaves, glowing particles\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Emerald forest\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"ancient desert ruins, rolling sand dunes, weathered sandstone arches\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"late-afternoon sun, long shadows, gentle dust haze\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Desert ruins\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"mystical blue-hour woodland, luminous violet crystals, star-filled sky\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"violet moonlight, soft rim light, glowing lantern\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Twilight woodland\"}]}], \"id\": \"8dc7239c\", \"else\": {\"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"diffuse soft daylight\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"New world\"}]}}]}, \"payload_hash\": \"e987a6b500a6aacf3638ac937f9586bcbcb0f0aa4e88ddc87188c28ebeb88bdd\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"5aa18986\", \"_uid\": \"b21084ba30e9\", \"type\": \"combine\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Art direction\", \"library_name\": \"World · Art direction\", \"description\": \"One reusable art-direction phrase.\"}, \"entries\": [], \"payload\": {\"template\": \"$realm, $landmark, $lighting, $palette\", \"output_var\": \"art_direction\", \"input_vars\": [\"realm\", \"landmark\", \"lighting\", \"palette\"]}, \"payload_hash\": \"66aeb4fc81d58fa924225d6841ced6e7aeed5baef54e20a9513eb79c8ce4fd38\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}], \"bundles\": [{\"_uid\": \"ffba6edde04a\", \"library_id\": \"c5de6668\", \"start_idx\": 0, \"end_idx\": 7, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"Lantern Fox — Four Worlds\", \"color\": \"#3bb89e\", \"parent_uid\": null, \"example\": true}, {\"_uid\": \"d1af4129fe60\", \"library_id\": \"d13040b8\", \"start_idx\": 0, \"end_idx\": 0, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"01 · Lantern Fox — Character and style\", \"color\": \"#4f8cff\", \"parent_uid\": \"ffba6edde04a\", \"example\": true}, {\"_uid\": \"ea92849cd3a9\", \"library_id\": \"d9735b09\", \"start_idx\": 1, \"end_idx\": 7, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"02 · Four Worlds — Art direction\", \"color\": \"#9872dc\", \"parent_uid\": \"ffba6edde04a\", \"example\": true}]}"
+      ],
+      "widgets_values_named": {
+        "seed": 1,
+        "control_after_generate": "fixed",
+        "wp_modules": "{\"version\": 1, \"modules\": [{\"id\": \"8d6c494c\", \"_uid\": \"ee74a44939b2\", \"type\": \"fixed_values\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"Lantern Fox · Character and style\", \"library_name\": \"Lantern Fox · Character and style\", \"description\": \"Shared prompt attributes, style and framing. The model still interprets each image independently.\"}, \"entries\": [], \"payload\": {\"values\": [{\"id\": \"d067b192\", \"name\": \"hero\", \"value\": \"solo red fox, one fox, quadruped, animal focus, white fluffy chest, amber eyes, teal scarf, fluffy tail, small glowing brass lantern beside fox\"}, {\"id\": \"145a9628\", \"name\": \"art_style\", \"value\": \"masterpiece, best quality, highres, detailed atmospheric landscape, painterly storybook illustration, charming fantasy concept art, intricate detail\"}, {\"id\": \"a1b629f6\", \"name\": \"framing\", \"value\": \"full body fox in foreground, medium wide shot, fox prominently visible, eye level, detailed background, atmospheric depth\"}]}, \"payload_hash\": \"de2905369137be53badda01c32550ef6558adf8cb456538b0da1d7beb1d888af\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"d1af4129fe60\"}, {\"id\": \"ce10347e\", \"_uid\": \"5c3fdebbf0f5\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Location\", \"library_name\": \"World · Location\", \"description\": \"Four settings, one per sweep frame.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"realm\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"15c5cf27\", \"value\": \"snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"48da42e8\", \"value\": \"ancient emerald forest, mossy stone path, towering ferns and giant trees\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"8a10b649\", \"value\": \"ancient desert ruins, rolling sand dunes, weathered sandstone arches\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"d8623a7c\", \"value\": \"mystical blue-hour woodland, luminous violet crystals, star-filled sky\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"99b6a2b8e57a07d721c282d598dd1bca10699bc1af001eb50824d5af9d0d2baf\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"9773cc5e\", \"_uid\": \"9491852da48b\", \"type\": \"constraint\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World → Landmark compatibility\", \"library_name\": \"World → Landmark compatibility\", \"description\": \"Exclude accents for other worlds before selecting a landmark.\"}, \"entries\": [], \"payload\": {\"source_wildcard_id\": \"ce10347e\", \"target_wildcard_id\": \"f0895cdf\", \"source_wildcard_name\": \"World · Location\", \"target_wildcard_name\": \"World · Landmark\", \"exceptions\": [], \"matrix\": {\"alpine\": {\"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"forest\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"desert\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"twilight\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}}}}, \"payload_hash\": \"fc48be895fcb9a6f1a7a218523210c37963de706de4dc62db07176a9665c2c06\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"f0895cdf\", \"_uid\": \"1fab812c22a6\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Landmark\", \"library_name\": \"World · Landmark\", \"description\": \"Two possible accents per world.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"landmark\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"e55f486f\", \"value\": \"snow-laden torii gate\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"c26a0a87\", \"value\": \"frozen stone lanterns\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"96a95771\", \"value\": \"glowing mushrooms by the path\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"2ef2d583\", \"value\": \"small waterfall and luminous fireflies\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"ba19ca4c\", \"value\": \"ancient carved sandstone columns\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"48839cb5\", \"value\": \"windblown sandstone arch and scattered petals\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"9b2fcae7\", \"value\": \"luminous amethyst crystals\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}, {\"id\": \"2f80cec9\", \"value\": \"floating luminous petals and stars\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"d1ab4db2a75aa93907e0a751bf629265a72cec4abcf014d5a3a450dc80cd1341\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"9e0dd3b7\", \"_uid\": \"e64202ff664e\", \"type\": \"constraint\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World → Palette compatibility\", \"library_name\": \"World → Palette compatibility\", \"description\": \"Keep the palette compatible with the selected world.\"}, \"entries\": [], \"payload\": {\"source_wildcard_id\": \"ce10347e\", \"target_wildcard_id\": \"804222c2\", \"source_wildcard_name\": \"World · Location\", \"target_wildcard_name\": \"World · Color palette\", \"exceptions\": [], \"matrix\": {\"alpine\": {\"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"forest\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"desert\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"twilight\": {\"mode\": \"exclude\", \"factor\": 0}}, \"twilight\": {\"alpine\": {\"mode\": \"exclude\", \"factor\": 0}, \"forest\": {\"mode\": \"exclude\", \"factor\": 0}, \"desert\": {\"mode\": \"exclude\", \"factor\": 0}}}}, \"payload_hash\": \"1ea78fca398048f54783e0857bdf3a9f920b09bbcee4b0ae76a4088d55e40e88\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"804222c2\", \"_uid\": \"c95c9936f18e\", \"type\": \"wildcard\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Color palette\", \"library_name\": \"World · Color palette\", \"description\": \"Four matching color palettes.\"}, \"entries\": [], \"payload\": {\"var_binding\": \"palette\", \"sub_categories\": [\"alpine\", \"forest\", \"desert\", \"twilight\"], \"options\": [{\"id\": \"a2a96585\", \"value\": \"icy blue and amber, white snow, muted indigo\", \"weight\": 1, \"sub_categories\": [\"alpine\"]}, {\"id\": \"e8575bab\", \"value\": \"forest green and warm gold, teal and moss accents\", \"weight\": 1, \"sub_categories\": [\"forest\"]}, {\"id\": \"3b5ada8b\", \"value\": \"warm ochre, turquoise and coral, copper tones\", \"weight\": 1, \"sub_categories\": [\"desert\"]}, {\"id\": \"5678e89a\", \"value\": \"deep indigo, violet and rose, amber highlights\", \"weight\": 1, \"sub_categories\": [\"twilight\"]}]}, \"payload_hash\": \"4a5a52eb20dc5f7aa4059add811f665dfade5c6b54f8f9f57bd6841f44442541\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"567fa4bc\", \"_uid\": \"bdcf3dd250e4\", \"type\": \"derivation\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Conditional lighting and title\", \"library_name\": \"World · Conditional lighting and title\", \"description\": \"Derive the lighting and a short postcard label from the realm.\"}, \"entries\": [], \"payload\": {\"rules\": [{\"branches\": [{\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"snow-covered alpine shrine, snowflakes, towering fir trees, blue mountains\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"soft icy-blue dawn, warm golden lantern glow\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Alpine shrine\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"ancient emerald forest, mossy stone path, towering ferns and giant trees\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"warm shafts of sunlight through the leaves, glowing particles\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Emerald forest\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"ancient desert ruins, rolling sand dunes, weathered sandstone arches\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"late-afternoon sun, long shadows, gentle dust haze\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Desert ruins\"}]}, {\"condition\": {\"var\": \"realm\", \"op\": \"equals\", \"value\": \"mystical blue-hour woodland, luminous violet crystals, star-filled sky\"}, \"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"violet moonlight, soft rim light, glowing lantern\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"Twilight woodland\"}]}], \"id\": \"8dc7239c\", \"else\": {\"action\": {\"target_var\": \"lighting\", \"mode\": \"replace\", \"value\": \"diffuse soft daylight\"}, \"extra_actions\": [{\"target_var\": \"world_title\", \"mode\": \"replace\", \"value\": \"New world\"}]}}]}, \"payload_hash\": \"e987a6b500a6aacf3638ac937f9586bcbcb0f0aa4e88ddc87188c28ebeb88bdd\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}, {\"id\": \"5aa18986\", \"_uid\": \"b21084ba30e9\", \"type\": \"combine\", \"enabled\": true, \"collapsed\": true, \"meta\": {\"name\": \"World · Art direction\", \"library_name\": \"World · Art direction\", \"description\": \"One reusable art-direction phrase.\"}, \"entries\": [], \"payload\": {\"template\": \"$realm, $landmark, $lighting, $palette\", \"output_var\": \"art_direction\", \"input_vars\": [\"realm\", \"landmark\", \"lighting\", \"palette\"]}, \"payload_hash\": \"66aeb4fc81d58fa924225d6841ced6e7aeed5baef54e20a9513eb79c8ce4fd38\", \"instance\": {}, \"example\": true, \"bundle_origin\": \"ea92849cd3a9\"}], \"bundles\": [{\"_uid\": \"ffba6edde04a\", \"library_id\": \"c5de6668\", \"start_idx\": 0, \"end_idx\": 7, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"Lantern Fox — Four Worlds\", \"color\": \"#3bb89e\", \"parent_uid\": null, \"example\": true}, {\"_uid\": \"d1af4129fe60\", \"library_id\": \"d13040b8\", \"start_idx\": 0, \"end_idx\": 0, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"01 · Lantern Fox — Character and style\", \"color\": \"#4f8cff\", \"parent_uid\": \"ffba6edde04a\", \"example\": true}, {\"_uid\": \"ea92849cd3a9\", \"library_id\": \"d9735b09\", \"start_idx\": 1, \"end_idx\": 7, \"enabled\": true, \"collapsed\": true, \"inserted_at_hash\": \"\", \"name\": \"02 · Four Worlds — Art direction\", \"color\": \"#9872dc\", \"parent_uid\": \"ffba6edde04a\", \"example\": true}]}"
+      },
+      "id": 4,
+      "pos": [
+        460,
+        350
+      ],
+      "title": "Lantern Fox · example pack",
+      "order": 3
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        1070,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 2, \"icon\": \"info-circle\", \"text\": \"The image assembler resolves the subject and art-direction variables into one prompt per world. The second assembler resolves the **short title**; it travels with the matching image through the picker.\\n\\nEdit the prompt here without duplicating any lists. The **WP Debug** node shows every resolved variable and the decision trace, including why the conditional lighting rule fired.\\n\\n[Prompt Assembler](docs:wp-prompt-assembler){button pi-pencil}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 1685, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.76, \"shortcut\": \"2\", \"order\": 2}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 2, \"icon\": \"info-circle\", \"text\": \"The image assembler resolves the subject and art-direction variables into one prompt per world. The second assembler resolves the **short title**; it travels with the matching image through the picker.\\n\\nEdit the prompt here without duplicating any lists. The **WP Debug** node shows every resolved variable and the decision trace, including why the conditional lighting rule fired.\\n\\n[Prompt Assembler](docs:wp-prompt-assembler){button pi-pencil}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 1685, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.76, \"shortcut\": \"2\", \"order\": 2}}"
+      },
+      "id": 5,
+      "pos": [
+        1150,
+        30
+      ],
+      "title": "2 · Assemble two streams",
+      "order": 4
+    },
+    {
+      "type": "WP_PromptAssembler",
+      "size": [
+        520,
+        600
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "context",
+          "name": "context",
+          "type": "PIPELINE_CONTEXT",
+          "link": 2
+        },
+        {
+          "localized_name": "template",
+          "name": "template",
+          "type": "STRING",
+          "widget": {
+            "name": "template"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_template",
+          "name": "negative_template",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_template"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            5,
+            21
+          ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "STRING",
+          "links": [
+            6,
+            22
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_PromptAssembler",
+        "wp_negatives_opt_in": true
+      },
+      "widgets_values": [
+        "$art_style, $hero, $framing, $art_direction, beautiful composition, no text",
+        "worst quality, low quality, lowres, blurry, bad anatomy, extra limbs, duplicate animal, multiple animals, human, humanoid, anthro, person, biped, poorly drawn, watermark, signature, text, logo",
+        ""
+      ],
+      "widgets_values_named": {
+        "template": "$art_style, $hero, $framing, $art_direction, beautiful composition, no text",
+        "negative_template": "worst quality, low quality, lowres, blurry, bad anatomy, extra limbs, duplicate animal, multiple animals, human, humanoid, anthro, person, biped, poorly drawn, watermark, signature, text, logo",
+        "assembler-helper": ""
+      },
+      "id": 6,
+      "pos": [
+        1150,
+        350
+      ],
+      "title": "Image prompt",
+      "order": 5
+    },
+    {
+      "type": "WP_PromptAssembler",
+      "size": [
+        490,
+        470
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "context",
+          "name": "context",
+          "type": "PIPELINE_CONTEXT",
+          "link": 3
+        },
+        {
+          "localized_name": "template",
+          "name": "template",
+          "type": "STRING",
+          "widget": {
+            "name": "template"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "negative_template",
+          "name": "negative_template",
+          "shape": 7,
+          "type": "STRING",
+          "widget": {
+            "name": "negative_template"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "prompt",
+          "name": "prompt",
+          "type": "STRING",
+          "links": [
+            20
+          ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_PromptAssembler",
+        "wp_negatives_opt_in": true
+      },
+      "widgets_values": [
+        "$world_title",
+        "",
+        ""
+      ],
+      "widgets_values_named": {
+        "template": "$world_title",
+        "negative_template": "",
+        "assembler-helper": ""
+      },
+      "id": 7,
+      "pos": [
+        1730,
+        350
+      ],
+      "title": "Postcard label",
+      "order": 6
+    },
+    {
+      "type": "WP_Debug",
+      "size": [
+        490,
+        395
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "context",
+          "name": "context",
+          "type": "PIPELINE_CONTEXT",
+          "link": 4
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "WP_Debug"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "wp_viewer": ""
+      },
+      "id": 8,
+      "pos": [
+        1730,
+        850
+      ],
+      "title": "Inspect the decisions",
+      "order": 7
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        1450,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 3, \"icon\": \"info-circle\", \"text\": \"Select any compatible **SDXL** checkpoint from your installation. This preview was generated on WAI Illustrious v17, 832×1216, Euler ancestral, 24 steps and CFG 5. The fixed sampler seed makes the comparison easier to interpret.\\n\\nQueue once to render the four scene variations. The Image Filter opens afterward.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 3040, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.59, \"shortcut\": \"3\", \"order\": 3}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 3, \"icon\": \"info-circle\", \"text\": \"Select any compatible **SDXL** checkpoint from your installation. This preview was generated on WAI Illustrious v17, 832×1216, Euler ancestral, 24 steps and CFG 5. The fixed sampler seed makes the comparison easier to interpret.\\n\\nQueue once to render the four scene variations. The Image Filter opens afterward.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 3040, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.59, \"shortcut\": \"3\", \"order\": 3}}"
+      },
+      "id": 9,
+      "pos": [
+        2320,
+        30
+      ],
+      "title": "3 · Pick a checkpoint and queue",
+      "order": 8
+    },
+    {
+      "type": "CheckpointLoaderSimple",
+      "size": [
+        510,
+        120
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "ckpt_name",
+          "name": "ckpt_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "ckpt_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "links": [
+            7,
+            28
+          ]
+        },
+        {
+          "localized_name": "CLIP",
+          "name": "CLIP",
+          "type": "CLIP",
+          "links": [
+            8,
+            9,
+            19
+          ]
+        },
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "links": [
+            14,
+            30
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CheckpointLoaderSimple"
+      },
+      "widgets_values": [
+        "Illustrious\\waiIllustriousSDXL_v170.safetensors"
+      ],
+      "widgets_values_named": {
+        "ckpt_name": "Illustrious\\waiIllustriousSDXL_v170.safetensors"
+      },
+      "id": 10,
+      "pos": [
+        2320,
+        350
+      ],
+      "title": "SDXL checkpoint",
+      "order": 9
+    },
+    {
+      "type": "CLIPTextEncode",
+      "size": [
+        510,
+        220
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 8
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 5
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            10,
+            17
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      },
+      "id": 11,
+      "pos": [
+        2320,
+        535
+      ],
+      "title": "Positive conditioning",
+      "order": 10
+    },
+    {
+      "type": "CLIPTextEncode",
+      "size": [
+        510,
+        220
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "type": "CLIP",
+          "link": 9
+        },
+        {
+          "localized_name": "text",
+          "name": "text",
+          "type": "STRING",
+          "widget": {
+            "name": "text"
+          },
+          "link": 6
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "CONDITIONING",
+          "name": "CONDITIONING",
+          "type": "CONDITIONING",
+          "links": [
+            11,
+            18
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "CLIPTextEncode"
+      },
+      "widgets_values": [
+        ""
+      ],
+      "widgets_values_named": {
+        "text": ""
+      },
+      "id": 12,
+      "pos": [
+        2320,
+        805
+      ],
+      "title": "Negative conditioning",
+      "order": 11
+    },
+    {
+      "type": "EmptyLatentImage",
+      "size": [
+        510,
+        135
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "width",
+          "name": "width",
+          "type": "INT",
+          "widget": {
+            "name": "width"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "height",
+          "name": "height",
+          "type": "INT",
+          "widget": {
+            "name": "height"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "batch_size",
+          "name": "batch_size",
+          "type": "INT",
+          "widget": {
+            "name": "batch_size"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            12
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "EmptyLatentImage"
+      },
+      "widgets_values": [
+        832,
+        1216,
+        1
+      ],
+      "widgets_values_named": {
+        "width": 832,
+        "height": 1216,
+        "batch_size": 1
+      },
+      "id": 13,
+      "pos": [
+        2320,
+        1080
+      ],
+      "order": 12
+    },
+    {
+      "type": "KSampler",
+      "size": [
+        425,
+        490
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 7
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 10
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 11
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 12
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            13,
+            16
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        0,
+        "fixed",
+        24,
+        5,
+        "euler_ancestral",
+        "normal",
+        1
+      ],
+      "widgets_values_named": {
+        "seed": 0,
+        "control_after_generate": "fixed",
+        "steps": 24,
+        "cfg": 5,
+        "sampler_name": "euler_ancestral",
+        "scheduler": "normal",
+        "denoise": 1
+      },
+      "id": 14,
+      "pos": [
+        2890,
+        350
+      ],
+      "order": 13
+    },
+    {
+      "type": "VAEDecode",
+      "size": [
+        380,
+        100
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 13
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 14
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            15
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "id": 15,
+      "pos": [
+        3380,
+        350
+      ],
+      "order": 14
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        590,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 4, \"icon\": \"info-circle\", \"text\": \"**WP Image Filter** pauses the queue. Pick the postcards you want, or select **Keep all** to reproduce the full gallery. Their titles and prompt text stay aligned with the images.\\n\\nLatents, conditioning, prompt text and labels travel with the selected frames. You can edit prompts in the picker before refinement. The 10-minute timeout keeps all images.\\n\\n[Image Filter](docs:wp-image-filter){button pi-images}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 4165, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.77, \"shortcut\": \"4\", \"order\": 4}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 4, \"icon\": \"info-circle\", \"text\": \"**WP Image Filter** pauses the queue. Pick the postcards you want, or select **Keep all** to reproduce the full gallery. Their titles and prompt text stay aligned with the images.\\n\\nLatents, conditioning, prompt text and labels travel with the selected frames. You can edit prompts in the picker before refinement. The 10-minute timeout keeps all images.\\n\\n[Image Filter](docs:wp-image-filter){button pi-images}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 4165, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.77, \"shortcut\": \"4\", \"order\": 4}}"
+      },
+      "id": 16,
+      "pos": [
+        3870,
+        30
+      ],
+      "title": "4 · Review the four candidates",
+      "order": 15
+    },
+    {
+      "type": "WP_ImageFilter",
+      "size": [
+        590,
+        575
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 15
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "shape": 7,
+          "type": "LATENT",
+          "link": 16
+        },
+        {
+          "localized_name": "masks",
+          "name": "masks",
+          "shape": 7,
+          "type": "MASK",
+          "link": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": 17
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": 18
+        },
+        {
+          "localized_name": "positive_text",
+          "name": "positive_text",
+          "shape": 7,
+          "type": "STRING",
+          "link": 21
+        },
+        {
+          "localized_name": "negative_text",
+          "name": "negative_text",
+          "shape": 7,
+          "type": "STRING",
+          "link": 22
+        },
+        {
+          "localized_name": "context",
+          "name": "context",
+          "shape": 7,
+          "type": "PIPELINE_CONTEXT",
+          "link": 23
+        },
+        {
+          "localized_name": "extra_1",
+          "name": "extra_1",
+          "shape": 7,
+          "type": "*",
+          "link": 20
+        },
+        {
+          "localized_name": "extra_2",
+          "name": "extra_2",
+          "shape": 7,
+          "type": "*",
+          "link": null
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": 19
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "latent",
+          "name": "latent",
+          "shape": 6,
+          "type": "LATENT",
+          "links": [
+            24
+          ]
+        },
+        {
+          "localized_name": "masks",
+          "name": "masks",
+          "shape": 6,
+          "type": "MASK",
+          "links": null
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "shape": 6,
+          "type": "CONDITIONING",
+          "links": [
+            26
+          ]
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "shape": 6,
+          "type": "CONDITIONING",
+          "links": [
+            27
+          ]
+        },
+        {
+          "localized_name": "positive_text",
+          "name": "positive_text",
+          "shape": 6,
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "negative_text",
+          "name": "negative_text",
+          "shape": 6,
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "context",
+          "name": "context",
+          "shape": 6,
+          "type": "PIPELINE_CONTEXT",
+          "links": null
+        },
+        {
+          "localized_name": "extra_1",
+          "name": "extra_1",
+          "shape": 6,
+          "type": "*",
+          "links": [
+            32
+          ]
+        },
+        {
+          "localized_name": "extra_2",
+          "name": "extra_2",
+          "shape": 6,
+          "type": "*",
+          "links": null
+        },
+        {
+          "localized_name": "picks",
+          "name": "picks",
+          "type": "STRING",
+          "links": null
+        },
+        {
+          "localized_name": "labels",
+          "name": "labels",
+          "shape": 6,
+          "type": "STRING",
+          "links": null
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_ImageFilter"
+      },
+      "widgets_values": [
+        "{\"mode\": \"pause\", \"send_as\": \"same_shape\", \"timeout\": 600, \"on_timeout\": \"keep_all\"}"
+      ],
+      "widgets_values_named": {
+        "wp_image_filter": "{\"mode\": \"pause\", \"send_as\": \"same_shape\", \"timeout\": 600, \"on_timeout\": \"keep_all\"}"
+      },
+      "id": 17,
+      "pos": [
+        3870,
+        350
+      ],
+      "title": "Pick your postcards",
+      "order": 16
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        1270,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 5, \"icon\": \"info-circle\", \"text\": \"The picker forwards **only the selected latents**. Upscale them 1.5×, then refine at 0.30 denoise with a second KSampler. This produces 1248×1824 postcards without needing an external upscale model.\\n\\nIf you edit a prompt in the Image Filter, its CLIP conditioning is re-encoded before the second pass. Deselect images you don't want to spend GPU time refining.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 5190, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.65, \"shortcut\": \"5\", \"order\": 5}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 5, \"icon\": \"info-circle\", \"text\": \"The picker forwards **only the selected latents**. Upscale them 1.5×, then refine at 0.30 denoise with a second KSampler. This produces 1248×1824 postcards without needing an external upscale model.\\n\\nIf you edit a prompt in the Image Filter, its CLIP conditioning is re-encoded before the second pass. Deselect images you don't want to spend GPU time refining.\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 5190, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.65, \"shortcut\": \"5\", \"order\": 5}}"
+      },
+      "id": 18,
+      "pos": [
+        4560,
+        30
+      ],
+      "title": "5 · Refine only your picks",
+      "order": 17
+    },
+    {
+      "type": "LatentUpscaleBy",
+      "size": [
+        360,
+        140
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 24
+        },
+        {
+          "localized_name": "upscale_method",
+          "name": "upscale_method",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_method"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scale_by",
+          "name": "scale_by",
+          "type": "FLOAT",
+          "widget": {
+            "name": "scale_by"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            25
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "LatentUpscaleBy"
+      },
+      "widgets_values": [
+        "bislerp",
+        1.5
+      ],
+      "widgets_values_named": {
+        "upscale_method": "bislerp",
+        "scale_by": 1.5
+      },
+      "id": 19,
+      "pos": [
+        4560,
+        350
+      ],
+      "title": "Latent · 1.5×",
+      "order": 18
+    },
+    {
+      "type": "KSampler",
+      "size": [
+        420,
+        490
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 28
+        },
+        {
+          "localized_name": "positive",
+          "name": "positive",
+          "type": "CONDITIONING",
+          "link": 26
+        },
+        {
+          "localized_name": "negative",
+          "name": "negative",
+          "type": "CONDITIONING",
+          "link": 27
+        },
+        {
+          "localized_name": "latent_image",
+          "name": "latent_image",
+          "type": "LATENT",
+          "link": 25
+        },
+        {
+          "localized_name": "seed",
+          "name": "seed",
+          "type": "INT",
+          "widget": {
+            "name": "seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "steps",
+          "name": "steps",
+          "type": "INT",
+          "widget": {
+            "name": "steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "cfg",
+          "name": "cfg",
+          "type": "FLOAT",
+          "widget": {
+            "name": "cfg"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "scheduler",
+          "name": "scheduler",
+          "type": "COMBO",
+          "widget": {
+            "name": "scheduler"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "LATENT",
+          "name": "LATENT",
+          "type": "LATENT",
+          "links": [
+            29
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "KSampler"
+      },
+      "widgets_values": [
+        0,
+        "fixed",
+        16,
+        5,
+        "euler_ancestral",
+        "normal",
+        0.3
+      ],
+      "widgets_values_named": {
+        "seed": 0,
+        "control_after_generate": "fixed",
+        "steps": 16,
+        "cfg": 5,
+        "sampler_name": "euler_ancestral",
+        "scheduler": "normal",
+        "denoise": 0.3
+      },
+      "id": 20,
+      "pos": [
+        4980,
+        350
+      ],
+      "title": "Refine selected latents",
+      "order": 19
+    },
+    {
+      "type": "VAEDecode",
+      "size": [
+        360,
+        100
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "samples",
+          "name": "samples",
+          "type": "LATENT",
+          "link": 29
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 30
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "IMAGE",
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            31,
+            33
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "VAEDecode"
+      },
+      "id": 21,
+      "pos": [
+        5460,
+        350
+      ],
+      "title": "Decode refined postcards",
+      "order": 20
+    },
+    {
+      "type": "WP_Note",
+      "size": [
+        1060,
+        254
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "properties": {},
+      "widgets_values": [
+        "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 6, \"icon\": \"info-circle\", \"text\": \"The **refined** images are saved individually. **WP Label Grid** uses the titles forwarded by the picker to build a single labeled contact sheet.\\n\\nFind both in your ComfyUI output folder under **WildcardPipeline**.\\n\\n[Label Grid](docs:wp-label-grid){button pi-th-large}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 6460, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.72, \"shortcut\": \"6\", \"order\": 6}}"
+      ],
+      "widgets_values_named": {
+        "wp_note": "{\"version\": 1, \"tone\": \"step\", \"look\": \"card\", \"step\": 6, \"icon\": \"info-circle\", \"text\": \"The **refined** images are saved individually. **WP Label Grid** uses the titles forwarded by the picker to build a single labeled contact sheet.\\n\\nFind both in your ComfyUI output folder under **WildcardPipeline**.\\n\\n[Label Grid](docs:wp-label-grid){button pi-th-large}\", \"color\": \"\", \"bookmark\": {\"anchor\": \"custom\", \"view\": {\"x\": 6460, \"y\": 470}, \"zoomMode\": \"fixed\", \"zoom\": 0.72, \"shortcut\": \"6\", \"order\": 6}}"
+      },
+      "id": 22,
+      "pos": [
+        5930,
+        30
+      ],
+      "title": "6 · Save images and grid",
+      "order": 21
+    },
+    {
+      "type": "WP_LabelGrid",
+      "size": [
+        520,
+        575
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 31
+        },
+        {
+          "localized_name": "labels",
+          "name": "labels",
+          "shape": 7,
+          "type": "STRING",
+          "link": 32
+        },
+        {
+          "localized_name": "label_text",
+          "name": "label_text",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "title",
+          "name": "title",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "row_headers",
+          "name": "row_headers",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        },
+        {
+          "localized_name": "column_headers",
+          "name": "column_headers",
+          "shape": 7,
+          "type": "STRING",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "shape": 6,
+          "type": "IMAGE",
+          "links": null
+        },
+        {
+          "localized_name": "grid",
+          "name": "grid",
+          "type": "IMAGE",
+          "links": [
+            34
+          ]
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "WP_LabelGrid"
+      },
+      "widgets_values": [
+        "{\"label\": \"\", \"position\": \"below\", \"align\": \"center\", \"font\": \"default\", \"font_size\": 0, \"text_color\": \"#ffffff\", \"label_color\": \"#101521\", \"grid\": true, \"arrange\": \"columns\", \"columns\": 4, \"rows_from\": \"none\", \"row_headers\": \"\", \"columns_from\": \"none\", \"column_headers\": \"\", \"title\": \"Lantern Fox \\u00b7 Four Worlds\", \"gap\": 8, \"margin\": 16, \"background\": \"#101521\", \"header_color\": \"#ffffff\", \"cell_width\": 768}"
+      ],
+      "widgets_values_named": {
+        "wp_label_grid": "{\"label\": \"\", \"position\": \"below\", \"align\": \"center\", \"font\": \"default\", \"font_size\": 0, \"text_color\": \"#ffffff\", \"label_color\": \"#101521\", \"grid\": true, \"arrange\": \"columns\", \"columns\": 4, \"rows_from\": \"none\", \"row_headers\": \"\", \"columns_from\": \"none\", \"column_headers\": \"\", \"title\": \"Lantern Fox \\u00b7 Four Worlds\", \"gap\": 8, \"margin\": 16, \"background\": \"#101521\", \"header_color\": \"#ffffff\", \"cell_width\": 768}"
+      },
+      "id": 23,
+      "pos": [
+        5930,
+        350
+      ],
+      "title": "Four Worlds · labeled gallery",
+      "order": 22
+    },
+    {
+      "type": "SaveImage",
+      "size": [
+        480,
+        260
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 33
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {},
+      "widgets_values": [
+        "WildcardPipeline/LanternFox_Refined"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "WildcardPipeline/LanternFox_Refined"
+      },
+      "id": 24,
+      "pos": [
+        6510,
+        350
+      ],
+      "title": "Save selected postcards",
+      "order": 23
+    },
+    {
+      "type": "SaveImage",
+      "size": [
+        480,
+        290
+      ],
+      "flags": {},
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 34
+        },
+        {
+          "localized_name": "filename_prefix",
+          "name": "filename_prefix",
+          "type": "STRING",
+          "widget": {
+            "name": "filename_prefix"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "links": null
+        }
+      ],
+      "properties": {},
+      "widgets_values": [
+        "WildcardPipeline/LanternFox_RefinedGrid"
+      ],
+      "widgets_values_named": {
+        "filename_prefix": "WildcardPipeline/LanternFox_RefinedGrid"
+      },
+      "id": 25,
+      "pos": [
+        6510,
+        670
+      ],
+      "title": "Save the labeled grid",
+      "order": 24
+    }
+  ],
+  "links": [
+    [
+      1,
+      3,
+      0,
+      4,
+      0,
+      "PIPELINE_CONTEXT"
+    ],
+    [
+      2,
+      4,
+      0,
+      6,
+      0,
+      "PIPELINE_CONTEXT"
+    ],
+    [
+      3,
+      4,
+      0,
+      7,
+      0,
+      "PIPELINE_CONTEXT"
+    ],
+    [
+      4,
+      4,
+      0,
+      8,
+      0,
+      "PIPELINE_CONTEXT"
+    ],
+    [
+      5,
+      6,
+      0,
+      11,
+      1,
+      "STRING"
+    ],
+    [
+      6,
+      6,
+      1,
+      12,
+      1,
+      "STRING"
+    ],
+    [
+      7,
+      10,
+      0,
+      14,
+      0,
+      "MODEL"
+    ],
+    [
+      8,
+      10,
+      1,
+      11,
+      0,
+      "CLIP"
+    ],
+    [
+      9,
+      10,
+      1,
+      12,
+      0,
+      "CLIP"
+    ],
+    [
+      10,
+      11,
+      0,
+      14,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      11,
+      12,
+      0,
+      14,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      12,
+      13,
+      0,
+      14,
+      3,
+      "LATENT"
+    ],
+    [
+      13,
+      14,
+      0,
+      15,
+      0,
+      "LATENT"
+    ],
+    [
+      14,
+      10,
+      2,
+      15,
+      1,
+      "VAE"
+    ],
+    [
+      15,
+      15,
+      0,
+      17,
+      0,
+      "IMAGE"
+    ],
+    [
+      16,
+      14,
+      0,
+      17,
+      1,
+      "LATENT"
+    ],
+    [
+      17,
+      11,
+      0,
+      17,
+      3,
+      "CONDITIONING"
+    ],
+    [
+      18,
+      12,
+      0,
+      17,
+      4,
+      "CONDITIONING"
+    ],
+    [
+      19,
+      10,
+      1,
+      17,
+      10,
+      "CLIP"
+    ],
+    [
+      20,
+      7,
+      0,
+      17,
+      8,
+      "STRING"
+    ],
+    [
+      21,
+      6,
+      0,
+      17,
+      5,
+      "STRING"
+    ],
+    [
+      22,
+      6,
+      1,
+      17,
+      6,
+      "STRING"
+    ],
+    [
+      23,
+      4,
+      0,
+      17,
+      7,
+      "PIPELINE_CONTEXT"
+    ],
+    [
+      24,
+      17,
+      1,
+      19,
+      0,
+      "LATENT"
+    ],
+    [
+      25,
+      19,
+      0,
+      20,
+      3,
+      "LATENT"
+    ],
+    [
+      26,
+      17,
+      3,
+      20,
+      1,
+      "CONDITIONING"
+    ],
+    [
+      27,
+      17,
+      4,
+      20,
+      2,
+      "CONDITIONING"
+    ],
+    [
+      28,
+      10,
+      0,
+      20,
+      0,
+      "MODEL"
+    ],
+    [
+      29,
+      20,
+      0,
+      21,
+      0,
+      "LATENT"
+    ],
+    [
+      30,
+      10,
+      2,
+      21,
+      1,
+      "VAE"
+    ],
+    [
+      31,
+      21,
+      0,
+      23,
+      0,
+      "IMAGE"
+    ],
+    [
+      32,
+      17,
+      8,
+      23,
+      1,
+      "*"
+    ],
+    [
+      33,
+      21,
+      0,
+      24,
+      0,
+      "IMAGE"
+    ],
+    [
+      34,
+      23,
+      1,
+      25,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "1 · Lists and sweep",
+      "bounding": [
+        -30,
+        -40,
+        1110,
+        1050
+      ],
+      "color": "#3f789e",
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "2 · Compose and inspect",
+      "bounding": [
+        1120,
+        -40,
+        1130,
+        1320
+      ],
+      "color": "#427e72",
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "3 · Render postcards",
+      "bounding": [
+        2290,
+        -40,
+        1510,
+        1320
+      ],
+      "color": "#88714c",
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "4 · Review and select",
+      "bounding": [
+        3840,
+        -40,
+        650,
+        1050
+      ],
+      "color": "#865994",
+      "flags": {}
+    },
+    {
+      "id": 5,
+      "title": "5 · Refine selected postcards",
+      "bounding": [
+        4530,
+        -40,
+        1330,
+        1050
+      ],
+      "color": "#88714c",
+      "flags": {}
+    },
+    {
+      "id": 6,
+      "title": "6 · Make the gallery",
+      "bounding": [
+        5900,
+        -40,
+        1120,
+        1050
+      ],
+      "color": "#427e72",
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "ds": {
+      "scale": 0.73,
+      "offset": [
+        810,
+        90
+      ]
+    },
+    "reroutes": [
+      {
+        "id": 1,
+        "pos": [
+          1094,
+          975
+        ],
+        "linkIds": [
+          3
+        ]
+      },
+      {
+        "id": 2,
+        "pos": [
+          1705,
+          975
+        ],
+        "linkIds": [
+          3
+        ],
+        "parentId": 1
+      },
+      {
+        "id": 3,
+        "pos": [
+          1705,
+          380
+        ],
+        "linkIds": [
+          3
+        ],
+        "parentId": 2
+      },
+      {
+        "id": 4,
+        "pos": [
+          1094,
+          1255
+        ],
+        "linkIds": [
+          4
+        ]
+      },
+      {
+        "id": 5,
+        "pos": [
+          1705,
+          1255
+        ],
+        "linkIds": [
+          4
+        ],
+        "parentId": 4
+      },
+      {
+        "id": 6,
+        "pos": [
+          1705,
+          880
+        ],
+        "linkIds": [
+          4
+        ],
+        "parentId": 5
+      },
+      {
+        "id": 7,
+        "pos": [
+          1690,
+          1015
+        ],
+        "linkIds": [
+          5
+        ]
+      },
+      {
+        "id": 8,
+        "pos": [
+          2280,
+          1015
+        ],
+        "linkIds": [
+          5
+        ],
+        "parentId": 7
+      },
+      {
+        "id": 9,
+        "pos": [
+          2280,
+          605
+        ],
+        "linkIds": [
+          5
+        ],
+        "parentId": 8
+      },
+      {
+        "id": 10,
+        "pos": [
+          1700,
+          1050
+        ],
+        "linkIds": [
+          6
+        ]
+      },
+      {
+        "id": 11,
+        "pos": [
+          2265,
+          1050
+        ],
+        "linkIds": [
+          6
+        ],
+        "parentId": 10
+      },
+      {
+        "id": 12,
+        "pos": [
+          2265,
+          875
+        ],
+        "linkIds": [
+          6
+        ],
+        "parentId": 11
+      },
+      {
+        "id": 13,
+        "pos": [
+          2850,
+          400
+        ],
+        "linkIds": [
+          8
+        ]
+      },
+      {
+        "id": 14,
+        "pos": [
+          2850,
+          500
+        ],
+        "linkIds": [
+          8
+        ],
+        "parentId": 13
+      },
+      {
+        "id": 15,
+        "pos": [
+          2300,
+          500
+        ],
+        "linkIds": [
+          8
+        ],
+        "parentId": 14
+      },
+      {
+        "id": 16,
+        "pos": [
+          2300,
+          565
+        ],
+        "linkIds": [
+          8
+        ],
+        "parentId": 15
+      },
+      {
+        "id": 17,
+        "pos": [
+          2860,
+          410
+        ],
+        "linkIds": [
+          9
+        ]
+      },
+      {
+        "id": 18,
+        "pos": [
+          2860,
+          785
+        ],
+        "linkIds": [
+          9
+        ],
+        "parentId": 17
+      },
+      {
+        "id": 19,
+        "pos": [
+          2300,
+          785
+        ],
+        "linkIds": [
+          9
+        ],
+        "parentId": 18
+      },
+      {
+        "id": 20,
+        "pos": [
+          2300,
+          835
+        ],
+        "linkIds": [
+          9
+        ],
+        "parentId": 19
+      },
+      {
+        "id": 21,
+        "pos": [
+          2840,
+          320
+        ],
+        "linkIds": [
+          14
+        ]
+      },
+      {
+        "id": 22,
+        "pos": [
+          3350,
+          320
+        ],
+        "linkIds": [
+          14
+        ],
+        "parentId": 21
+      },
+      {
+        "id": 23,
+        "pos": [
+          3350,
+          410
+        ],
+        "linkIds": [
+          14
+        ],
+        "parentId": 22
+      },
+      {
+        "id": 24,
+        "pos": [
+          3340,
+          925
+        ],
+        "linkIds": [
+          16
+        ]
+      },
+      {
+        "id": 25,
+        "pos": [
+          3830,
+          925
+        ],
+        "linkIds": [
+          16
+        ],
+        "parentId": 24
+      },
+      {
+        "id": 26,
+        "pos": [
+          3830,
+          405
+        ],
+        "linkIds": [
+          16
+        ],
+        "parentId": 25
+      },
+      {
+        "id": 27,
+        "pos": [
+          2865,
+          1430
+        ],
+        "linkIds": [
+          17
+        ]
+      },
+      {
+        "id": 28,
+        "pos": [
+          3820,
+          1430
+        ],
+        "linkIds": [
+          17
+        ],
+        "parentId": 27
+      },
+      {
+        "id": 29,
+        "pos": [
+          3820,
+          455
+        ],
+        "linkIds": [
+          17
+        ],
+        "parentId": 28
+      },
+      {
+        "id": 30,
+        "pos": [
+          2855,
+          1460
+        ],
+        "linkIds": [
+          18
+        ]
+      },
+      {
+        "id": 31,
+        "pos": [
+          3810,
+          1460
+        ],
+        "linkIds": [
+          18
+        ],
+        "parentId": 30
+      },
+      {
+        "id": 32,
+        "pos": [
+          3810,
+          480
+        ],
+        "linkIds": [
+          18
+        ],
+        "parentId": 31
+      },
+      {
+        "id": 33,
+        "pos": [
+          2845,
+          1490
+        ],
+        "linkIds": [
+          19
+        ]
+      },
+      {
+        "id": 34,
+        "pos": [
+          3830,
+          1490
+        ],
+        "linkIds": [
+          19
+        ],
+        "parentId": 33
+      },
+      {
+        "id": 35,
+        "pos": [
+          3830,
+          605
+        ],
+        "linkIds": [
+          19
+        ],
+        "parentId": 34
+      },
+      {
+        "id": 36,
+        "pos": [
+          2235,
+          1300
+        ],
+        "linkIds": [
+          20
+        ]
+      },
+      {
+        "id": 37,
+        "pos": [
+          3820,
+          1300
+        ],
+        "linkIds": [
+          20
+        ],
+        "parentId": 36
+      },
+      {
+        "id": 38,
+        "pos": [
+          3820,
+          555
+        ],
+        "linkIds": [
+          20
+        ],
+        "parentId": 37
+      },
+      {
+        "id": 39,
+        "pos": [
+          1680,
+          1330
+        ],
+        "linkIds": [
+          21
+        ]
+      },
+      {
+        "id": 40,
+        "pos": [
+          3810,
+          1330
+        ],
+        "linkIds": [
+          21
+        ],
+        "parentId": 39
+      },
+      {
+        "id": 41,
+        "pos": [
+          3810,
+          480
+        ],
+        "linkIds": [
+          21
+        ],
+        "parentId": 40
+      },
+      {
+        "id": 42,
+        "pos": [
+          1690,
+          1360
+        ],
+        "linkIds": [
+          22
+        ]
+      },
+      {
+        "id": 43,
+        "pos": [
+          3800,
+          1360
+        ],
+        "linkIds": [
+          22
+        ],
+        "parentId": 42
+      },
+      {
+        "id": 44,
+        "pos": [
+          3800,
+          505
+        ],
+        "linkIds": [
+          22
+        ],
+        "parentId": 43
+      },
+      {
+        "id": 45,
+        "pos": [
+          1085,
+          1390
+        ],
+        "linkIds": [
+          23
+        ]
+      },
+      {
+        "id": 46,
+        "pos": [
+          3790,
+          1390
+        ],
+        "linkIds": [
+          23
+        ],
+        "parentId": 45
+      },
+      {
+        "id": 47,
+        "pos": [
+          3790,
+          530
+        ],
+        "linkIds": [
+          23
+        ],
+        "parentId": 46
+      },
+      {
+        "id": 48,
+        "pos": [
+          4510,
+          985
+        ],
+        "linkIds": [
+          26
+        ]
+      },
+      {
+        "id": 49,
+        "pos": [
+          4950,
+          985
+        ],
+        "linkIds": [
+          26
+        ],
+        "parentId": 48
+      },
+      {
+        "id": 50,
+        "pos": [
+          4950,
+          405
+        ],
+        "linkIds": [
+          26
+        ],
+        "parentId": 49
+      },
+      {
+        "id": 51,
+        "pos": [
+          4505,
+          1015
+        ],
+        "linkIds": [
+          27
+        ]
+      },
+      {
+        "id": 52,
+        "pos": [
+          4940,
+          1015
+        ],
+        "linkIds": [
+          27
+        ],
+        "parentId": 51
+      },
+      {
+        "id": 53,
+        "pos": [
+          4940,
+          430
+        ],
+        "linkIds": [
+          27
+        ],
+        "parentId": 52
+      },
+      {
+        "id": 54,
+        "pos": [
+          2860,
+          1520
+        ],
+        "linkIds": [
+          28
+        ]
+      },
+      {
+        "id": 55,
+        "pos": [
+          4960,
+          1520
+        ],
+        "linkIds": [
+          28
+        ],
+        "parentId": 54
+      },
+      {
+        "id": 56,
+        "pos": [
+          4960,
+          380
+        ],
+        "linkIds": [
+          28
+        ],
+        "parentId": 55
+      },
+      {
+        "id": 57,
+        "pos": [
+          2870,
+          1550
+        ],
+        "linkIds": [
+          30
+        ]
+      },
+      {
+        "id": 58,
+        "pos": [
+          5440,
+          1550
+        ],
+        "linkIds": [
+          30
+        ],
+        "parentId": 57
+      },
+      {
+        "id": 59,
+        "pos": [
+          5440,
+          415
+        ],
+        "linkIds": [
+          30
+        ],
+        "parentId": 58
+      },
+      {
+        "id": 60,
+        "pos": [
+          4505,
+          1580
+        ],
+        "linkIds": [
+          32
+        ]
+      },
+      {
+        "id": 61,
+        "pos": [
+          5890,
+          1580
+        ],
+        "linkIds": [
+          32
+        ],
+        "parentId": 60
+      },
+      {
+        "id": 62,
+        "pos": [
+          5890,
+          420
+        ],
+        "linkIds": [
+          32
+        ],
+        "parentId": 61
+      },
+      {
+        "id": 63,
+        "pos": [
+          5880,
+          980
+        ],
+        "linkIds": [
+          33
+        ]
+      },
+      {
+        "id": 64,
+        "pos": [
+          6485,
+          980
+        ],
+        "linkIds": [
+          33
+        ],
+        "parentId": 63
+      },
+      {
+        "id": 65,
+        "pos": [
+          6485,
+          380
+        ],
+        "linkIds": [
+          33
+        ],
+        "parentId": 64
+      }
+    ],
+    "linkExtensions": [
+      {
+        "id": 3,
+        "parentId": 3
+      },
+      {
+        "id": 4,
+        "parentId": 6
+      },
+      {
+        "id": 5,
+        "parentId": 9
+      },
+      {
+        "id": 6,
+        "parentId": 12
+      },
+      {
+        "id": 8,
+        "parentId": 16
+      },
+      {
+        "id": 9,
+        "parentId": 20
+      },
+      {
+        "id": 14,
+        "parentId": 23
+      },
+      {
+        "id": 16,
+        "parentId": 26
+      },
+      {
+        "id": 17,
+        "parentId": 29
+      },
+      {
+        "id": 18,
+        "parentId": 32
+      },
+      {
+        "id": 19,
+        "parentId": 35
+      },
+      {
+        "id": 20,
+        "parentId": 38
+      },
+      {
+        "id": 21,
+        "parentId": 41
+      },
+      {
+        "id": 22,
+        "parentId": 44
+      },
+      {
+        "id": 23,
+        "parentId": 47
+      },
+      {
+        "id": 26,
+        "parentId": 50
+      },
+      {
+        "id": 27,
+        "parentId": 53
+      },
+      {
+        "id": 28,
+        "parentId": 56
+      },
+      {
+        "id": 30,
+        "parentId": 59
+      },
+      {
+        "id": 32,
+        "parentId": 62
+      },
+      {
+        "id": 33,
+        "parentId": 65
+      }
+    ]
+  },
+  "version": 0.4
+}

@@ -390,6 +390,8 @@ def sets_and_stories() -> None:
 
 if __name__ == "__main__":
     import core_workflows
+    import lantern_fox
 
     core_workflows.build_all()
+    lantern_fox.build(OUT)
     print("wrote", OUT)

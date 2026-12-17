@@ -1,12 +1,12 @@
 [project]
 name = "comfyui-wildcard-pipeline"
 version = "2.25.1"
-description = "Modular procedural prompt generation for ComfyUI — wildcards, constraints, derivations, and context pipelines."
+description = "Smart wildcards, reusable prompt templates, a visual prompt library, controlled batches, image filtering, and customizable workflow tools for ComfyUI."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-3.0-or-later" }
 authors = [{ name = "DumiFlex" }]
-keywords = ["comfyui", "wildcards", "prompt-generation", "stable-diffusion"]
+keywords = ["comfyui", "wildcards", "dynamic-prompts", "prompt-generation", "prompt-management", "workflow-automation", "stable-diffusion", "image-generation", "image-selection", "prompt-templates", "comfyui-workflows"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: End Users/Desktop",
@@ -86,10 +86,10 @@ ignore = []
 "scripts/example_workflows/*" = ["E501", "E742"]
 
 [tool.pyright]
-# conftest.py prepends the project root to sys.path; mirror that for Pyright
+# tests/conftest.py prepends the project root to sys.path; mirror that for Pyright
 # so `from engine.template import ...` resolves in tests and editor.
 extraPaths = ["."]
-include = ["engine", "wp_nodes", "wp_api", "wp_agent", "tests", "conftest.py"]
+include = ["engine", "wp_nodes", "wp_api", "wp_agent", "tests"]
 exclude = ["node_modules", "js", "web", ".venv", "**/__pycache__"]
 # CI runs `pyright engine wp_nodes wp_api wp_agent` (see .github/workflows/ci.yml).
 # ComfyUI and torch aren't installed there; their imports stay unresolved.

@@ -19,7 +19,7 @@ declare module "*.css";
 declare module "/scripts/ui/components/button.js";
 declare module "/scripts/ui/components/buttonGroup.js";
 
-// Build-time constants. `vite.config.mts` injects these via
+// Build-time constants. `config/vite.config.mts` injects these via
 // `define: { __APP_VERSION__: ..., __APP_LICENSE__: ... }` so
 // AppTopbar.vue, the release check composable, and the Settings
 // About card can read the current package.json fields without

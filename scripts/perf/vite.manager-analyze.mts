@@ -10,7 +10,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import base from "../../vite.config.mts";
+import base from "../../config/vite.config.mts";
 
 interface ChunkInfo {
   type: string;

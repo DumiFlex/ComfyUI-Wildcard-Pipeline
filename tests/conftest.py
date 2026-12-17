@@ -1,4 +1,4 @@
-"""Root conftest — lets pytest import engine/wp_nodes without installing the package.
+"""Test conftest — lets pytest import engine/wp_nodes without installing the package.
 
 If ``comfy_api`` is not importable (running outside ComfyUI), inject the
 ``wp_agent/comfy_stub`` module into ``sys.modules`` as both
@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parent
+ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 

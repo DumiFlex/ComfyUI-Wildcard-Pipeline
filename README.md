@@ -1,48 +1,111 @@
-<h1 align="center">
-  <img src="public/images/favicon.svg" width="40" align="top" alt=""/>
-  &nbsp;Wildcard Pipeline
-</h1>
+# Wildcard Pipeline for ComfyUI
 
 <p align="center">
-  <em>Random prompts for ComfyUI that actually make sense together.</em>
+  <img src="docs/marketing/fox-hero-repicked.jpg" alt="Wildcard Pipeline: Randomize what you want. Control what matters. Three original fox illustrations from ComfyUI: a lantern-lit autumn path, an aurora-lit meadow, and a spring orchard." width="100%" />
 </p>
 
 <p align="center">
-  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DumiFlex/ComfyUI-Wildcard-Pipeline/ci.yml?branch=main&label=ci&logo=githubactions&logoColor=white"></a>
-  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/releases"><img alt="Release" src="https://img.shields.io/github/v/release/DumiFlex/ComfyUI-Wildcard-Pipeline?include_prereleases&logo=github&logoColor=white"></a>
-  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/DumiFlex/ComfyUI-Wildcard-Pipeline?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Im0xNiAxNiAzLTggMyA4Yy0uODcuNjUtMS45MiAxLTMgMXMtMi4xMy0uMzUtMy0xWiIvPjxwYXRoIGQ9Im0yIDE2IDMtOCAzIDhjLS44Ny42NS0xLjkyIDEtMyAxcy0yLjEzLS4zNS0zLTFaIi8%2BPHBhdGggZD0iTTcgMjFoMTAiLz48cGF0aCBkPSJNMTIgM3YxOCIvPjxwYXRoIGQ9Ik0zIDdoMmMyIDAgNS0xIDctMiAyIDEgNSAyIDcgMmgyIi8%2BPC9zdmc%2B"></a>
-  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki"><img alt="Wiki" src="https://img.shields.io/badge/docs-wiki-blue?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiPjxwYXRoIGQ9Ik0xMiA3djE0Ii8%2BPHBhdGggZD0iTTMgMThhMSAxIDAgMCAxLTEtMVY0YTEgMSAwIDAgMSAxLTFoNWE0IDQgMCAwIDEgNCA0IDQgNCAwIDAgMSA0LTRoNWExIDEgMCAwIDEgMSAxdjEzYTEgMSAwIDAgMS0xIDFoLTZhMyAzIDAgMCAwLTMgMyAzIDMgMCAwIDAtMy0zeiIvPjwvc3ZnPg%3D%3D"></a>
-  <a href="https://discord.gg/BFYR9WQdVR"><img alt="Discord" src="https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white"></a>
-  <a href="https://wp.dumiflex.dev/?utm_source=github&amp;utm_medium=readme"><img alt="Community" src="https://img.shields.io/badge/community-modules-8A63D2?logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDI0IDEwMjQiIGZpbGw9IndoaXRlIj48cGF0aCBkPSJtNTEyLDJjLTUzLjYsMC05OC40NywzOC4xNi0xMDguODQsODguNzMtNzUuMDcsMTkuMjktMTQzLjMyLDU4LjI2LTE5OC43NCwxMTMuNjgtNTUuNDIsNTUuNDItOTQuMzksMTIzLjY4LTExMy42OCwxOTguNzQtNTAuNTgsMTAuMzgtODguNzMsNTUuMjQtODguNzMsMTA4Ljg0czM4LjE2LDk4LjQ3LDg4LjczLDEwOC44NGMxMy42Miw1My4xNCwzNy4wMywxMDIuNjQsNjkuNzcsMTQ3LjQ3LDM3LjE0LDUwLjg2LDg1LjgzLDkzLjg2LDE0MC44MSwxMjQuMzMsNS41NCwzLjA4LDExLjU2LDQuNTQsMTcuNDgsNC41NCwxMi43LDAsMjUuMDItNi43MiwzMS42MS0xOC42MSw5LjY4LTE3LjQ0LDMuMzgtMzkuNDItMTQuMDctNDkuMDktODUuMzItNDcuMzItMTQ3LjIyLTEyNS43MS0xNzMuMzgtMjE4LjIxLDM2LjMtMTguMjksNjEuMjctNTUuOTIsNjEuMjctOTkuMjhzLTI0Ljk0LTgwLjk3LTYxLjIzLTk5LjI3YzM0LjIyLTExOS45NiwxMjkuNzktMjE1LjUyLDI0OS43NC0yNDkuNzQsMTguMywzNi4yOSw1NS45Miw2MS4yMyw5OS4yNyw2MS4yMyw2MS4yNywwLDExMS4xMS00OS44NCwxMTEuMTEtMTExLjExUzU3My4yNywyLDUxMiwyWk0xMTMuMTEsNDczLjExYzIxLjQ0LDAsMzguODksMTcuNDQsMzguODksMzguODksMCwyMC4xLTE1LjMyLDM2LjY5LTM0LjkxLDM4LjY5aC0uMDFjLS4xOC4wMi0uMzYuMDMtLjUzLjA0LTEuMTMuMS0yLjI4LjE2LTMuNDMuMTYtMjEuNDQsMC0zOC44OS0xNy40NC0zOC44OS0zOC44OXMxNy40NC0zOC44OSwzOC44OS0zOC44OVptMzk4Ljg5LTMyMS4xMWMtMjEuNDQsMC0zOC44OS0xNy40NC0zOC44OS0zOC44OXMxNy40NC0zOC44OSwzOC44OS0zOC44OSwzOC44OSwxNy40NCwzOC44OSwzOC44OS0xNy40NCwzOC44OS0zOC44OSwzOC44OVoiLz48cGF0aCBkPSJtOTMzLjI3LDQwMy4xNmMtMTMuNjItNTMuMTQtMzcuMDMtMTAyLjY0LTY5Ljc3LTE0Ny40Ny0zNy4xNC01MC44Ni04NS44My05My44Ni0xNDAuODEtMTI0LjMzLTE3LjQ0LTkuNjgtMzkuNDItMy4zOC00OS4wOSwxNC4wNy05LjY4LDE3LjQ0LTMuMzgsMzkuNDIsMTQuMDcsNDkuMDksODUuMzIsNDcuMzIsMTQ3LjIyLDEyNS43MSwxNzMuMzgsMjE4LjIxLTM2LjMsMTguMjktNjEuMjcsNTUuOTItNjEuMjcsOTkuMjhzMjQuOTQsODAuOTcsNjEuMjMsOTkuMjdjLTM0LjIyLDExOS45Ni0xMjkuNzksMjE1LjUyLTI0OS43NCwyNDkuNzQtMTguMy0zNi4yOS01NS45Mi02MS4yMy05OS4yNy02MS4yMy02MS4yNywwLTExMS4xMSw0OS44NC0xMTEuMTEsMTExLjExczQ5Ljg0LDExMS4xMSwxMTEuMTEsMTExLjExYzUzLjYsMCw5OC40Ny0zOC4xNiwxMDguODQtODguNzMsNzUuMDctMTkuMjksMTQzLjMyLTU4LjI2LDE5OC43NC0xMTMuNjgsNTUuNDItNTUuNDIsOTQuMzktMTIzLjY4LDExMy42OC0xOTguNzQsNTAuNTgtMTAuMzgsODguNzMtNTUuMjQsODguNzMtMTA4Ljg0cy0zOC4xNi05OC40Ny04OC43My0xMDguODRabS00MjEuMjcsNTQ2LjYyYy0yMS40NCwwLTM4Ljg5LTE3LjQ0LTM4Ljg5LTM4Ljg5czE3LjQ0LTM4Ljg5LDM4Ljg5LTM4Ljg5LDM4Ljg5LDE3LjQ0LDM4Ljg5LDM4Ljg5LTE3LjQ0LDM4Ljg5LTM4Ljg5LDM4Ljg5Wm0zOTguODktMzk4Ljg5Yy0yMS40NCwwLTM4Ljg5LTE3LjQ0LTM4Ljg5LTM4Ljg5LDAtMjAuMDMsMTUuMjItMzYuNTgsMzQuNzItMzguNjcuMzgtLjA0Ljc3LS4wOCwxLjE2LS4xMWguMDJjLjk5LS4wOCwxLjk5LS4xMSwyLjk5LS4xMSwyMS40NCwwLDM4Ljg5LDE3LjQ0LDM4Ljg5LDM4Ljg5cy0xNy40NCwzOC44OS0zOC44OSwzOC44OVoiLz48cGF0aCBkPSJtNzM1LjAyLDUxNy41NmMtMTUzLjgyLDMwLjg3LTE4Ni41OSw2My42NC0yMTcuNDYsMjE3LjQ2LTEuMjIsNi4wOC05LjksNi4wOC0xMS4xMiwwLTMwLjg3LTE1My44Mi02My42NC0xODYuNTktMjE3LjQ2LTIxNy40Ni02LjA4LTEuMjItNi4wOC05LjksMC0xMS4xMiwxNTMuODItMzAuODcsMTg2LjU5LTYzLjY0LDIxNy40Ni0yMTcuNDYsMS4yMi02LjA4LDkuOS02LjA4LDExLjEyLDAsMzAuODcsMTUzLjgyLDYzLjY0LDE4Ni41OSwyMTcuNDYsMjE3LjQ2LDYuMDgsMS4yMiw2LjA4LDkuOSwwLDExLjEyWiIvPjxwYXRoIGQ9Im00MzQuMDYsNjY1Ljg1Yy01MS4wOCwxMC4yNS02MS45NiwyMS4xMy03Mi4yMiw3Mi4yMi0uNDEsMi4wMi0zLjI5LDIuMDItMy42OSwwLTEwLjI1LTUxLjA4LTIxLjEzLTYxLjk2LTcyLjIyLTcyLjIyLTIuMDItLjQxLTIuMDItMy4yOSwwLTMuNjksNTEuMDgtMTAuMjUsNjEuOTYtMjEuMTMsNzIuMjItNzIuMjIuNDEtMi4wMiwzLjI5LTIuMDIsMy42OSwwLDEwLjI1LDUxLjA4LDIxLjEzLDYxLjk2LDcyLjIyLDcyLjIyLDIuMDIuNDEsMi4wMiwzLjI5LDAsMy42OVoiLz48cGF0aCBkPSJtNzM4LjA3LDM2MS44NGMtNTEuMDgsMTAuMjUtNjEuOTYsMjEuMTMtNzIuMjIsNzIuMjItLjQxLDIuMDItMy4yOSwyLjAyLTMuNjksMC0xMC4yNS01MS4wOC0yMS4xMy02MS45Ni03Mi4yMi03Mi4yMi0yLjAyLS40MS0yLjAyLTMuMjksMC0zLjY5LDUxLjA4LTEwLjI1LDYxLjk2LTIxLjEzLDcyLjIyLTcyLjIyLjQxLTIuMDIsMy4yOS0yLjAyLDMuNjksMCwxMC4yNSw1MS4wOCwyMS4xMyw2MS45Niw3Mi4yMiw3Mi4yMiwyLjAyLjQxLDIuMDIsMy4yOSwwLDMuNjlaIi8%2BPC9zdmc%2B"></a>
+  <strong>Intelligent wildcards, a visual prompt library, and workflow automation — all inside ComfyUI.</strong>
 </p>
 
 <p align="center">
-  <img src="public/images/docs/flow-intro.svg" alt="Modules resolve inside WP Context, which emits named $variables that fill the WP Prompt Assembler template, which CLIP Encode turns into conditioning" />
+  <a href="#install">Install</a> ·
+  <a href="#ready-to-use-workflows">Try a workflow</a> ·
+  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki">Documentation</a> ·
+  <a href="https://www.youtube.com/playlist?list=PLL3gpkYlX_Lk">Video tutorials</a> ·
+  <a href="https://wp.dumiflex.dev/?utm_source=github&amp;utm_medium=readme">Community library</a> ·
+  <a href="https://discord.gg/BFYR9WQdVR">Discord</a>
 </p>
 
-Plain wildcards pick every part of a prompt on its own, so you get a snowy beach
-at noon under the stars. Wildcard Pipeline builds the prompt step by step, and
-each step can see what the earlier ones picked. If the weather comes out as rain,
-the mood can lean gloomy and the lighting can follow. Every Generate gives you a
-fresh prompt that still hangs together.
+<p align="center">
+  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/DumiFlex/ComfyUI-Wildcard-Pipeline?logo=github&logoColor=white"></a>
+  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/DumiFlex/ComfyUI-Wildcard-Pipeline?logo=github"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-or-later license" src="https://img.shields.io/github/license/DumiFlex/ComfyUI-Wildcard-Pipeline"></a>
+  <a href="https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/actions"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/DumiFlex/ComfyUI-Wildcard-Pipeline/ci.yml?branch=main&label=ci"></a>
+</p>
+
+Wildcard Pipeline gives you variety without giving up control. Build prompts that
+adapt to earlier choices, reuse your favorite settings across workflows, and
+generate batches, comparisons, photoshoots, or storyboards without rewriting
+every prompt by hand.
+
+It's **free, open source, and local-first**. No account or language model is
+required for the core features. If you already use traditional wildcard packs,
+you can import them instead of starting from scratch.
+
+## Why Wildcard Pipeline?
+
+With independently randomized choices, your prompt may combine a snowy mountain
+with a swimsuit, or a rainy night with bright sunlight. Wildcard Pipeline lets
+you decide which combinations make sense.
+
+| Independent wildcard picks | With rules you define in Wildcard Pipeline |
+| --- | --- |
+| Snowy mountain, swimsuit | Snowy mountain, winter coat |
+| Tropical beach, winter coat | Tropical beach, swimsuit |
+| Rainy night, bright sunlight | Rainy night, neon lighting |
+
+These are illustrative prompt combinations. You define the rules and weights;
+the extension controls the prompt choices, not how the image model interprets them.
+
+**Set the rules once. Then keep exploring.**
+
+## What can you create?
+
+### Generate controlled variations
+
+Hold your subject, outfit or style prompt steady while changing scenes, lighting, or camera angles. Here, one fox subject prompt is held steady while three settings are explored: an autumn garden, a flower meadow, and a moonlit lavender field.
+
+<p align="center">
+  <a href="docs/marketing/fox-journey-repicked.jpg"><img src="docs/marketing/fox-journey-repicked.jpg" alt="Three new WAI Illustrious images of a fox in an autumn garden, a flower meadow and a moonlit lavender field" width="100%" /></a>
+</p>
+
+### Build smarter prompts
+
+Weight choices, exclude incompatible options, and make later decisions depend on earlier ones. WP Debug shows the actual variables, rule that fired, and resulting values — no guessing why a prompt changed. The accompanying image is a new render using the resolved prompt and a different generation seed.
+
+<p align="center">
+  <a href="docs/marketing/fox-rule-trace-clean.jpg"><img src="docs/marketing/fox-rule-trace-clean.jpg" alt="Actual WP Debug trace of the fired alpine-shrine rule beside a new image generated from its resolved lighting and setting" width="100%" /></a>
+</p>
+
+### Compare combinations
+
+Sweep selected choices, then let WP Label Grid organize them into labeled image grids or XY plots. This independent fox portrait study compares red and arctic fox coats across three lighting choices: morning light, amber sunset, and blue-hour moonlight.
+
+<p align="center">
+  <a href="docs/marketing/fox-comparison-clean.jpg"><img src="docs/marketing/fox-comparison-clean.jpg" alt="Real WP Label Grid node settings beside a generated two-fox-coat by three-lighting XY grid" width="100%" /></a>
+</p>
+
+[Open the full-resolution XY result](docs/marketing/fox-xy-grid-clean.jpg).
+
+### Pick the best, refine only those
+
+WP Image Filter pauses a batch so you can select the images to keep, inspect prompts and masks, and pass the selected images and matching latents and conditioning into the next sampler.
+
+<p align="center">
+  <a href="docs/marketing/fox-selection-clean.jpg"><img src="docs/marketing/fox-selection-clean.jpg" alt="Actual WP Image Filter showing a selected forest draft, alongside its refined and upscaled final result" width="100%" /></a>
+</p>
+
+<sub>All artwork was generated in ComfyUI and model-upscaled from clean outputs using 4x UltraSharp V2 Lite, then resized for these previews. The node and trace previews are actual captures, not interface mockups. Click any preview for the full-size image.</sub>
 
 ## Install
 
-Needs ComfyUI 0.11 or newer and Python 3.10 or newer. The canvas
-side is built against ComfyUI frontend 1.42 (the
-`@comfyorg/comfyui-frontend-types` version in `package.json`); it uses some
-frontend internals, so a much older or newer frontend may break parts of it.
+1. Open **ComfyUI Manager**.
+2. Search for **Wildcard Pipeline** by **dumiflex**.
+3. Install it and restart ComfyUI.
 
-- **ComfyUI Manager (recommended):** search for **Wildcard Pipeline** by
-  **dumiflex**, click **Install** and restart ComfyUI.
-- **By hand:** download the zip from the
-  [latest release](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/releases/latest),
-  unzip it into `ComfyUI/custom_nodes/` and restart ComfyUI.
+**Manual install:** download the zip from the
+[latest release](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/releases/latest),
+extract it into `ComfyUI/custom_nodes/`, and restart ComfyUI.
+
+Requires ComfyUI **0.11 or newer** and Python **3.10 or newer**. The canvas
+integration is built against ComfyUI frontend **1.42** and uses some frontend
+internals, so significantly older or newer frontend versions may affect it.
 
 <details>
-<summary>Installing from source</summary>
+<summary>Install from source (for developers)</summary>
 
-A git clone has no built frontend, so you need Node.js and pnpm:
+A git clone has no built frontend. With Node.js and pnpm installed:
 
 ```bash
 cd ComfyUI/custom_nodes
@@ -52,218 +115,192 @@ pnpm install
 pnpm build
 ```
 
+Restart ComfyUI afterward.
+
 </details>
 
-## Quick start
+## Ready-to-use workflows
 
-1. Open the **Wildcard Pipeline** manager from the ComfyUI sidebar and create a
-   wildcard called `subject` with three options: `a cat`, `a dog`, `a fox`.
-2. On the canvas, chain **WP Context** → **WP Prompt Assembler** →
-   **CLIP Text Encode**. Add your wildcard to the Context node and type
-   `a photo of $subject` into the Assembler.
-3. Queue a few times. Each run picks a new subject.
+Open **Workflow → Browse Templates → Wildcard Pipeline** to try one of the
+included examples. They work with an empty Wildcard Pipeline library: their
+lists and bundles are embedded in the workflows. Select the appropriate
+checkpoint and any other required models for your installation before running.
 
-The [Quick Start wiki page](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start)
-walks through a fuller example.
-
-### Video tutorials
-
-Every feature is shown in a narrated video on YouTube, one playlist per
-section. Start with **Get started**; the built-in docs show each page's own
-videos under its title, and **Docs › Video tutorials** lists them all.
-
-| Playlist | Videos |
+| Workflow | What you'll learn |
 | --- | --- |
-| [Get started](https://www.youtube.com/playlist?list=PLL3gpkYlX_Lk) | 13 |
-| [Advanced](https://www.youtube.com/playlist?list=PLDrl0ZXngWsY) | 20 |
-| [Library](https://www.youtube.com/playlist?list=PLGQhUveOpjMs) | 6 |
-| [Nodes](https://www.youtube.com/playlist?list=PLD9orcFSB7nI) | 19 |
-| [Examples](https://www.youtube.com/playlist?list=PLPLr4xEq-3TA) | 4 |
-| [AI assistant](https://www.youtube.com/playlist?list=PLTkbhMOBM8zs) | 4 |
+| [1 — One image](example_workflows/1%20-%20One%20image.json) | Generate one image with dynamic prompts, model-aware settings, and optional LoRA switches. |
+| [2 — Batches and grids](example_workflows/2%20-%20Batches%20and%20grids.json) | Sweep three shots × three lighting choices while holding a person prompt; compare all nine combinations in an XY grid. |
+| [3 — Pick and refine](example_workflows/3%20-%20Pick%20and%20refine.json) | Generate four drafts, select your favorites, and upscale only the selected images. |
+| [4 — Sets and stories](example_workflows/4%20-%20Sets%20and%20stories.json) | Generate varied frames, a photoshoot with held prompt attributes, or storyboard sequences. |
+| [5 — Lantern Fox: Four Worlds](example_workflows/5%20-%20Lantern%20Fox%20-%20Four%20Worlds.json) | Sweep four locations, choose compatible landmarks and palettes, derive lighting and labels, select drafts, refine at 1.5× resolution, and save a labeled grid. |
 
-### Example workflows
+**Already using a released build?** If Lantern Fox is not yet listed in your template browser, download its workflow JSON below and open it directly in ComfyUI. It is included in this repository and will ship with the next normal extension release.
 
-Prefer to start from something that already runs? Open **Workflow › Browse
-Templates** and pick **Wildcard Pipeline**. Four workflows ship in
-[`example_workflows/`](example_workflows/), all built on one family of
-packs that describe people in plain words and name no style, so they suit any
-model (Person, Location, Wardrobe, Light, Camera, Direction, and a Render pack
-that writes the quality words for Illustrious / NoobAI by default, Pony or Flux):
+All five workflows include a **Start here** note, linked documentation, and
+bookmarks for navigation. The shared prompt packs use plain-language
+descriptions; the Render pack supports Illustrious/NoobAI, Pony, and Flux
+quality-word presets. Image/identity consistency depends on the chosen model,
+conditioning, and workflow — held prompt values are not an identity guarantee.
 
-| Workflow | Shows |
-|---|---|
-| **1 - One image** | The core chain, WP Debug, and WP Toggles as the switchboard: LoRA switches that bypass their loaders and swap in trigger words (Context Injector, derivations), and a switch for the group that reads size, sampler and CFG from the model (Model Info, Var → Int / Float / Choice, passed on by a Mode Relay to a Node Group). |
-| **2 - Batches and grids** | A Context Loop sweep (3 shots × 3 lights, one held person) laid out as an XY plot with Label & Grid, a Quick / Full pick in WP Toggles that sets the steps (Var → Int) and the image size (Var → Bool, If/Else Switch), and an optional Seed List. |
-| **3 - Pick and refine** | Four drafts of one held person, a pause at Image Filter to pick the keepers, then an upscale and a second pass on the picks only. |
-| **4 - Sets and stories** | One loop, three ways, picked in WP Toggles (Pick one mutes the other canvas groups): every frame different, a photo shoot (one held person, outfit and place, a shot list per frame) and a storyboard (four six-beat scripts written by a derivation on `$story` and `$iteration`), each pausing at Image Filter so you pick what goes on the sheet. |
+### In action: Lantern Fox — Four Worlds
 
-They run on an empty library: every list is stored on its WP Context as
-bundles and sub-bundles. The packs are generated by
-[`scripts/example_workflows/`](scripts/example_workflows/) (`python
-scripts/example_workflows/build.py`), and a test runs every workflow on an
-empty library. Their bundles show a grey **EXAMPLE** chip; right-click a header →
-**Push to library…** to keep one. A **Start here** note in each one lists
-the steps and links to the docs, Discord and the Community; the step notes
-double as bookmarks that frame their group (number keys 1, 2… on the canvas), and
-**Start here** is a bookmark too. Select any node and press the indigo **?** in
-the toolbar above it for its help page.
+<p align="center">
+  <a href="docs/marketing/lantern-fox-gallery-clean.jpg"><img src="docs/marketing/lantern-fox-gallery-clean.jpg" alt="Four images generated in ComfyUI by the Lantern Fox workflow: a snowy alpine shrine, an emerald forest, sandstone desert ruins and a violet crystal landscape. Each shares a red fox with a teal scarf." width="100%" /></a>
+</p>
+
+**One queue, four worlds.** The same subject prompt is reused across a location
+sweep. Constraints keep landmarks and color palettes compatible with the selected
+world, a derivation chooses the lighting and postcard title, and the Prompt Assembler combines the
+result. The images above were generated locally with WAI Illustrious v17 at
+832 × 1216, 24 steps, CFG 5. WP Image Filter pauses for selection. The matching latents and conditioning then pass through a 1.5× latent upscale and a second KSampler (16 steps, 0.30 denoise) to produce the final **1248 × 1824** images. WP Label Grid saves the labeled contact sheet. The showcase artwork was additionally model-upscaled with UltraSharp V2 Lite for the README; an external upscale model is not required by the example workflow. The workflow completed successfully in ComfyUI; the headless checker reported zero errors and zero warnings. [View the upscaled labeled grid](docs/marketing/lantern-fox-grid-clean.jpg).
+
+- [Open the example workflow](example_workflows/5%20-%20Lantern%20Fox%20-%20Four%20Worlds.json) — load the JSON in ComfyUI, choose a compatible SDXL checkpoint, and queue. Use the **Start here** note and the seven native WP Note bookmarks to jump between stages. In Image Filter, select favorites or choose **Keep all** to reproduce the full gallery.
+- [Import the reusable Lantern Fox pack](docs/marketing/Lantern%20Fox%20-%20Four%20Worlds.wp-pack.json) — in the Wildcard Pipeline manager, use Import to reuse its eight modules and nested bundles in another workflow. The example itself does not require the separate import: all eight modules and three bundle headers are marked as examples.
+
+## Start with one wildcard
+
+1. Open the **Wildcard Pipeline** manager from the ComfyUI sidebar. Create a
+   wildcard called `subject` with three options: `a cat`, `a dog`, `a fox`.
+2. Connect **WP Context → WP Prompt Assembler → CLIP Text Encode**. Add the
+   wildcard to the Context, then enter `storybook illustration of $subject` in the Assembler.
+3. Queue a few runs with the Context seed set to vary. Each run can select a
+   different subject.
+
+<p align="center">
+  <a href="docs/marketing/quick-start-clean.jpg"><img src="docs/marketing/quick-start-clean.jpg" alt="Three new WAI Illustrious images illustrating the same prompt template with subject set to a cat, a dog, or a fox" width="100%" /></a>
+</p>
+
+The three pictured results were generated locally with a three-option subject sweep using WAI Illustrious v17. The [Quick Start guide](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start)
+walks you through building a complete first workflow.
+
+## A visual library for your prompts
+
+Create and organize your prompt building blocks without constantly editing text
+files or copying prompts between workflows.
+
+| Feature | Why it matters |
+| --- | --- |
+| **Modules and bundles** | Edit weighted wildcards, fixed values, combinations, rules, and reusable groups. Keep them in a searchable, tagged library. |
+| **Prompt templates** | Reference named variables in reusable positive and negative prompt layouts. |
+| **Test Runner** | Run prompt scenarios over many seeds before spending time generating images; compare results and saved baselines. |
+| **Library health and debugging** | Find broken references, missing variables, duplicate or unused items, and see why a particular choice fired. |
+| **Import and export** | Move your library as JSON or import existing Dynamic Prompts, PPP, Impact Pack, and Umi AI wildcard packs, including supported TXT, YAML, JSON, and ZIP formats. Review the import before saving. |
+| **Community library** | Browse, install, and share reusable modules at [wp.dumiflex.dev](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme). |
+| **Customize the interface** | Choose light or dark mode and combine color themes with visual styles. |
+
+[Explore the visual editor](public/images/docs/wildcard-editor.png) · [See the Test Runner](public/images/docs/test-runner.png)
 
 ## How it works
 
-You stack **modules** inside a **WP Context** node. Each module sets one or more
-`$variables`, and the **WP Prompt Assembler** drops them into your template.
-
-| Module | What it does |
-|---|---|
-| **Wildcard** | Picks one option from a weighted list. |
-| **Fixed Values** | Sets variables to values you choose, like a style or quality tags. |
-| **Combine** | Builds one variable out of others, e.g. `$style $subject`. |
-| **Derivation** | If/else rules: "if `$weather` is rain AND `$time` is night, set `$lighting` to neon". Conditions can be grouped with AND / OR. In a loop, **Keep across frames** carries what an action writes into the next frame (counters, a story that builds up), and `$name.prev` reads the previous frame. |
-| **Constraint** | Makes an earlier pick change the odds of a later one, or rule options out entirely. |
-| **Bundle** | A saved group of modules you can drop in as one piece. |
-
-An option can draw from another wildcard: type `@` in the option and pick it from
-the list, and it goes in as a reference chip (`@{…}`). If the module you want
-doesn't exist yet, pick **Placeholder** from the `@` list and connect it later.
-
-### Nodes
-
-| Node | What it does |
-|---|---|
-| **WP Context** | Holds your module stack and outputs the picked variables. Chain several together. |
-| **WP Prompt Assembler** | Fills `$variables` in a template and collects their negative words into a second output. One button hides the variables no Assembler prints. |
-| **WP Context Loop** + **WP Seed List** | Run the whole chain N times from one Generate, each with its own prompt and seed, or sweep every combination of chosen wildcard options. |
-| **WP Context Injector** | Turns any ComfyUI output (text, a number) into a `$variable`. |
-| **WP Model Info** | Reads the loaded checkpoint into `$model_family` / `$model_variant` (Pony, Illustrious, …) so rules can pick LoRAs and tags per model. |
-| **WP Seeds** | Named seeds with a value per loop frame. Each WP Context picks the one it runs on (Seed from: Auto, Loop, Own seed or a row), each sampler can take its own as an INT, and any frame of any row can be locked. |
-| **WP Toggles** | Several on/off switches in one node: each writes a true/false `$variable` for rules, can have a BOOLEAN output, and can mute or bypass the nodes wired into it. Merges existing Boolean nodes. |
-| **WP Slider** | Several number sliders in one node: each writes a `$variable` (the number, your text, or a word per range), `$name.num` reads the number, and a slider can have an INT or FLOAT output. Works in Nodes 2.0. |
-| **WP Slider 2D** | One XY pad: drag a point to set two numbers at once (width and height, cfg and steps). Each axis writes a `$variable` like a slider and has its own INT or FLOAT output. Styles Pad, Size, Stick and Map; dots on every step with Snap to dots. |
-| **WP Slider 3D** | Three numbers at once: an XY pad with a Z fader, or Orbit, a camera or a light round the subject (angle, height, distance) whose Camera / Light words write one `$view` like "front-left view, high angle, medium shot", or Mix, a triangle that blends three things into shares that add up to one. Each axis is a `$variable` and an INT or FLOAT output. |
-| **WP Node Group** | Gathers nodes so one WP Toggles switch mutes or bypasses them all. With nothing wired in, it stands for the canvas group it sits in (frontend only, never runs). |
-| **WP Mode Relay** | Watches nodes' mute / bypass and passes a mode on to a WP Node Group, for chains (frontend only, never runs). |
-| **WP Bookmark** | Marks a spot on the canvas to jump back to with a shortcut or from the Bookmarks dock: pick the corner, edge or centre it lands at and the zoom; the shortcut field shows clashes with ComfyUI and other extensions. The dock shows them as rows or as icon tiles. Can hide itself from the canvas (frontend only, never runs). |
-| **WP Image Filter** | Pauses the run so you pick which images go on to the upscaler. Their latent, conditioning, prompt text and Context are filtered with them, and you can edit a prompt or paint a mask before they go on. |
-| **WP Label & Grid** | Writes labels on images and lays them out in one labelled grid, or an XY plot sorted by each image's sweep options. Works on one image, a batch, a list or a loop's frames; grid presets follow the shape of the run. |
-| **WP Prompt Cleaner** | Tidies the final prompt: spacing, stray commas, empty `()`, nested weights, LoRA tags, duplicates, a blocklist. |
-| **WP Debug** | Shows what happened during a run (see below). |
-| **WP Var → Int / Float / Bool** | Use a variable to drive a number or switch, like image size or steps. |
-| **WP Var → Choice** | Use a variable to pick from a dropdown, like the checkpoint or sampler. Matches it against the real list. |
-| **WP Note** | A frameless note that explains a workflow: numbered steps, warnings with an icon, or a small label, with links into the built-in docs and pictures (pasted, dropped or shipped). Never runs. |
-
-Select a WP node and the indigo **?** in ComfyUI's selection toolbar opens
-its page of the built-in docs over the canvas (WP Toggles, WP Note and WP
-Bookmark also get an indigo pencil there that opens their editor, in
-place of a pencil on the node). Most
-nodes also have a help page in ComfyUI's node info panel, and the
-[wiki](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) covers
-[nodes](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Nodes),
-[modules](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Modules) and
-[concepts](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Concepts)
-in depth.
-
-## The manager
-
-Open it from the ComfyUI sidebar. It's where your modules live between workflows.
+**Modules choose values → WP Context collects them → WP Prompt Assembler fills the template.**
+Chain more Contexts, lock individual seeds, or add a Context Loop to sweep combinations. Conditions and constraints keep your prompt choices compatible; the assembled text goes to your usual text encoder.
 
 <p align="center">
-  <img src="public/images/docs/spa_manager.png" alt="Wildcard Pipeline manager dashboard with module counts, quick create buttons and recently opened items" />
+  <img src="docs/marketing/pipeline-flow.svg" alt="Modules resolve named variables in WP Context, WP Prompt Assembler fills the template, then CLIP Text Encode converts the prompt to conditioning" width="100%" />
 </p>
 
-- **Library:** create, edit and search your modules, bundles and prompt
-  templates. The **Tags** page groups them into collections, and you can rename
-  or merge a tag across the whole library.
-- **Library health:** one page that finds broken references, constraint rules
-  for options that are gone, variables nothing sets, duplicates and unused
-  items, with a way to fix or ignore each, and checks how varied a bundle's
-  prompts are.
-- **Test Runner:** try a set of modules over many seeds without generating
-  images. See how often each option comes up and which rules fired, save a
-  baseline, and after an edit see exactly which outputs changed.
-- **Community:** browse and install modules other people have shared on the
-  [community site](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme), and publish your own.
-- **Import / Export:** move modules between machines as JSON files, or bring in
-  wildcard packs from A1111 or Forge (Dynamic Prompts, PPP, Impact Pack and Umi AI
-  `.txt`, `.yaml`, `.json` or a `.zip`, or an installed extension's wildcard folder)
-  on the **Wildcard packs** tab. Variables, template arguments and if-conditions
-  become stacks. You review the plan and sample prompts before anything is imported.
-- **AI assistant (optional, off by default):** connect a model you run yourself
-  (Ollama, LM Studio, llama.cpp) or your own Claude or OpenAI key. It drafts and
-  edits modules in every editor, answers questions about your library in a chat,
-  explains Test Runner runs, organizes your library and builds whole packs from a
-  description. Every change comes back for you to review, and nothing is saved
-  until you apply it. A short **About my library** note in its settings (your
-  naming, style, model, what to never add) is read by every request.
-- **Constraint preview:** a table of each target option's chance for every
-  source option, so you can see what a constraint does before running it.
-- **Themes:** six colour themes (Orbit, Native, Nebula, Tide, Ember, High
-  contrast) and seven looks (Orbit, Crisp, Soft, Terminal, Editorial, Compact,
-  TUI) in **Settings › Appearance**. Mix any colours with any look, in dark or light.
-- **Documentation:** the full guide, built into the app.
+## Use the nodes you need — with or without a pipeline
 
-## AI agents
+Wildcard Pipeline also includes a set of customizable tools for building better ComfyUI workflows. You can connect them to a Context or use their ordinary inputs and outputs on their own.
 
-Coding agents (Claude Code, DeepSeek Harness, any MCP client) can work on your
-workflows and library through the built-in MCP server, with no ComfyUI running:
+### Custom controls for your canvas
 
-```
-pip install "mcp>=2.3"
-# from the extension's folder, with the Python ComfyUI uses
-python wp_agent mcp
-python wp_agent skill --to ~/.claude/skills
-```
+<p align="center">
+  <a href="docs/marketing/controls-preview.jpg"><img src="docs/marketing/controls-preview.jpg" alt="Actual WP Slider with three customizable sliders, WP Slider 2D in Size mode, and WP Slider 3D in camera orbit mode" width="100%" /></a>
+</p>
 
-The agent sees what the canvas would flag, runs the WP nodes for real without a
-model or GPU, tests modules on many seeds, and changes a workflow only through
-operations that keep ids, bundles and the context chain whole (it writes a copy).
-`python wp_agent check` and `run` do the same from the command line. Setup for
-each agent is in the built-in docs under **AI assistant › AI agents (MCP)**,
-whose config already has your install's Python (portable, venv or conda) and folder.
+| Node | What you can do |
+| --- | --- |
+| [WP Slider](docs/help/WP_Slider.md) | Build your own 1D control panel with multiple sliders, ranges, steps, appearance, numeric outputs, and text or word mappings. |
+| [WP Slider 2D](docs/help/WP_Slider2D.md) | Use a pad, size control with aspect ratios, or stick; control two numeric axes or map positions to prompt words. |
+| [WP Slider 3D](docs/help/WP_Slider3D.md) | Control three axes, camera orbit and framing, or custom mapped values; combine axes with a text template. |
+| [WP Toggles](docs/help/WP_Toggles.md) | Create independent on/off or pick-one switches, customize appearance and layout, output booleans, and mute or bypass wired nodes and canvas groups. |
+| [WP Node Group](docs/help/WP_NodeGroup.md) and [WP Mode Relay](docs/help/WP_ModeRelay.md) | Organize and control sections of the workflow. |
 
-## Checking a run
+### Smart notes and bookmarks
 
-Connect **WP Debug** to a Context node and generate. It shows:
+<p align="center">
+  <a href="docs/marketing/note-preview.jpg"><img src="docs/marketing/note-preview.jpg" alt="Native WP Note and bookmark dock in the example workflow" width="100%" /></a>
+</p>
 
-- **Variables:** every value, and which step set it.
-- **Trace:** each step, and why it did what it did: which derivation rule fired,
-  a wildcard's odds and what re-weighted them, where a nested pick came from.
-- **Warnings:** anything that went wrong, linked to the step that caused it.
-- **Raw:** the underlying data, for bug reports.
+- [WP Note](docs/help/WP_Note.md): explain your workflow directly on the canvas using formatted Markdown, images, tables, callouts, links and library import buttons. Choose card, sticky or label looks, custom colors and icons, and pin the note or make it a bookmark.
+- [WP Bookmark](docs/help/WP_Bookmark.md): jump between important canvas locations using the bookmark dock. Great for sharing large workflows with a clear path through setup, generation, selection and output.
 
-## Help and sharing
+### Standalone prompt and image utilities
 
-[Discord](https://discord.gg/BFYR9WQdVR) is the place for all of it: there are
-channels for questions, bug reports, feature requests and showing what you made.
-You can also report bugs on [GitHub Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues).
+| Node | What you can do |
+| --- | --- |
+| [WP Prompt Assembler](docs/help/WP_PromptAssembler.md) | Use it as your ordinary positive and negative prompt node, with or without Context. Save and reuse prompt templates as a personal prompt library. |
+| [WP Image Filter](docs/help/WP_ImageFilter.md) | Select images in any image batch; preserve the corresponding optional latent, mask, conditioning and other connected data for subsequent passes. |
+| [WP Label Grid](docs/help/WP_LabelGrid.md) | Turn image batches into annotated contact sheets or labeled XY plots. |
+| [WP Prompt Cleaner](docs/help/WP_PromptCleaner.md) | Clean up prompt text without rebuilding your prompt workflow. |
+| [WP Seeds](docs/help/WP_Seeds.md) and [WP Seed List](docs/help/WP_SeedList.md) | Make repeatable seed sequences and manage seeds across loop frames. |
+| [WP Model Info](docs/help/WP_ModelInfo.md) | Work with model metadata and build model-aware prompt logic. |
+| [WP Debug](docs/help/WP_Debug.md) | Inspect resolved variables and follow the decisions in the execution trace. |
 
-Made something you like? Post your images and workflows on Discord, and publish
-your modules on the [community site](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme) so others can
-install them from the manager's **Community** page.
+[Full module and node reference](docs/reference.md) ·
+[Modules](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Modules) ·
+[Nodes](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Nodes) ·
+[Concepts](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Concepts)
 
-## Support
+## Optional AI tools
 
-Wildcard Pipeline is free and made by one person. If it helps you, you can
-support it on [GitHub Sponsors](https://github.com/sponsors/DumiFlex),
-[Buy Me a Coffee](https://buymeacoffee.com/dumiflex) or
-[PayPal](https://paypal.me/DumiFlex). The same links are in the manager under
-**Settings › About**.
+Wildcard Pipeline's core works without an LLM.
 
-## Privacy
+- **AI assistant:** optionally connect Ollama, LM Studio, llama.cpp,
+  Claude, or OpenAI to draft modules, explain test results, organize a library,
+  and build packs. Review suggestions before saving or applying them.
+- **AI agents and MCP:** coding agents can inspect, validate, and test workflows
+  and library modules without starting ComfyUI or using a GPU for the WP engine.
+  Agents edit a copy through structured operations. The Lantern Fox example above was built and checked using the Wildcard Pipeline agent tools, then run locally in ComfyUI.
 
-Everything runs locally. The extension only goes online to check for updates
-(you can turn this off in Settings), when you open the Community page, or when
-you choose to download the optional tag list for autocomplete. The optional AI
-assistant is off until you turn it on, and then talks only to the model server
-you choose (a local one keeps everything on your PC), plus the search engine,
-page reader or Danbooru lookup if you set those up. Details are in
-[docs/network-access.md](docs/network-access.md).
+The agent setup and commands are in the
+[reference](docs/reference.md#ai-agents) and built-in documentation under
+**AI assistant → AI agents (MCP)**. Its configuration already includes the Python (portable, venv or conda) and folder for your installation.
 
-## Contributing
+## Learn at your own pace
 
-PRs are welcome. [CONTRIBUTING.md](.github/CONTRIBUTING.md) explains the dev setup.
+Begin with the [Wiki](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki)
+or these narrated tutorial playlists:
 
-## License
+| Playlist | Topics |
+| --- | --- |
+| [Get started](https://www.youtube.com/playlist?list=PLL3gpkYlX_Lk) | Install, first prompts, and basic modules |
+| [Examples](https://www.youtube.com/playlist?list=PLPLr4xEq-3TA) | Complete workflows |
+| [Advanced](https://www.youtube.com/playlist?list=PLDrl0ZXngWsY) | Rules and advanced prompt control |
+| [Library](https://www.youtube.com/playlist?list=PLGQhUveOpjMs) | Visual management and organization |
+| [Nodes](https://www.youtube.com/playlist?list=PLD9orcFSB7nI) | Individual workflow nodes |
+| [AI assistant](https://www.youtube.com/playlist?list=PLTkbhMOBM8zs) | Optional assistant capabilities |
 
-Copyright (C) 2026 DumiFlex.
+Select the indigo **?** above a WP node to open the relevant built-in help
+page directly over the canvas.
 
-Wildcard Pipeline is free software, released under the [GNU General Public License v3.0 or later](LICENSE).
+## Community and support
+
+- [Discord](https://discord.gg/BFYR9WQdVR): ask questions, share workflows and
+  images, report bugs, or request features.
+- [Community library](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme):
+  find modules and bundles, or publish your own.
+- [GitHub Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues):
+  reproducible bugs and feature requests.
+
+Wildcard Pipeline is made independently by one developer. If it helps you,
+consider [starring the repository](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline)
+to help more people discover it, or supporting development via
+[GitHub Sponsors](https://github.com/sponsors/DumiFlex),
+[Buy Me a Coffee](https://buymeacoffee.com/dumiflex), or
+[PayPal](https://paypal.me/DumiFlex).
+
+## Privacy and license
+
+Prompt generation, canvas nodes, and the library manager run locally. Update
+checks can be disabled. The Community page and optional autocomplete download
+use the network only in the circumstances described in
+[Network access](docs/network-access.md). The optional AI assistant is off by
+default and uses the model server and web tools you configure; cloud providers
+receive the content needed for your requests.
+
+Contributions are welcome: [developer setup](.github/CONTRIBUTING.md).
+
+Copyright (C) 2026 DumiFlex. Released under the
+[GNU General Public License v3.0 or later](LICENSE).
