@@ -236,7 +236,44 @@ REQUESTS: list[dict[str, Any]] = [
      "check": lambda o: ("" if {c["id"] for c in o.get("changes") or []
                                 if (c.get("category") or {}).get("name", "").lower() == "hair"}
                          == {"e7a10001", "e7a10002"} else "hair items not both filed")},
+    # Scope: a request naming one field changes only that one (17/12).
+    {"name": "organize-categories-only", "panel": "Organize", "route": "organize",
+     "body": {"instruction": "Can we organize these with categories?",
+              "items": [{"kind": "module", "id": FIXTURES[k]["id"]}
+                        for k in ("hair_color", "hair_style", "weather")]},
+     "check": lambda o: _only(o, "category")},
+    {"name": "organize-categories-es", "panel": "Organize", "route": "organize",
+     "body": {"instruction": "organiza estos por categorías, sin tocar nada más",
+              "items": [{"kind": "module", "id": FIXTURES[k]["id"]}
+                        for k in ("hair_color", "hair_style", "weather")]},
+     "check": lambda o: _only(o, "category")},
+    {"name": "organize-tags-only", "panel": "Organize", "route": "organize",
+     "body": {"instruction": "just retag these",
+              "items": [{"kind": "module", "id": FIXTURES[k]["id"]}
+                        for k in ("hair_color", "hair_style", "weather")]},
+     "check": lambda o: _only(o, "tags")},
+    {"name": "describe-tags-only", "panel": "Describe", "route": "describe",
+     "body": {"kind": "wildcard", "name": "Eval weather", "hint": "only tags, please",
+              "payload": FIXTURES["weather"]["payload"]},
+     "check": lambda o: ("a description too" if (o.get("description") or "").strip()
+                         else "" if o.get("tags") else "no tags")},
 ]
+
+
+def _only(o: dict[str, Any], field: str) -> str:
+    """"" when the organize answer changed only ``field`` (and something)."""
+    changes = o.get("changes") or []
+    other = []
+    for c in changes:
+        if field != "category" and c.get("category"):
+            other.append("category")
+        if field != "tags" and (c.get("tags_add") or c.get("tags_remove")):
+            other.append("tags")
+        if field != "rating" and c.get("rating"):
+            other.append("rating")
+    if other:
+        return "also changed " + ", ".join(sorted(set(other)))
+    return "" if changes else "changed nothing"
 
 
 def seed_fixtures(db: Path) -> None:
