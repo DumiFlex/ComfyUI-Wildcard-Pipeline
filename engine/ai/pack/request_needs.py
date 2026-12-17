@@ -30,6 +30,8 @@ _RULE_CUE = re.compile(
     r"\b(never|only|nothing but|without|except|unless|match(?:es|ing)?|"
     r"go(?:es)? with|narrows?|no \w+ (?:in|with|for|on|when))\b", re.I)
 #: "about 30% of the time", "30 percent", "sometimes", "now and then".
+#: "goes with both / either / any / all": every value, so no rule.
+_NEUTRAL = re.compile(r"\s+(?:both|either|any|all|every)\b", re.I)
 _SOMETIMES = re.compile(
     r"\b(\d{1,2})\s*(?:%|percent)|\b(sometimes|occasionally|now and then|once in a while)\b",
     re.I)
@@ -147,6 +149,12 @@ def request_needs(graph: dict[str, Any], request: str) -> list[dict[str, Any]]:
     for clause in _clauses(request):
         named = _named(clause, words)
         cue = _RULE_CUE.search(clause)
+        if cue and _NEUTRAL.match(clause[cue.end():]) \
+                and not re.search(r"\b(?:only|never|not|no)\b", clause, re.I):
+            # "Boots go with both casual and formal outfits" asks for no
+            # rule: boots are fine with either. It was filed as "no rule
+            # runs between Outfit, Shoes" and never cleared (Qwen 4 runs).
+            cue = None
         if cue:
             groups = [{n} | draws.get(n, set()) for n in named]
             before = _named(clause[:cue.start()], words)
