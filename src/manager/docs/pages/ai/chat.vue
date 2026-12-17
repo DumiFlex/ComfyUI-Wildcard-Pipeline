@@ -76,7 +76,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Dismiss', desc: 'Tells the assistant you said no.' },
           { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
-          { term: 'Magnifier', desc: 'Opens the whole card in a larger window.' },
+          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply.' },
           { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
