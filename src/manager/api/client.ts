@@ -470,6 +470,16 @@ export const api = {
     },
   },
 
+  agent: {
+    /** The Python ComfyUI runs on and the extension's wp_agent folder,
+     *  for the MCP setup snippet (docs page AI agents). */
+    setup() {
+      return request<{ python: string; agent: string }>("/wp/api/agent/setup", {
+        method: "GET",
+      });
+    },
+  },
+
   database: {
     info() {
       return request<DatabaseInfo>("/wp/api/database/info", { method: "GET" });
