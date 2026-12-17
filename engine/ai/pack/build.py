@@ -391,9 +391,34 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
     own_heads = [f[-1].lower() for f in firsts if f]
     for h in set(own_heads):
         heads.pop(h, None)
+    # A phrase inside a piece that points at another wildcard's pick ("tilted
+    # up beneath the hat brim" in an Angle next to a Hat): cut from its
+    # preposition on, when what is left still says something (Qwen 4
+    # release runs, 17/12: the slot repairs never cleared these).
+    lead = {t.split()[-1] for t in others if len(t.split()[-1]) >= 3} - set(own_heads)
+    phrase = re.compile(
+        r"\s+(?:beneath|under|underneath|below|above|behind|over|from|against|through|"
+        r"framing|shading|toward|towards)\s+(?:(?:the|her|his|their|its|a|an)\s+)?"
+        r"(?:[\w-]+\s+){0,2}?(" + "|".join(map(re.escape, sorted(lead))) + r")\b[^,]*$",
+        re.I) if lead else None
     taken: dict[str, list[str]] = {}
     kept: list[dict[str, Any]] = []
     doubled = 0
+    if phrase is not None:
+        names = {t.split()[-1]: n for t, n in others.items()}
+        for o in payload.get("options") or []:
+            value = o.get("value")
+            if o.get("is_null") or not isinstance(value, str):
+                continue
+            pieces = [p.strip() for p in value.split(",")]
+            for n, piece in enumerate(pieces):
+                m = phrase.search(piece)
+                rest = piece[:m.start()].strip() if m else ""
+                if m and len(rest.split()) >= 2:
+                    pieces[n] = rest
+                    taken.setdefault(names.get(m.group(1).lower(), "another wildcard"),
+                                     []).append(m.group(0).strip())
+            o["value"] = ", ".join(p for p in pieces if p)
     for o in payload.get("options") or []:
         value = o.get("value")
         # A whole option the same as another wildcard's is left alone (two

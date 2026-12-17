@@ -1615,3 +1615,26 @@ def test_an_outfit_loses_the_shoes_a_footwear_wildcard_picks():
     assert [o["value"] for o in payload["options"]] == [
         "wool sweater, dark jeans", "linen shirt, shorts", "boots-cut jeans, denim jacket"]
     assert any("Footwear picks that" in s for s in said)
+
+
+def test_an_angle_loses_a_phrase_pointing_at_the_hat_pick():
+    # Qwen 4 release runs (17/12): an Angle option said "tilted up beneath
+    # the hat brim" next to a Hat pick, and slot repairs never cleared it.
+    raw = _raw(items=[
+        _item(name="Angle", var="angle"), _item(name="Hat", var="hat"),
+        _item(kind="template", name="T", about="$hat, $angle")])
+    plan = pack.compile_plan(raw)
+    built = _built(plan)
+    keys = {i["var"]: i["key"] for i in plan["items"] if i["var"]}
+    built[keys["hat"]]["payload"]["options"] = [
+        {"id": "h1", "value": "wide-brimmed straw hat", "weight": 1},
+        {"id": "h2", "value": "black beret", "weight": 1}]
+    item = next(i for i in plan["items"] if i["var"] == "angle")
+    payload = {"options": [
+        {"id": "a1", "value": "low angle, face tilted up beneath the hat brim", "weight": 1},
+        {"id": "a2", "value": "close-up shot from below", "weight": 1},
+        {"id": "a3", "value": "under the beret", "weight": 1}]}
+    said = pack._strip_sibling_picks(plan, built, item, payload)
+    assert [o["value"] for o in payload["options"]] == [
+        "low angle, face tilted up", "close-up shot from below", "under the beret"]
+    assert any("Hat picks that" in s for s in said)
