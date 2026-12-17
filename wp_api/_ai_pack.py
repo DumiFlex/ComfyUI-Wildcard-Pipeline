@@ -102,10 +102,12 @@ def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
 
 def _pack_thinking(cfg: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
     """`cfg` with the pack's own Thinking setting (Pack settings ›
-    Thinking), read from the request's ``settings`` or its plan's; "chat"
-    keeps the one in Settings › AI assistant. Fitted to the model by
-    `complete_json` like the saved setting."""
-    level = _settings_of(body)["thinking"]
+    Thinking), read from the request's ``settings`` or its plan's; "local"
+    is off on a local server, "chat" keeps the one in Settings › AI
+    assistant. Fitted to the model by `complete_json` like the saved
+    setting."""
+    from engine.ai.pack.settings import thinking_for
+    level = thinking_for(_settings_of(body)["thinking"], cfg)
     return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 async def _check_request(cfg: dict[str, Any], body: dict[str, Any]) -> str:
