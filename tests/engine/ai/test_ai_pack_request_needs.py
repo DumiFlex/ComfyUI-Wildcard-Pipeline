@@ -316,3 +316,23 @@ def test_a_share_lands_on_the_thing_it_is_about_and_flips_an_inverted_one():
     assert hat["sometimes_none"] == 70 and hat["pick"] == ""
     plan = pack.compile_graph_plan(raw, library=[], request="Portraits, no hat 30% of the time.")
     assert next(s for s in plan["graph"]["slots"] if s["name"] == "Hat")["sometimes_none"] == 30
+
+
+def test_goes_with_both_asks_for_no_rule():
+    g = copy.deepcopy(_shoes())
+    g["relations"] = []
+    graph = _graph(g)
+    assert request_needs(graph, "Boots go with both casual and formal outfits") == []
+    assert request_needs(graph, "Sneakers go with any outfit style") == []
+    assert request_needs(graph, "Sneakers only go with casual outfit style")
+
+
+def test_a_subject_the_request_says_the_user_types_is_an_input():
+    raw = copy.deepcopy(DRAWN)
+    raw["template"]["lead"] = "$subject, "
+    plan = pack.compile_graph_plan(raw, library=[],
+                                   request="Shirts for a subject I type in myself")
+    assert [i["var"] for i in plan["inputs"]] == ["subject"]
+    assert any("$subject is yours to give" in a for a in plan["applied"])
+    plan = pack.compile_graph_plan(copy.deepcopy(raw), library=[], request="Casual shirts")
+    assert not plan["inputs"]

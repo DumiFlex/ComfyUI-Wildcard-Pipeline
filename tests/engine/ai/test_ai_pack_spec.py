@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 
 from engine.ai import pack as ai_pack
 from engine.ai.pack import spec as ps
@@ -86,3 +87,14 @@ def test_an_item_plan_meets_a_part_line_by_the_item_that_is_the_part():
                      {"kind": "part", "text": "a season"}]}
     notes = ps.check_spec(plan, ["rain, dusk, castle"])
     assert len(notes) == 1 and '"a season": no sample prompt shows it' in notes[0]
+
+
+def test_lines_about_the_pack_itself_are_not_parts():
+    rows = ps.parse_spec([{"kind": "part", "text": t} for t in (
+        "a prompt template that accepts the two wildcards", "each part that varies",
+        "the subject is typed in by the user", "the preset is an anime-style preset",
+        "a weather wildcard")])
+    assert [r["kind"] for r in rows] == ["other", "other", "other", "style", "part"]
+    plan = {"items": [], "graph": copy.deepcopy(GRAPH), "spec": rows}
+    notes = ps.check_spec(plan, ["a sunny field"])
+    assert not any("varies" in n or "template" in n for n in notes)
