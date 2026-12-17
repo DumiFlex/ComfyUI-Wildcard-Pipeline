@@ -72,6 +72,7 @@ from engine.ai.pack._common import (
     _clean,
     _model,
     _obj,
+    _reads,
     _tag,
     _var,
 )
@@ -3875,6 +3876,32 @@ def loop_run(graph: dict[str, Any], request: str, decisions: Any = None) -> list
     return [f"Runs as a story of {frames} frames: the request asks for a Loop"]
 
 
+def given_inputs(graph: dict[str, Any], request: str, canvas: Any = None) -> list[str]:
+    """A variable the template reads that nothing in the pack sets, which
+    the request says the user gives ("I type the subject"), becomes a
+    run-time input: the check pins it and the wiring notes say how to bring
+    it in. Before, it was reported as "reads $subject, which no run set",
+    a finding no plan repair could clear (Qwen 4 runs, 13 came back)."""
+    from engine.ai.pack.plan import _GIVEN, _names_input
+    from engine.ai.pack.settings import canvas_vars
+
+    if not request or not _GIVEN.search(request):
+        return []
+    tpl = graph["template"]
+    text = " ".join([tpl.get("lead") or "", tpl.get("tail") or "",
+                     *(f"${v}" for v in tpl.get("order") or [])])
+    sets = _graph_sets(graph) | {c["name"] for c in canvas_vars(canvas)}
+    out: list[str] = []
+    for var in _reads(text):
+        if var in sets or var.startswith("model_") or not _names_input(var, request):
+            continue
+        graph["inputs"].append({"var": var, "about": "you give it at run time", "example": ""})
+        sets.add(var)
+        out.append(f"${var} is yours to give at run time (a WP Context Injector row): "
+                   "the request says so")
+    return out
+
+
 def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     """A graph answer as a plan (``compile_plan`` on its items), carrying
     the graph as ``plan["graph"]``, the settings applied to it
@@ -3970,6 +3997,8 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         # The code took the anchor's slot out (a Quality slot now fixed
         # values, a Beat slot the story owns): the first prompt pick leads.
         graph["anchor"] = next((s["var"] for s in graph["slots"] if s["show"] == "prompt"), "")
+    if guess.on("request"):
+        applied += said("How it runs", given_inputs(graph, asked, kw.get("canvas")))
     plan = compile_plan(graph_plan(graph, kw.get("settings"), kw.get("library")), **kw)
     # An input the item pass took out (no subject asked for, nothing says
     # the user gives it) leaves the graph too: the template is wired from
