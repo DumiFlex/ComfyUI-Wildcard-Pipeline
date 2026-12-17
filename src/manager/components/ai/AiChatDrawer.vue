@@ -930,7 +930,7 @@ onMounted(() => {
                   @click="deleting = i"
                 />
               </template>
-              <span class="wp-ai-chat__meta">
+              <span class="wp-ai-chat__turn-meta">
                 <span
                   v-if="tookLabel(entry.result.elapsed_ms)"
                   class="wp-ai-chat__took"
@@ -1015,6 +1015,7 @@ onMounted(() => {
                   v-if="!groupFor(entry, p)"
                   variant="ghost"
                   size="sm"
+                  class="wp-ai-chat__fold"
                   :icon="cardFolded(entry, i, p) ? 'pi-chevron-down' : 'pi-chevron-up'"
                   :aria-label="cardFolded(entry, i, p) ? 'Show the card' : 'Fold the card'"
                   :aria-expanded="!cardFolded(entry, i, p)"
@@ -1310,6 +1311,9 @@ onMounted(() => {
         :proposal="zoomed?.p ?? null"
         :test="zoomTest"
         :skipped="zoomed ? zoomed.entry.skip?.[zoomed.p.pid] ?? [] : []"
+        :locked="zoomed ? !!zoomed.entry.status[zoomed.p.pid] : true"
+        @toggle="(id) => zoomed && chat.toggleOption(zoomed.entry, zoomed.p, id)"
+        @toggle-all="(on) => zoomed && chat.setAllOptions(zoomed.entry, zoomed.p, on)"
         :can-apply="zoomed && !zoomed.entry.status[zoomed.p.pid] && zoomed.p.op.op !== 'open' && zoomed.p.op.op !== 'delete' ? zoomCanApply(zoomed.entry, zoomed.p) : undefined"
         :blocked="zoomed ? chat.blockedReason(zoomed.entry, zoomed.p) : ''"
         :apply-label="zoomed ? zoomApplyLabel(zoomed.entry, zoomed.p) : ''"
@@ -1455,14 +1459,16 @@ onMounted(() => {
 .wp-ai-chat__card-head { position: relative; display: flex; flex-direction: column; gap: 1px; padding-right: 26px; }
 .wp-ai-chat__card-title { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .wp-ai-chat__zoom { position: absolute; top: -2px; right: -4px; }
+.wp-ai-chat__fold { position: absolute; top: -2px; right: 22px; }
+.wp-ai-chat__card-head:has(.wp-ai-chat__fold) { padding-right: 52px; }
 .wp-ai-chat__edit { position: absolute; left: -28px; bottom: 2px; opacity: 0.5; }
 .wp-ai-chat__user:hover .wp-ai-chat__edit, .wp-ai-chat__edit:focus-visible { opacity: 1; }
 .wp-ai-chat__editing { margin: 0 0 4px; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 8px; }
 .wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: -4px; }
 .wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); white-space: nowrap; }
 /* Actions on the left; how long, tokens and when at the right end. */
-.wp-ai-chat__meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
-.wp-ai-chat__meta .wp-ai-chat__took { margin-left: 0; }
+.wp-ai-chat__turn-meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.wp-ai-chat__turn-meta .wp-ai-chat__took { margin-left: 0; }
 .wp-ai-chat__took .pi { font-size: 10px; }
 .wp-ai-chat__card-summary { font-size: 12px; color: var(--wp-text-muted); }
 .wp-ai-chat__card-parts { margin: 0; font-size: 11.5px; color: var(--wp-text-muted); }
