@@ -47,3 +47,11 @@ def test_a_request_in_any_language_narrows_by_the_models_own_change_pick():
     out = describe.compile_answer({"change": ["description"], "description": "Haarfarben.",
                                    "tags": ["hair"]}, current=[], library=[])
     assert out == {"description": "Haarfarben.", "tags": []}
+
+
+def test_with_no_request_the_models_change_pick_is_ignored():
+    raw = {"change": ["tags"], "description": "Weather for outdoor scenes.", "tags": ["weather"]}
+    out = describe.compile_answer(raw, current=[], library=[], request="")
+    assert out["description"] == "Weather for outdoor scenes."
+    assert describe.compile_answer(raw, current=[], library=[], request="nur Tags")[
+        "description"] == ""

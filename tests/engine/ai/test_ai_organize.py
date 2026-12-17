@@ -150,3 +150,12 @@ def test_a_request_in_any_language_narrows_by_the_models_own_change_pick():
         {"id": "2", "category": "Poses", "tags_add": ["fantasy"], "reason": "x"},
     ]}, items=_items(), categories=[], library=[], request="organize with categories")
     assert narrowed["changes"][0]["tags_add"] == []
+
+
+def test_with_no_request_the_models_change_pick_is_ignored():
+    out = organize.compile_answer({"change": ["tags"], "items": [
+        {"id": "2", "category": "Poses", "tags_add": ["pose"], "tags_remove": [],
+         "rating": "keep", "reason": "x"},
+    ]}, items=_items(), categories=[], library=[], request="")
+    (change,) = out["changes"]
+    assert change["category"]["name"] == "Poses" and change["tags_add"]
