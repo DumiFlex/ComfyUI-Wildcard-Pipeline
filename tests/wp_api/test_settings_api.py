@@ -195,3 +195,17 @@ async def test_restore_bad_body_is_400(wp_client):
     assert resp.status == 400
     resp = await wp_client.post("/wp/api/database/backups/restore", data="x")
     assert resp.status == 400
+
+
+# ── agent setup ──────────────────────────────────────────────────────
+
+async def test_agent_setup_gives_this_installs_paths(wp_client):
+    import sys
+
+    resp = await wp_client.get("/wp/api/agent/setup")
+    assert resp.status == 200
+    body = await resp.json()
+    assert body["python"] == Path(sys.executable).as_posix()
+    assert body["agent"].endswith("/wp_agent")
+    assert (Path(body["agent"]) / "__main__.py").is_file()
+    assert "\\" not in body["python"] + body["agent"]

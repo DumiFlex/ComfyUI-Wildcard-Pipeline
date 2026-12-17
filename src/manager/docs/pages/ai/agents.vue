@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, onMounted, ref } from "vue";
+import { api } from "../../../api/client";
 import CodeBlock from "@/kit/CodeBlock.vue";
 import Banner from "@/kit/Banner.vue";
 import DocPage from "../../../components/docs/DocPage.vue";
@@ -6,16 +8,43 @@ import DocSection from "../../../components/docs/DocSection.vue";
 import DocKeyList from "../../../components/docs/DocKeyList.vue";
 import CrossLinks from "../../../components/docs/CrossLinks.vue";
 
-const INSTALL = 'pip install "mcp>=2.3"\n';
-const CONFIG = `{
-  "mcpServers": {
-    "wildcard-pipeline": {
-      "command": "C:/ComfyUI/python_embeded/python.exe",
-      "args": ["C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent", "mcp"]
-    }
+// Filled in with this install's own Python (portable, venv, conda: whatever
+// runs ComfyUI) and extension folder; the example paths show only when the
+// server can't be asked.
+const paths = ref({
+  python: "C:/ComfyUI/python_embeded/python.exe",
+  agent: "C:/ComfyUI/ComfyUI/custom_nodes/ComfyUI-Wildcard-Pipeline/wp_agent",
+});
+const own = ref(false);
+onMounted(async () => {
+  try {
+    paths.value = await api.agent.setup();
+    own.value = true;
+  } catch {
+    // keep the example paths
   }
-}
-`;
+});
+const CONFIG = computed(
+  () =>
+    JSON.stringify(
+      {
+        mcpServers: {
+          "wildcard-pipeline": { command: paths.value.python, args: [paths.value.agent, "mcp"] },
+        },
+      },
+      null,
+      2,
+    ) + "\n",
+);
+const INSTALL = computed(() => `"${paths.value.python}" -m pip install "mcp>=2.3"\n`);
+const SETUP_PROMPT = computed(
+  () => `Set up the Wildcard Pipeline MCP server for yourself.
+1. Install the mcp package into ComfyUI's Python: "${paths.value.python}" -m pip install "mcp>=2.3"
+2. Add an MCP server named "wildcard-pipeline" to your own MCP config, with command "${paths.value.python}" and args ["${paths.value.agent}", "mcp"]. Keep any servers already there.
+3. Install its skill into your skills folder: "${paths.value.python}" "${paths.value.agent}" skill --to <your skills folder>
+4. Tell me what you changed and whether I need to restart you to load the server.
+`,
+);
 const CLI = `python wp_agent check "My workflow.json"
 python wp_agent run "My workflow.json" --runs 5 --counts
 python wp_agent skill --to ~/.claude/skills
@@ -47,14 +76,16 @@ python wp_agent skill --to ~/.claude/skills
 
     <DocSection title="Set it up">
       <p>
-        Install the <code>mcp</code> package into the Python ComfyUI uses (the portable build:
-        <code>python_embeded\python.exe -m pip …</code>):
+        Install the <code>mcp</code> package into the Python ComfyUI uses (the portable build's
+        <code>python_embeded</code>, or the venv or conda env you start ComfyUI from).
+        <template v-if="own">The commands below already use this install's Python and folder.</template>
+        <template v-else>Swap in your own paths below.</template>
       </p>
       <CodeBlock :code="INSTALL" title="Install" size="sm" />
       <p>
-        Then add the server to your agent. Most clients take a JSON entry like this one; use your
-        own paths: Python runs the <code>wp_agent</code> folder inside the extension, so it works from
-        anywhere, the portable build's Python included.
+        Then add the server to your agent. Most clients take a JSON entry like this one: Python runs
+        the <code>wp_agent</code> folder inside the extension, so it works from anywhere. If you move
+        ComfyUI or switch it to another Python, copy it again from here.
       </p>
       <CodeBlock :code="CONFIG" title="MCP config" size="sm" />
       <p>
@@ -67,6 +98,12 @@ python wp_agent skill --to ~/.claude/skills
         the PATH the checks include everything the canvas flags; without it the structure checks
         still run.
       </p>
+      <p>
+        Or let the agent do it: paste this into Claude Code, DeepSeek Harness or another agent that
+        can run commands, and it installs the package, adds the server to its own config and writes
+        the skill.
+      </p>
+      <CodeBlock :code="SETUP_PROMPT" title="Prompt for your agent" size="sm" />
       <Banner tone="info" note>
         Give the agent the skill too: <code>python wp_agent skill --to &lt;skills folder&gt;</code>
         writes <code>wildcard-pipeline/SKILL.md</code> there (Claude Code reads
