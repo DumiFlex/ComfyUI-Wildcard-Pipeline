@@ -29,6 +29,12 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         apply. Bundles have no category. Only items that would change are listed.
       </p>
       <p>
+        A note that names what to change keeps it to that: "organize these with categories" only
+        moves categories, "retag these" only changes tags, "fix the ratings" only ratings, and "no
+        tags" leaves tags alone. Describe reads its note the same way: "just a description" leaves
+        the tags, "retag it" the description.
+      </p>
+      <p>
         In the chat you can also ask for this directly: "make a Weather category", "rename Clothes to
         Outfits", "rename #warm to #cozy". Renaming a tag to one you already have merges the two.
       </p>

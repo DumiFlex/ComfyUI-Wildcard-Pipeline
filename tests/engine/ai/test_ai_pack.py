@@ -213,9 +213,12 @@ async def test_run_pack_and_eval_report():
     # The plan's "Bad" constraint (on $race, which no wildcard sets) was left
     # out: that counts as the run's one problem instead of passing quietly.
     assert row["plan"] and row["built"] == row["items"] == 6 and row["problems"] == 1, row
-    assert len(refines) == 2 and "decide for me" in refines[0].lower()
+    assert len(refines) == 3 and "decide for me" in refines[0].lower()
     # The left-out constraint is a review fix, sent back as "Fix all" would.
     assert refines[1].startswith("Revise the plan to fix ALL")
+    # An item plan gets the test run's plan findings too, as "Fix in the plan"
+    # sends them in the manager (once: the fake answers the same plan).
+    assert refines[2].startswith("The built pack was tested on the engine")
     text = evals.report(rows, "fake")
     assert "Packs with a clean test run: 0 / 1" in text and "portrait of" in text
 
@@ -230,18 +233,31 @@ async def test_run_pack_and_eval_report():
     import json
     import tempfile
 
+    from wp_api import _ai_progress
+
+    seen_progress = []
+
+    async def watched(**kw):
+        # Each pack runs under a progress id, as the manager's requests do,
+        # so a real model's answers are streamed.
+        seen_progress.append(_ai_progress.active())
+        return await complete(**kw)
+
     refines.clear()
     with tempfile.TemporaryDirectory() as tmp:
-        [saved] = await evals.evaluate(complete, ["fantasy"], seeds=20, save=Path(tmp))
+        [saved] = await evals.evaluate(watched, ["fantasy"], seeds=20, save=Path(tmp))
         log = Path(tmp) / "01-fantasy.calls.jsonl"
         calls = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
         [bad_saved] = await evals.evaluate(broken, ["x"], seeds=5, save=Path(tmp))
         failed = (Path(tmp) / "01-x.calls.jsonl").read_text(encoding="utf-8")
-    assert saved["calls"] == len(calls) > 0 and saved["calls_by_schema"]["pack_plan"] == 3
-    assert calls[0]["schema_name"] == "pack_plan" and calls[0]["user"] and "answer" in calls[0]
+    assert saved["calls"] == len(calls) > 0 and saved["calls_by_schema"]["pack_plan"] == 4
+    # The checklist first (a failed call there falls back to the code's).
+    assert calls[0]["schema_name"] == "pack_spec"
+    assert calls[1]["schema_name"] == "pack_plan" and calls[1]["user"] and "answer" in calls[1]
     assert [c["n"] for c in calls] == list(range(1, len(calls) + 1))
     assert len(saved["issues"]) == saved["problems"] == 1, saved["issues"]
-    assert bad_saved["call_errors"] == 1 and "down" in failed
+    assert bad_saved["call_errors"] == 2 and "down" in failed
+    assert seen_progress and all(seen_progress) and not _ai_progress.active()
 
 
 PLAN2 = {
@@ -384,3 +400,41 @@ def test_the_graph_planner_gets_settings_it_can_act_on():
     assert "Model quality" not in graph and "plan no quality slot" in graph
     again = pack.refine_text("more", [], {"negatives": "none"}, graph=True)
     assert "leave the template's negative" in again
+
+
+def test_the_pack_eval_sends_the_packs_own_thinking_setting():
+    # Qwen 4 sweep (2026-12-16): --settings thinking=off reached only the
+    # plan, and every call went with the chat's Thinking (45 of 125 thought).
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "ai_pack_evals", Path(__file__).resolve().parents[3] / "scripts" / "ai_pack_evals.py")
+    evals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evals)
+    cfg = {"model": "m", "thinking": "auto", "thinking_setting": "auto"}
+    assert evals.pack_cfg(cfg, {"thinking": "off"})["thinking"] == "off"
+    assert "thinking_setting" not in evals.pack_cfg(cfg, {"thinking": "off"})
+    assert evals.pack_cfg(cfg, {}) is cfg
+
+
+def test_the_repair_census_counts_what_each_owner_fixed():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "ai_pack_evals", Path(__file__).resolve().parents[3] / "scripts" / "ai_pack_evals.py")
+    evals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evals)
+    a = {"key": "w1", "text": "options overlap", "owner": "slot"}
+    b = {"key": "c1", "text": "rules out every option", "owner": "plan"}
+    c = {"key": None, "text": "the code writes it", "owner": "code"}
+    d = {"key": "w2", "text": "repeat", "owner": "slot"}
+    out = evals.repair_census([[a, b, c], [b, c], [b, c, d]])
+    assert out["rounds"] == 2
+    assert out["slot"] == {"fixed": 1, "stuck": 0, "new": 1}
+    assert out["plan"] == {"fixed": 0, "stuck": 1, "new": 0}
+    assert out["code"]["stuck"] == 1
+    lines = "\n".join(evals.repair_lines([{"repairs": out}]))
+    assert "| plan | 0 | 1 | 0 |" in lines and "plan c1: rules out every option" in lines
+    assert evals.repair_census([]) == {"rounds": 0}

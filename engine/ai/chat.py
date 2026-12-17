@@ -1334,7 +1334,7 @@ class Library(MoreTools, ManageTools):
             body = m.group(1).strip()
             if re.fullmatch(r"\[\[[^\[\]\n]{1,80}\]\]", body):
                 return body
-            if self._name_count(body) != 1:
+            if self._name_count(body) != 1 or self._category_named(body):
                 return m.group(0)
             row = self._pick_named(body)
             return self._chip(row) if row is not None else m.group(0)
@@ -1349,6 +1349,8 @@ class Library(MoreTools, ManageTools):
 
         # A bold name (the variable after it decides between namesakes).
         def bold(m: re.Match[str]) -> str:
+            if self._category_named(m.group(2)):
+                return m.group(0)
             row = self._pick_named(m.group(2), m.group(3) or "")
             return self._chip(row) if row is not None else m.group(0)
         return re.sub(r"(\*\*|__)([^*_\n]{2,80}?)\1(?=(?:\s*\(`?(\$[\w.]+)`?\))?)",
@@ -1380,6 +1382,20 @@ class Library(MoreTools, ManageTools):
                 ref["pending"] = str(row["_proposed"])
             refs[raw] = ref
         return refs
+
+    def _category_named(self, name: str) -> bool:
+        """Whether ``name`` is a category (one the library has or a card of
+        this chat makes): a bold or code-span name that is one stays text,
+        not a chip of the bundle or wildcard that shares it (Dumi,
+        17/12/2026: **Character** and **Shared lists**, two new categories,
+        showed as bundle chips)."""
+        low = name.strip().lower()
+        if not low:
+            return False
+        if low in self.proposed_categories:
+            return True
+        return any(str(c.get("name") or "").strip().lower() == low
+                   for c in self.category_rows.values())
 
     def _name_count(self, name: str) -> int:
         low = name.strip().lower()
@@ -2747,14 +2763,23 @@ class Library(MoreTools, ManageTools):
         card = self._answer_cards.get(pid)
         cop = (card or {}).get("op") or {}
         styles = cop.get("styles") or []
-        if (card is None or cop.get("op") != "categories" or cop.get("rename")
-                or any("id" in st for st in styles)
-                or [n.lower() for n in cop.get("create") or []] != [name.lower()]):
+        if card is None or cop.get("op") != "categories":
             return
         # The card's color and icon come along.
-        look = next((st for st in styles if st.get("name", "").lower() == name.lower()), {})
+        look = next((st for st in styles if not st.get("id")
+                     and st.get("name", "").lower() == name.lower()), {})
         proposal["op"]["new_category_style"] = {
             k: look[k] for k in ("color", "icon") if look.get(k)}
+        if (cop.get("rename") or any("id" in st for st in styles)
+                or [n.lower() for n in cop.get("create") or []] != [name.lower()]):
+            # A card that makes several categories stays: this card files
+            # into one of them in the same look, whichever is applied first,
+            # and says so instead of reading as a second, different "new"
+            # category (Dumi, 17/12/2026: five filing cards in other colors).
+            proposal["op"]["new_category_card"] = pid
+            title = str(proposal.get("title") or "")
+            proposal["title"] = title.replace(f"{name} (new)", name)
+            return
         proposal["absorbs"] = [*proposal.get("absorbs", []), pid]
         proposal["parts"] = _join_parts(_card_parts(card), _card_parts(proposal))
         if card.get("risk") != "low":

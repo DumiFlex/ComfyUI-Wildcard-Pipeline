@@ -161,9 +161,18 @@ describe("chat card fixes, caps and the magnifier", () => {
     expect(document.querySelector('[data-test="ai-card-preview"]')).toBeNull();
     await w.get('[data-test="ai-chat-zoom"]').trigger("click");
     await flushPromises();
+    // Its ticks are the card's: unticking one there leaves it out of Apply.
+    const ticks = document.querySelectorAll<HTMLElement>('[data-test="ai-preview-option"]');
+    expect(ticks).toHaveLength(150);
+    ticks[1].click();
+    await flushPromises();
+    expect(document.querySelector('[data-test="ai-preview-apply"]')?.textContent).toContain("149");
+    expect(w.findAll('[data-test="ai-chat-card-option"]')[1].attributes("aria-checked") ?? "").not.toBe("true");
     (document.querySelector('[data-test="ai-preview-apply"]') as HTMLButtonElement).click();
     await flushPromises();
     expect(api.modules.create).toHaveBeenCalled();
+    const made = vi.mocked(api.modules.create).mock.calls[0][0] as unknown as { payload: { options: unknown[] } };
+    expect(made.payload.options).toHaveLength(149);
     expect(document.querySelector('[data-test="ai-card-preview"]')).toBeNull();
     expect(w.get('[data-test="ai-chat-proposal"]').attributes("data-status")).toBe("applied");
     w.unmount();

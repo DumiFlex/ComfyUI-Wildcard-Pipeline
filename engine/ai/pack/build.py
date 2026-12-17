@@ -214,7 +214,61 @@ def item_request(
     return req
 
 
+#: Options of a related slot shown to a worker, and how many slots.
+_CONTEXT_OPTIONS = 12
+_CONTEXT_SLOTS = 6
+
+
+def worker_context(plan: dict[str, Any], key: str, built: dict[str, Any]) -> str:
+    """What every item call reads before its own ask: the user's request,
+    the checklist the pack must meet (``plan["spec"]``) and, for a slot,
+    the options already written for the slots its rules tie it to. A
+    worker that sees only the slot's one-line ``what`` wrote "denim
+    jacket" into a fantasy pack (research F4, 24/11/2026)."""
+    lines: list[str] = []
+    asked = str(plan.get("request") or "").strip()
+    if asked:
+        lines.append(f'The user asked for this pack: "{asked}"')
+        pony = ai_guide.model_word_note(asked)
+        if pony:
+            lines.append(pony)
+    spec = [s for s in plan.get("spec") or [] if isinstance(s, dict) and s.get("text")]
+    if spec:
+        lines.append("The pack must meet: " + "; ".join(str(s["text"]) for s in spec[:12]) + ".")
+    slot = pack_graph.slot_for(plan, key)
+    graph = plan.get("graph")
+    if slot is not None and isinstance(graph, dict):
+        tied: list[str] = []
+        for r in graph.get("relations") or []:
+            ends = [(r.get("from") or {}).get("slot"), (r.get("to") or {}).get("slot")]
+            if slot["name"] in ends:
+                tied += [e for e in ends if e and e != slot["name"] and e not in tied]
+        for name in tied[:_CONTEXT_SLOTS]:
+            other = next((s for s in graph["slots"] if s["name"] == name), None)
+            okey = next((i["key"] for i in plan["items"] if other and i.get("var") == other["var"]
+                         and i["kind"] in ("wildcard", "library")), None)
+            payload = ((built or {}).get(okey) or {}).get("payload") if okey else None
+            opts = [str(o.get("value"))[:40] for o in (payload or {}).get("options") or []
+                    if isinstance(o, dict) and o.get("value") and not o.get("is_null")]
+            if opts:
+                lines.append(f"{name} already has: " + "; ".join(opts[:_CONTEXT_OPTIONS]) + ".")
+    return "\n".join(lines)
+
+
 def _item_request(
+    plan: dict[str, Any], key: str, built: dict[str, Any], note: str = "",
+    library: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    req = _item_request_bare(plan, key, built, note, library)
+    ctx = worker_context(plan, key, built)
+    if ctx and not pack_graph.is_wired(plan, key):
+        # After the ask, so the ask leads: what the pack is for, to keep
+        # every option inside the user's world.
+        req["user"] += "\n\nContext:\n" + ctx
+    return req
+
+
+def _item_request_bare(
     plan: dict[str, Any], key: str, built: dict[str, Any], note: str = "",
     library: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -229,6 +283,8 @@ def _item_request(
         return req
     fix = f"\n\nThe last version had these problems; fix them: {note.strip()}" \
         if note.strip() else ""
+    if fix and kind == "wildcard" and isinstance(built.get(key), dict):
+        fix += pack_graph.keep_line(built[key].get("payload"))
     if kind == "wildcard":
         own = built.get(key, {}).get("id")
         idx = ref_index(plan, built, library)
@@ -320,9 +376,49 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
             if isinstance(o, dict) and not o.get("is_null") and len(text) >= 3 \
                     and "," not in text and "@{" not in text:
                 others.setdefault(text, i["name"])
+    # A later piece ending in the head noun of another wildcard's options
+    # ("…, chelsea boots" in an Outfit next to a Footwear that picks
+    # "ankle boots"): two shoes in one prompt (Qwen 4 sweep, 2026-12-16,
+    # the top "names what $footwear picks" note). Not this wildcard's own
+    # head noun, and never an option's first piece (what it is).
+    heads: dict[str, str] = {}
+    for text, name in others.items():
+        head = text.split()[-1]
+        if len(head) >= 4 and "@{" not in head:
+            heads.setdefault(head, name)
+    firsts = [str(o.get("value") or "").split(",")[0].split() for o in payload.get("options")
+              or [] if isinstance(o, dict) and not o.get("is_null")]
+    own_heads = [f[-1].lower() for f in firsts if f]
+    for h in set(own_heads):
+        heads.pop(h, None)
+    # A phrase inside a piece that points at another wildcard's pick ("tilted
+    # up beneath the hat brim" in an Angle next to a Hat): cut from its
+    # preposition on, when what is left still says something (Qwen 4
+    # release runs, 17/12: the slot repairs never cleared these).
+    lead = {t.split()[-1] for t in others if len(t.split()[-1]) >= 3} - set(own_heads)
+    phrase = re.compile(
+        r"\s+(?:beneath|under|underneath|below|above|behind|over|from|against|through|"
+        r"framing|shading|toward|towards)\s+(?:(?:the|her|his|their|its|a|an)\s+)?"
+        r"(?:[\w-]+\s+){0,2}?(" + "|".join(map(re.escape, sorted(lead))) + r")\b[^,]*$",
+        re.I) if lead else None
     taken: dict[str, list[str]] = {}
     kept: list[dict[str, Any]] = []
     doubled = 0
+    if phrase is not None:
+        names = {t.split()[-1]: n for t, n in others.items()}
+        for o in payload.get("options") or []:
+            value = o.get("value")
+            if o.get("is_null") or not isinstance(value, str):
+                continue
+            pieces = [p.strip() for p in value.split(",")]
+            for n, piece in enumerate(pieces):
+                m = phrase.search(piece)
+                rest = piece[:m.start()].strip() if m else ""
+                if m and len(rest.split()) >= 2:
+                    pieces[n] = rest
+                    taken.setdefault(names.get(m.group(1).lower(), "another wildcard"),
+                                     []).append(m.group(0).strip())
+            o["value"] = ", ".join(p for p in pieces if p)
     for o in payload.get("options") or []:
         value = o.get("value")
         # A whole option the same as another wildcard's is left alone (two
@@ -334,12 +430,14 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
         gone: list[tuple[str, str]] = []
         seen: set[str] = set()
         twice = 0
-        for piece in (p.strip() for p in value.split(",")):
+        for n, piece in enumerate(p.strip() for p in value.split(",")):
             low = " ".join(piece.split()).lower()
             if not low:
                 continue
             if low in others:
                 gone.append((others[low], piece))
+            elif n and low.split()[-1] in heads:
+                gone.append((heads[low.split()[-1]], piece))
             elif low in seen:
                 twice += 1
             else:

@@ -472,6 +472,24 @@ def test_a_new_category_card_folds_into_the_card_that_files_into_it():
     assert "absorbs" not in filed
 
 
+def test_filing_into_a_category_another_card_makes_uses_that_cards_look():
+    """Dumi 17/12/2026: Create categories made five categories, then each
+    filing card showed its own colour and icon and "new", as if a second
+    category of that name were made."""
+    lib = _lib()
+    cats = lib.run("edit_categories", {"create": [
+        {"name": "Clothes", "color": "#e11d48", "icon": "user"}, "Weather"]})
+    filed = lib.run("update_info", {"id": "aaaa0001", "category": "Clothes"})
+    assert filed["op"]["new_category"] == "Clothes"
+    assert filed["op"]["new_category_style"] == {"color": "#e11d48", "icon": "user"}
+    assert filed["op"]["new_category_card"] == cats["pid"]
+    look = next(st for st in cats["op"]["styles"] if st["name"] == "Weather")
+    many = lib.run("update_many", {"ids": ["aaaa0002"], "category": "Weather"})
+    assert many["op"]["new_category_style"] == {k: look[k] for k in ("color", "icon")}
+    assert many["op"]["new_category_card"] == cats["pid"]
+    assert "(new)" not in many["title"]
+
+
 def test_a_new_wildcard_keeps_the_category_a_later_step_gives_it():
     lib = _lib()
     made = lib.run("create_wildcard", {"name": "Shirt", "var": "shirt", "options": [

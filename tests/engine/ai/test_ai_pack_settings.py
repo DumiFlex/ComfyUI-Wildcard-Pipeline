@@ -26,11 +26,12 @@ def test_settings_hold_only_pack_wide_preferences():
     for gone in ("run", "loras", "inputs", "frames"):
         assert gone not in cfg
     assert set(pack.SETTINGS) == {"library", "negatives", "structure", "style", "rating",
-                                  "model", "youth_negative", "planner", "drafts", "thinking"}
+                                  "model", "youth_negative", "planner", "drafts", "thinking",
+                                  "canvas"}
     assert pack.parse_settings({})["planner"] == "graph"
-    assert pack.parse_settings({})["thinking"] == "chat"
+    assert pack.parse_settings({})["thinking"] == "local"
     assert pack.parse_settings({"thinking": "medium"})["thinking"] == "medium"
-    assert pack.parse_settings({"thinking": "loud"})["thinking"] == "chat"
+    assert pack.parse_settings({"thinking": "loud"})["thinking"] == "local"
     for asked in ('ask (header "Subject")', 'Ask (header "Run")', "outfit_lora"):
         assert asked in pack.PLAN_SYSTEM
 
@@ -155,3 +156,26 @@ def test_a_story_with_no_cast_asks_for_no_hold():
                  run={"mode": "story", "frames": 4})
     texts = " | ".join(f["text"] for f in pack.review_plan(plan))
     assert "changes every frame" not in texts and "hold it" not in texts
+
+
+def test_a_pack_built_on_the_canvas_says_which_nodes_it_needs():
+    items = [{"kind": "wildcard", "name": "Weather", "var": "weather", "about": "skies",
+              "count": 4},
+             {"kind": "template", "name": "Scene", "about": "$weather, $rain_words"}]
+    canvas = [{"name": "rain_words", "source": "toggle"}, {"name": "age", "source": "slider"}]
+    plan = pack.compile_plan({"title": "Walk", "summary": "", "style": "tags", "anchor": "",
+                              "items": items, "inputs": []}, canvas=canvas)
+    assert [n["var"] for n in pack.needs_of(plan)] == ["rain_words"]
+    assert any("WP Toggles switch that sets $rain_words" in n for n in pack.wiring_notes(plan))
+    plan["canvas"] = []
+    assert pack.needs_of(plan) == []
+
+
+def test_local_thinking_is_off_on_a_local_server_and_the_chats_elsewhere():
+    from engine.ai.pack.settings import thinking_for
+
+    assert thinking_for("local", {"provider": "llamacpp", "base_url": "http://127.0.0.1:8080/v1"}) \
+        == "off"
+    assert thinking_for("local", {"provider": "claude", "base_url": ""}) == "chat"
+    assert thinking_for("local", {}) == "chat"
+    assert thinking_for("medium", {"provider": "llamacpp"}) == "medium"

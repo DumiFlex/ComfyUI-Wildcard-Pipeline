@@ -52,8 +52,7 @@ async def test_after_its_cards_a_split_step_writes_what_it_proposed(wp_client, f
     # Three acting asks, one that is ready, then the answer: no prose was
     # written while choosing, and the answer ask could only write.
     assert kinds == ["act", "act", "act", "act", "answer"]
-    assert all(x["body"]["temperature"] == 0.15 for x in fake_llm.seen[n:n + 4])
-    assert fake_llm.seen[-1]["body"]["temperature"] == 0.4
+    assert not any("temperature" in x["body"] for x in fake_llm.seen[n:])
     assert _schema(fake_llm.seen[n])["properties"]["calls"]["maxItems"] == 3
 
 

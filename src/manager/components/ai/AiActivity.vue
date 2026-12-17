@@ -57,7 +57,8 @@ const EDIT_ROUTES: Record<string, string> = {
 
 /** The steps the user wants to see (Show thinking / notes / what it did). */
 const shown = computed(() => props.steps.filter((s) => (s.notice ? ui.chatSteps
-  : s.think ? ui.chatThinking : s.say ? ui.chatNotes : ui.chatSteps)));
+  // A thinking step with no text (the server sent none) is an empty line.
+  : s.think ? ui.chatThinking && !!s.note.trim() : s.say ? ui.chatNotes : ui.chatSteps)));
 
 type Group = Extract<ActivityItem, { kind: "group" }>;
 const items = computed<ActivityItem[]>(() => {
@@ -215,8 +216,13 @@ function kindIcon(type: string): string {
                 </span>
               </li>
             </template>
-            <li v-if="item.key === liveKey && thinking && thought && typing" class="wp-ai-act__row" data-test="ai-chat-live-thought">
+            <!-- With Type out replies off the reasoning stays on the title
+                 line, unless the user opens the group to read it. -->
+            <li v-if="item.key === liveKey && thinking && thought && (typing || opened.get(item.key))" class="wp-ai-act__row" data-test="ai-chat-live-thought">
               <p class="wp-ai-act__thought-text">{{ thought }}</p>
+            </li>
+            <li v-else-if="item.key === liveKey && !item.steps.length" class="wp-ai-act__row wp-ai-act__dim" data-test="ai-chat-live-empty">
+              {{ thought ? "Its thinking shows here while Type out replies is on, or when you open this line." : thinking ? "Thinking; the model hasn't sent any text of it yet." : "Working on it." }}
             </li>
           </ul>
         </Disclosure>

@@ -71,10 +71,10 @@ def test_run_pack_with_three_drafts_keeps_the_best_one():
 
 
 def test_drafts_setting_defaults_to_auto():
-    assert pack.parse_settings({})["drafts"] == "auto"
+    assert pack.parse_settings({})["drafts"] == "one"
     assert pack.parse_settings({"drafts": "three"})["drafts"] == "three"
     assert pack.parse_settings({"drafts": "one"})["drafts"] == "one"
-    assert pack.parse_settings({"drafts": "nine"})["drafts"] == "auto"
+    assert pack.parse_settings({"drafts": "nine"})["drafts"] == "one"
 
 
 def test_auto_asks_a_second_draft_only_for_a_first_with_problems():
@@ -103,7 +103,25 @@ def test_run_pack_on_auto_keeps_the_better_of_two():
             return {"relations": []}
         raise ValueError("no item builds in this test")
 
-    out = asyncio.run(pack.run_pack(complete, REQUEST, seeds=5, repairs=0))
+    out = asyncio.run(pack.run_pack(complete, REQUEST, seeds=5, repairs=0,
+                                    settings={"drafts": "auto"}))
     assert temps[:2] == list(drafts.DRAFT_TEMPERATURES[:2])
     assert any("Kept draft 2 of 2" in line for line in out["log"])
     assert out["plan"]["graph"]["relations"]
+
+
+def test_options_default_to_twelve_and_zero_stays_auto():
+    assert pack.parse_settings({})["count"] == 12
+    assert pack.parse_settings({"count": 0})["count"] == 0
+    assert pack.parse_settings({"count": 2})["count"] == 4
+
+
+def test_a_pack_stands_alone_unless_told_to_use_the_canvas():
+    from wp_api import _ai_pack
+
+    canvas = [{"name": "rain", "source": "toggle"}]
+    assert pack.parse_settings({})["canvas"] == "standalone"
+    assert _ai_pack._canvas({"canvas": canvas}) == []
+    assert _ai_pack._canvas({"canvas": canvas, "settings": {"canvas": "canvas"}}) == canvas
+    plan = {"settings": {"canvas": "canvas"}}
+    assert _ai_pack._canvas({"canvas": canvas, "plan": plan}) == canvas

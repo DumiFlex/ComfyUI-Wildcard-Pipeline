@@ -51,6 +51,7 @@ from engine.ai.pack.plan_rules import (
     _only_in_rules,
     _stray_rule_tags,
     _strip_case_suffixes,
+    drop_read,
 )
 from engine.ai.pack.settings import (
     _CANVAS_LABEL,
@@ -259,6 +260,17 @@ def _match_previous(it: dict[str, Any], kind: str, name: str, var: str,
     return None
 
 
+#: How much of the request a plan keeps for its item calls.
+MAX_REQUEST = 2000
+
+
+def _spec(raw: dict[str, Any], previous: Any) -> list[dict[str, str]]:
+    from engine.ai.pack.spec import parse_spec  # imports graph, which imports this
+    if isinstance(raw.get("spec"), list):
+        return parse_spec(raw["spec"])
+    return parse_spec(previous.get("spec")) if isinstance(previous, dict) else []
+
+
 def compile_plan(
     raw: Any, library: list[dict[str, Any]] | None = None, *,
     previous: Any = None, decisions: Any = None, settings: Any = None,
@@ -368,10 +380,9 @@ def compile_plan(
             warnings.append(f"Made the input ${i['var']} a wildcard: the request doesn't "
                             "say you'll give it")
     for v in unasked:
-        pat = re.compile(r",?\s*\$" + re.escape(v) + r"\b")
         for x in raw_items:
             if isinstance(x.get("about"), str):
-                x["about"] = pat.sub("", x["about"])
+                x["about"] = drop_read(x["about"], v)
     if request:
         raw_items = _drop_unasked_subject(raw, raw_items, request, warnings)
         raw_items = _drop_unasked_drivers(raw_items, request, warnings)
@@ -661,6 +672,12 @@ def compile_plan(
         "summary": _clean(raw.get("summary"), 300),
         "design": _clean(raw.get("design"), 900) or (
             _clean(previous.get("design"), 900) if isinstance(previous, dict) else ""),
+        # The user's own words, kept across refines and sent back with the
+        # plan, so every item call (``worker_context``) reads them.
+        "request": _clean(request, MAX_REQUEST) or _clean(raw.get("request"), MAX_REQUEST) or (
+            _clean(previous.get("request"), MAX_REQUEST) if isinstance(previous, dict) else ""),
+        # The checklist the user can edit (``spec.py``), kept across refines.
+        "spec": _spec(raw, previous),
         "rating": rating,
         "style": style,
         "model": _model(raw.get("model")),

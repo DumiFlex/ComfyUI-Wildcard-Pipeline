@@ -161,6 +161,9 @@ DEFAULTS: dict[str, Any] = {
     # adds (`{"reasoning_effort": "low"}`, `{"chat_template_kwargs":
     # {"enable_thinking": false}}`). Empty: the detected levels.
     "thinking_levels": [],
+    # The Fill from preset those levels came from (`THINKING_TEMPLATES`, ""
+    # = none), so a level changed or added later is written the same way.
+    "thinking_template": "",
     # Permissions (Settings › AI assistant › Permissions). No tool can read
     # or change these.
     "allow_delete": False,
@@ -191,9 +194,11 @@ DEFAULTS: dict[str, Any] = {
 #: Optional samplers sent with every request to a local or
 #: OpenAI-compatible server (Settings › AI assistant › Advanced): name →
 #: (lowest, highest, whole number). Left out, the server's own setting for
-#: the model applies. Temperature is not here: the assistant picks it per
-#: task (`budget.PROFILES`), low for tool steps.
+#: the model applies: the assistant never sends a temperature or sampler of
+#: its own (Dumi 15/12: the server and the user decide, since ours can
+#: degrade a model's replies).
 SAMPLING: dict[str, tuple[float, float, bool]] = {
+    "temperature": (0.0, 2.0, False),
     "top_p": (0.0, 1.0, False),
     "top_k": (0.0, 1000.0, True),
     "min_p": (0.0, 1.0, False),
@@ -202,10 +207,12 @@ SAMPLING: dict[str, tuple[float, float, bool]] = {
 }
 TOOL_FORMATS = ("auto", "native", "json")
 #: Settings that follow the provider and model (see the module docstring).
-#: `RESET_ON_NEW_MODEL` start at "auto" for a model with nothing saved.
-MODEL_FIELDS = ("thinking", "thinking_levels", "model_size", "context_max", "context_auto",
+#: `RESET_ON_NEW_MODEL` start at their default for a model with nothing
+#: saved (levels set by hand belong to the model they were set for).
+MODEL_FIELDS = ("thinking", "thinking_levels", "thinking_template", "model_size", "context_max",
+                "context_auto",
                 "tool_format", "sampling", "choose_first", "lean_prompt")
-RESET_ON_NEW_MODEL = ("thinking", "model_size")
+RESET_ON_NEW_MODEL = ("thinking", "thinking_levels", "thinking_template", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
 #: "auto" leaves thinking to the server or model; "off" asks it to skip;
@@ -215,6 +222,10 @@ MODELS_KEPT = 40
 #: setting to the model.
 THINKING_LEVELS = ("minimal", "low", "medium", "high", "xhigh", "max")
 THINKING = ("auto", "off", "on", *THINKING_LEVELS)
+#: The Fill from presets of Settings › Thinking levels (`ThinkingLevels.vue`
+#: `TEMPLATES`): what a level changed or added there is written from.
+THINKING_TEMPLATES = ("", "detected", "effort", "template-effort", "template-switch",
+                      "openrouter")
 #: Most hand-set thinking levels per model, and the largest `send`.
 MAX_HAND_LEVELS = 8
 MAX_SEND_CHARS = 600
@@ -414,6 +425,7 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
         "thinking_levels": thinking_levels(
             src["thinking_levels"] if "thinking_levels" in src
             else fallback.get("thinking_levels")),
+        "thinking_template": pick("thinking_template", THINKING_TEMPLATES),
         "model_size": pick("model_size", MODEL_SIZES),
         "context_max": context_max,
         "context_auto": context_auto,
@@ -602,6 +614,7 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "tool_format": slot["tool_format"],
         "thinking": slot["thinking"],
         "thinking_levels": copy.deepcopy(slot["thinking_levels"]),
+        "thinking_template": slot["thinking_template"],
         "allow_delete": cfg["allow_delete"],
         "auto_apply": cfg["auto_apply"],
         "danbooru_lookup": cfg["danbooru_lookup"],
@@ -949,6 +962,10 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             slot["thinking"] = patch["thinking"]
         if "thinking_levels" in patch:
             slot["thinking_levels"] = thinking_levels(patch["thinking_levels"], strict=True)
+        if "thinking_template" in patch:
+            if patch["thinking_template"] not in THINKING_TEMPLATES:
+                raise ConfigError("thinking_template must be one of the Fill from presets")
+            slot["thinking_template"] = patch["thinking_template"]
         if any(k in patch for k in MODEL_FIELDS):
             _remember_model(slot)
         if "api_key" in patch:
@@ -1001,7 +1018,7 @@ def _switch_model(slot: dict[str, Any], model: str) -> None:
         slot.update(copy.deepcopy(saved))
     else:
         for key in RESET_ON_NEW_MODEL:
-            slot[key] = DEFAULTS.get(key, "auto")
+            slot[key] = copy.deepcopy(DEFAULTS.get(key, "auto"))
 
 
 def _update_search(search: dict[str, Any], patch: dict[str, Any]) -> None:

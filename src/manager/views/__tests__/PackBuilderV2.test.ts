@@ -8,7 +8,7 @@ import { _resetAiConfigForTests } from "../../composables/useAiConfig";
 import {
   _resetPackBuilderForTests, applyPatch, mentionsImages, pickAnswer, savedSettings, usePackBuilder,
 } from "../../composables/usePackBuilder";
-import type { AiConfig, AiPackItem, AiPackPlanResult } from "../../api/types";
+import type { AiConfig, AiPackItem, AiPackOwner, AiPackPlanResult } from "../../api/types";
 
 const CONFIG = {
   enabled: true, provider: "ollama", base_url: "", model: "m", unload_after_s: 60, context_max: 16384, context_auto: false, model_size: "auto", model_size_auto: "small",
@@ -38,7 +38,7 @@ const item = (key: string, kind: AiPackItem["kind"], name: string, extra: Partia
   source: "", target: "", use: "", library_id: "", library_type: "", ...extra,
 });
 
-const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto", thinking: "chat" } as const;
+const SETTINGS = { library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto", count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "one", thinking: "local", canvas: "standalone" } as const;
 
 function plan(round: number): AiPackPlanResult {
   return {
@@ -64,7 +64,9 @@ function plan(round: number): AiPackPlanResult {
   };
 }
 
-describe("PackBuilder v2", () => {
+// Each test mounts the whole Pack Builder and plays full pack rounds: on CI
+// runners several take 5-6 s, over Vitest's 5 s default.
+describe("PackBuilder v2", { timeout: 15_000 }, () => {
   let round = 0;
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -124,6 +126,43 @@ describe("PackBuilder v2", () => {
     await frames.setValue("30");
     expect(pb.draft.value?.run).toEqual({ mode: "story", frames: 12 });
     expect(pb.edited.value).toBe(true);
+  });
+
+  it("shows the checklist on the plan, lets the user edit it, and sends it only once changed", async () => {
+    vi.mocked(api.ai.packPlan).mockImplementation(async () => {
+      const p = plan(++round);
+      p.plan.spec = [
+        { id: "s1", kind: "rule", text: "Elves never carry guns" },
+        { id: "s2", kind: "part", text: "a hat" },
+      ];
+      return p;
+    });
+    const w = await mountIt();
+    const pb = usePackBuilder();
+    expect(w.findAll('[data-test^="pack-spec-s"]')).toHaveLength(2);
+    expect(w.get('[data-test="pack-spec"]').text()).toContain("Rule");
+    expect(pb.specChanged.value).toBe(false);
+    // An update with the checklist as it was doesn't send it.
+    await w.get('[data-test="pack-edit"]').setValue("more hats");
+    await w.get('[data-test="pack-refine"]').trigger("click");
+    await flushPromises();
+    expect(vi.mocked(api.ai.packPlan).mock.calls[1][0].spec).toBeUndefined();
+    // Take one out, change one, add one.
+    pb.removeSpecLine("s2");
+    pb.setSpecLine("s1", "Elves never carry bows");
+    await w.get('[data-test="pack-spec-new"]').setValue("a hat 30% of the time");
+    await w.get('[data-test="pack-spec-add"]').trigger("click");
+    await flushPromises();
+    expect(pb.spec.value.map((l) => [l.id, l.text])).toEqual([
+      ["s1", "Elves never carry bows"], ["s2", "a hat 30% of the time"]]);
+    expect(w.get('[data-test="pack-spec-note"]').text()).toContain("Update the plan");
+    await w.get('[data-test="pack-refine"]').trigger("click");
+    await flushPromises();
+    const sent = vi.mocked(api.ai.packPlan).mock.calls[2][0];
+    expect(sent.spec?.map((l) => l.text)).toEqual(["Elves never carry bows", "a hat 30% of the time"]);
+    // An emptied line is taken out.
+    pb.setSpecLine("s2", "  ");
+    expect(pb.spec.value).toHaveLength(1);
   });
 
   it("takes several choices, typed answers and 'decide for me', then asks new questions only", async () => {
@@ -501,6 +540,35 @@ describe("PackBuilder v2", () => {
     expect(w.find('[data-test="pack-ok"]').exists()).toBe(true);
     expect(w.find('[data-test="pack-problems-fix-all"]').exists()).toBe(false);
   });
+
+  it("sends a problem the plan owns to the plan, not to the item's rebuild", async () => {
+    vi.mocked(api.ai.packItem).mockImplementation(({ key }) => Promise.resolve({
+      key, id: key === "i1" ? "00000001" : "00000002", kind: "wildcard",
+      payload: { options: [{ value: "x" }] }, preview: [], warnings: [], repair: "", model: "m",
+    }));
+    const flagged = {
+      runs: 200, failed: 0, notes: ["2 of 200 runs failed"], variables: [], prompts: [], quality: [],
+      problems: { i1: ["Hat rules out every option when $season is winter", "overlap with $outfit"] },
+      owners: { i1: ["plan", "slot"] as AiPackOwner[] }, note_owners: ["code"] as AiPackOwner[],
+    };
+    vi.mocked(api.ai.packCheck).mockResolvedValue(flagged);
+    const w = await mountIt();
+    await w.get('[data-test="pack-build"]').trigger("click");
+    await flushPromises();
+    // The build's own repair sent only the item's own problem.
+    const notes = vi.mocked(api.ai.packItem).mock.calls.map((c) => c[0].note).filter(Boolean);
+    expect(notes).toEqual(["overlap with $outfit"]);
+    expect(w.findAll('[data-test="pack-problem-plan"]')).toHaveLength(1);
+    expect(w.find('[data-test="pack-note-plan"]').exists()).toBe(false);
+    expect(w.get('[data-test="pack-plan-fixes"]').text()).toContain("One problem comes from the plan");
+    const calls = vi.mocked(api.ai.packPlan).mock.calls.length;
+    await w.get('[data-test="pack-plan-fix-all"]').trigger("click");
+    await flushPromises();
+    const sent = vi.mocked(api.ai.packPlan).mock.calls[calls][0];
+    expect(sent.instruction).toContain("Hair: Hat rules out every option");
+    expect(sent.instruction).not.toContain("overlap");
+    expect(sent.fix).toEqual(["Hair: Hat rules out every option when $season is winter"]);
+  }, 20_000);
 
   it("can't add to a bundle when only the template and the bundle's own items built", async () => {
     usePackBuilder().extendBundle({ id: "bb000001", name: "Hero" });

@@ -7,6 +7,8 @@ runs, preview, Test Runner, boot-time backups — reads the same value.
 from __future__ import annotations
 
 import json as _json
+import sys
+from pathlib import Path
 
 from aiohttp import web
 
@@ -34,6 +36,23 @@ async def put_settings(request: web.Request) -> web.Response:
         return json_error(f"could not save settings: {e}", status=500)
 
 
+def agent_setup() -> dict[str, str]:
+    """The paths an MCP client needs to start `wp_agent` on this install:
+    the Python ComfyUI runs on (the portable build's own) and the extension's
+    `wp_agent` folder. Forward slashes, which every OS reads and JSON needs
+    no escapes for."""
+    agent = Path(__file__).resolve().parent.parent / "wp_agent"
+    return {
+        "python": Path(sys.executable).as_posix(),
+        "agent": agent.as_posix(),
+    }
+
+
+async def get_agent_setup(request: web.Request) -> web.Response:
+    return json_ok(agent_setup())
+
+
 def register(router: web.UrlDispatcher) -> None:
     router.add_get("/wp/api/settings", get_settings)
     router.add_put("/wp/api/settings", put_settings)
+    router.add_get("/wp/api/agent/setup", get_agent_setup)

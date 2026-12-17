@@ -43,6 +43,7 @@ import type {
   AiPackPlanResult,
   AiPackStreamEvent,
   AiPackRecommended,
+  AiPackSpecLine,
   AiPackReview,
   AiPackSettings,
   AiDescribeRequest,
@@ -469,6 +470,16 @@ export const api = {
     },
   },
 
+  agent: {
+    /** The Python ComfyUI runs on and the extension's wp_agent folder,
+     *  for the MCP setup snippet (docs page AI agents). */
+    setup() {
+      return request<{ python: string; agent: string }>("/wp/api/agent/setup", {
+        method: "GET",
+      });
+    },
+  },
+
   database: {
     info() {
       return request<DatabaseInfo>("/wp/api/database/info", { method: "GET" });
@@ -723,6 +734,12 @@ export const api = {
      *  suggestion point to (no model call). */
     packRecommend(body: { request: string; suggested?: Partial<AiPackSettings> }, signal?: AbortSignal) {
       return request<AiPackRecommended>("/wp/api/ai/pack/recommend", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** The request as a checklist the pack must meet (one short model call). */
+    packSpec(body: { request: string; settings?: AiPackSettings }, signal?: AbortSignal) {
+      return request<{ spec: AiPackSpecLine[] }>("/wp/api/ai/pack/spec", {
         method: "POST", body: JSON.stringify(body), signal,
       });
     },

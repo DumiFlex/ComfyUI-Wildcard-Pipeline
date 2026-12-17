@@ -86,7 +86,25 @@ def model_size(cfg: dict[str, Any]) -> str:
 
 
 def profile(cfg: dict[str, Any]) -> dict[str, Any]:
-    return {"size": model_size(cfg), **PROFILES[model_size(cfg)]}
+    prof = {"size": model_size(cfg), **PROFILES[model_size(cfg)]}
+    for name in ABLATE & PROFILE_SWITCHES:
+        prof[name] = False
+    return prof
+
+
+#: Small-model features an eval can switch off one at a time
+#: (`scripts/ai_chat_evals.py --off`), to see which ones pay (research C2).
+#: The first three are profile switches; the rest are checked where they run.
+PROFILE_SWITCHES = frozenset({"slim", "scoped", "split"})
+FEATURES = (*sorted(PROFILE_SWITCHES), "cards", "narrow", "next_tools", "request_check")
+#: What an eval switched off. Empty in the app: nothing reads or writes it
+#: but the eval scripts.
+ABLATE: set[str] = set()
+
+
+def on(feature: str) -> bool:
+    """False only while an eval has switched ``feature`` off."""
+    return feature not in ABLATE
 
 
 def tokens(chars: int) -> int:

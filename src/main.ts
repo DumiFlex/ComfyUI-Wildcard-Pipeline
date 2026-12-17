@@ -437,6 +437,10 @@ app.registerExtension({
       // `widgets/templateEditor.ts`.
       WP_TEMPLATE_EDITOR: (node: TemplateEditorNode, inputName: string) =>
         tmplMod.create(node, inputName),
+      // The Assembler's preview stands in for its `wp_frames` input, which
+      // stores each loop frame's own template and negative.
+      WP_ASSEMBLER_FRAMES: (node: AssemblerHelperNode, inputName: string) =>
+        asmMod.create(node, inputName),
     };
   },
 
@@ -465,7 +469,9 @@ app.registerExtension({
       orig?.apply(this, args);
       asmMod.prefillNegativeSlot(this);
       asmMod.markNegativeOptIn(this);
-      asmMod.mountHelper(this);
+      // The preview mounts as the `wp_frames` widget; a node whose input list
+      // lacks it (an older backend) still gets one.
+      if (!this.widgets?.some((w) => w.name === asmMod.FRAMES_INPUT)) asmMod.mountHelper(this);
       dimWidgetsWhileSkipped(this, ["template", "negative_template"]);
     };
     // Negatives became opt-in: a node saved before that gets `$negatives`
@@ -750,10 +756,12 @@ if (typeof origQueuePrompt === "function") {
           const w = node.widgets?.find((x: { name: string; value: unknown }) => x.name === name);
           return typeof w?.value === "string" ? w.value : "";
         };
-        const tmpl = textOf("template");
+        // A Loop frame's own prompt / negative (`wp_frames`) runs on that
+        // frame, so its `$vars` count too.
+        const tmpl = graphMod.withFrameTexts(textOf("template"), textOf("wp_frames"), "template");
         // Send-to-negative: the negative template's `$vars` render too
         // (`$negatives` is its reserved slot, never missing).
-        const negTmpl = textOf("negative_template");
+        const negTmpl = graphMod.withFrameTexts(textOf("negative_template"), textOf("wp_frames"), "negative");
         if (!tmpl && !negTmpl) continue;
         const missing = assemblerVarsMod.missingAssemblerVars(
           tmpl,

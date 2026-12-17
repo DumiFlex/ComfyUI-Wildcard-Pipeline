@@ -68,7 +68,8 @@ async def test_plan_hears_canvas_and_loras_and_items_are_tag_checked(
     canvas = [{"name": "page", "source": "loop", "about": "frame number"},
               {"name": "lora_trigger", "source": "injector", "about": "from a wired socket"}]
     resp = await wp_client.post("/wp/api/ai/pack/plan", json={
-        "instruction": "aria character pack", "vocab": ON, "canvas": canvas})
+        "instruction": "aria character pack", "vocab": ON, "canvas": canvas,
+            "settings": {"canvas": "canvas"}})
     assert resp.status == 200, await resp.text()
     out = await resp.json()
     sent = fake_llm.seen[-1]["body"]["messages"][1]["content"]

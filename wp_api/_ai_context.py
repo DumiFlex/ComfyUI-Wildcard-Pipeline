@@ -219,8 +219,9 @@ def _sync_vocab(meta: dict[str, Any], kinds: set[str]) -> str:
     if not now:
         return "(The user's tag, LoRA and embedding lookups are off now: lookup is gone.)"
     names = ", ".join(ai_vocab.LABELS[k] for k in now)
-    return (f"(lookup can search the user's {names} now: check tag-style options with it "
-            "and name the user's real LoRAs.)")
+    return (f"(lookup can search the user's {names} now. Use it when the user asks about "
+            "tags or LoRAs, or to check tag-style options; don't bring their LoRAs into an "
+            "answer they didn't ask about.)")
 
 
 def _canvas_note(meta: dict[str, Any], body: dict[str, Any]) -> str:

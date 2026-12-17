@@ -39,7 +39,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
  * very shapes this runtime just learned to produce, one version up. The
  * regression test below pins MAX_KNOWN >= the highest content-stamp.
  */
-export const MAX_KNOWN_SCHEMA_VERSION = 15;
+export const MAX_KNOWN_SCHEMA_VERSION = 16;
 
 /**
  * Community catalog version for the SP2b nested multi-pick TEXT grammar
@@ -203,6 +203,16 @@ export const MATH_SCHEMA_VERSION = 14;
  * a payload uses either (`usesKeep`).
  */
 export const KEEP_SCHEMA_VERSION = 15;
+
+/**
+ * Community catalog version for a bundle's run-time needs: a non-empty
+ * `requires` list (`[{var, source, about}]`) naming the canvas nodes the
+ * bundle reads (a WP Toggles switch, a slider, a Loop …). Additive, no
+ * migrator; a pre-v16 runtime would drop the list and install the bundle
+ * without saying what it needs, so the stamp makes it refuse the pack up
+ * front. Publish stamps it only when a bundle carries one (`usesRequires`).
+ */
+export const REQUIRES_SCHEMA_VERSION = 16;
 
 export interface MigrationOk<T> {
   ok: true;

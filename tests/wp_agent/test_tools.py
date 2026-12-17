@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 from wp_agent import edit as edit_mod
-from wp_agent.checks import structure_findings
+from wp_agent.checks import render_findings, structure_findings
 from wp_agent.guide import CARDS, EXAMPLES
 from wp_agent.runner import run_workflow
 from wp_agent.tools import Agent, ToolProblem
@@ -629,3 +629,194 @@ def test_test_tool_runs_a_standin_between_modules(lib_path, ids):
         a.test([ids["mood"], {"standin": {"kind": "loop", "count": 2}}], seeds=2)
     with pytest.raises(ToolProblem, match="module or bundle"):
         a.test([calm])
+
+
+def test_numbers_in_a_rule_become_the_text_the_engine_stores():
+    payload = {"rules": [{"branches": [{
+        "condition": {"var": "mood", "op": "equals", "value": 0.5},
+        "action": {"target_var": "face", "mode": "replace", "value": 3}}],
+        "else": {"action": {"target_var": "face", "mode": "replace", "value": True}}}]}
+    edit_mod.fill_ids("derivation", payload)
+    rule = payload["rules"][0]
+    assert rule["branches"][0]["condition"]["value"] == "0.5"
+    assert rule["branches"][0]["action"]["value"] == "3"
+    assert rule["else"]["action"]["value"] == "true"
+    edit_mod._check_payload("derivation", payload)
+
+
+def test_plain_text_options_become_options_and_rules_say_their_shape():
+    payload = {"options": ["red", "blue", 7]}
+    filled = edit_mod.fill_ids("wildcard", payload)
+    assert [o["value"] for o in payload["options"]] == ["red", "blue", "7"]
+    assert len(filled) == 3
+    edit_mod._check_payload("wildcard", payload)
+    rules = {"rules": ["if mood is calm set face to soft"]}
+    edit_mod.fill_ids("derivation", rules)
+    with pytest.raises(edit_mod.EditError, match="target_var"):
+        edit_mod._check_payload("derivation", rules)
+
+
+def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$hair"))
+    data = _read(wf)
+    before = {f.check: f.severity for f in render_findings(load_workflow(copy.deepcopy(data)))}
+    # A warning, not info: agents moved on past an info note (dev run 16/12).
+    assert before.get("no_image") == "warning"
+    res = _agent(lib_path).edit(wf, [
+        {"op": "add_node", "type": "WP_ModelInfo", "title": "Model"},
+        {"op": "add_render", "checkpoint": "sdxl.safetensors"},
+    ])
+    data = _read(res["written"])
+    by_type = {n["type"]: n for n in data["nodes"]}
+    for t in ("CheckpointLoaderSimple", "CLIPTextEncode", "EmptyLatentImage", "KSampler",
+              "VAEDecode", "SaveImage"):
+        assert t in by_type, t
+    kinds = {(lk[1], lk[3], lk[5]) for lk in data["links"]}
+    asm, ckpt = edit_mod.find_node(data, "Out"), by_type["CheckpointLoaderSimple"]
+    info = edit_mod.find_node(data, "Model")
+    assert (ckpt["id"], info["id"], "MODEL") in kinds
+    assert sum(1 for lk in data["links"] if lk[1] == asm["id"] and lk[5] == "STRING") == 2
+    after = {f.check for f in render_findings(load_workflow(copy.deepcopy(data)))}
+    assert "no_image" not in after and "model_unwired" not in after
+    assert not run_workflow(load_workflow(data)).errors
+    with pytest.raises(ToolProblem, match="already wired"):
+        _agent(lib_path).edit(res["written"], [{"op": "add_render"}])
+
+
+def test_new_nodes_get_their_drawn_size(lib_path, tmp_path):
+    res = _agent(lib_path).edit(os.fspath(_workflow(tmp_path)), [
+        {"op": "add_node", "type": "WP_Debug", "title": "Big"}])
+    assert edit_mod.find_node(_read(res["written"]), "Big")["size"] == [1080, 320]
+
+
+# ── the agent runs of 16/12: refused in-between states ────────────────────
+
+
+def test_a_step_by_step_build_is_not_refused_for_being_unfinished(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$hair"))
+    a = _agent(lib_path)
+    # A Context with nothing reading it yet, and no image half: both only
+    # say the workflow isn't finished, so the batch goes through.
+    res = a.edit(wf, [{"op": "add_node", "type": "WP_Context", "title": "Extra"}])
+    assert res["applied"] == 1
+    still = " ".join(res["still_to_do"])
+    assert "no_image" in still and "add_render" in res["next"]
+    done = a.edit(res["written"], [{"op": "add_render"}])
+    assert not any("no_image" in s for s in done.get("still_to_do") or [])
+
+
+def test_toggle_rows_written_as_a_bare_list_set_their_var(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path, template="$scene, $night"))
+    res = _agent(lib_path).edit(wf, [
+        {"op": "add_node", "type": "WP_Toggles", "title": "Day-Night Switch"},
+        {"op": "set_widget", "node": "Day-Night Switch", "widget": "wp_toggles",
+         "value": [{"name": "Night time", "var": "night", "on": False}]},
+    ])
+    node = edit_mod.find_node(_read(res["written"]), "Day-Night Switch")
+    cfg = json.loads(edit_mod.widget_get(node, "wp_toggles"))
+    row = cfg["rows"][0]
+    assert cfg["mode"] == "any" and row["kind"] == "toggle" and len(row["id"]) == 8
+    assert row["var"] == "night" and row["on"] is False
+    with pytest.raises(ToolProblem, match="needs a var"):
+        _agent(lib_path).edit(wf, [
+            {"op": "add_node", "type": "WP_Toggles", "title": "T"},
+            {"op": "set_widget", "node": "T", "widget": "wp_toggles",
+             "value": {"rows": [{"name": "Rain"}]}}])
+
+
+def test_a_null_kind_is_read_off_the_payload(lib_path):
+    a = _agent(lib_path, allow_write=True)
+    made = a.library_write("create_module", "Style", None, EXAMPLES["fixed_values"])
+    assert made["writes"] == ["style"]
+    assert edit_mod.infer_kind(None, {"options": []}) == "wildcard"
+    assert edit_mod.infer_kind("", {"rules": []}) == "derivation"
+    assert edit_mod.infer_kind("combine", {"options": []}) == "combine"
+
+
+def test_a_standin_without_its_wrapper_still_runs(lib_path, ids):
+    a = _agent(lib_path)
+    out = a.test([ids["mood"], {"kind": "values", "values": {"mood": "calm"}}],
+                 seeds=10, show=["mood"])
+    assert set(out["variables"]["mood"]["top"]) == {"calm"}
+    with pytest.raises(ToolProblem, match="wp_library_write first"):
+        a.test([ids["mood"], {"rules": []}])
+
+
+def test_roots_keep_the_workflow_tools_inside_their_folders(lib_path, tmp_path):
+    inside = tmp_path / "task"
+    inside.mkdir()
+    wf = _workflow(inside)
+    outside = _workflow(tmp_path)
+    a = Agent(library_path=os.fspath(lib_path), roots=(os.fspath(inside),))
+    assert a.inspect(os.fspath(wf))
+    with pytest.raises(ToolProblem, match="outside the folders"):
+        a.inspect(os.fspath(outside))
+    with pytest.raises(ToolProblem, match="outside the folders"):
+        a.edit(os.fspath(wf), [{"op": "add_render"}], out=os.fspath(tmp_path / "x.json"))
+
+
+def test_guessed_names_resolve_or_say_what_is_there(lib_path, ids, tmp_path):
+    # 16/12 agent runs: a bare row number, a node type used as a title and a
+    # wire into a chain start all failed with errors that named nothing.
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$mood $hair"))
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "id": ids["mood"]},
+        {"op": "add_module", "node": "Main", "id": ids["hair"]},
+        {"op": "set_enabled", "node": "Main", "row": "2", "enabled": False},
+    ])
+    rows = _body(_read(res["written"]))["modules"]
+    assert rows[1]["enabled"] is False
+    with pytest.raises(ToolProblem, match=r"#1 Mood, #2 Hair"):
+        a.edit(res["written"], [{"op": "set_enabled", "node": "Main", "row": "Nope",
+                                 "enabled": True}])
+    with pytest.raises(ToolProblem, match=r"Main #"):
+        a.edit(res["written"], [{"op": "add_module", "node": "Nowhere", "id": ids["mood"]}])
+    loop = a.edit(res["written"], [{"op": "add_node", "type": "WP_ContextLoop", "title": "L"}])
+    assert edit_mod.find_node(_read(loop["written"]), "wp_contextloop")["type"] == "WP_ContextLoop"
+    with pytest.raises(ToolProblem, match="starts a chain"):
+        a.edit(loop["written"], [{"op": "wire", "from": "Main", "to": "L"}])
+
+
+@pytest.mark.skipif(
+    not (shutil.which("node") and (ROOT / "wp_agent" / "checks.mjs").is_file())
+    and not os.environ.get("WP_AGENT_REQUIRE_NODE"),
+    reason="missing_template_variable is a canvas check: needs node + wp_agent/checks.mjs",
+)
+def test_a_template_ahead_of_its_rows_is_still_to_do(lib_path, ids, tmp_path):
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$mood"))
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "id": ids["mood"]},
+        {"op": "set_widget", "node": "Out", "widget": "template", "value": "$mood, $weather"},
+    ])
+    assert any("weather" in s for s in res["still_to_do"])
+
+
+def test_hold_goes_on_the_instance_not_the_payload(lib_path, ids, tmp_path):
+    # Agent run of 16/12: seed_scope "hold" written into the payload, where the
+    # engine never reads it, so the "held" knight re-rolled every frame.
+    a = _agent(lib_path)
+    wf = os.fspath(_workflow(tmp_path, template="$hair $look"))
+    payload = {**copy.deepcopy(EXAMPLES["wildcard"]), "var_binding": "look",
+               "seed_scope": "hold"}
+    res = a.edit(wf, [
+        {"op": "add_module", "node": "Main", "kind": "wildcard", "name": "Look",
+         "payload": payload},
+        {"op": "add_module", "node": "Main", "id": ids["hair"],
+         "instance": {"seed_scope": "hold"}},
+    ])
+    rows = _body(_read(res["written"]))["modules"]
+    assert "seed_scope" not in rows[0]["payload"]
+    assert rows[0]["instance"]["seed_scope"] == "hold" and "moved seed_scope" in res["done"][0]
+    assert rows[1]["instance"] == {"seed_scope": "hold"}
+    again = a.edit(res["written"], [
+        {"op": "set_instance", "node": "Main", "row": "Hair", "fields": {"seed_scope": None}},
+    ])
+    assert "seed_scope" not in (_body(_read(again["written"]))["modules"][1].get("instance") or {})
+    with pytest.raises(ToolProblem, match='"hold"'):
+        a.edit(wf, [{"op": "add_module", "node": "Main", "id": ids["hair"],
+                     "instance": {"seed_scope": "always"}}])
+    with pytest.raises(ToolProblem, match="instance fields"):
+        a.edit(wf, [{"op": "add_module", "node": "Main", "id": ids["hair"],
+                     "instance": {"hold": True}}])

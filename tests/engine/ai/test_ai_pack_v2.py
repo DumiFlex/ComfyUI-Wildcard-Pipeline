@@ -327,3 +327,24 @@ def test_what_the_planner_took_from_the_images_is_kept_and_capped():
 def test_several_images_are_numbered_in_the_prompt():
     assert "image 1 first" in pack.plan_prompt("a pack", images=2)
     assert "image 1 first" not in pack.plan_prompt("a pack", images=1)
+
+
+def test_install_writes_the_canvas_needs_on_the_bundles(wp_db):
+    plan = pack.compile_plan(_raw(), canvas=[{"name": "season", "source": "toggle"},
+                                             {"name": "age", "source": "slider"}])
+    built = _built(plan)
+    light = next(i for i in plan["items"] if i["name"] == "Light")
+    built[light["key"]]["payload"]["options"][0]["value"] = "light of $season"
+    ops = pack.install_ops(plan, built, taken=set(), template_ids=set(), bundle_ids=set())
+    bundles = {a["entity"]["name"]: a["entity"] for a in ops["adds"] if a["kind"] == "bundle"}
+    need = [{"var": "season", "source": "toggle", "about": ""}]
+    assert bundles["Fantasy"]["requires"] == need
+    # A sub-bundle lists only what its own rows read.
+    assert bundles["Fantasy · Scene"]["requires"] == need
+    assert "requires" not in bundles["Fantasy · Character"]
+    assert commit_import(wp_db, {"adds": ops["adds"]})["ok"]
+    assert BundleRepository(wp_db).get(ops["bundle_id"])["requires"] == need
+    # Built standalone, nothing is needed.
+    plain = pack.compile_plan(_raw())
+    ops = pack.install_ops(plain, _built(plain), taken=set(), template_ids=set(), bundle_ids=set())
+    assert all("requires" not in a["entity"] for a in ops["adds"] if a["kind"] == "bundle")

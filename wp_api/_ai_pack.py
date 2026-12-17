@@ -20,7 +20,9 @@ from engine.ai import patterns as ai_patterns
 from engine.ai import safety as ai_safety
 from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
+from engine.ai.pack import plan_ops as pack_ops
 from engine.ai.pack import recommend as pack_recommend
+from engine.ai.pack import spec as pack_spec
 from engine.db.repositories import (
     BundleRepository,
     ModuleRepository,
@@ -77,9 +79,22 @@ async def _pack_base(request: web.Request, body: dict[str, Any],
     return ai_pack.bundle_base(bundle, bundles, library)
 
 
+def _settings_of(body: dict[str, Any]) -> dict[str, Any]:
+    """The pack settings of the request, else of its plan."""
+    raw = body.get("settings")
+    if not isinstance(raw, dict):
+        plan = body.get("plan")
+        raw = plan.get("settings") if isinstance(plan, dict) else None
+    return ai_pack.parse_settings(raw)
+
+
 def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
     """The canvas variables the manager sent (``canvas``), or None when it
-    sent none (a plan sent back keeps the ones it had)."""
+    sent none (a plan sent back keeps the ones it had). Pack settings ›
+    Canvas "standalone" (the default) sends none: a pack that counted an
+    open tab's toggle as set read a variable nothing sets elsewhere."""
+    if _settings_of(body)["canvas"] == "standalone":
+        return []
     raw = body.get("canvas")
     return raw if isinstance(raw, list) else None
 
@@ -87,14 +102,12 @@ def _canvas(body: dict[str, Any]) -> list[dict[str, Any]] | None:
 
 def _pack_thinking(cfg: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
     """`cfg` with the pack's own Thinking setting (Pack settings ›
-    Thinking), read from the request's ``settings`` or its plan's; "chat"
-    keeps the one in Settings › AI assistant. Fitted to the model by
-    `complete_json` like the saved setting."""
-    raw = body.get("settings")
-    if not isinstance(raw, dict):
-        plan = body.get("plan")
-        raw = plan.get("settings") if isinstance(plan, dict) else None
-    level = ai_pack.parse_settings(raw)["thinking"]
+    Thinking), read from the request's ``settings`` or its plan's; "local"
+    is off on a local server, "chat" keeps the one in Settings › AI
+    assistant. Fitted to the model by `complete_json` like the saved
+    setting."""
+    from engine.ai.pack.settings import thinking_for
+    level = thinking_for(_settings_of(body)["thinking"], cfg)
     return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 async def _check_request(cfg: dict[str, Any], body: dict[str, Any]) -> str:
@@ -252,6 +265,8 @@ async def post_pack_plan(request: web.Request) -> web.Response:
                    "from them unless asked otherwise.")
     if turns and previous is not None and ai_pack.locks_note(previous):
         follow += "\n\n" + ai_pack.locks_note(previous)
+    if turns and previous is not None and pack_ops.applied_note(previous):
+        follow += "\n\n" + pack_ops.applied_note(previous)
     answer: Any = None
     plan: Any = None  # set by the loop, which returns when it can't
     drafts_seen: list[dict[str, Any]] = []
@@ -271,7 +286,32 @@ async def post_pack_plan(request: web.Request) -> web.Response:
     def _asked_for(answer: Any) -> str:
         return ai_lang.for_content(raw_asked, english, answer)
 
-    for attempt in range(2):
+    # The checklist (`spec.py`): the one the user edited, else the plan's,
+    # else made now for a first plan.
+    sent_spec = body.get("spec")
+    spec = pack_spec.parse_spec(sent_spec) if isinstance(sent_spec, list) else (
+        pack_spec.parse_spec(previous.get("spec")) if previous is not None else [])
+    if not spec and not turns:
+        spec = await _make_spec(cfg, english or first_text)
+    if spec:
+        first += "\n\n" + pack_spec.spec_note(spec)
+        # The manager sends `spec` on a follow-up only when the user edited it.
+        if turns and isinstance(sent_spec, list):
+            follow += "\n\n" + pack_spec.changed_note(spec)
+
+    # "Fix in the plan": the test run's plan-owned findings, fixed with
+    # edit operations on the plan as it is, never a plan written again.
+    fix = [str(x)[:400] for x in body["fix"] if isinstance(x, str) and x.strip()][:20] \
+        if isinstance(body.get("fix"), list) else []
+    fixing = bool(fix) and graph and bool(turns) and previous is not None \
+        and isinstance(previous.get("graph"), dict)
+    if fixing:
+        assert previous is not None
+        plan = ai_pack.compile_graph_plan(previous, library=library, base=base, canvas=canvas,
+                                          previous=previous, settings=settings,
+                                          decisions=decisions, request=asked)
+        answer = ai_pack.graph_answer(plan)
+    for attempt in range(0 if fixing else 2):
         _ai_progress.step(
             ("Updating the plan" if turns else "Writing the plan") if not attempt
             else "Asking again: the plan ran out of room" if retry == ai_pack.CUT_OFF_NOTE
@@ -357,6 +397,35 @@ async def post_pack_plan(request: web.Request) -> web.Response:
         line = ai_pack.draft_line(best, scores)
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
+    plan["spec"] = spec
+    if graph:
+        # The plan loop: checked in code, what fails comes back as edit
+        # operations (`plan_ops.py`), at most two rounds here.
+        hist, now = ai_followup.conversation(first, turns, follow)
+        hist = [*hist, (now, answer)]
+
+        async def complete(**kw: Any) -> Any:
+            return await _ai_client.complete_json(
+                cfg, **{**kw, "system": _with_note(cfg, kw["system"])})
+
+        async def compile_raw(raw: Any, prev: dict[str, Any]) -> dict[str, Any]:
+            got = ai_pack.compile_graph_plan(raw, library=library, previous=prev,
+                                             decisions=decisions, settings=settings, base=base,
+                                             canvas=canvas, request=asked)
+            got["spec"] = spec
+            return got
+
+        loop_log: list[str] = []
+        before = plan
+        plan, _ = await pack_ops.plan_loop(
+            complete, plan, compile_raw=compile_raw, system=ai_pack.GRAPH_SYSTEM, history=hist,
+            library=library, request=asked, findings=fix or None, rounds=2, log=loop_log,
+            step=_ai_progress.step)
+        if plan is not before:
+            # What the planner sees next time: the plan as it is now.
+            answer = ai_pack.graph_answer(plan)
+            plan["applied"] = [*plan.get("applied", []),
+                               "Fixed what the plan check found with edits to the plan"]
     if not web_on:
         plan["research"] = []
     plan["research"] = [q for q in plan["research"]
@@ -427,6 +496,41 @@ async def post_pack_search(request: web.Request) -> web.Response:
             results.append({"query": q, "text": f"web_search: error: {e.message}", "rows": [],
                             "error": e.message})
     return json_ok({"results": results})
+
+
+async def _make_spec(cfg: dict[str, Any], text: str) -> list[dict[str, str]]:
+    """The request's checklist: one short model call, or made in code
+    from its clauses when the call fails or comes back empty."""
+    _ai_progress.step("Listing what your request asks for")
+    try:
+        answer = await _ai_client.complete_json(
+            cfg, system=_with_note(cfg, pack_spec.SPEC_SYSTEM), user=pack_spec.spec_prompt(text),
+            schema=pack_spec.SPEC_SCHEMA, schema_name="pack_spec", temperature=0.3,
+            max_tokens=1500, quick=True)
+        spec = pack_spec.parse_spec(answer)
+    except _ai_client.AIError:
+        spec = []
+    return spec or pack_spec.from_request(text)
+
+
+async def post_pack_spec(request: web.Request) -> web.Response:
+    """Body: {request}. The request as a checklist the pack must meet:
+    ``{spec: [{id, kind, text}]}`` (`engine/ai/pack/spec.py`)."""
+    cfg = _enabled_cfg()
+    if isinstance(cfg, web.Response):
+        return cfg
+    body = await _body(request)
+    if isinstance(body, web.Response):
+        return body
+    text = body.get("request")
+    text = text[:ai_wildcard.MAX_INSTRUCTION_LEN].strip() if isinstance(text, str) else ""
+    if not text:
+        return json_error("describe the pack first", status=400)
+    refused = ai_adult.refused_request(text)
+    if refused:
+        return json_error(refused, status=400)
+    cfg = _pack_thinking(cfg, body)
+    return json_ok({"spec": await _make_spec(cfg, await _ai_lang.check_text(cfg, text))})
 
 
 async def post_pack_recommend(request: web.Request) -> web.Response:

@@ -26,7 +26,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: "update:modelValue", v: AiPackSettings): void }>();
 
-const COUNT_HINT = "How many options each wildcard gets. Empty is Auto: the planner sizes each one.";
+const COUNT_HINT = "How many options each wildcard gets (12 by default). Empty is Auto: the planner sizes each one.";
 
 function hintFor(key: Field): string {
   return FIELDS.find((f) => f.key === key)?.options.find((o) => o.value === props.modelValue[key])?.hint ?? "";
@@ -46,7 +46,7 @@ const chatThinking = computed(() => {
 function shownFor(f: (typeof FIELDS)[number]): (typeof FIELDS)[number]["options"] {
   if (f.key !== "thinking") return f.options;
   const shown = thinkingInfo.value?.shown;
-  return f.options.filter((o) => o.value === "chat" || o.value === props.modelValue.thinking
+  return f.options.filter((o) => o.value === "local" || o.value === "chat" || o.value === props.modelValue.thinking
     || (shown?.length ? shown.includes(o.value as never) : ["auto", "off", "low", "medium", "high"].includes(String(o.value))));
 }
 

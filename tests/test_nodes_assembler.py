@@ -14,9 +14,11 @@ class TestWPPromptAssemblerSchema:
     def test_inputs(self):
         schema = WPPromptAssembler.define_schema()
         names = [s.name for s in schema.inputs]
-        assert names == ["context", "template", "negative_template"]
+        assert names == ["context", "template", "negative_template", "wp_frames"]
 
-        ctx_in, tmpl_in, neg_in = schema.inputs
+        ctx_in, tmpl_in, neg_in, frames_in = schema.inputs
+        assert frames_in.type_name == "WP_ASSEMBLER_FRAMES"
+        assert frames_in.optional is True
         assert neg_in.type_name == "STRING"
         assert neg_in.optional is True
         assert ctx_in.type_name == "PIPELINE_CONTEXT"
@@ -81,3 +83,32 @@ class TestWPPromptAssemblerExecute:
         payload = ContextPayload(context={"x": "1"}, debug={})
         out = WPPromptAssembler.execute(context=payload, template="")
         assert out.values == ("", "")
+
+
+class TestWPPromptAssemblerFrames:
+    FRAMES = '{"1": {"template": "night $style"}, "2": {"negative": "blurry"}}'
+
+    def _run(self, index, **kw):
+        internals = {} if index is None else {"__wp_loop_index__": index}
+        payload = ContextPayload(context={"style": "noir"}, debug={}, internals=internals)
+        return WPPromptAssembler.execute(
+            context=payload, template="day $style", negative_template="lowres",
+            wp_frames=self.FRAMES, **kw,
+        ).values
+
+    def test_a_frame_uses_its_own_template_or_negative(self):
+        assert self._run(0) == ("day noir", "lowres")
+        assert self._run(1) == ("night noir", "lowres")
+        assert self._run(2) == ("day noir", "blurry")
+
+    def test_outside_a_loop_the_nodes_texts_stand(self):
+        assert self._run(None) == ("day noir", "lowres")
+
+    def test_bad_frames_are_ignored(self):
+        payload = ContextPayload(
+            context={"style": "noir"}, debug={}, internals={"__wp_loop_index__": 1},
+        )
+        out = WPPromptAssembler.execute(
+            context=payload, template="day $style", negative_template="", wp_frames="{oops",
+        )
+        assert out.values[0] == "day noir"

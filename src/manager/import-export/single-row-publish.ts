@@ -33,6 +33,7 @@ import {
   NUM_ACCESSOR_SCHEMA_VERSION,
   MATH_SCHEMA_VERSION,
   KEEP_SCHEMA_VERSION,
+  REQUIRES_SCHEMA_VERSION,
   CONSTRAINT_ONLY_SCHEMA_VERSION,
   CURRENT_SCHEMA_VERSION,
   DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -358,6 +359,20 @@ export function usesKeep(node: unknown): boolean {
   return Object.values(node).some((value) => usesKeep(value));
 }
 
+/**
+ * True when a bundle (an object with `children`) carries a non-empty
+ * `requires` list, at any depth. Mirror of
+ * `engine/migrations/stamping.py:uses_requires`.
+ */
+export function usesRequires(node: unknown): boolean {
+  if (Array.isArray(node)) return node.some((child) => usesRequires(child));
+  if (!isPlainObject(node)) return false;
+  if (Array.isArray(node.children) && Array.isArray(node.requires) && node.requires.length > 0) {
+    return true;
+  }
+  return Object.values(node).some((value) => usesRequires(value));
+}
+
 /** True when ANY text holds a `{= … }` math block, at any depth. Mirror of
  *  `engine/migrations/stamping.py:uses_math`. */
 export function usesMath(node: unknown): boolean {
@@ -370,6 +385,8 @@ export function usesMath(node: unknown): boolean {
 /**
  * Choose the community catalog `schema_version` to stamp for a payload — the
  * MAX version any feature in the payload requires:
+ *   - `REQUIRES_SCHEMA_VERSION` (16) when a bundle lists its run-time needs
+ *     (`usesRequires`).
  *   - `KEEP_SCHEMA_VERSION` (15) when ANY derivation action keeps its
  *     variable across loop frames or ANY text or condition reads `$name.prev`
  *     (`usesKeep`).
@@ -411,6 +428,7 @@ export function usesMath(node: unknown): boolean {
  * doesn't actually use a newer feature.
  */
 export function schemaVersionForPayload(payload: Record<string, unknown>): number {
+  if (usesRequires(payload)) return REQUIRES_SCHEMA_VERSION;
   if (usesKeep(payload)) return KEEP_SCHEMA_VERSION;
   if (usesMath(payload)) return MATH_SCHEMA_VERSION;
   if (usesNumAccessor(payload)) return NUM_ACCESSOR_SCHEMA_VERSION;
@@ -663,6 +681,9 @@ export function buildBundlePublishable(row: BundleRow): PublishablePayload {
     is_favorite: row.is_favorite,
     children,
   };
+  // Run-time needs (schema v16): only when there are some, so a bundle that
+  // needs nothing keeps its old stamp and shape.
+  if (row.requires && row.requires.length > 0) payload.requires = row.requires;
   return {
     payload,
     name: row.name,

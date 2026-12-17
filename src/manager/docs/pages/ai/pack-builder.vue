@@ -52,15 +52,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       <DocKeyList
         :items="[
           { term: 'Planner', desc: 'Pack graph (the default): the model plans the picks and how they relate, and the code writes every rule and the template from that. Items one by one: the older planner, where the model writes each rule itself.' },
-          { term: 'Plan drafts', desc: 'When needed (the default) drafts the plan once, and once more only when the code sees a problem in the first, keeping the better one. Best of three drafts the first plan three times and keeps the one that fits your request best; about three times as long, helps small local models most. One: a single draft.' },
-          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Same as the chat (the default) uses Settings › AI assistant › Thinking; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking.' },
+          { term: 'Plan drafts', desc: 'One (the default) drafts the plan once; on our tests it planned the cleanest packs, since the code checks and repairs the plan. When needed drafts once more only when the code sees a problem in the first, keeping the better one. Best of three drafts the first plan three times and keeps the one that fits your request best; about three times as long.' },
+          { term: 'Thinking', desc: 'How much the model thinks before each plan, item and review of this pack. Off on local models (the default) answers without thinking on a local server and uses Settings › AI assistant › Thinking on Claude or OpenAI: on our tests a local 35B planned as cleanly with thinking off and about three times faster. Same as the chat uses Settings › AI assistant › Thinking everywhere; any other choice replaces it for the pack only. The list shows the levels your model takes. Off or Medium suits most local models: a high level can spend an answer\'s whole room thinking. Plans think even on Auto, with room set aside for it; a plan that spends its whole room thinking is asked again without. Claude plans with its thinking on and the answer held to the plan\'s shape.' },
           { term: 'Your library', desc: 'New, in its style (the default), Reuse what fits (your existing wildcards and fixed values, marked yours), or Everything new.' },
           { term: 'Negatives', desc: 'Standing + per option, Template only, or None.' },
           { term: 'Structure', desc: 'Sub-bundle per section, or One bundle.' },
           { term: 'Written as', desc: 'Tags, Natural phrases, or let the planner decide.' },
           { term: 'Rating', desc: 'Safe or NSFW, or let the planner decide.' },
-          { term: 'Options per wildcard', desc: 'How many options each wildcard gets. Auto sizes each one.' },
+          { term: 'Options per wildcard', desc: 'How many options each wildcard gets: 12 by default. Empty is Auto, which sizes each one.' },
           { term: 'Model', desc: 'Any model, or Per model family: quality and negative tags per model (Pony score tags, Illustrious / NoobAI tags), chosen from $model_variant set by WP Model Info.' },
+          { term: 'Your canvas', desc: 'Standalone (the default): the pack sets everything it reads, so it works in any workflow; toggles, sliders and Injector rows on your open canvas are not counted. Use my canvas: the variables your open canvas sets at run time (WP Toggles, WP Slider, Injector rows, the Loop, Model Info) count as set, so the pack reads them instead of rolling its own, and it then needs those nodes wherever you use it.' },
         ]"
       />
       <p>
@@ -75,6 +76,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <b>Decide for me</b> (<b>Decide the rest</b> for all open ones). Then <b>Send answers</b>.
           Your answers show under <b>You decided</b> and the model's guesses under <b>The assistant
           assumed</b>; click either to change it.</li>
+        <li><b>What the pack must meet.</b> Under your request, the assistant lists what you asked
+          for as a checklist: the subject, each part that varies, each rule ("elves never carry
+          guns"), each share ("a hat 30% of the time") and the style. The planner must meet every
+          line, each item reads them, and the test run checks them: a rule line needs a rule
+          between the parts it names, a part line a slot or words in the sample prompts. One that
+          isn't met shows as a problem that comes from the plan. Click a line to change it, × takes
+          it out, <b>Add</b> adds one; the next <b>Update plan</b> sends the changed list.</li>
         <li><b>Edit an item.</b> Click it to change it by hand, ask the AI to change just that item,
           or remove it. <b>Add an item</b>, <b>Add a slot</b> or <b>Add a relation</b> adds your own.
           What you edit by hand is marked "yours" and kept through every update.</li>
@@ -104,17 +112,33 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         exist, two constraints that loop, a story without beats, a LoRA input nothing reads. Each
         finding has <b>Apply</b> (when there's a ready fix) and <b>Dismiss</b>. Tick findings and
         press <b>Fix with AI</b>, or <b>Fix all with AI</b>. <b>Review with AI</b> asks the model
-        for a second opinion on the design.
+        for a second opinion on the design; what it finds are suggestions, never problems that
+        hold the plan back.
       </p>
       <p>
-        After the build, each problem on an item has <b>Fix with AI</b> (rebuild it with the problem
-        as a note), <b>Explain</b> and <b>Dismiss</b>. The test run also shows each variable's most
-        common values, options that never came up, and a few sample prompts. A story pack plays
-        every frame of its Loop. An item the code wrote from the plan (a constraint, derivation or
-        template on a graph plan) has <b>Change the plan</b> instead of Fix with AI, since a rebuild
-        would write the same thing. A problem marked <b>still</b> after a fix says why under it.
-        <b>Fix all with AI</b> under the test run rebuilds every item with a problem at once, each
-        with its problems as the note (wildcards first, then the rules on them), and tests again.
+        Before you see a plan, the code checks it the same way, plus your checklist and any rule
+        that names a part the plan doesn't have. What fails goes back to the planner as edits to
+        make, up to two rounds, and the plan you get says "Fixed what the plan check found" under
+        How this plan was made. A round that changes nothing ends it. When the code itself changes a
+        plan (a rule it adds, a slot it folds or drops), the planner is told on the next round, so it
+        doesn't undo it. A rebuilt item keeps every option the problem doesn't touch, word for word.
+      </p>
+      <p>
+        After the build, every problem says who can fix it. A problem with the item's own options
+        (two items saying the same words, a missing tag) has <b>Fix with AI</b>, which rebuilds the
+        item with the problem as a note. A problem that comes from the plan (a rule that leaves an
+        item with nothing, a pick the prompt never reads, an item the code wrote from the plan) has
+        <b>Fix in the plan</b>: it goes back to the planner with the problem, which answers with
+        edits to the plan as it is (take out or change a slot, add or remove a rule, change the
+        template) instead of writing a new plan, so the rest stays as it was; you build again from
+        there. A rebuild of the item couldn't fix those. A problem the
+        builder itself made is marked <b>Builder's own</b> and has no fix button; it is in the AI
+        debug log. Every problem also has <b>Explain</b> and <b>Dismiss</b>. The test run shows each
+        variable's most common values, options that never came up, and a few sample prompts. A
+        story pack plays every frame of its Loop. A problem marked <b>still</b> after a fix says why
+        under it. <b>Fix all with AI</b> under the test run rebuilds every item with a problem of its
+        own at once (wildcards first, then the rules on them) and tests again; <b>Fix in the plan</b>
+        beside it sends every plan problem to the plan at once.
       </p>
       <p>
         The quick checks under the plan only look at names: an empty list means every rule names
@@ -257,6 +281,10 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>An item or review cut off at the output limit is asked once more for a shorter
             answer. A plan or item that was all thinking (Thinking on a high level) is asked once
             more with thinking off.</li>
+          <li>Plans think first, unless Thinking is Off: Claude writes the plan as a structured answer
+            with its own thinking on (a model that can't is asked the old way), Ollama gets thinking
+            on, and a local server gets room to think. Items and Draft with AI answers stay short and
+            don't think on Auto.</li>
           <li>An item that takes longer than 4 minutes is stopped; <b>Skip this item</b> moves on. If
             the template fails twice, a plain one that reads every pick is written for you.</li>
           <li>Findings are known by what they're about, not their wording, so a dismissal holds. One
@@ -268,8 +296,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             What the planner took from them is listed under <b>From your images</b>.</li>
           <li>A meter under the request shows how much context the last plan request took; every
             update sends the whole conversation again. A thinking model that spends its whole
-            output reasoning is asked once more with thinking off, and the plan, item and Draft with
-            AI calls stay that way for that model.</li>
+            output reasoning is asked once more with thinking off, and the item and Draft with AI
+            calls stay that way for that model; the next plan may think again.</li>
           <li>While a plan is made or updated, a panel under the working line lists each step as it
             happens ("Writing the plan", "Another draft to compare (2 of 3)", "Checking the
             plan") and shows the model's reasoning as it arrives. It follows the chat's <b>Show

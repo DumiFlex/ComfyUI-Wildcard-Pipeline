@@ -5,6 +5,8 @@ A payload is stamped with the LOWEST catalog version its features need, so
 an older consumer can still install everything that doesn't use a newer
 feature:
 
+- ``REQUIRES_SCHEMA_VERSION`` (16): a bundle carries a non-empty
+  ``requires`` list (the canvas nodes it reads at run time).
 - ``KEEP_SCHEMA_VERSION`` (15): a derivation action carries ``keep: true``
   (its variable is kept into the next loop frame), or text reads
   ``$name.prev`` / a derivation test's ``var`` is ``name.prev``.
@@ -59,6 +61,7 @@ from engine.migrations import (
     NEGATED_TESTS_SCHEMA_VERSION,
     NEGATIVES_SCHEMA_VERSION,
     NUM_ACCESSOR_SCHEMA_VERSION,
+    REQUIRES_SCHEMA_VERSION,
     SP2B_SCHEMA_VERSION,
     SP3_REACH_SCHEMA_VERSION,
     TAG_AXES_SCHEMA_VERSION,
@@ -331,6 +334,23 @@ def uses_num_accessor(node: Any) -> bool:
     return any(uses_num_accessor(value) for value in node.values())
 
 
+def _has_requires(node: dict[str, Any]) -> bool:
+    req = node.get("requires")
+    return isinstance(node.get("children"), list) and isinstance(req, list) and bool(req)
+
+
+def uses_requires(node: Any) -> bool:
+    """A bundle (a dict with ``children``) carrying a non-empty ``requires``
+    list, at any depth (an export holds its bundles under ``bundles``)."""
+    if isinstance(node, list):
+        return any(uses_requires(child) for child in node)
+    if not isinstance(node, dict):
+        return False
+    if _has_requires(node):
+        return True
+    return any(uses_requires(value) for value in node.values())
+
+
 def uses_keep(node: Any) -> bool:
     """A derivation action with ``keep: true``, any text reading
     ``$name.prev``, or a derivation test whose ``var`` is ``name.prev``, at
@@ -390,6 +410,8 @@ def _scan_dict(node: dict[str, Any], found: set[int]) -> None:
     """The per-dict checks of every ``uses_*`` scan, in one go."""
     from engine.syntax.subcat_filter import expr_variables
 
+    if _has_requires(node):
+        found.add(REQUIRES_SCHEMA_VERSION)
     var = node.get("var")
     if isinstance(var, str) and _BOOL_VAR_RE.match(var.strip()):
         found.add(BOOL_ACCESSOR_SCHEMA_VERSION)
@@ -509,6 +531,8 @@ def schema_version_for_payload(payload: Any) -> int:
 def _schema_version_per_scan(payload: Any) -> int:
     """The answer one ``uses_*`` scan at a time, highest version first: the
     reference ``schema_version_for_payload`` is tested against."""
+    if uses_requires(payload):
+        return REQUIRES_SCHEMA_VERSION
     if uses_keep(payload):
         return KEEP_SCHEMA_VERSION
     if uses_math(payload):

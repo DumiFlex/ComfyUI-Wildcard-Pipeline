@@ -190,6 +190,16 @@ import VarToken from "../../../components/docs/VarToken.vue";
         none), so it has one switch for every frame: on a frame it shows a globe and a flip changes
         Base. A lock toggle is per frame: it locks its rows on the frames it is on.
       </p>
+      <p>
+        A WP Toggles node with no context wire (only lock toggles, mute or bypass switches, or
+        BOOLEAN outputs into switch nodes) gets the Frame bar too. It follows the Loop that drives
+        the WP Context nodes its lock toggles point at, else the workflow's one Context Loop. Such a
+        node runs once for every frame, so only its lock toggles change per frame; its other
+        switches show the globe. To give a BOOLEAN output a value per frame, wire the node's
+        context in after the Loop. With two Loops and no lock toggle pointing at either one, the
+        node can't tell which it follows, so it shows no Frame bar; a Loop that is bypassed (or
+        inside a bypassed subgraph) doesn't count.
+      </p>
     </DocSection>
 
     <DocSection title="Rows or a grid">

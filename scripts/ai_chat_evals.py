@@ -33,13 +33,14 @@ USAGE
 -----
     python scripts/ai_chat_evals.py --db PATH [--runs 3] [--only NAME,...]
         [--set default|smoke] [--model NAME] [--out chat-evals.md]
-        [--sampling top_k=20,top_p=0.8,min_p=0,repeat_penalty=1.0]
-        [--write-temp 0.7] [--act-temp 0.15] [--seed 1] [--empty]
+        [--sampling temperature=0.7,top_k=20,…] [--base-url URL]
+        [--off slim,cards,…] [--seed 1] [--empty]
 
---sampling sets the copy's Settings › AI › Sampling (sent with each
-request, so LM Studio's own settings stay untouched); --write-temp and
---act-temp override the small and medium profiles' temperatures for the
-run (the reply step and the tool step). --seed sends a fixed sampling seed
+--sampling sets the copy's Settings › AI › Sampling (the only sampling
+sent; without it the server's own settings apply). --base-url runs the copy
+against an OpenAI-compatible server (llama.cpp and forks) instead of the
+saved provider. --off switches small-model features off
+(`engine/ai/budget.py`). --seed sends a fixed sampling seed
 with each request, the same for a scenario's run N in every report, so two
 builds are compared on the same draws (seed + 1000 * run + scenario index).
 
@@ -48,7 +49,9 @@ Every scenario run starts from a fresh copy of it (and of the examples
 file), so what one run's cards made can't steer the next. ``--empty``
 starts every run from an empty library instead: a new user's first chat,
 with nothing to copy from (the 9B lost about 4 of 20 smoke checks there,
-2026-10-23).
+2026-10-23). The smoke set runs empty unless ``--db`` is given, since its
+asks make items by name that a real library may already have; on a copy
+the report names the ones it has.
 Writes the report and a ``.json`` beside it with every turn's answer,
 steps and cards. Record the model AND its chat template with each round.
 """
@@ -476,6 +479,33 @@ def parse_sampling(text: str) -> dict[str, float]:
     return out
 
 
+def _served_model(base_url: str) -> str:
+    """The model a llama.cpp-style server serves (its first /models entry)."""
+    import urllib.request
+    try:
+        with urllib.request.urlopen(base_url.rstrip("/") + "/models", timeout=10) as r:
+            data = json.loads(r.read())
+        return str((data.get("data") or [{}])[0].get("id") or "local")
+    except Exception:  # noqa: BLE001 - llama.cpp takes any name
+        return "local"
+
+
+def smoke_clashes(scenarios: list[dict[str, Any]], db: Path) -> list[str]:
+    """Item names the asks make ("Make a Colors wildcard") that the library
+    copy already has."""
+    asked = {m.group(1).lower(): m.group(1) for s in scenarios for t in s["turns"]
+             for m in re.finditer(r"\b([A-Z][a-z]+) (?:wildcard|derivation|constraint)\b", t)}
+    if not asked or not db.exists():
+        return []
+    import sqlite3
+    with sqlite3.connect(db) as conn:
+        try:
+            have = {str(r[0]).lower() for r in conn.execute("SELECT name FROM modules")}
+        except sqlite3.Error:
+            return []
+    return sorted(v for k, v in asked.items() if k in have)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--db", default="", help="library database to copy")
@@ -486,15 +516,19 @@ def main() -> int:
     ap.add_argument("--set", default="default", choices=sorted(SETS),
                     help="which scenarios: the default chats or the small-model smoke set")
     ap.add_argument("--model", default="")
+    ap.add_argument("--base-url", default="",
+                    help="an OpenAI-compatible server (llama.cpp and forks) to run against "
+                         "instead of the saved provider, e.g. http://127.0.0.1:8080/v1")
     ap.add_argument("--note", default="", help="model, chat template, commit")
     ap.add_argument("--out", default="chat-evals.md")
-    ap.add_argument("--sampling", default="", help="name=value,… (Settings › AI › Sampling)")
-    ap.add_argument("--write-temp", type=float, default=None,
-                    help="reply-step temperature for small and medium models")
-    ap.add_argument("--act-temp", type=float, default=None,
-                    help="tool-step temperature for small and medium models")
+    ap.add_argument("--sampling", default="",
+                    help="name=value,… incl. temperature (Settings › AI › Sampling); "
+                         "default: the server's own")
     ap.add_argument("--lean", action="store_true",
                     help="lean prompt: one line per tool (Settings › AI › Advanced)")
+    ap.add_argument("--off", default="",
+                    help="small-model features to switch off, comma-separated: "
+                         "slim, scoped, split, cards, narrow, next_tools, request_check")
     ap.add_argument("--seed", type=int, default=None,
                     help="fixed sampling seed, so two builds see the same draws")
     args = ap.parse_args()
@@ -502,6 +536,11 @@ def main() -> int:
     from engine.ai import config as ai_config
     from engine.db.connection import resolve_db_path
 
+    if args.set == "smoke" and not args.db and not args.empty:
+        # The smoke asks make items by name (Colors, Outfit, Hair …); on a
+        # real library the model rightly edits the ones that exist and the
+        # "create" checks fail (15/12: 22/28 on a copy, 28/28 empty).
+        args.empty = True
     src_db = Path(args.db) if args.db else resolve_db_path()
     src_cfg = ai_config.config_path()
     work = Path(tempfile.mkdtemp(prefix="wp-chat-eval-"))
@@ -523,6 +562,12 @@ def main() -> int:
     os.environ["WP_AI_CONFIG_PATH"] = str(work / "ai.json")
     os.environ["WP_SETTINGS_PATH"] = str(work / "wp-settings.json")
     cfg = ai_config.load_effective()
+    if args.base_url:
+        # The copy's provider becomes the server; the user's own config
+        # file is never touched (it was copied above).
+        ai_config.update({"enabled": True, "provider": "llamacpp", "base_url": args.base_url,
+                          "api_key": "", "model": args.model or _served_model(args.base_url)})
+        cfg = ai_config.load_effective()
     if args.model:
         ai_config.update({"model": args.model})
         cfg = ai_config.load_effective()
@@ -533,11 +578,11 @@ def main() -> int:
         ai_config.update({"lean_prompt": True})
         cfg = ai_config.load_effective()
     from engine.ai import budget as ai_budget
-    for size in ("small", "medium"):
-        if args.write_temp is not None:
-            ai_budget.PROFILES[size]["write_temp"] = args.write_temp
-        if args.act_temp is not None:
-            ai_budget.PROFILES[size]["act_temp"] = args.act_temp
+    off = {f.strip() for f in args.off.split(",") if f.strip()}
+    if unknown := off - set(ai_budget.FEATURES):
+        ap.error(f"--off: unknown {', '.join(sorted(unknown))}; "
+                 f"known: {', '.join(ai_budget.FEATURES)}")
+    ai_budget.ABLATE.update(off)
     if args.seed is not None:
         seed_requests(args.seed)
     if not cfg.get("enabled") or not cfg.get("model"):
@@ -547,13 +592,19 @@ def main() -> int:
     only = {s.strip() for s in args.only.split(",") if s.strip()}
     scenarios = [s for s in SETS[args.set] if not only or s["name"] in only]
     print(f"Library copy and settings in {work}; model {cfg['model']}; sampling "
-          f"{cfg.get('sampling') or 'server'}; temps act "
-          f"{ai_budget.PROFILES['small']['act_temp']} write "
-          f"{ai_budget.PROFILES['small']['write_temp']}; seed {args.seed}"
+          f"{cfg.get('sampling') or 'server'}; seed {args.seed}"
           + ("; empty library" if args.empty else "")
-          + ("; lean prompt" if args.lean else ""), flush=True)
+          + ("; lean prompt" if args.lean else "")
+          + (f"; off {','.join(sorted(off))}" if off else ""), flush=True)
+    note = args.note + (f" (switched off: {', '.join(sorted(off))})" if off else "")
+    if not args.empty and (clash := smoke_clashes(scenarios, work / "library.db")):
+        note += (f"\n\nThe library already has {', '.join(clash)}: asks that make those may "
+                 "edit them instead, and their create checks then fail. Run with --empty "
+                 "to score the asks alone.")
+        print(note.strip(), flush=True)
+
     def write(rows: list[dict[str, Any]]) -> None:
-        Path(args.out).write_text(report(rows, cfg["model"], args.note), encoding="utf-8")
+        Path(args.out).write_text(report(rows, cfg["model"], note), encoding="utf-8")
         Path(args.out).with_suffix(".json").write_text(
             json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
 

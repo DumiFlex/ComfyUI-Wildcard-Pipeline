@@ -103,7 +103,11 @@ CARDS: dict[str, dict[str, Any]] = {
             "variables, and passes it on; the last write of a variable wins. A cut wire means "
             "every node below starts empty. To put a node into the chain use wp_workflow_edit "
             "add_node with after=<node>: it takes over that node's outgoing wires. Muted nodes "
-            "stop the chain, bypassed ones pass it through unchanged."
+            "stop the chain, bypassed ones pass it through unchanged. A workflow built from an "
+            "empty canvas is not finished until it can make an image, even when the task only "
+            "talks about prompts: add_render after "
+            "the Assembler adds checkpoint → encodes → sampler → decode → save and wires WP "
+            "Model Info's model from the checkpoint."
         ),
         "docs": ["context-chaining", "wp-context"],
     },
@@ -221,9 +225,14 @@ CARDS: dict[str, dict[str, Any]] = {
         "text": (
             "WP Context Loop sends N frames down the chain; each node runs once per frame and "
             "$iteration counts 1..N. A row's seed scope 'hold' keeps its pick the same on every "
-            "frame. WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
+            "frame: it lives on the row's instance, never in the payload (add_module "
+            "instance={\"seed_scope\": \"hold\"}, or set_instance on a row already there). "
+            "WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
             "Sliders can hold a value per frame. A derivation action with keep: true carries its "
-            "value to the next frame; $name.prev reads the previous frame's value. Test frames "
+            "value to the next frame; $name.prev reads the previous frame's value. A WP Prompt "
+            "Assembler can give a frame its own prompt or negative: its wp_frames widget is JSON "
+            "{\"<0-based frame>\": {\"template\"?: text, \"negative\"?: text}} (set_widget), and a "
+            "frame's own text wins over a wired template on that frame. Test frames "
             "headless with wp_workflow_run, or with wp_test and a loop stand-in."
         ),
         "docs": ["seeds-and-loops", "wp-context-loop", "wp-seeds", "iteration-overrides"],
@@ -236,7 +245,14 @@ CARDS: dict[str, dict[str, Any]] = {
             "nodes), WP Slider / 2D / 3D (numbers → $vars, $name.num), WP Context Injector "
             "(text sockets → $vars), WP Context (the modules). Readers: WP Prompt Assembler "
             "(template → prompt + negative), WP Debug, WP Var → Int/Float/Bool/Choice. Others: "
-            "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark."
+            "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark. "
+            "Widgets set_widget writes: WP Toggles wp_toggles = {\"mode\": \"any\"|\"one\", "
+            "\"rows\": [{\"name\": \"Rain\", \"var\": \"rain\", \"on\": false}]} (each row "
+            "writes \"true\"/\"false\" to $rain, internal unless \"visible\": true; ids "
+            "are added for you); WP Slider "
+            "wp_sliders; WP Context Injector wp_rows; a WP Context's modules change "
+            "only through add_module / move_module / remove_module, never set_widget. "
+            "wp_workflow_inspect lists every node's widget names."
         ),
         "docs": [
             "wp-context",
@@ -285,8 +301,8 @@ def page(page_id: str, limit: int = 6000) -> dict[str, Any]:
         return card(page_id)
     if p is None:
         raise ValueError(
-            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. "
-            "Search the docs with wp_guide search=<words>."
+            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. Pages: "
+            f"{', '.join(sorted(_docs()))[:1500]}. Search the docs with wp_guide search=<words>."
         )
     text = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in p.get("sections") or [])
     cut = len(text) > limit

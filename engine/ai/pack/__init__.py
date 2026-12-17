@@ -127,6 +127,7 @@ from engine.ai.pack.build import (
     owners,
     ref_index,
     style_examples,
+    worker_context,
 )
 from engine.ai.pack.build_notes import (
     _ANY_REF,
@@ -208,6 +209,7 @@ from engine.ai.pack.graph import (
     graph_answer,
     graph_plan,
     is_wired,
+    keep_line,
     library_slots,
     locks_note,
     model_families,
@@ -247,6 +249,7 @@ from engine.ai.pack.install import (
     _remap_refs,
     collection_tag,
     install_ops,
+    needs_of,
     wiring_notes,
 )
 from engine.ai.pack.layout import (
@@ -495,6 +498,7 @@ __all__ = [
     "template_order",
     "refs_schema",
     "slot_for",
+    "keep_line",
     "slot_request",
     "slot_schema",
     "axis_payload",
@@ -779,6 +783,7 @@ __all__ = [
     "_CUT",
     "CUT_RETRY",
     "item_request",
+    "worker_context",
     "_item_request",
     "_strip_sibling_picks",
     "_siblings_line",
@@ -815,6 +820,7 @@ __all__ = [
     "_variety",
     "collection_tag",
     "_remap_refs",
+    "needs_of",
     "wiring_notes",
     "_new_modules",
     "_child",

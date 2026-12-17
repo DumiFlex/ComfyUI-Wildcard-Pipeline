@@ -14,7 +14,8 @@
  *
  * The writing and cloud picks come from benchmarks (Artificial Analysis tau2,
  * UGI) and community reports, gathered 2026-10-14 in
- * `/pr-drafts/ai-model-research-2026-10.md`.
+ * `/pr-drafts/ai-model-research-2026-10.md`. Qwen4 35B A3B was tested
+ * 16-17/12/2026 on the full eval set (packs, chat, panels, agent, adult set).
  */
 export type SuggestUse = "writing" | "building";
 
@@ -54,10 +55,10 @@ export interface Suggestions {
 }
 
 export const SUGGESTED_LOCAL_MODELS: SuggestedLocalModel[] = [
-  { name: "Qwen3.6 35B A3B", vram: "16 GB", use: "building", tested: true,
-    goodFor: "The one we use most, for chat, packs and writing. Mixture of experts, so it stays fast with part of it in system RAM: about 50 tok/s on a 16 GB card with 32 GB RAM" },
+  { name: "Qwen4 35B A3B", vram: "8 GB + 32 GB RAM", use: "building", tested: true,
+    goodFor: "The one we use most, for chat, packs, the Draft with AI panels and agents. Mixture of experts (about 3B active), so it runs on small cards with most of it in system RAM. For explicit packs, use an abliterated build or an abliteration vector" },
   { name: "Qwen3.8 27B", vram: "16-24 GB", use: "building", tested: true,
-    goodFor: "The best at following instructions. A 3-bit file fits a 16 GB card, 24 GB is comfortable. Slower than the 35B A3B" },
+    goodFor: "Dense: the most careful at following instructions, but it needs a 16 to 24 GB card and is slower than the 35B A3B. Pick it when you have the GPU" },
   { name: "Qwen3.5 9B", vram: "8 GB", use: "building", tested: true,
     goodFor: "Fits 8 to 12 GB, or beside ComfyUI. Fine for single items, tags and negatives; it misses parts of bigger asks with several items" },
   { name: "Cydonia 24B", vram: "16 GB", use: "writing",

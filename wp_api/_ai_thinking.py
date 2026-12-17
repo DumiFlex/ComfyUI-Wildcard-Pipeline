@@ -233,6 +233,12 @@ async def _ask_server(cfg: dict[str, Any]) -> dict[str, Any] | None:
                 return from_lmstudio(m)
         return None
     if cfg.get("local"):
+        # A server that lists its models' efforts OpenRouter-style
+        # (`reasoning.supported_efforts` in `/v1/models`, as Basalt does)
+        # takes them as the request's own `reasoning_effort`.
+        listed = await _listed_efforts(cfg)
+        if listed is not None:
+            return listed
         # llama.cpp's llama-server shows the chat template it renders with.
         try:
             data = await client._request(_root(cfg), "GET", client.props_path(cfg), timeout=t)
@@ -240,6 +246,26 @@ async def _ask_server(cfg: dict[str, Any]) -> dict[str, Any] | None:
             return None
         template = data.get("chat_template") if isinstance(data, dict) else None
         return from_template(template) if isinstance(template, str) else None
+    return None
+
+
+async def _listed_efforts(cfg: dict[str, Any]) -> dict[str, Any] | None:
+    """The model's `reasoning` entry in the server's `/models` list, when it
+    has one with efforts; `via: "effort"` sends them as `reasoning_effort`
+    ("none" = off) instead of through the chat template."""
+    try:
+        data = await client._request(cfg, "GET", "/models", timeout=client._LIST_TIMEOUT)
+    except AIError:
+        return None
+    model = str(cfg.get("model") or "")
+    rows = data.get("data") if isinstance(data, dict) else None
+    for m in rows if isinstance(rows, list) else []:
+        if not isinstance(m, dict) or m.get("id") != model:
+            continue
+        r = m.get("reasoning")
+        if isinstance(r, dict) and isinstance(r.get("supported_efforts"), list) \
+                and r["supported_efforts"]:
+            return {**from_openrouter(m), "via": "effort"}
     return None
 
 
@@ -365,7 +391,7 @@ def forget(cfg: dict[str, Any]) -> None:
 
 
 #: What `fitted` adds to a config.
-_FITTED = ("thinking_setting", "thinking_kind", "thinking_default")
+_FITTED = ("thinking_setting", "thinking_kind", "thinking_default", "thinking_via")
 
 
 def unfitted(cfg: dict[str, Any], setting: str) -> dict[str, Any]:
@@ -392,7 +418,7 @@ async def fitted(cfg: dict[str, Any]) -> dict[str, Any]:
         sent = "auto"
     return {**cfg, "thinking": sent, "thinking_setting": setting,
             "thinking_kind": None if info["kind"] == "unknown" else info["kind"],
-            "thinking_default": info["default"]}
+            "thinking_default": info["default"], "thinking_via": info.get("via")}
 
 
 async def describe(cfg: dict[str, Any], fresh: bool = False) -> dict[str, Any]:
@@ -430,7 +456,7 @@ def _fields(cfg: dict[str, Any], info: dict[str, Any],
         out[c] = _ai_chat._thinking_fields({
             **cfg, "thinking": v,
             "thinking_kind": None if info["kind"] == "unknown" else info["kind"],
-            "thinking_default": info["default"]})
+            "thinking_default": info["default"], "thinking_via": info.get("via")})
     return out
 
 

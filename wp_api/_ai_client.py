@@ -805,12 +805,92 @@ def _meter(limit: int) -> Any:
     return meter
 
 
+#: The JSON answers that are plans: they may think first (`complete_json`'s
+#: `think`). A forced Claude tool and a JSON call switched off for good
+#: never thought, so every plan was written without reasoning.
+PLAN_SCHEMAS = frozenset({"pack_graph", "pack_plan", "pack_graph_change", "pack_change"})
+#: Output limit of a Claude plan that thinks: the reasoning comes out of it.
+CLAUDE_THINKING_TOKENS = 32000
+_EFFORTS = ("low", "medium", "high", "xhigh", "max")
+#: Schema keywords Claude's structured outputs refuse; the plan's own
+#: checks still hold the answer to them.
+_UNSTRUCTURED = frozenset({"minLength", "maxLength", "maxItems", "minimum", "maximum",
+                           "exclusiveMinimum", "exclusiveMaximum", "multipleOf",
+                           "minProperties", "maxProperties"})
+_NOT_TAKEN = object()
+
+
+def structured_schema(schema: Any) -> Any:
+    """`schema` as Claude's structured outputs take it: no length or range
+    keywords, `minItems` only 0 or 1, and every object closed."""
+    if isinstance(schema, list):
+        return [structured_schema(x) for x in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out: dict[str, Any] = {}
+    for k, v in schema.items():
+        if k in _UNSTRUCTURED:
+            continue
+        if k == "minItems":
+            if isinstance(v, int) and v > 1:
+                v = 1
+        elif k in ("properties", "$defs", "definitions") and isinstance(v, dict):
+            v = {name: structured_schema(sub) for name, sub in v.items()}
+        else:
+            v = structured_schema(v)
+        out[k] = v
+    if out.get("type") == "object" and "properties" in out:
+        out["additionalProperties"] = False
+    return out
+
+
+async def _claude_thinking_json(
+    cfg: dict[str, Any], send: Any, *, system: str, schema: dict[str, Any],
+    max_tokens: int, messages: list[dict[str, Any]],
+) -> Any:
+    """A plan on Claude with adaptive thinking and the schema as structured
+    output (`output_config.format`). No temperature: thinking refuses one.
+    `_NOT_TAKEN` when the model refuses either (an older model): it is
+    remembered, and the caller asks with the forced tool."""
+    output: dict[str, Any] = {"format": {"type": "json_schema",
+                                         "schema": structured_schema(schema)}}
+    level = str(cfg.get("thinking") or "")
+    if level in _EFFORTS:
+        output["effort"] = level
+    body = {
+        "model": cfg["model"],
+        "max_tokens": max(max_tokens, CLAUDE_THINKING_TOKENS),
+        "system": system,
+        "messages": messages,
+        "thinking": {"type": "adaptive"},
+        "output_config": output,
+    }
+    try:
+        data = await send(body)
+    except AIError as e:
+        if not str(e.message).startswith("the server answered 400"):
+            raise
+        _CLAUDE_DROPPED.setdefault(_model_key(cfg), set()).add("structured")
+        return _NOT_TAKEN
+    blocks = data.get("content") if isinstance(data, dict) else None
+    _keep_thinking("", "\n\n".join(
+        str(b.get("thinking") or "") for b in blocks or []
+        if isinstance(b, dict) and b.get("type") == "thinking"))
+    if isinstance(data, dict) and data.get("stop_reason") == "refusal":
+        raise AIError("the model declined this request", status=422)
+    text = claude_text(blocks)
+    cut = isinstance(data, dict) and (data.get("stop_reason") == "max_tokens" or _early(data))
+    if cut and not text.strip():
+        raise AIError(THOUGHT_OUT_MESSAGE)
+    return _parse_text_json(text, cut_off=cut)
+
+
 async def complete_json(
     cfg: dict[str, Any], *, system: str, user: str, schema: dict[str, Any],
     schema_name: str, temperature: float = 0.8, max_tokens: int = 8192,
     history: list[tuple[str, Any]] | None = None, num_ctx: int | None = None,
     images: list[dict[str, Any]] | None = None, partial: bool = False,
-    quick: bool = False,
+    quick: bool = False, think: bool | None = None,
 ) -> Any:
     """One request, one JSON object back, shaped by `schema` where supported.
 
@@ -819,6 +899,10 @@ async def complete_json(
     follow-up, and the model sees its own earlier answers. `images` are
     checked images (`_ai_images.clean`: ``{media_type, data}``) sent with
     the request; the caller decides whether the model can see them.
+
+    `temperature` is the caller's old per-call hint and is no longer sent:
+    the server's own sampling applies, or the user's Sampling settings
+    (`sampling_fields`, which may hold a temperature).
 
     An answer the server cut off at its limit is an error, unless `partial`
     says the caller can use what came before the cut (marked `CUT_OFF`).
@@ -829,14 +913,23 @@ async def complete_json(
     is stopped past `QUICK_THINK_CHARS` and asked again without.
     `max_tokens` is then the answer's own size; while reasoning may run the
     limit is at least `THINKING_MAX_TOKENS`.
+
+    `think` lets the model reason before it answers (default: the plan
+    calls, `PLAN_SCHEMAS`), unless Thinking is off: Claude through
+    structured outputs with adaptive thinking instead of a forced tool
+    (a forced tool never thinks), Ollama with `think` on, a local server
+    with room to think and never switched off for good because one plan
+    thought out (`_JSON_THINK_OFF` stays for the item and panel calls).
     """
     _THOUGHT.set("")
+    thinks = (schema_name in PLAN_SCHEMAS if think is None else think) \
+        and not quick and cfg.get("thinking") != "off"
     from wp_api import _ai_thinking  # imports this module
     cfg = await _ai_thinking.fitted(cfg)
     answer = await _complete_json(
         cfg, system=system, user=user, schema=schema, schema_name=schema_name,
         temperature=temperature, max_tokens=max_tokens, history=history,
-        num_ctx=num_ctx, images=images, quick=quick)
+        num_ctx=num_ctx, images=images, quick=quick, think=thinks)
     if not partial and isinstance(answer, dict) and answer.get(CUT_OFF):
         raise AIError(CUT_OFF_MESSAGE)
     return answer
@@ -846,7 +939,7 @@ async def _complete_json(
     cfg: dict[str, Any], *, system: str, user: str, schema: dict[str, Any],
     schema_name: str, temperature: float, max_tokens: int,
     history: list[tuple[str, Any]] | None, num_ctx: int | None,
-    images: list[dict[str, Any]] | None, quick: bool = False,
+    images: list[dict[str, Any]] | None, quick: bool = False, think: bool = False,
 ) -> Any:
     _require_model(cfg)
     history = history or []
@@ -856,10 +949,15 @@ async def _complete_json(
         if cfg["api"] == "anthropic":
             async def send(body: dict[str, Any]) -> Any:
                 return await _answer(cfg, "/messages", body, "anthropic")
+            if think and "structured" not in _CLAUDE_DROPPED.get(_model_key(cfg), set()):
+                answer = await _claude_thinking_json(
+                    cfg, send, system=system, schema=schema, max_tokens=max_tokens,
+                    messages=_anthropic_messages(history, user, images))
+                if answer is not _NOT_TAKEN:
+                    return answer
             data = await claude_send(cfg, {
                 "model": cfg["model"],
                 "max_tokens": max_tokens,
-                "temperature": temperature,
                 "system": system,
                 "messages": _anthropic_messages(history, user, images),
                 "tools": [{
@@ -895,12 +993,11 @@ async def _complete_json(
                 "keep_alive": f"{int(cfg.get('unload_after_s', 60))}s",
                 # Ollama thinks by default when `think` is left out, so a
                 # JSON answer waited on a long hidden essay first.
-                "think": False,
+                # A plan may think (`think`): its limit then covers that too.
+                "think": think,
                 "options": {
                     **sampling_fields(cfg),
-                    "temperature": temperature,
-                    # `think` is off, so the limit is the answer's own.
-                    "num_predict": max_tokens,
+                    "num_predict": max(max_tokens, thinking_room(cfg)) if think else max_tokens,
                     # Ollama's default window is 2-4k tokens and it cuts a
                     # longer prompt without saying so, so size it per request.
                     # A chat's own window when given: a new size reloads the
@@ -940,9 +1037,6 @@ async def _complete_json(
         }
         body.update(sampling_fields(cfg))
         if cfg.get("local"):
-            # OpenAI's reasoning models refuse any temperature but the
-            # default, so it is only sent to local servers, which all take it.
-            body["temperature"] = temperature
             # LM Studio unloads a JIT-loaded model after `ttl` idle seconds.
             # Other servers ignore unknown fields.
             ttl = int(cfg.get("unload_after_s", 60))
@@ -955,16 +1049,22 @@ async def _complete_json(
         # unless this model refused the off switch before.
         quick_off = (quick and setting == "auto" and bool(cfg.get("local"))
                      and key not in _QUICK_OFF_REFUSED)
-        if setting != "auto" or key in _JSON_THINK_OFF or quick_off:
+        # A plan thinks even when this model's other JSON calls run with
+        # thinking off since one of them thought out (`_JSON_THINK_OFF`).
+        sticky_off = key in _JSON_THINK_OFF and not think
+        if setting != "auto" or sticky_off or quick_off:
             from wp_api import _ai_chat  # imports this module
-            off = (_ai_chat._no_thinking(cfg) if key in _JSON_THINK_OFF or quick_off
+            off = (_ai_chat._no_thinking(cfg) if sticky_off or quick_off
                    else _ai_chat._thinking_fields(cfg))
             body.update(off)
             think_keys = tuple(off)
-        thinks_off = bool(think_keys) and (
-            key in _JSON_THINK_OFF or quick_off or setting == "off")
+        thinks_off = bool(think_keys) and (sticky_off or quick_off or setting == "off")
         if quick and not thinks_off:
             body["max_tokens"] = max(max_tokens, THINKING_MAX_TOKENS)
+        elif think and not thinks_off and cfg.get("local"):
+            # A plan on a local server, Thinking on Auto or a level: the
+            # model's own default may think, so the limit covers it.
+            body["max_tokens"] = max(max_tokens, thinking_room(cfg))
         elif think_keys and not thinks_off:
             # Thinking turned on by the user (a level or "on"): the limit
             # covers the reasoning too, and a high effort spent a whole
@@ -1005,7 +1105,7 @@ async def _complete_json(
             data = await _answer(cfg, "/chat/completions", body, "openai")
             if quick_off:
                 _QUICK_OFF_REFUSED.add(key)
-            elif key not in _JSON_THINK_OFF:
+            elif not sticky_off:
                 from wp_api import _ai_thinking  # imports this module
                 _ai_thinking.refused(cfg, str(cfg.get("thinking")))
         choices = data.get("choices") if isinstance(data, dict) else None
@@ -1052,7 +1152,9 @@ async def _complete_json(
                         raise
             retry = again.get("choices") if isinstance(again, dict) else None
             if retry and isinstance(retry[0], dict):
-                _JSON_THINK_OFF.add(key)
+                if not think:
+                    # A plan is asked this way once; the next plan thinks again.
+                    _JSON_THINK_OFF.add(key)
                 data, choices = again, retry
                 message = choices[0].get("message") or {}
                 cut = choices[0].get("finish_reason") == "length" or _early(data)

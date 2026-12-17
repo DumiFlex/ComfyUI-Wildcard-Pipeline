@@ -104,11 +104,14 @@ const props = withDefaults(
     frame?: number | null;
     /** Toggle id → frames with a switch of their own. */
     frameMarks?: Record<string, number[]>;
+    /** No context wire: the frames are the Loop its lock targets follow,
+     *  and only lock toggles change per frame. */
+    wireless?: boolean;
   }>(),
   {
     nodeMode: 0, controls: () => ({}), focusSpots: () => ({}), canvasGroups: () => [], editRequest: 0, upstreamVars: () => [],
     varProducers: undefined, nodeTitle: "", lockChoices: () => [], missingLocks: () => ({}),
-    frameCount: 1, frame: null, frameMarks: () => ({}),
+    frameCount: 1, frame: null, frameMarks: () => ({}), wireless: false,
   },
 );
 const emit = defineEmits<{
@@ -148,7 +151,7 @@ const toggles = computed(() => toggleRows(cfg.value));
  *  shows one (frames of its own, or the globe), so the controls line up;
  *  with none, no row keeps the empty cell. */
 const baseCells = computed(() =>
-  toggles.value.some((t) => graphWide(t) || (props.frameMarks[t.id]?.length ?? 0) > 0),
+  toggles.value.some((t) => graphWide(t, props.wireless) || (props.frameMarks[t.id]?.length ?? 0) > 0),
 );
 const byId = computed(() => new Map(toggles.value.map((t) => [t.id, t])));
 const pinCount = computed(() => toggles.value.filter((t) => t.pin).length);
@@ -417,6 +420,7 @@ function rowProps(t: ToggleRow) {
     onShowLock: (key: string) => emit("focus-lock", key),
     frame: props.frameCount > 1 ? props.frame : undefined,
     frameMarks: props.frameMarks[t.id],
+    wireless: props.wireless,
     frameReserve: baseCells.value,
     onRevertFrame: () => emit("revert-frame", t.id),
   };

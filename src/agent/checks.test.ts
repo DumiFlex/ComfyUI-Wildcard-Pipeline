@@ -63,6 +63,13 @@ describe("agent canvas checks", () => {
     expect(found.filter((f) => f.severity !== "info")).toEqual([]);
   });
 
+  it("scans a Loop frame's own prompt and negative too", () => {
+    const node = asm(2, "$who");
+    node.widgets?.push({ name: "wp_frames", value: JSON.stringify({ "2": { template: "$who at $night" }, "3": { negative: "$blur" } }) });
+    const found = runChecks(chain([ctx(1, [fixedRow("aaaaaaaaaaaa", "who", "a cat")]), node]));
+    expect(found.map((f) => f.variable).sort()).toEqual(["blur", "night"]);
+  });
+
   it("stays quiet on a muted node", () => {
     const found = runChecks(chain([ctx(1, [fixedRow("aaaaaaaaaaaa", "who", "a cat")]), { ...asm(2, "$nope"), mode: 2 }]));
     expect(found).toEqual([]);

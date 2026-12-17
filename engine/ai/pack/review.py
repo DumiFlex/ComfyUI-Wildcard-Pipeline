@@ -383,12 +383,10 @@ def review_plan(plan: dict[str, Any],
             add(None, "fix", n["text"], type=n["type"], refs=tuple(n["refs"]))
         for n in list_reads(graph):
             add(None, "tip", n["text"], type=n["type"], refs=tuple(n["refs"]))
-        left = sorted(tried)
-        if left:
-            add(None, "tip", "The request also says " + ", ".join(left) + ", which the planner "
-                "was asked about and found no place for; add it by hand if it is a thing the "
-                "pack should pick, or leave it if it only says how to build the pack",
-                type="request_gap_left", refs=tuple(left))
+        # Words the planner was asked about and found no place for are left
+        # alone: they are almost always how to build the pack ("don't
+        # mention", "generating"), and the tip listed them as if they were
+        # missing (Dumi, 17/12).
     # A new wildcard the library already has. Not on a graph plan: there
     # the code swaps a fitting slot for the user's wildcard on every
     # compile (``graph.library_slots``), and a kind change on an item
@@ -587,7 +585,10 @@ def compile_review(answer: Any, plan: dict[str, Any],
             if not _same(text, same["text"]):
                 same["text"] = f"{same['text']}; {text}"
             continue
-        level = "fix" if f.get("severity") == "fix" else "tip"
+        # Advisory only (research F7): a model reviewing its own kind of plan
+        # without the engine's feedback breaks about as much as it fixes, so
+        # its findings are shown and never sent by Fix all on their own.
+        level = "tip"
         out.append({"id": fid, "key": key, "level": level, "text": text, "by": "model",
                     "type": typ})
     return out[:8]

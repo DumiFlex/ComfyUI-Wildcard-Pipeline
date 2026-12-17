@@ -77,6 +77,9 @@ def main(argv: list[str] | None = None) -> int:
                      help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
     srv.add_argument("--allow-write", action="store_true",
                      help="let the agent save modules and bundles to the library")
+    srv.add_argument("--root", action="append", default=[], metavar="DIR",
+                     help="only read and write workflows under DIR (repeatable; "
+                          "default: anywhere)")
     sk = sub.add_parser("skill", help="print the agent skill, or install it with --to")
     sk.add_argument("--to", metavar="DIR",
                     help="a skills folder: writes DIR/wildcard-pipeline/SKILL.md")
@@ -104,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         from wp_agent.server import main as serve
 
-        serve(args.library, args.allow_write)
+        serve(args.library, args.allow_write, args.root)
         return 0
 
     if args.library:

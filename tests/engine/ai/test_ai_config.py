@@ -140,6 +140,19 @@ def test_thinking_levels(tmp_path, monkeypatch):
         ai_config.update({"thinking": "ultra"})
 
 
+def test_the_thinking_levels_preset_is_kept_per_model(tmp_path, monkeypatch):
+    monkeypatch.setenv("WP_AI_CONFIG_PATH", str(tmp_path / "ai.json"))
+    assert ai_config.public_view()["thinking_template"] == ""
+    ai_config.update({"provider": "llamacpp", "model": "a"})
+    assert ai_config.update({"thinking_template": "template-effort"})["thinking_template"] \
+        == "template-effort"
+    # Another model has its own; switching back keeps it.
+    assert ai_config.update({"model": "b"})["thinking_template"] == ""
+    assert ai_config.update({"model": "a"})["thinking_template"] == "template-effort"
+    with pytest.raises(ai_config.ConfigError):
+        ai_config.update({"thinking_template": "mine"})
+
+
 def test_samplers_are_optional_per_provider_and_checked():
     view = ai_config.update({"provider": "lmstudio", "sampling": {
         "top_k": 20, "top_p": 0.8, "min_p": 0, "repeat_penalty": 1.0}})
@@ -150,7 +163,7 @@ def test_samplers_are_optional_per_provider_and_checked():
     # Another provider has its own (none); switching back keeps them.
     assert ai_config.update({"provider": "ollama"})["sampling"] == {}
     assert ai_config.update({"provider": "lmstudio"})["sampling"]["top_k"] == 20
-    for bad in ({"top_k": 2.5}, {"top_p": 1.5}, {"temperature": 0.7}, {"min_p": True},
+    for bad in ({"top_k": 2.5}, {"top_p": 1.5}, {"temperature": 2.5}, {"min_p": True},
                 {"repeat_penalty": "1.1"}):
         with pytest.raises(ai_config.ConfigError):
             ai_config.update({"sampling": bad})

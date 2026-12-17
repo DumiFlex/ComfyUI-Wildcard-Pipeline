@@ -26,6 +26,34 @@ def _remap_refs(payload: dict[str, Any], remap: dict[str, str]) -> dict[str, Any
     return json.loads(text)
 
 
+#: What sets a canvas variable, as an install step names it.
+_NEEDS_NODE = {"toggle": "a WP Toggles switch", "slider": "a WP Slider",
+               "injector": "a WP Context Injector row", "loop": "the WP Context Loop",
+               "model": "WP Model Info"}
+
+
+def needs_of(plan: dict[str, Any], built: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    """The canvas variables a pack built with Use my canvas reads:
+    ``[{var, source, about}]``. The pack prints nothing for them in a
+    workflow without the node that sets them."""
+    canvas = plan.get("canvas") or []
+    if not canvas:
+        return []
+    text = json.dumps([plan.get("items"), plan.get("graph"),
+                       [b.get("payload") for b in (built or {}).values()]])
+    return [{"var": c["name"], "source": c["source"], "about": c.get("about") or ""}
+            for c in canvas
+            if re.search(r"\$" + re.escape(c["name"]) + r"\b", text)
+            or f'"{c["name"]}"' in text]
+
+
+def _needs_in(needs: list[dict[str, str]], kids: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The needs a sub-bundle's own children read (it can be used alone)."""
+    text = json.dumps([k.get("payload") for k in kids])
+    return [n for n in needs if re.search(r"\$" + re.escape(n["var"]) + r"\b", text)
+            or f'"{n["var"]}"' in text]
+
+
 def wiring_notes(plan: dict[str, Any],
                  sub_bundles: list[dict[str, Any]] | None = None) -> list[str]:
     """How to use the pack on the canvas, one step per line."""
@@ -38,6 +66,11 @@ def wiring_notes(plan: dict[str, Any],
     for i in plan.get("inputs") or []:
         out.append(f"Bring ${i['var']} in with a WP Context Injector row named {i['var']}"
                    + (f" ({i['about']})" if i["about"] else "") + ", above the Context.")
+    for n in needs_of(plan):
+        if n["source"] in ("loop", "model"):
+            continue  # said below when the run or the model setting needs it
+        out.append(f"Keep {_NEEDS_NODE.get(n['source'], 'the node')} that sets ${n['var']} "
+                   "above the Context: the pack was built on your canvas and reads it.")
     if any(i["kind"] == "template" for i in plan["items"]):
         out.append("Add a WP Prompt Assembler after it and load the template "
                    f"\"{next(i['name'] for i in plan['items'] if i['kind'] == 'template')}\".")
@@ -130,6 +163,7 @@ def install_ops(
     for m, key in zip(chain_modules(plan, fixed), [k for k in run_order(plan, fixed)
                                                    if k in fixed], strict=True):
         by_key[key] = _child(m)
+    needs = needs_of(plan, built)
     taken_bundles = set(bundle_ids) | used
     bundle_id = new_id(taken_bundles)
     sub_bundles: list[dict[str, Any]] = []
@@ -153,7 +187,8 @@ def install_ops(
             sub_bundles.append({"id": sid, "name": label,
                                 "description": about.get(name) or f"{name} of {plan['title']}",
                                 "tags": [tag], "children": kids,
-                                "content_rating": plan["rating"]})
+                                "content_rating": plan["rating"],
+                                **_requires(_needs_in(needs, kids))})
             children.append({"id": sid, "type": "bundle", "name": label, "color": None})
     # Inner bundles first: the outer one points at them.
     for b in sub_bundles:
@@ -161,8 +196,14 @@ def install_ops(
     adds.append({"kind": "bundle", "entity": {
         "id": bundle_id, "name": plan["title"], "description": plan["summary"],
         "tags": [tag], "children": children, "content_rating": plan["rating"],
+        **_requires(needs),
     }})
     return {"adds": adds, "replaces": [], "ids": new["ids"], "bundle_id": bundle_id,
             "sub_bundles": [{"id": b["id"], "name": b["name"]} for b in sub_bundles],
             "template_id": new["template_id"], "tag": tag,
             "notes": wiring_notes(plan, sub_bundles)}
+
+
+def _requires(needs: list[dict[str, str]]) -> dict[str, Any]:
+    """A bundle's ``requires`` (schema v16), only when it needs something."""
+    return {"requires": needs} if needs else {}

@@ -44,4 +44,11 @@ export const bundleV1 = z.object({
   tags: z.array(z.string()),
   is_favorite: z.boolean(),
   children: z.array(bundleV1Child),
+  // Run-time needs (schema v16): canvas nodes the bundle reads, e.g. a WP
+  // Toggles switch that sets `$rain`. Optional, so older bundles still pass.
+  requires: z.array(z.object({
+    var: z.string().min(1),
+    source: z.enum(["toggle", "slider", "injector", "loop", "model"]),
+    about: z.string().optional(),
+  })).optional(),
 }).strict();

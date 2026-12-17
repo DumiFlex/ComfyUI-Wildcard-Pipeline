@@ -349,7 +349,7 @@ async def test_a_plan_with_no_wildcards_is_asked_for_once_more(wp_client, fake_l
     assert [i["name"] for i in out["plan"]["items"]][:2] == ["Season", "Outfit"]
     retry = fake_llm.seen[-1]["body"]
     assert "Your last plan couldn't be used" in retry["messages"][-1]["content"]
-    assert retry["temperature"] <= 0.2
+    assert "temperature" not in retry  # the server samples
     # Twice wrong: the error comes back.
     fake_llm.overrides["pack_plan"] = [empty]
     resp = await wp_client.post("/wp/api/ai/pack/plan", json={"instruction": "seasons"})
@@ -531,7 +531,7 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     assert resp.status == 200
     events = [json.loads(line) for line in (await resp.text()).splitlines() if line]
     steps = [e["label"] for e in events if e["type"] == "step"]
-    assert steps[0] == "Writing the plan"
+    assert steps[:2] == ["Listing what your request asks for", "Writing the plan"]
     assert "Another draft to compare (3 of 3)" in steps and steps[-1] == "Checking the plan"
     assert events[-1]["type"] == "done"
     out = events[-1]["result"]
@@ -539,8 +539,10 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
     assert [s["label"] for s in trace["steps"]] == steps
     # Each draft, and the repair call each one needed for its missing parts.
     fors = [c["for"] for c in trace["calls"]]
-    assert fors[0] == "Writing the plan" and "Another draft to compare (2 of 3)" in fors
-    assert len(fors) == 6
+    assert fors[:2] == ["Listing what your request asks for", "Writing the plan"]
+    assert "Another draft to compare (2 of 3)" in fors
+    # The kept draft then went through the plan check once.
+    assert fors[-1] == "Fixing what the check found" and len(fors) == 8
     assert sum(d["kept"] for d in trace["drafts"]) == 1
     groups = out["plan"]["applied_groups"]
     assert all(g["lines"] for g in groups)
@@ -550,8 +552,11 @@ async def test_a_streamed_plan_shows_its_steps_and_keeps_a_trace(wp_client, fake
 async def test_pack_thinking_setting_replaces_the_chats_for_pack_calls(wp_client, fake_llm):
     _on(fake_llm)
     fake_llm.overrides["pack_plan"] = PLAN
-    await _plan(wp_client)
+    await _plan(wp_client, settings={"thinking": "chat"})
     assert "reasoning_effort" not in fake_llm.seen[-1]["body"]
+    # The default, "local": off on this local server.
+    await _plan(wp_client)
+    assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
     out = await _plan(wp_client, settings={"thinking": "off"})
     assert fake_llm.seen[-1]["body"]["reasoning_effort"] == "none"
     assert out["plan"]["settings"]["thinking"] == "off"
@@ -570,3 +575,66 @@ def test_pack_thinking_keeps_hand_levels():
     assert out["thinking"] == "low" and "thinking_setting" not in out
     assert out["thinking_levels"] == cfg["thinking_levels"]
     assert _ai_pack._pack_thinking(cfg, {"plan": {"settings": {}}}) is cfg
+
+
+async def test_the_request_becomes_a_checklist_the_planner_must_meet(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.overrides["pack_spec"] = {"lines": [
+        {"kind": "rule", "text": "Outdoor scenes only"},
+        {"kind": "part", "text": "an outfit per season"}]}
+    resp = await wp_client.post("/wp/api/ai/pack/spec", json={"request": "seasons"})
+    assert resp.status == 200, await resp.text()
+    spec = (await resp.json())["spec"]
+    assert [x["id"] for x in spec] == ["s1", "s2"]
+    assert (await wp_client.post("/wp/api/ai/pack/spec", json={"request": " "})).status == 400
+
+    # A first plan without one makes it, and the planner reads every line.
+    fake_llm.overrides["pack_plan"] = PLAN
+    n = len(fake_llm.seen)
+    out = await _plan(wp_client)
+    plan = out["plan"]
+    assert [x["text"] for x in plan["spec"]] == ["Outdoor scenes only", "an outfit per season"]
+    asked = [x["body"] for x in fake_llm.seen[n:]
+             if x["body"]["response_format"]["json_schema"]["name"] == "pack_plan"]
+    assert "- Outdoor scenes only" in asked[0]["messages"][-1]["content"]
+
+    # An edited checklist goes with the refine and is said to have changed.
+    edited = [{"id": "s1", "kind": "rule", "text": "Indoor scenes only"}]
+    n = len(fake_llm.seen)
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "keep it", "previous": plan, "spec": edited,
+        "history": [{"instruction": "seasons", "answer": out["answer"]}]})
+    assert resp.status == 200, await resp.text()
+    got = (await resp.json())["plan"]
+    assert got["spec"] == edited
+    last = fake_llm.seen[n:][-1]["body"]["messages"][-1]["content"]
+    assert "The user changed the checklist." in last
+
+
+async def test_fix_in_the_plan_sends_edit_operations_not_a_new_plan(wp_client, fake_llm):
+    from tests.engine.ai.test_ai_pack_graph import GRAPH
+    _on(fake_llm)
+    fake_llm.overrides["pack_graph"] = GRAPH
+    fake_llm.overrides["pack_spec"] = {"lines": []}
+    fake_llm.overrides["pack_ops"] = {
+        "note": "dropped the gun rule", "remove_slots": [], "replace_slots": [], "add_slots": [],
+        "remove_relations": [1], "add_relations": [], "remove_fixed": [], "add_fixed": [],
+        "set_template": []}
+    first = await _plan(wp_client, settings={"planner": "graph", "drafts": "one"})
+    rels = len(first["plan"]["graph"]["relations"])
+    n = len(fake_llm.seen)
+    resp = await wp_client.post("/wp/api/ai/pack/plan", json={
+        "instruction": "Fix these", "previous": first["plan"],
+        "settings": {"planner": "graph", "drafts": "one"},
+        "fix": ["Rule broken in 3 of 200 runs: elves get guns"],
+        "history": [{"instruction": "seasons", "answer": first["answer"]}]})
+    assert resp.status == 200, await resp.text()
+    out = await resp.json()
+    asked = [x["body"]["response_format"]["json_schema"]["name"] for x in fake_llm.seen[n:]]
+    assert "pack_graph" not in asked and asked[0] == "pack_ops"
+    user = fake_llm.seen[n]["body"]["messages"][-1]["content"]
+    assert user.startswith("The built pack was tested on the engine")
+    assert "Rule broken in 3 of 200 runs" in user and "\nRelations:\n1. " in user
+    assert len(out["plan"]["graph"]["relations"]) < rels
+    # The history goes on from the plan as it is now.
+    assert len(out["answer"]["relations"]) == len(out["plan"]["graph"]["relations"])

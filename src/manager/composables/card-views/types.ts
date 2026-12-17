@@ -46,7 +46,9 @@ export interface ValueRowView {
 }
 
 /** A category the way a colour Chip draws it. `isNew`: the card makes it. */
-export interface CatChipView { name: string; color: string | null; icon: string | null; isNew?: boolean }
+/** `isNew`: the card makes it; `onCard`: a Categories card of the same
+ *  answer makes it too (the pid), so it reads as that one, not a second. */
+export interface CatChipView { name: string; color: string | null; icon: string | null; isNew?: boolean; onCard?: string }
 
 /** One field of an item, old → new. */
 export type InfoRowView =
@@ -124,7 +126,7 @@ export type CardView =
       restyle: Array<{ from: CatChipView; to: CatChipView }>;
     }
   | { kind: "tags"; rows: Array<{ from: string; to: string; merge: boolean; count: number }> }
-  | { kind: "bulk"; rows: Array<{ name: string; itemKind: string; changes: InfoRowView[] }> };
+  | { kind: "bulk"; rows: Array<{ id: string; name: string; itemKind: string; changes: InfoRowView[] }> };
 
 /** What the builders may look up: the library's categories, for colours
  *  and icons the op itself doesn't carry. */

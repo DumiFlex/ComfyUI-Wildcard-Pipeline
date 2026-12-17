@@ -54,6 +54,7 @@ import re
 from typing import Any
 
 from engine.ai import derivation as ai_derivation
+from engine.ai.pack import guess
 from engine.ai.pack._common import (
     _STR,
     _STRS,
@@ -71,6 +72,7 @@ from engine.ai.pack._common import (
     _clean,
     _model,
     _obj,
+    _reads,
     _tag,
     _var,
 )
@@ -1563,6 +1565,26 @@ def show_unread(graph: dict[str, Any]) -> list[str]:
     return lines
 
 
+#: A value that names a way of writing the prompt or a model family:
+#: what a "Phrasing" slot [tags, sentences] rolls.
+_REGISTER_VALUE = re.compile(r"^(?:(?:danbooru|booru|natural|plain|short|long|descriptive|"
+                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)\s*)*"
+                             r"(?:tags?|sentences?|natural language|prose|phrases?|captions?|"
+                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)"
+                             r"(?:\s*(?:style|format|syntax|prompts?))?$", re.I)
+
+
+def _register_values(slot: dict[str, Any]) -> bool:
+    """A slot whose every axis value is a way of writing ("tags",
+    "sentences") or a model family, named for it: it printed "sentences"
+    in the prompts of a Pony + Flux pack (Qwen 4 smoke #11, 2026-12-15).
+    The checkpoint and the Written as setting decide that."""
+    values = [v for a in slot.get("axes") or [] for v in a.get("values") or []]
+    return (len(values) >= 2 and bool(_WRITING.search(
+        f"{slot['name']} {slot.get('what') or ''}".replace("_", " ")))
+        and all(_REGISTER_VALUE.match(str(v).replace("_", " ").strip()) for v in values))
+
+
 def drop_writing_slots(graph: dict[str, Any], locked: list[str]) -> list[str]:
     """An internal slot that picks how the prompt is written, that no
     relation reads and nothing prints, goes: the checkpoint and the
@@ -1579,13 +1601,16 @@ def drop_writing_slots(graph: dict[str, Any], locked: list[str]) -> list[str]:
         *(r.get("text") or "" for r in graph["relations"]),
         *(s["what"] for s in graph["slots"])]))}
     gone = [s for s in graph["slots"]
-            if s["show"] == "internal" and s["name"] not in read and s["var"] not in said
-            and s["var"] not in locked and s["var"] not in t["order"]
-            and _WRITING.search(f"{s['name']} {s['what']}".replace("_", " "))]
+            if s["name"] not in read and s["var"] not in locked
+            and ((s["show"] == "internal" and s["var"] not in said
+                  and s["var"] not in t["order"]
+                  and _WRITING.search(f"{s['name']} {s['what']}".replace("_", " ")))
+                 or _register_values(s))]
     if not gone or len(gone) == len(graph["slots"]):
         return []
     names = {s["name"] for s in gone}
     graph["slots"] = [s for s in graph["slots"] if s["name"] not in names]
+    t["order"] = [v for v in t["order"] if v not in {s["var"] for s in gone}]
     graph["warnings"] = [w for w in graph["warnings"]
                          if not any(w.startswith(f"{n} is internal but no relation reads it")
                                     for n in names)]
@@ -1962,6 +1987,19 @@ def wired_payload(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict
     return out
 
 
+_CASE_PAIR = re.compile(r"#([\w-]+) gets only #([\w-]+)")
+
+
+def _case_pairs(about: str, src: dict[str, Any], dst: dict[str, Any]) -> list[str]:
+    """The "#c gets only #c" cases of an about that both slots carry."""
+    def values(slot: dict[str, Any]) -> set[str]:
+        return {v for a in slot["axes"] for v in a["values"]}
+
+    both = values(src) & values(dst)
+    return list(dict.fromkeys(a for a, b in _CASE_PAIR.findall(about.lower())
+                              if a == b and a in both))
+
+
 def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, Any]:
     graph = plan["graph"]
     item = next(i for i in plan["items"] if i["key"] == key)
@@ -2014,6 +2052,14 @@ def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, A
                         else r.get("factor", 1)}
                 matrix.setdefault(r["from"]["value"], {})[r["to"]["value"]] = cell
             preview.append(_slot_rel_words(r))
+        if not matrix and src is not None and dst is not None:
+            # A rule the item pass added ("#casual gets only #casual",
+            # plan_rules) has no graph relation: its cells come from its
+            # words. Built from the relations alone it came out empty, "it
+            # has no rules" (12 packs in the 16/12 Qwen 4 sweep).
+            for v in _case_pairs(item.get("about") or "", src, dst):
+                matrix.setdefault(v, {})[v] = {"mode": "only", "factor": 1}
+                preview.append(f"{src['name']} {v} → only {dst['name']} {v}")
         return {"kind": kind, "payload": {"source_wildcard_id": sid, "target_wildcard_id": tid,
                                          "matrix": matrix, "exceptions": []},
                 "preview": preview, "warnings": []}
@@ -2646,7 +2692,25 @@ def _draw_prefix(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
     in front of each option's text (once: a fill's kept options already
     carry theirs). A source not built yet is a warning."""
     warnings: list[str] = []
-    for r in draw_sources(graph, slot):
+    sources = draw_sources(graph, slot)
+    # Several valued draws from one list ("warm", "cool", "pastel"): each
+    # option takes only the pick of its own tag. Every option used to get
+    # all three, so a rule shutting one tag out ("winter never pastel")
+    # left that ref with nothing to draw (p15 #14: 30 of 100 runs empty).
+    by_tag: dict[str, list[str]] = {}
+    for r in sources:
+        if r["from"]["value"]:
+            by_tag.setdefault(r["from"]["slot"], []).append(r["from"]["value"])
+    split = {k for k, vs in by_tag.items() if len(set(vs)) > 1}
+    done: set[str] = set()
+    for r in sources:
+        if r["from"]["slot"] in split:
+            if r["from"]["slot"] in done:
+                continue
+            done.add(r["from"]["slot"])
+            warnings += _draw_by_tag(graph, slot, rows, refs, r["from"]["slot"],
+                                     by_tag[r["from"]["slot"]])
+            continue
         sid = refs.get(r["from"]["slot"])
         if not sid:
             warnings.append(f"{r['from']['slot']} isn't built yet, so its pick isn't in "
@@ -2672,6 +2736,28 @@ def _draw_prefix(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
                 continue
             row["value"] = f"{ref} {row['value']}".strip()
     return warnings
+
+
+def _draw_by_tag(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[str, Any]],
+                 refs: dict[str, str], source: str, tags: list[str]) -> list[str]:
+    """One list drawn under several tags: each option gets the ``@{id:tag}``
+    of the tag it carries itself, else a pick from the whole list."""
+    sid = refs.get(source)
+    if not sid:
+        return [f"{source} isn't built yet, so its pick isn't in front of "
+                f"{slot['name']}'s options"]
+    own = [f"@{{{sid}:{t}}}" for t in dict.fromkeys(tags)]
+    for row in rows:
+        if row.get("is_null") or not isinstance(row.get("value"), str):
+            continue
+        if any(ref in row["value"] for ref in [*own, "@{" + sid + "}"]):
+            continue
+        have = {_norm(str(t)) for t in row.get("sub_categories") or []}
+        mine = [t for t in dict.fromkeys(tags) if _norm(t) in have
+                or any(h.endswith(_norm(t)) or _norm(t).endswith(h) for h in have if h)]
+        ref = f"@{{{sid}:{mine[0]}}}" if len(mine) == 1 else "@{" + sid + "}"
+        row["value"] = f"{ref} {row['value']}".strip()
+    return []
 
 
 def slot_prompt(graph: dict[str, Any], slot: dict[str, Any], *, note: str = "") -> str:
@@ -2763,6 +2849,11 @@ def _banned_texts(rel: dict[str, Any], payload: dict[str, Any] | None, kept: set
     # allowed pick as a break.
     return sorted(b for b in banned - fine - src_vals
                   if not any(_has_word(f, b) for f in fine))
+
+
+def _is_empty_pick(graph: dict[str, Any], dst: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    slot = next((x for x in graph["slots"] if x["name"] == dst.get("slot")), None)
+    return slot is not None and not str(ctx.get(slot["var"]) or "").strip()
 
 
 def _shown(row: dict[str, Any], said: list[str]) -> None:
@@ -2931,6 +3022,10 @@ def verify_relations(plan: dict[str, Any], built: dict[str, Any],
                     said = [w for w in said if not _has_word(mine, w)]
                 nested = _drawn_tags(graph, payloads, dst["slot"], ctx)
                 if not dt and not said and not nested:
+                    if kind == "exclude" and not fell and _is_empty_pick(graph, dst, ctx):
+                        # The target came out empty with the source picked:
+                        # the rule held (a whole slot left out in winter).
+                        row["seen"] += 1
                     continue
                 row["seen"] += 1
                 allowed = only_rows.get((src["slot"], src["value"], dst["slot"]), set())
@@ -3138,8 +3233,34 @@ of the image when this option is picked ("" when nothing); tags gives, for \
 every axis named, the value(s) that fit this option, from that axis's own \
 values only. Spread the options over the axis values so no value is left \
 without options. Never list another slot's words (hair in an outfit, a \
-pose in a setting). Vary the options; no two should mean the same thing.\
+pose in a setting). The tags say which values an option goes with: never \
+write them into the text ("business suit → heels, boots" printed the arrow \
+and the shoes). Vary the options; no two should mean the same thing.\
 """
+
+
+#: Options of the last version a repair shows (the rest are summed up).
+KEEP_SHOWN = 40
+
+
+def keep_line(payload: Any) -> str:
+    """A repair's clean prefix (research F6): the last version's options,
+    to keep word for word unless the problems are about them, so a fix
+    replaces the bad options instead of writing every option again."""
+    opts = [o for o in (payload or {}).get("options") or []
+            if isinstance(o, dict) and o.get("value") and not o.get("is_null")] \
+        if isinstance(payload, dict) else []
+    if not opts:
+        return ""
+    lines = []
+    for o in opts[:KEEP_SHOWN]:
+        tags = o.get("sub_categories") or []
+        lines.append(f"- {str(o['value'])[:160]}" + (f" [{', '.join(map(str, tags))}]"
+                                                    if tags else ""))
+    more = f"\n(and {len(opts) - KEEP_SHOWN} more)" if len(opts) > KEEP_SHOWN else ""
+    return ("\n\nYour last options:\n" + "\n".join(lines) + more
+            + "\nKeep every option the problems above don't touch, word for word with its "
+            "tags, and change or replace only the ones that cause them.")
 
 
 def slot_request(plan: dict[str, Any], key: str, note: str = "",
@@ -3167,6 +3288,8 @@ def slot_request(plan: dict[str, Any], key: str, note: str = "",
         name = "pack_slot_fill"
     else:
         user = slot_prompt(graph, slot, note=note)
+        if isinstance(old, dict) and (note or "").strip():
+            user += keep_line(old.get("payload"))
         if _SCOPE_NOTE.search(note or "") and built:
             for other, words in clash_words(plan, built, key).items():
                 user += "\n" + (f"{other} already says: {', '.join(words)}. Keep every one of "
@@ -3762,6 +3885,32 @@ def loop_run(graph: dict[str, Any], request: str, decisions: Any = None) -> list
     return [f"Runs as a story of {frames} frames: the request asks for a Loop"]
 
 
+def given_inputs(graph: dict[str, Any], request: str, canvas: Any = None) -> list[str]:
+    """A variable the template reads that nothing in the pack sets, which
+    the request says the user gives ("I type the subject"), becomes a
+    run-time input: the check pins it and the wiring notes say how to bring
+    it in. Before, it was reported as "reads $subject, which no run set",
+    a finding no plan repair could clear (Qwen 4 runs, 13 came back)."""
+    from engine.ai.pack.plan import _GIVEN, _names_input
+    from engine.ai.pack.settings import canvas_vars
+
+    if not request or not _GIVEN.search(request):
+        return []
+    tpl = graph["template"]
+    text = " ".join([tpl.get("lead") or "", tpl.get("tail") or "",
+                     *(f"${v}" for v in tpl.get("order") or [])])
+    sets = _graph_sets(graph) | {c["name"] for c in canvas_vars(canvas)}
+    out: list[str] = []
+    for var in _reads(text):
+        if var in sets or var.startswith("model_") or not _names_input(var, request):
+            continue
+        graph["inputs"].append({"var": var, "about": "you give it at run time", "example": ""})
+        sets.add(var)
+        out.append(f"${var} is yours to give at run time (a WP Context Injector row): "
+                   "the request says so")
+    return out
+
+
 def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     """A graph answer as a plan (``compile_plan`` on its items), carrying
     the graph as ``plan["graph"]``, the settings applied to it
@@ -3770,6 +3919,7 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     lines saying what the code did. ``kw`` goes to ``compile_plan``
     (library, previous, decisions, settings, base, canvas)."""
     from engine.ai.pack.plan import compile_plan
+    from engine.ai.pack.plan_rules import drop_read
     sent_back = isinstance(raw, dict) and isinstance(raw.get("graph"), dict)
     graph = raw["graph"] if sent_back else raw
     previous = _got if isinstance(_got := kw.get("previous"), dict) else None
@@ -3804,18 +3954,22 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         # A refine: how the pack runs is the user's setting by now, never
         # re-decided by the model's next answer.
         graph["run"] = parse_run(kw["previous"]["run"], graph["run"])
-    else:
+    elif guess.on("request"):
         applied += said("How it runs", loop_run(graph, asked, kw.get("decisions")))
     applied += said("Your settings", apply_settings(graph, kw.get("settings")))
     applied += said("How it runs", code_beat(graph))
-    applied += said("Matched to your request", apply_picks(graph, asked, locks["slots"]))
+    if guess.on("request"):
+        applied += said("Matched to your request", apply_picks(graph, asked, locks["slots"]))
     applied += said("Rules", drop_multi_pick_rules(graph))
-    applied += said("Matched to your request", apply_request_slots(graph, asked))
-    from engine.ai.pack.request_needs import apply_request_needs
-    applied += said("Matched to your request", apply_request_needs(graph, asked))
-    applied += said("Image model", drop_model_slots(graph))
-    applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
-    applied += said("Image model", trim_model(graph, asked))
+    if guess.on("request"):
+        applied += said("Matched to your request", apply_request_slots(graph, asked))
+        from engine.ai.pack.request_needs import apply_request_needs
+        applied += said("Matched to your request", apply_request_needs(graph, asked))
+    if guess.on("tidy"):
+        applied += said("Image model", drop_model_slots(graph))
+        applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
+    if guess.on("request"):
+        applied += said("Image model", trim_model(graph, asked))
     if model_quality(graph, kw.get("settings")):
         own = [f["name"] for f in graph["fixed"] if f["var"] == QUALITY_VAR]
         if own:
@@ -3836,7 +3990,8 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         if held:
             applied += said("How it runs",
                             ["Single images: nothing held (" + ", ".join(held) + " vary)"])
-    lead, gone = unasked_lead(graph["template"]["lead"], kw.get("request") or "")
+    lead, gone = unasked_lead(graph["template"]["lead"], kw.get("request") or "") \
+        if guess.on("request") else (graph["template"]["lead"], [])
     if gone:
         graph["template"]["lead"] = lead
         applied += said("Matched to your request",
@@ -3844,14 +3999,29 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
                          "names no person"])
     applied += said("Your settings",
                     apply_library(graph, kw.get("library"), kw.get("settings")))
-    applied += said("Slots tidied", show_unread(graph))
+    if guess.on("tidy"):
+        applied += said("Slots tidied", show_unread(graph))
     _story_holds(graph["slots"], parse_run(graph["run"]), graph["warnings"])
     if graph["anchor"] not in {s["var"] for s in graph["slots"]}:
         # The code took the anchor's slot out (a Quality slot now fixed
         # values, a Beat slot the story owns): the first prompt pick leads.
         graph["anchor"] = next((s["var"] for s in graph["slots"] if s["show"] == "prompt"), "")
+    if guess.on("request"):
+        applied += said("How it runs", given_inputs(graph, asked, kw.get("canvas")))
     plan = compile_plan(graph_plan(graph, kw.get("settings"), kw.get("library")), **kw)
-    plan["graph"] = {k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
+    # An input the item pass took out (no subject asked for, nothing says
+    # the user gives it) leaves the graph too: the template is wired from
+    # the graph's order and printed $subject with nothing setting it.
+    kept = {i["var"] for i in plan["inputs"]} | {i["var"] for i in plan["items"] if i["var"]}
+    gone = {i["var"] for i in graph["inputs"]} - kept
+    if gone:
+        graph["inputs"] = [i for i in graph["inputs"] if i["var"] not in gone]
+        graph["template"]["order"] = [v for v in graph["template"]["order"] if v not in gone]
+        for v in gone:
+            graph["template"]["lead"] = drop_read(graph["template"]["lead"], v)
+            graph["template"]["tail"] = drop_read(graph["template"]["tail"], v)
+    plan["graph"] ={k: v for k, v in graph.items() if k not in ("warnings", "bad_refs")}
+    applied += said("Slots tidied", _drop_ruleless_constraints(plan))
     plan["locks"] = locks
     plan["applied"] = applied
     plan["applied_groups"] = [{"group": g, "lines": ls} for g, ls in groups.items()]
@@ -3874,6 +4044,32 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
     plan["request_gaps"] = gaps
     plan["gaps_tried"] = sorted(tried & set(gaps))
     return plan
+
+
+def _drop_ruleless_constraints(plan: dict[str, Any]) -> list[str]:
+    """A constraint item with no graph relation and no case it can build
+    goes: it would install as a rule that changes nothing. A list and the
+    slot that draws from it are kept together by the draw itself (each
+    option draws under its own tag), so the item pass's "#warm gets only
+    #warm" between them is one of these (p15 #14, 16/12)."""
+    graph = plan["graph"]
+    pairs = set(constraint_pairs(graph))
+    draws = {(r["from"]["slot"], r["to"]["slot"]) for r in graph["relations"]
+             if r["kind"] == "draw"}
+    gone: list[dict[str, Any]] = []
+    for i in plan["items"]:
+        if i["kind"] != "constraint":
+            continue
+        src, dst = slot_by_var(graph, i["source"]), slot_by_var(graph, i["target"])
+        if src is None or dst is None or (src["name"], dst["name"]) in pairs:
+            continue
+        if (src["name"], dst["name"]) in draws or not _case_pairs(i["about"], src, dst):
+            gone.append(i)
+    if not gone:
+        return []
+    plan["items"] = [i for i in plan["items"] if i not in gone]
+    return [f"{i['name']}: no rule to build (a slot drawing from a list already follows "
+            "its tags)" for i in gone]
 
 
 def graph_answer(plan: dict[str, Any]) -> dict[str, Any]:

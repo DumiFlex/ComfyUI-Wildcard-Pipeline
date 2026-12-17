@@ -33,7 +33,8 @@ defineProps<{ rows: InfoRowView[]; full?: boolean }>();
           <span class="wp-ai-diff__arrow" aria-label="becomes">→</span>
           <template v-if="r.to">
             <Chip :color="r.to.color" :icon="r.to.icon" data-test="ai-card-category-to">{{ r.to.name }}</Chip>
-            <span v-if="r.to.isNew" class="wp-ai-diff__new">new</span>
+            <span v-if="r.to.isNew && r.to.onCard" class="wp-ai-diff__none" data-test="ai-card-category-on-card" title="A Create categories card above makes this category; either card can go first">from Create categories</span>
+            <span v-else-if="r.to.isNew" class="wp-ai-diff__new">new</span>
           </template>
           <span v-else class="wp-ai-diff__none">none</span>
         </template>

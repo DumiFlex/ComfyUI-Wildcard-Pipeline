@@ -76,7 +76,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Dismiss', desc: 'Tells the assistant you said no.' },
           { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
-          { term: 'Magnifier', desc: 'Opens the whole card in a larger window.' },
+          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply.' },
           { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
@@ -98,8 +98,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         leaves, and that Undo makes them again. Parts a change leaves alone fold into "N unchanged".
       </p>
       <p>
-        Three or more cards of one kind come as one <b>group card</b> with a row per item. Untick
-        the rows you don't want and press <b>Apply</b>. <b>Undo all</b> takes them all back.
+        An answer with two or more changes shows them as one <b>plan card</b> with numbered steps,
+        so the reply stays readable. Changes of one kind are one step ("Create 4 wildcards", "File
+        22 items into 5 categories"); a lone change is a step under its own title. Each change is a
+        row with a tick: <b>Show</b> opens it in place to see what it does. Inside it you can untick
+        single options, items or new categories, and the row then says "2 of 4 ticked"; it also
+        keeps its own <b>Apply</b>, <b>Dismiss</b> and <b>Undo</b>. A step's
+        own tick ticks or unticks all its changes. <b>Apply all</b> (or <b>Apply N</b>) applies
+        what is ticked in order, <b>Dismiss the other N</b> drops the rest, and <b>Undo all</b>
+        takes them all back. A bulk or Categories card on its own has the same ticks.
       </p>
       <p>
         Every card is checked before you see it, and warns about things like a wildcard that mixes

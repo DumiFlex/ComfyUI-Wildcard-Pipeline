@@ -18,6 +18,13 @@ from engine.ai.pack._common import (
 )
 
 
+def drop_read(text: str, var: str) -> str:
+    """``text`` without its reads of ``$var`` and the comma that joined
+    each one ("Reads $subject, $quality" → "Reads $quality")."""
+    v = re.escape(var)
+    return re.sub(r",\s*\$" + v + r"\b|\$" + v + r"\b,?\s*", "", text)
+
+
 def _split_groups(wild: list[dict[str, Any]],
                   others: list[dict[str, Any]]) -> list[tuple[str, dict[str, dict[str, Any]]]]:
     """``[(role, {case: item})]`` for wildcards that split one subject per
@@ -554,6 +561,8 @@ def _never_from_request(raw_items: list[dict[str, Any]], request: str,
 # "hairstyles and hair colours": a colour the request asks for by name.
 _ASKED_COLOUR = re.compile(r"\b([a-z]{3,})\s+colou?rs?\b", re.I)
 _COLOURISH = re.compile(r"colou?r|tone|shade|hue|tint", re.I)
+#: A graph slot's about naming a colour axis (``graph_plan``: ". Axes: colour: …").
+_COLOUR_AXIS = re.compile(r"\bAxes:[^.]*?\b(?:colou?r|tone|shade|hue|tint)\w*\s*:", re.I)
 #: Words before "colour" that aren't a subject ("different colours").
 _NOT_SUBJECT = {"different", "many", "various", "the", "and", "with", "all", "some", "two",
                 "matching", "random", "bright", "dark", "pastel", "warm", "cool", "more",
@@ -580,7 +589,13 @@ def _asked_colours(raw_items: list[dict[str, Any]], request: str,
             # By name or variable only: a Hair Styles item whose about says
             # "with colours" left round 31's hair prompts with no colour.
             words = f"{x.get('name') or ''} {x.get('var') or ''}"
-            return bool(_COLOURISH.search(words)) and subject[:4] in words.lower()
+            if subject[:4] not in words.lower():
+                return False
+            # A graph slot that picks the colour as an axis ("Collar …
+            # Axes: colour: red, blue") covers it too: a second "Collar
+            # Colour" wildcard never reached the graph's template (Qwen 4
+            # sweep, 2026-12-16: 30 of 32 prompts with no collar colour).
+            return bool(_COLOURISH.search(words) or _COLOUR_AXIS.search(str(x.get("about") or "")))
         if any(covers(x) for x in items if x.get("kind") in ("wildcard", "library",
                                                              "fixed_values", "combine")):
             continue
@@ -771,7 +786,7 @@ def _drop_loose_groups(raw_items: list[dict[str, Any]],
             continue
         for v in gone:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out
 
@@ -834,7 +849,7 @@ def _drop_unasked_drivers(raw_items: list[dict[str, Any]], request: str,
             continue
         for v in gone:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out
 
@@ -874,6 +889,6 @@ def _drop_unasked_subject(raw: dict[str, Any], raw_items: list[dict[str, Any]],
             continue
         for v in vars_:
             if isinstance(x.get("about"), str):
-                x["about"] = re.sub(r",?\s*\$" + re.escape(v) + r"\b", "", x["about"])
+                x["about"] = drop_read(x["about"], v)
         out.append(x)
     return out

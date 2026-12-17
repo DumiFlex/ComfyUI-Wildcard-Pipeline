@@ -41,7 +41,7 @@ def test_request_words_for_rating_library_structure_count_and_style():
 
 def test_the_assistant_model_gives_planner_and_drafts():
     got = _rec("cafe pack", {"model": "qwen3.5-9b", "local": True})
-    assert got["settings"] == {"planner": "graph", "drafts": "auto"}
+    assert got["settings"] == {"planner": "graph", "drafts": "one"}
     assert "is small" in got["reasons"]["planner"]
 
 

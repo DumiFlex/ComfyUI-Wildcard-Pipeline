@@ -76,6 +76,7 @@ if (!ctx) throw new Error("BundleFrame requires BundleFrameCtx — provided by C
       :lock-state="ctx.bundleLockState(bundle)"
       :snapshot-modified="ctx.isBundleSnapshotModified(bundle)"
       :alerts="bundle.collapsed ? ctx.bundleAlerts(bundle) : null"
+      :needs="ctx.bundleNeeds(bundle)"
       @toggle-collapse="ctx.toggleBundleCollapsed(bundle._uid)"
       @toggle-enabled="(next: boolean) => ctx.toggleBundleEnabled(bundle._uid, next)"
       @toggle-internal="ctx.toggleBundleInternal(bundle._uid)"

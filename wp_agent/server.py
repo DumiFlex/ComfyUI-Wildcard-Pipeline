@@ -149,17 +149,27 @@ def build(agent: Agent) -> Any:
                 description=(
                     "Operations in order. Each has 'op' and its fields:\n"
                     "add_module {node, id | kind+name+payload, before|after:<row> | "
-                    "after_bundle|before_bundle:<bundle> | position:start|end, binding?}\n"
+                    "after_bundle|before_bundle:<bundle> | position:start|end, binding?, "
+                    "instance?: {seed_scope: hold, ...}}\n"
                     "add_bundle {node, id, after_bundle|before_bundle|position}\n"
                     "move_module {node, row, before|after|after_bundle|before_bundle|position}\n"
                     "move_bundle {node, bundle, after_bundle|before_bundle|position}\n"
                     "remove_module {node, row}; remove_bundle {node, bundle}\n"
                     "set_enabled {node, row | bundle, enabled}; set_binding {node, row, binding}\n"
+                    "set_instance {node, row, fields}: per-use fields on the row, not the "
+                    "payload, e.g. {seed_scope: hold} keeps a pick the same on every frame "
+                    "(null clears a field)\n"
                     "set_widget {node, widget, value}\n"
                     "add_node {type: WP_Context|WP_ContextInjector|WP_Toggles|WP_Slider|WP_Seeds|"
                     "WP_ModelInfo|WP_PromptAssembler|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"
                     "wire {from:<node>, to:<node>} (context output → context input).\n"
+                    "add_render {assembler?:<node>, checkpoint?, width?, height?, steps?, "
+                    "cfg?, prefix?}: the image half (checkpoint, encodes, sampler, decode, "
+                    "save) after the Assembler; also wires WP Model Info's model. A "
+                    "workflow built from an empty canvas is not finished until it can make "
+                    "an image, even when the task only talks about prompts: end with "
+                    "add_render.\n"
                     "A row is its name, _uid or #N; a node its id or title."
                 )
             ),
@@ -174,7 +184,11 @@ def build(agent: Agent) -> Any:
             ),
         ] = None,
         force: Annotated[bool, Field(description="Write even if the edits add problems.")] = False,
-        replace: Annotated[bool, Field(description="Allow out to be the input file.")] = False,
+        replace: Annotated[
+            bool,
+            Field(description="Allow out to be the input file. Leave it off: the user's "
+                  "own workflow is never written over unless they asked for that."),
+        ] = False,
     ) -> dict[str, Any]:
         """Change a workflow safely: the tool makes every id, keeps bundles whole, re-checks,
         and refuses an edit that adds a problem (saying which). Writes a new file."""
@@ -257,5 +271,7 @@ def build(agent: Agent) -> Any:
     return mcp
 
 
-def main(library: str | None = None, allow_write: bool = False) -> None:
-    build(Agent(library_path=library, allow_write=allow_write)).run("stdio")
+def main(library: str | None = None, allow_write: bool = False,
+         roots: list[str] | None = None) -> None:
+    build(Agent(library_path=library, allow_write=allow_write,
+                roots=tuple(roots or ()))).run("stdio")

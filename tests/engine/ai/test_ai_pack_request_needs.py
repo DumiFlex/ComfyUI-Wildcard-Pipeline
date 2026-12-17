@@ -316,3 +316,53 @@ def test_a_share_lands_on_the_thing_it_is_about_and_flips_an_inverted_one():
     assert hat["sometimes_none"] == 70 and hat["pick"] == ""
     plan = pack.compile_graph_plan(raw, library=[], request="Portraits, no hat 30% of the time.")
     assert next(s for s in plan["graph"]["slots"] if s["name"] == "Hat")["sometimes_none"] == 30
+
+
+def test_goes_with_both_asks_for_no_rule():
+    g = copy.deepcopy(_shoes())
+    g["relations"] = []
+    graph = _graph(g)
+    assert request_needs(graph, "Boots go with both casual and formal outfits") == []
+    assert request_needs(graph, "Sneakers go with any outfit style") == []
+    assert request_needs(graph, "Sneakers only go with casual outfit style")
+
+
+def test_a_subject_the_request_says_the_user_types_is_an_input():
+    raw = copy.deepcopy(DRAWN)
+    raw["template"]["lead"] = "$subject, "
+    plan = pack.compile_graph_plan(raw, library=[],
+                                   request="Shirts for a subject I type in myself")
+    assert [i["var"] for i in plan["inputs"]] == ["subject"]
+    assert any("$subject is yours to give" in a for a in plan["applied"])
+    plan = pack.compile_graph_plan(copy.deepcopy(raw), library=[], request="Casual shirts")
+    assert not plan["inputs"]
+
+
+def test_never_a_whole_slot_in_a_season_leaves_it_out(monkeypatch):
+    from tests.engine.ai import test_ai_pack_graph as tg
+
+    raw = copy.deepcopy(GRAPH)
+    raw["slots"].append(_slot("Shorts", "shorts", axes=[("season", ["winter", "summer"])]))
+    raw["template"]["order"].append("shorts")
+    # The planner's own (wrong) rule: winter never gets summer shorts.
+    raw["relations"].append(_rel("exclude", "Season", "season", "winter", "Shorts", "season",
+                                 "summer"))
+    req = "Fantasy heroes by season. Never shorts in winter."
+    plan = pack.compile_graph_plan(raw, library=[], request=req)
+    g = plan["graph"]
+    shorts = next(s for s in g["slots"] if s["name"] == "Shorts")
+    assert shorts["sometimes_none"] > 0
+    banned = {r["to"]["value"] for r in g["relations"] if r["kind"] == "exclude"
+              and r["to"]["slot"] == "Shorts" and r["from"]["value"] == "winter"}
+    assert banned == {"winter", "summer"}
+    assert any("Shorts is left out when Season is winter" in a for a in plan["applied"])
+    monkeypatch.setitem(tg.OPTIONS, "Shorts", [("corduroy shorts", {"season": ["winter"]}),
+                                               ("linen shorts", {"season": ["summer"]})])
+    built = tg._build(plan)
+    report = pack.check_pack(plan, built, seeds=60)
+    assert report["failed"] == 0
+    prompts = [p["text"] for p in report["prompts"]]
+    assert prompts and not any("shorts" in p and "winter" in p for p in prompts), prompts
+    assert any("shorts" in p for p in prompts)
+    # The rule holds (the empty pick counts) and no tag clash is reported.
+    assert report["problems"] == {} and report["notes"] == [], report

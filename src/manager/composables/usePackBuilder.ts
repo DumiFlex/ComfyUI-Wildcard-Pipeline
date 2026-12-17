@@ -26,8 +26,8 @@ import type {
   AiPackGraph, AiPackLocks, AiPackRelation, AiPackSlot,
   AiPackBuilt, AiPackCheck, AiPackDecision, AiPackFinding, AiPackInstallResult, AiPackItem,
   AiPackItemResult, AiPackKind, AiPackPatch, AiPackPlan, AiPackPlanResult, AiPackQuestion,
-  AiPackStreamEvent, AiPackTrace,
-  AiPackRecommended, AiPackSettings,
+  AiPackOwner, AiPackStreamEvent, AiPackTrace,
+  AiPackRecommended, AiPackSettings, AiPackSpecKind, AiPackSpecLine,
 } from "../api/types";
 import { pendingResearch, useAiConversation } from "./useAiConversation";
 import { useAiImages } from "./useAiImages";
@@ -69,8 +69,12 @@ export const DEFAULT_SETTINGS: AiPackSettings = {
   // New items by default (Dumi, 2026-10-18): a pack reuses your own only
   // when you pick "Reuse what fits".
   library: "inspire", negatives: "auto", structure: "sections", style: "auto", rating: "auto",
-  count: 0, model: "any", youth_negative: "on", planner: "graph", drafts: "auto",
-  thinking: "chat",
+  // 12 options per wildcard (16/12 Qwen 4 sweep: the most varied packs, no
+  // cost in clean packs); 0 is Auto, the planner sizes each one.
+  count: 12, model: "any", youth_negative: "on", planner: "graph", drafts: "one",
+  // Thinking off on a local server (17/12 Qwen 4 35B: 14 of 15 packs clean,
+  // every rule held, about three times faster); the chat's on Claude / OpenAI.
+  thinking: "local", canvas: "standalone",
 };
 export const DECIDE_ANSWER = "Your call (decide for me)";
 /** Mirrors `engine/ai/pack.py:build_order`: vocabularies (wildcards with
@@ -180,7 +184,7 @@ const view = shallowRef<PlanView | null>(null);
 /** The pack settings are kept in this browser, so the Settings step
  *  starts from what was chosen last time. */
 const SETTINGS_KEY = "wp-pack-settings";
-const SETTINGS_VERSION = 2;
+const SETTINGS_VERSION = 5;
 
 export function savedSettings(): AiPackSettings {
   try {
@@ -192,9 +196,16 @@ export function savedSettings(): AiPackSettings {
     }
     // Saved before the default became "inspire": "reuse" was the old
     // default riding along with another change, not a choice.
-    if ((raw as { v?: number }).v !== SETTINGS_VERSION && out.library === "reuse") {
+    const v = (raw as { v?: number }).v ?? 1;
+    if (v < 2 && out.library === "reuse") {
       out.library = DEFAULT_SETTINGS.library;
     }
+    // Saved before the default became 12: Auto (0) was the old default.
+    if (v < 3 && out.count === 0) out.count = DEFAULT_SETTINGS.count;
+    // Saved before the default became one draft: "auto" was the old default.
+    if (v < 4 && out.drafts === "auto") out.drafts = DEFAULT_SETTINGS.drafts;
+    // Saved before the default became "local": "chat" was the old default.
+    if (v < 5 && out.thinking === "chat") out.thinking = DEFAULT_SETTINGS.thinking;
     return out;
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -301,6 +312,9 @@ let controller: AbortController | null = null;
 let itemCtl: { ctl: AbortController; why: "" | "skip" | "timeout" } | null = null;
 /** The plan the next request sends as `previous`. */
 let sendPrevious: AiPackPlan | undefined;
+/** "Fix in the plan": the findings the next update sends, so the planner
+ *  answers with edits to the plan instead of a new plan. */
+let sendFix: string[] | undefined;
 let recheckTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** What the model is doing on the running Plan / Refine / change request,
@@ -352,6 +366,9 @@ const convo = useAiConversation<AiPackPlanResult, null>({
       ...(followUp && webResults.value.length ? { web: webResults.value } : {}),
       ...(searched.value.length ? { searched: searched.value } : {}),
       ...(target.value ? { bundle_id: target.value.id } : {}),
+      // The checklist goes along only when the user changed it.
+      ...(followUp && sendPrevious && specChanged.value ? { spec: sendPrevious.spec ?? [] } : {}),
+      ...(followUp && sendFix?.length ? { fix: sendFix } : {}),
     }, signal, startActivity());
   },
   note: (res) => {
@@ -940,6 +957,40 @@ function editPlan(set: Partial<Pick<AiPackPlan, "title" | "summary" | "anchor" |
   editDraft({ ...p, ...set, ...(graph ? { graph } : {}) });
 }
 
+/* ── checklist (what the pack must meet) ─────────────────────────────── */
+
+/** The checklist on the plan as the user sees it. */
+const spec = computed<AiPackSpecLine[]>(() => draft.value?.spec ?? []);
+/** Whether the user changed it since the planner last answered. */
+const specChanged = computed<boolean>((): boolean =>
+  JSON.stringify(draft.value?.spec ?? []) !== JSON.stringify(convo.result.value?.plan.spec ?? []));
+
+function editSpec(lines: AiPackSpecLine[]): void {
+  const p = draft.value;
+  if (p) editDraft({ ...p, spec: lines });
+}
+
+/** Change a line's words; an empty line is taken out. */
+function setSpecLine(id: string, text: string): void {
+  const t = text.trim();
+  editSpec(t ? spec.value.map((l) => (l.id === id ? { ...l, text: t } : l))
+    : spec.value.filter((l) => l.id !== id));
+}
+
+function removeSpecLine(id: string): void {
+  editSpec(spec.value.filter((l) => l.id !== id));
+}
+
+/** Add a line; returns its id ("" when there is no plan or no text). */
+function addSpecLine(text: string, kind: AiPackSpecKind = "other"): string {
+  const t = text.trim();
+  if (!t || !draft.value) return "";
+  const n = Math.max(0, ...spec.value.map((l) => Number(l.id.slice(1)) || 0)) + 1;
+  const id = `s${n}`;
+  editSpec([...spec.value, { id, kind, text: t }]);
+  return id;
+}
+
 function removeItem(key: string): void {
   const v = view.value;
   if (!v) return;
@@ -1494,9 +1545,11 @@ async function build(): Promise<void> {
     // sent a second time (a repair that changed nothing doubled the wait).
     const sent = new Map<string, string>();
     for (let round = 0; report && round < MAX_REPAIRS; round += 1) {
-      const broken = Object.entries(report.problems).filter(
-        ([k, ps]) => states.value[k]?.result && sent.get(k) !== ps.join("; "),
-      );
+      // Only what the item's own options can fix: a rule's dead end
+      // filed under its target is the plan's ("Fix in the plan").
+      const broken = Object.entries(report.problems)
+        .map(([k, ps]) => [k, ps.filter((t) => ownerOf(k, t) === "slot")] as [string, string[]])
+        .filter(([k, ps]) => ps.length && states.value[k]?.result && sent.get(k) !== ps.join("; "));
       if (!broken.length) break;
       for (const [k, ps] of broken) sent.set(k, ps.join("; "));
       const notes = new Map<string, string[]>(broken);
@@ -1555,6 +1608,47 @@ async function rebuild(key: string, note = ""): Promise<void> {
   }
 }
 
+/** Who can fix one check finding: the plan, the item's own options or the
+ *  code. An older server sends no owners: every item problem is the item's. */
+function ownerOf(key: string | null, text: string): AiPackOwner {
+  const c = check.value;
+  if (!c) return "slot";
+  if (key === null) return c.note_owners?.[c.notes.indexOf(text)] ?? "plan";
+  return c.owners?.[key]?.[(c.problems[key] ?? []).indexOf(text)] ?? "slot";
+}
+
+/** Findings only a plan change fixes, not dismissed: item problems and
+ *  pack-wide notes. */
+const planFixes = computed<string[]>(() => {
+  const c = check.value;
+  if (!c) return [];
+  const out: string[] = [];
+  for (const [key, list] of Object.entries(c.problems)) {
+    const name = plan.value?.items.find((i) => i.key === key)?.name ?? key;
+    for (const t of list) {
+      if (ownerOf(key, t) === "plan" && !dismissedNotes.value.has(`${key}:${t}`)) out.push(`${name}: ${t}`);
+    }
+  }
+  for (const n of c.notes) if (ownerOf(null, n) === "plan") out.push(n);
+  return out;
+});
+
+/** Send findings the plan owns to the planner: back to the plan with them
+ *  as the change, then Update plan. Build again from there. */
+async function fixInPlan(findings: string[] = planFixes.value): Promise<boolean> {
+  if (!findings.length || working.value) return false;
+  backToPlan();
+  convo.instruction.value = "The test run of the built pack found problems that come from the plan "
+    + "(its rules, reads or slots). Change the plan to fix all of them and keep the rest:\n"
+    + findings.map((f) => `- ${f}`).join("\n");
+  sendFix = findings;
+  try {
+    return await refinePlan();
+  } finally {
+    sendFix = undefined;
+  }
+}
+
 /** What "Fix all with AI" rebuilds after a build: each item the check
  *  flags, with its problems (less the dismissed ones) as the note. Library
  *  items and items the code writes from the plan (`wired`) are left out,
@@ -1568,7 +1662,7 @@ function fixAllNotes(): Map<string, string[]> {
     const item = p.items.find((i) => i.key === key);
     const result = states.value[key]?.result;
     if (!item || !result || result.wired || item.kind === "library") continue;
-    const open = list.filter((t) => !dismissedNotes.value.has(`${key}:${t}`));
+    const open = list.filter((t) => !dismissedNotes.value.has(`${key}:${t}`) && ownerOf(key, t) === "slot");
     if (open.length) notes.set(key, open);
   }
   return notes;
@@ -1728,7 +1822,7 @@ export function usePackBuilder() {
   return {
     convo, plan, draft, removed, edited, states, phase, working, stage, current, check,
     installed, error, builtCount, summary, askPlan, refinePlan, canRefine, awaitingSearch, removeItem, build,
-    rebuild, fixAll, fixAllCount, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
+    rebuild, fixAll, fixAllCount, ownerOf, planFixes, fixInPlan, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
     reviewPlan, fixFindings, unfixed, stuck, notice, settings, decisions, picks, questions, answeredCount, choose,
     setOther, decideFor, decideAll, pickFor, reopenDecision, changeAssumption, editItem, slotOf, relationsOf, editGraph, editSlot, slotEdited, resetSlot, editRelation, removeRelation, addRelation, addSlot, editTemplate, locked, changes, dropped, reopened, resendImages,
     addItem, editPlan, applyFinding, dismissFinding, selected, toggleSelected, changeItem,
@@ -1736,7 +1830,7 @@ export function usePackBuilder() {
     web, useFound, skipFound,
     extendBundle, skipCurrent, skipItem, dismissNote, dismissedNotes, planThinking, activity, latestTrace,
     suggested, recommended, recommendedChanges, loadRecommended, takeRecommended,
-    settingUp, onPage,
+    settingUp, onPage, spec, specChanged, setSpecLine, removeSpecLine, addSpecLine,
   };
 }
 

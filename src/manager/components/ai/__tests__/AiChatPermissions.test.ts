@@ -10,6 +10,7 @@ import { applyManage, undoManage, type ManageOp } from "../../../composables/aiM
 import { useCategoryStore } from "../../../stores/categoryStore";
 import type { AiChatProposal, AiChatResult, AiConfig } from "../../../api/types";
 import { inlineDrawer } from "./inline-drawer";
+import { card } from "./plan-card";
 
 inlineDrawer();
 
@@ -209,10 +210,13 @@ describe("AiChatDrawer permissions", () => {
       steps: [], proposals: [info, edit] });
     expect(api.modules.update).toHaveBeenCalledOnce();
     expect(api.modules.update).toHaveBeenCalledWith("m1", { tags: ["warm"] });
-    expect(w.get('[data-test="ai-chat-auto-applied"]').text()).toContain("Applied automatically");
-    expect(w.findAll('[data-test="ai-chat-apply"]')).toHaveLength(1);
+    // Both sit in one plan card: its row says so, and the card opened keeps Undo.
+    expect(w.get('[data-test="ai-group-row"][data-pid="p1"]').text()).toContain("Applied automatically");
+    expect(w.findAll('[data-test="ai-group-tick"]')).toHaveLength(1);
     expect(api.ai.patchChat).toHaveBeenCalledWith("c1", { events: [{ pid: "p1", status: "applied" }] });
-    await w.get('[data-test="ai-chat-undo"]').trigger("click");
+    const p1 = await card(w, "p1");
+    expect(p1.get('[data-test="ai-chat-auto-applied"]').text()).toContain("Applied automatically");
+    await p1.get('[data-test="ai-chat-undo"]').trigger("click");
     await flushPromises();
     expect(api.modules.update).toHaveBeenLastCalledWith("m1", { tags: [] });
     w.unmount();

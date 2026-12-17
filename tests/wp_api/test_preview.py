@@ -293,3 +293,132 @@ async def test_preview_opens_one_connection_and_migrates_once(wp_client, monkeyp
     assert opened == [1, 1]
     # register_routes already migrated this file in-process.
     assert migrated == []
+
+
+async def test_preview_frame_starts_from_the_loops_variables(wp_client):
+    """`start` puts the Loop's `$iteration` for the frame into the run, so a
+    module that reads it changes per frame; an internal one is not shown."""
+    chain = [[{
+        "id": "33333333", "type": "combine", "enabled": True, "meta": {"name": "c"}, "entries": [],
+        "payload": {
+            "output_var": "shot", "template": "beat $beat of $beat_total", "input_vars": ["beat"],
+        },
+    }]]
+    start = {"vars": {"beat": "3", "beat_total": "4"}, "internal": ["beat_total"]}
+    got = await _resolve(wp_client, {"chain": chain, "seed": 1, "frame": 2, "start": start})
+    assert got["shot"] == "beat 3 of 4"
+    assert got["beat"] == "3"
+    assert "beat_total" not in got
+    # A bad `start` is ignored, never a 400.
+    bad = await _resolve(wp_client, {"chain": chain, "seed": 1, "frame": 2, "start": ["x"]})
+    assert bad["shot"].strip() == "beat  of"
+
+
+async def test_preview_held_row_keeps_frame_zeros_pick(wp_client):
+    """A held wildcard rolls on its hold seed on every frame: frame 3 with
+    hold seed H picks what frame 0 picks with seed H, whatever the step seed."""
+    step = _many_colors_chain()[0]
+    held = [{**m, "instance": {"seed_scope": "hold"}} for m in step]
+    frame0 = {}
+    for h in range(1, 6):
+        frame0[h] = (await _resolve(wp_client, {"chain": [held], "seed": h}))["color"]
+    for h in range(1, 6):
+        for s in (11, 12):
+            got = await _resolve(wp_client, {
+                "chain": [held], "seed": 42, "seeds": [s], "frame": 3, "holds": [h],
+            })
+            assert got["color"] == frame0[h]
+    # Without holds the same frame rolls on its own seed (not held).
+    free = await _resolve(wp_client, {"chain": [step], "seed": 42, "seeds": [11], "frame": 3})
+    assert free["color"] == (await _resolve(wp_client, {"chain": [step], "seed": 11}))["color"]
+
+
+def _counter_step() -> list:
+    """A derivation that keeps `$count` across frames: 1, 2, 3 …"""
+    import json
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "example_workflows"))
+    from packs import Bundle, branch, context_value, derivation, put, rule
+
+    def keep(var: str, value: str) -> dict:
+        return {**put(var, value), "keep": True}
+
+    raw = context_value(Bundle("Count", "#888888", [derivation("Counter", [
+        rule("count", [branch({"var": "count", "op": "is_set", "value": ""},
+                              keep("count", "{= $count + 1}"))], keep("count", "1")),
+    ])]))
+    return json.loads(raw)["modules"]
+
+
+async def test_preview_replays_earlier_frames_for_keep_and_prev(wp_client):
+    """With `history` (frames 0..k-1) a kept counter shows frame k's value
+    and `prev` carries last frame's variables, as the run does."""
+    step = _counter_step()
+    history = [{"seeds": [1], "start": {"vars": {"iteration": str(k + 1)}}} for k in range(3)]
+    resp = await wp_client.post("/wp/api/preview/resolve", json={
+        "chain": [step], "seed": 1, "seeds": [1], "frame": 3,
+        "start": {"vars": {"iteration": "4"}}, "history": history,
+    })
+    data = await resp.json()
+    assert data["resolved"]["count"] == "4"
+    assert data["prev"]["count"] == "3"
+    # Without history the frame starts afresh (the old behaviour).
+    alone = await _resolve(wp_client, {"chain": [step], "seed": 1, "frame": 3})
+    assert alone["count"] == "1"
+    # History of the wrong length is ignored, never a 400.
+    short = await _resolve(
+        wp_client, {"chain": [step], "seed": 1, "frame": 3, "history": history[:1]},
+    )
+    assert short["count"] == "1"
+
+
+def _sweep(uid: str, options: list[str], hold: bool = True) -> dict:
+    return {
+        "enabled": True, "limit": 64, "hold_others": hold,
+        "axes": [{"uid": uid, "option_ids": options}],
+    }
+
+
+async def test_preview_pins_the_swept_option_per_frame(wp_client):
+    """A Loop sweep pins each frame's option, as the run does."""
+    step = [{**m, "_uid": "u1"} for m in _many_colors_chain()[0]]
+    sweep = _sweep("u1", ["o3", "o7", "o11"])
+    for k, want in enumerate(["c3", "c7", "c11", "c3"]):
+        got = await _resolve(wp_client, {"chain": [step], "seed": 9, "frame": k, "sweep": sweep})
+        assert got["color"] == want
+
+
+async def test_preview_sweep_hold_others_rolls_on_frame_zeros_seed(wp_client):
+    """With "hold other picks" the rest rolls on the hold seed every frame."""
+    swept = [{**m, "_uid": "u1"} for m in _many_colors_chain()[0]]
+    other = [{**m, "_uid": "u2", "id": "abcdef02"} for m in _many_colors_chain("tone")[0]]
+    sweep = _sweep("u1", ["o1", "o2"])
+    base = (await _resolve(wp_client, {"chain": [other], "seed": 5}))["tone"]
+    for s in (11, 12, 13):
+        got = await _resolve(wp_client, {
+            "chain": [swept + other], "seed": 42, "seeds": [s], "holds": [5], "frame": 1,
+            "sweep": sweep,
+        })
+        assert got["tone"] == base and got["color"] == "c2"
+    # Without hold the rest rolls on the frame's own seed.
+    free = await _resolve(wp_client, {
+        "chain": [swept + other], "seed": 42, "seeds": [11], "holds": [5], "frame": 1,
+        "sweep": _sweep("u1", ["o1", "o2"], hold=False),
+    })
+    assert free["tone"] == (await _resolve(wp_client, {"chain": [other], "seed": 11}))["tone"]
+
+
+async def test_preview_history_frame_can_carry_its_own_chain(wp_client):
+    """A frame whose rows differ (switched off per frame) sends its own chain."""
+    step = _counter_step()
+    history = [
+        {"seeds": [1], "start": {"vars": {"iteration": "1"}}},
+        {"seeds": [1], "start": {"vars": {"iteration": "2"}}, "chain": [[]]},
+    ]
+    got = await _resolve(wp_client, {
+        "chain": [step], "seed": 1, "frame": 2, "history": history,
+    })
+    # Frame 2 had no counter, so the kept value only passed through it.
+    assert got["count"] == "2"

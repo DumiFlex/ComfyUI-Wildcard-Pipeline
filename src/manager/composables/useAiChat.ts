@@ -41,7 +41,7 @@ import { openEditor, stageDraft } from "./useOpenEditor";
 import { useAiConfig } from "./useAiConfig";
 import { applyManage, isManageOp, undoManage, type ManageOp } from "./aiManageOps";
 import { EDIT_ROUTES, runCall, type AiActionHost } from "./useAiActions";
-import { cardOptions, draftRoute, draftType, withoutOptions } from "./aiCards";
+import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
 import { MAX_IMAGES, prepareImage, type ChatImage } from "../utils/chat-image";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
@@ -916,9 +916,9 @@ function toggleOption(entry: ChatAssistantEntry, p: AiChatProposal, id: string):
   touch();
 }
 
-/** Tick all of a card's new options, or none. */
+/** Tick all of a card's new options (or pickable items), or none. */
 function setAllOptions(entry: ChatAssistantEntry, p: AiChatProposal, on: boolean): void {
-  const ids = on ? [] : (cardOptions(p) ?? []).map((o) => o.id);
+  const ids = on ? [] : cardTicks(p) ?? [];
   entry.skip = { ...entry.skip, [p.pid]: ids };
   touch();
 }
@@ -1204,7 +1204,8 @@ async function undo(entry: ChatAssistantEntry, p: AiChatProposal): Promise<void>
   try {
     if (isManageOp(op)) {
       const made = entry.created[p.pid];
-      await undoManage(op, made === undefined ? undefined : made.split(",").filter(Boolean));
+      // Only what it applied: an unticked item was never changed.
+      await undoManage(withoutOptions(op, skipped(entry, p)), made === undefined ? undefined : made.split(",").filter(Boolean));
       delete entry.created[p.pid];
       await showInEditor(undefined);
     } else if (op.op === "create") {

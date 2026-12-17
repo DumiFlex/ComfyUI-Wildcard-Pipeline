@@ -83,6 +83,9 @@ export interface DomWidgetHost {
    *  collapse via an internal flag, so a burst of state changes
    *  yields exactly one setSize. */
   requestRelayout: () => void;
+  /** Change the `minHeight` floor (e.g. a bar that comes and goes on top
+   *  of a `fillHost` editor), then relayout. */
+  setMinHeight: (px: number) => void;
 }
 
 export interface MountTargetNode {
@@ -569,7 +572,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
   // this, the first paint reports a raw min, ComfyUI sizes the node
   // to it, then our autosize snaps a moment later — visible as a
   // two-step resize.
-  const baseMin = snapToGrid(options.minHeight ?? 80);
+  let baseMin = snapToGrid(options.minHeight ?? 80);
   let minHeight = baseMin;
 
   const widgetOpts: Record<string, unknown> = {
@@ -1070,6 +1073,13 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
       broadcast(v);
     },
     requestRelayout,
+    setMinHeight: (px) => {
+      const next = snapToGrid(px);
+      if (next === baseMin) return;
+      baseMin = next;
+      minHeight = options.fitContent || options.ownSize ? Math.max(minHeight, next) : next;
+      requestRelayout();
+    },
   };
 }
 
@@ -1124,6 +1134,14 @@ export interface ContextWidgetValue {
  *  responsibility — drag-in/drag-out of children adjusts
  *  start_idx/end_idx; dropping the last child dissolves the
  *  bundle (frame disappears, library entry preserved). */
+/** One run-time need of a bundle (schema v16): a variable a canvas node
+ *  must set, e.g. a WP Toggles switch for `$rain`. */
+export interface BundleNeed {
+  var: string;
+  source: "toggle" | "slider" | "injector" | "loop" | "model";
+  about?: string;
+}
+
 export interface BundleInstance {
   /** Per-Context stable UID, used as Vue `:key` + cross-reference
    *  target for child `bundle_origin` fields. Separate from
@@ -1156,6 +1174,9 @@ export interface BundleInstance {
    *  bundle library entry has been updated since this instance was
    *  inserted — informational only, not a conflict. */
   inserted_at_hash: string;
+  /** The library bundle's run-time needs at insert time (schema v16).
+   *  Absent when it needs nothing. */
+  requires?: BundleNeed[];
   /** Bundle name denormalized from the library entry at insert time.
    *  Carried on the instance so the bundle header can render
    *  immediately without waiting for a library fetch — and so saved

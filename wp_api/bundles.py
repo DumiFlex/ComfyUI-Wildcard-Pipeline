@@ -33,7 +33,7 @@ _NEW_ID = re.compile(r"[0-9a-f]{8}")
 
 _UPDATABLE_FIELDS = (
     "name", "description", "color", "category_id", "tags",
-    "children", "is_favorite", "content_rating",
+    "children", "is_favorite", "content_rating", "requires",
 )
 
 
@@ -449,6 +449,7 @@ async def create_bundle(request: web.Request) -> web.Response:
                 children=children,
                 is_favorite=bool(body.get("is_favorite", False)),
                 content_rating=body.get("content_rating", "safe"),
+                requires=body.get("requires"),
                 id=given,
             )
             row["children"] = _expand_bundle_children(row.get("children") or [], repo)

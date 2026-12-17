@@ -16,16 +16,20 @@ from engine.ai.pack.graph import (
     GRAPH_SYSTEM,
     compile_graph_plan,
     fills,
+    graph_answer,
     is_wired,
     refs_prompt,
     refs_schema,
     wired_payload,
     with_refs,
 )
+from engine.ai.pack.owners import split as split_owners
 from engine.ai.pack.plan import build_order, compile_plan
+from engine.ai.pack.plan_ops import applied_note, check_plan, plan_loop
 from engine.ai.pack.prompts import plan_prompt, refine_text
 from engine.ai.pack.review import review_note, review_plan
 from engine.ai.pack.settings import PLAN_SYSTEM, parse_settings
+from engine.ai.pack.spec import make_spec, spec_note
 
 #: ``await complete(system=, user=, schema=, schema_name=, temperature=)``
 #: returns the model's JSON answer; raises on a failed call.
@@ -57,6 +61,25 @@ def plan_retry_note(error: str) -> str:
             "that fixed: wildcards for what varies, then the rest, and a template.")
 
 
+def plan_fix_note(findings: list[str]) -> str:
+    """The planner's repair ask: findings of the built pack's test run that
+    only a plan change fixes (``owners``: a rule, a read, a slot)."""
+    return ("The built pack was tested on the engine. These problems come from the plan "
+            "(its rules, reads or slots), so rebuilding an item can't fix them. Change "
+            "the plan to fix ALL of them and keep everything else as it is:\n"
+            + "\n".join(f"- {t}" for t in findings[:20]))
+
+
+def changed_items(old: dict[str, Any], new: dict[str, Any]) -> set[str]:
+    """Keys of ``new``'s items that differ from ``old``'s (or are new):
+    after a plan repair only these, and what the code writes, are built
+    again."""
+    fields = ("kind", "name", "var", "about", "count", "tags", "source", "target", "use")
+    before = {i["key"]: tuple(str(i.get(f)) for f in fields) for i in old["items"]}
+    return {i["key"] for i in new["items"]
+            if before.get(i["key"]) != tuple(str(i.get(f)) for f in fields)}
+
+
 async def run_pack(
     complete: Complete, instruction: str, *, seeds: int = 100, repairs: int = 2,
     library: list[dict[str, Any]] | None = None, settings: Any = None,
@@ -77,8 +100,16 @@ async def run_pack(
     schema = GRAPH_SCHEMA if graph else PLAN_SCHEMA
     schema_name = "pack_graph" if graph else "pack_plan"
 
+    spec: list[dict[str, str]] = []
+
     async def compiled(answer: Any, previous: Any = None,
                        decisions: Any = None) -> dict[str, Any]:
+        plan = await _compiled(answer, previous, decisions)
+        plan["spec"] = spec
+        return plan
+
+    async def _compiled(answer: Any, previous: Any = None,
+                        decisions: Any = None) -> dict[str, Any]:
         if not graph:
             return compile_plan(answer, library=library, previous=previous,
                                 decisions=decisions, settings=cfg, request=instruction)
@@ -97,6 +128,10 @@ async def run_pack(
     lib_note = ai_patterns.note(ai_patterns.summarize(library or []))
     first = plan_prompt(instruction, library_note=lib_note, settings=cfg, library=library,
                         graph=graph)
+    spec = await make_spec(complete, instruction)
+    log.append(f"spec: {len(spec)} line(s)")
+    if spec:
+        first += "\n\n" + spec_note(spec)
     try:
         answer = await complete(system=system, user=first,
                                 schema=schema, schema_name=schema_name, temperature=0.4)
@@ -129,21 +164,35 @@ async def run_pack(
         if line:
             plan["applied"] = [*plan.get("applied", []), line]
             log.append(f"plan: {line}")
-    history = [(first, answer)]
+    # The planner sees the plan as the code made it, and what the code
+    # changed (research F3), as the route does.
+    history = [(first, graph_answer(plan) if graph else answer)]
     decisions: list[dict[str, str]] = []
     if plan["questions"]:
         decisions = [{"question": q["question"], "answer": DECIDE_ANSWER}
                      for q in plan["questions"]]
         log.append(f"plan: left {len(decisions)} question(s) to the model")
         follow = refine_text("I answered your questions.", decisions, cfg, graph=graph)
+        if graph and applied_note(plan):
+            follow += "\n\n" + applied_note(plan)
         answer = await complete(system=system, user=follow, history=history,
                                 schema=schema, schema_name=schema_name,
                                 temperature=0.4)
-        history = [*history, (follow, answer)]
         plan = await compiled(answer, previous=plan, decisions=decisions)
-    # The plan review's fixes, as a user pressing "Fix all" would send them.
-    fixes = [f for f in review_plan(plan, library, request=instruction)
-             if f["level"] == "fix"]
+        history = [*history, (follow, graph_answer(plan) if graph else answer)]
+    async def compile_raw(raw: Any, previous: dict[str, Any]) -> dict[str, Any]:
+        return await compiled(raw, previous=previous, decisions=decisions)
+
+    # A graph plan goes through the plan loop: checked in code, and what
+    # fails comes back as edit operations (`plan_ops.py`).
+    fixes = [] if graph else [f for f in review_plan(plan, library, request=instruction)
+                              if f["level"] == "fix"]
+    if graph:
+        plan, history = await plan_loop(complete, plan, compile_raw=compile_raw, system=system,
+                                        history=history, library=library, request=instruction,
+                                        log=log)
+        left = check_plan(plan, library, instruction)
+        log += [f"plan: still to fix: {t}" for t in left]
     if fixes:
         log.append(f"plan: fixing {len(fixes)} review finding(s)")
         note = review_note(fixes)
@@ -236,23 +285,73 @@ async def run_pack(
         return check_pack(plan, built, seeds=seeds, library=library)
 
     report = checked()
+    # What each check found, round by round, for the eval's repair census.
+    trail: list[list[dict[str, Any]]] = [_trail(report)]
     # As the manager does: problems that come back unchanged after a
-    # rebuild aren't sent again.
+    # rebuild aren't sent again. Each finding goes to who can fix it
+    # (``owners``): an item's own text to its rebuild, a rule or read to
+    # the planner, the code's own to the log.
     sent: dict[str, str] = {}
+    plan_sent = ""
     for _ in range(repairs):
-        todo = {k: ps for k, ps in (report or {}).get("problems", {}).items()
-                if sent.get(k) != "; ".join(ps)}
-        if not todo:
+        by_owner = split_owners(report)
+        for k, ps in by_owner["code"].items():
+            log.extend(f"{k or 'pack'} code: {t}" for t in ps)
+        todo = {k: ps for k, ps in by_owner["slot"].items()
+                if k and k in built and sent.get(k) != "; ".join(ps)}
+        plan_todo = [t for ps in by_owner["plan"].values() for t in ps]
+        plan_note = "; ".join(plan_todo)
+        # Both planners: the manager's "Fix in the plan" refines either kind
+        # (an item plan's unread variable or missing rule is the plan's too).
+        do_plan = bool(plan_todo) and plan_note != plan_sent
+        if not todo and not do_plan:
             break
+        if do_plan:
+            plan_sent = plan_note
+            log.append(f"plan repair: {plan_note}")
+            try:
+                if graph:
+                    # Edit operations on the plan, one round for the test
+                    # run's findings, then the code's own check.
+                    new, history = await plan_loop(
+                        complete, plan, compile_raw=compile_raw, system=system,
+                        history=history, library=library, request=instruction,
+                        findings=plan_todo, log=log)
+                else:
+                    answer = await complete(system=system, user=plan_fix_note(plan_todo),
+                                            history=history, schema=schema,
+                                            schema_name=schema_name, temperature=0.4)
+                    new = await compiled(answer, previous=plan, decisions=decisions)
+                    history = [*history, (plan_fix_note(plan_todo), answer)]
+            except Exception as e:  # noqa: BLE001 - the plan stays as it was
+                log.append(f"plan repair: kept the last plan ({type(e).__name__}: {e})")
+            else:
+                changed = changed_items(plan, new)
+                plan = new
+                for gone in [k for k in built if k not in {i["key"] for i in plan["items"]}]:
+                    del built[gone]
+                for key in build_order(plan):
+                    if key in changed or key not in built or is_wired(plan, key):
+                        if not await build(key) and key not in failed:
+                            failed.append(key)
+                failed[:] = [k for k in failed if k not in built]
         for key, problems in todo.items():
+            if key not in built:
+                continue
             sent[key] = "; ".join(problems)
-            if key in built:
-                log.append(f"{key} repair: {'; '.join(problems)}")
-                await build(key, "; ".join(problems))
-                w = _item(plan, key)
-                if w["kind"] == "wildcard":
-                    for c in plan["items"]:
-                        if c["kind"] == "constraint" and w["var"] in (c["source"], c["target"]):
-                            await build(c["key"])
+            log.append(f"{key} repair: {'; '.join(problems)}")
+            await build(key, "; ".join(problems))
+            w = _item(plan, key)
+            if w["kind"] == "wildcard":
+                for c in plan["items"]:
+                    if c["kind"] == "constraint" and w["var"] in (c["source"], c["target"]):
+                        await build(c["key"])
         report = checked()
-    return {"plan": plan, "built": built, "check": report, "log": log, "failed": failed}
+        trail.append(_trail(report))
+    return {"plan": plan, "built": built, "check": report, "log": log, "failed": failed,
+            "trail": trail}
+
+
+def _trail(report: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [{"key": f.get("key"), "text": f.get("text"), "owner": f.get("owner")}
+            for f in (report or {}).get("findings") or []]

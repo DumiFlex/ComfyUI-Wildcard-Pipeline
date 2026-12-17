@@ -295,12 +295,20 @@ async def test_run_pack_on_the_graph_planner():
         assert kw["schema_name"] == "pack_slot"
         name = kw["user"].split('"')[1]
         assert "Other wildcards cover" in kw["user"]
+        # Every worker reads the user's own request (research F4).
+        assert 'The user asked for this pack: "fantasy race' in kw["user"]
         return _answer(name)
 
     result = await pack.run_pack(complete, "fantasy race, class and weapon; outfit by season, "
                                  "with 2 to 3 weapons each",
                                  seeds=40, settings={"planner": "graph"})
     assert result["failed"] == []
+    plan, built = result["plan"], result["built"]
+    assert plan["request"].startswith("fantasy race")
+    # A slot's call lists what the slots its rules tie it to already say.
+    weapon = next(i["key"] for i in plan["items"] if i.get("var") == "weapon")
+    ctx = pack.worker_context(plan, weapon, built)
+    assert "Race already has:" in ctx and "elf" in ctx
     # The eval compiles with the request, like the route: the pick is read off it.
     assert pg.slot_by_var(result["plan"]["graph"], "weapon")["pick"] == "2-3"
     assert calls.count("pack_graph") == 1 and calls.count("pack_refs") == 1
@@ -948,8 +956,8 @@ def test_request_gaps_skip_build_words_and_possessives_and_are_asked_once():
     assert again["gaps_tried"] == ["parka"]
     findings = pack.review_plan(again, request="an elf with a parka")
     assert not any(f["type"] == "request_gap" for f in findings)
-    left = next(f for f in findings if f["type"] == "request_gap_left")
-    assert left["level"] == "tip" and "parka" in left["text"]
+    # The planner looked and found no place: no tip listing it again.
+    assert not any(f["type"] == "request_gap_left" for f in findings)
     # The manager sends the plan back: the memory rides on it.
     back = pack.compile_graph_plan(again, settings=again["settings"],
                                    request="an elf with a parka")
@@ -1543,3 +1551,96 @@ def test_two_rows_on_one_value_go_in_one_branch():
     assert [b["action"]["value"] for b in branches] == [", scarf, mittens"]
     report = pack.check_pack(plan, built, seeds=40)
     assert not [n for n in report["notes"] if "mittens" in n or "scarf" in n], report["notes"]
+
+
+def test_a_list_drawn_under_several_tags_gives_each_option_its_own_pick():
+    # p15 #14 (Qwen 4): "Colour options each start with a fresh Colours pick
+    # (warm) / (cool)": every option got both refs, so a rule shutting one
+    # tag out left that ref empty in 30 of 100 runs.
+    draws = [{**_rel("draw", "Colors", "Shirt", "warmth"), "from_value": v}
+             for v in ("warm", "cool")]
+    g = pg.compile_graph({**DRAWN, "slots": [_slot("Colors", "color", axes=["warmth"]),
+                                             _slot("Shirt", "shirt", axes=["warmth"]),
+                                             DRAWN["slots"][2]],
+                          "relations": draws})
+    shirt = pg.slot_by_var(g, "shirt")
+    rows = [{"value": "rich earthy tone", "sub_categories": ["warm"]},
+            {"value": "icy clear tone", "sub_categories": ["cool"]},
+            {"value": "plain tone", "sub_categories": []}]
+    assert pg._draw_prefix(g, shirt, rows, {"Colors": "e307cbbf"}) == []
+    assert [r["value"] for r in rows] == ["@{e307cbbf:warm} rich earthy tone",
+                                          "@{e307cbbf:cool} icy clear tone",
+                                          "@{e307cbbf} plain tone"]
+    # Once is enough: a kept option is left as it is.
+    pg._draw_prefix(g, shirt, rows, {"Colors": "e307cbbf"})
+    assert rows[0]["value"] == "@{e307cbbf:warm} rich earthy tone"
+
+
+def test_an_input_the_item_pass_drops_leaves_the_template():
+    # A weather pack with a planner-made "subject" input: compile_plan makes
+    # it a wildcard, then drops it (no subject asked for). The template is
+    # wired from the graph, which used to keep printing $subject.
+    g = _graph(anchor="weather", relations=[],
+               inputs=[{"var": "subject", "about": "who is in the scene",
+                        "example": "a knight"}],
+               slots=[{"name": "Weather", "var": "weather", "what": "weather", "section": "",
+                       "count": 5, "show": "prompt", "pick": "", "hold": False,
+                       "sometimes_none": 0, "axes": []}],
+               template={"lead": "", "order": ["$subject", "Quality", "Weather"],
+                         "tail": "", "negative": ""})
+    plan = pack.compile_graph_plan(
+        g, request="A weather wildcard and a time of day; night scenes get moody lighting.")
+    assert plan["graph"]["inputs"] == []
+    assert "subject" not in plan["graph"]["template"]["order"]
+    tpl = next(i for i in plan["items"] if i["kind"] == "template")
+    assert tpl["about"].startswith("Reads $quality")
+    body = pack.wired_payload(plan, tpl["key"], {})["payload"]["template_string"]
+    assert "$subject" not in body
+
+
+def test_drop_read_takes_the_joining_comma():
+    from engine.ai.pack.plan_rules import drop_read
+    assert drop_read("Reads $subject, $quality", "subject") == "Reads $quality"
+    assert drop_read("$a, $subject, $b", "subject") == "$a, $b"
+    assert drop_read("$a, $subjects", "subject") == "$a, $subjects"
+
+
+def _ids(plan):
+    return {x["key"]: {"id": x["id"], "payload": {}} for x in plan["items"]}
+
+
+def test_a_rule_the_item_pass_adds_gets_its_cells_from_its_words():
+    # 16/12 Qwen 4 sweep: "outfits and shoes must match" planned no relation,
+    # the item pass added "#casual gets only #casual", and the graph build
+    # made it from relations alone: an installed rule with no rules.
+    slots = [_slot("Outfit", "outfit"), _slot("Shoes", "shoes")]
+    for s in slots:
+        s["axes"] = [{"name": "style", "values": ["casual", "formal"]}]
+    slots[1]["what"] = "shoes that match the outfit"
+    plan = pack.compile_graph_plan({**DRAWN, "slots": slots, "relations": [], "template": {
+        "lead": "1girl", "order": ["Outfit", "Shoes"], "tail": "", "negative": ""}},
+        request="outfits and shoes must match")
+    rule = next(i for i in plan["items"] if i["kind"] == "constraint")
+    matrix = pg._wired(plan, rule["key"], _ids(plan))["payload"]["matrix"]
+    assert matrix == {"casual": {"casual": {"mode": "only", "factor": 1}},
+                      "formal": {"formal": {"mode": "only", "factor": 1}}}
+
+
+def test_no_rule_between_a_list_and_the_slot_that_draws_from_it():
+    # p15 #14: "Colours → Colour" (#warm gets only #warm …) next to three
+    # draws built as an empty constraint; the draws already follow the tags.
+    slots = [_slot("Colours", "colours"), _slot("Colour", "colour"),
+             _slot("Season", "season", show="internal")]
+    for s in slots[:2]:
+        s["axes"] = [{"name": "warmth", "values": ["warm", "cool", "pastel"]}]
+    slots[2]["axes"] = [{"name": "season", "values": ["winter", "summer"]}]
+    draws = [{**_rel("draw", "Colours", "Colour", "warmth"), "from_value": v}
+             for v in ("warm", "cool", "pastel")]
+    never = {**_rel("exclude", "Season", "Colours"), "from_axis": "season",
+             "from_value": "winter", "to_axis": "warmth", "to_value": "pastel"}
+    plan = pack.compile_graph_plan({**DRAWN, "slots": slots, "relations": [*draws, never]},
+                                   request="the colour drawn from one shared colour list; "
+                                           "winter never gets pastel colours")
+    rules = [i for i in plan["items"] if i["kind"] == "constraint"]
+    assert [i["name"] for i in rules] == ["Season → Colours"]
+    assert any("Colours → Colour: no rule to build" in a for a in plan["applied"])

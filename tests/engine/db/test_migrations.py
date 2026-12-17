@@ -30,10 +30,10 @@ def test_migrate_records_version(tmp_path):
     conn = get_connection(tmp_path / "v2.db")
     migrate(conn)
     # Keep this assertion in sync with the highest-numbered migration in
-    # ``engine/db/migrations_sql``. (021_ai_chat_pins.py is current
+    # ``engine/db/migrations_sql``. (024_bundle_requires.py is current
     # head.)
-    assert current_version(conn) == 23
-    assert head_version() == 23
+    assert current_version(conn) == 24
+    assert head_version() == 24
     conn.close()
 
 
@@ -60,6 +60,8 @@ def test_migrate_creates_bundles_table_with_expected_columns(tmp_path):
         "tolerant_drift_status", "schema_migrated_at",
         # Migration 015 — NSFW flag.
         "content_rating",
+        # Migration 024: run-time needs (schema v16).
+        "requires",
     }
     conn.close()
 

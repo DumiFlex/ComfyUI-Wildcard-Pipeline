@@ -2,6 +2,7 @@ import { computed, defineAsyncComponent, h, ref, watch, type Component } from "v
 import { app } from "#comfyui/app";
 import {
   collectLoopFrames,
+  wirelessLoopFrames,
   collectUpstreamProducers,
   collectUpstreamVariables,
   findRootGraph,
@@ -291,15 +292,26 @@ export function create(node: TogglesHostNode, inputName: string) {
       if (!mirrored) watch(missing, (now) => setMissingBadge(node, Object.values(now).reduce((n, l) => n + l.length, 0)), { immediate: true });
       // Inside a Context Loop the node shows the frame picked in the Loop's
       // Edit frame; a switch moved there goes into that frame only.
-      const frames = reactiveFromGraph(
+      // A node with no context wire ("wireless": lock toggles, mute / bypass
+      // switches, BOOLEAN outputs) follows the Loop its lock targets' Contexts
+      // run in, else the workflow's one Loop; only its lock toggles change
+      // per frame (`graphWide`).
+      const loopView = reactiveFromGraph(
         node as unknown as Parameters<typeof reactiveFromGraph>[0],
         () => {
           const g = rootGraph();
-          return (g && collectLoopFrames(g, node as unknown as LiteNodeLike)?.count) || 1;
+          if (!g) return { count: 1, wireless: false };
+          const up = collectLoopFrames(g, node as unknown as LiteNodeLike)?.count;
+          if (up) return { count: up, wireless: false };
+          const targets = toggleRows(config.value).flatMap((t) => (t.lock ? (t.lock_targets ?? []).map((x) => x.node) : []));
+          const free = wirelessLoopFrames(g, node as unknown as LiteNodeLike, targets);
+          return free ? { count: free.count, wireless: true } : { count: 1, wireless: false };
         },
-        Object.is,
-        { gated: true },
+        (a, b) => a.count === b.count && a.wireless === b.wireless,
+        { gated: true, triggers: [config] },
       );
+      const frames = computed(() => loopView.value.count);
+      const wireless = computed(() => loopView.value.wireless);
       // This node's own frame bar picks a frame for it alone; picking one in
       // the Loop's Edit frame moves every node.
       const nodeFrame = useNodeFrame();
@@ -307,7 +319,7 @@ export function create(node: TogglesHostNode, inputName: string) {
       const view = computed(() => togglesAtFrame(config.value, frame.value));
       const onWidgetUpdate = (next: TogglesConfig): void => {
         const k = frame.value;
-        onUpdate(k === null ? next : routeToggleFrameEdit(config.value, view.value, next, k));
+        onUpdate(k === null ? next : routeToggleFrameEdit(config.value, view.value, next, k, wireless.value));
       };
       const varProducers = computed(() => {
         void upstreamVars.value;
@@ -331,6 +343,7 @@ export function create(node: TogglesHostNode, inputName: string) {
           modelValue: view.value,
           frameCount: frames.value,
           frame: frame.value,
+          wireless: wireless.value,
         onPickFrame: nodeFrame.pick,
           frameMarks: toggleFrameMarks(config.value, frames.value),
           onRevertFrame: (id: string) => {

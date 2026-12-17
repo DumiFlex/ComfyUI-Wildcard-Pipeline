@@ -217,7 +217,8 @@ The agent sees what the canvas would flag, runs the WP nodes for real without a
 model or GPU, tests modules on many seeds, and changes a workflow only through
 operations that keep ids, bundles and the context chain whole (it writes a copy).
 `python wp_agent check` and `run` do the same from the command line. Setup for
-each agent is in the built-in docs under **AI assistant › AI agents (MCP)**.
+each agent is in the built-in docs under **AI assistant › AI agents (MCP)**,
+whose config already has your install's Python (portable, venv or conda) and folder.
 
 ## Checking a run
 

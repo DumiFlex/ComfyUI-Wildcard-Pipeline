@@ -145,20 +145,21 @@ def prompt_uses_frames(prompt: Any) -> bool:
     return False
 
 
-_PROMPT_SCAN: tuple[int, bool] | None = None
+_PROMPT_SCAN: tuple[dict[str, Any], bool] | None = None
 
 
 def frames_wanted(prompt: Any) -> bool:
     """Whether bypassed frames must still run quietly in this prompt: some
     node keeps a variable or reads `.prev`. Without a prompt (tests, direct
-    calls) the answer is yes. Remembers the last prompt it scanned."""
+    calls) the answer is yes. Remembers the last prompt it scanned, by the
+    object itself (an ``id`` can be reused once a prompt is freed)."""
     global _PROMPT_SCAN
     if not isinstance(prompt, dict):
         return True
-    if _PROMPT_SCAN is not None and _PROMPT_SCAN[0] == id(prompt):
+    if _PROMPT_SCAN is not None and _PROMPT_SCAN[0] is prompt:
         return _PROMPT_SCAN[1]
     used = prompt_uses_frames(prompt)
-    _PROMPT_SCAN = (id(prompt), used)
+    _PROMPT_SCAN = (prompt, used)
     return used
 
 

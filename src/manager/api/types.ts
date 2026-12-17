@@ -346,6 +346,17 @@ export interface BundleRow {
   community_version_number?: number | null;
   /** See ModuleRow.content_rating — same semantics for bundles. */
   content_rating?: "safe" | "nsfw";
+  /** Run-time needs (migration 024, schema v16): canvas nodes this bundle
+   *  reads, e.g. a WP Toggles switch that sets `$rain`. */
+  requires?: BundleRequirement[];
+}
+
+export type BundleRequirementSource = "toggle" | "slider" | "injector" | "loop" | "model";
+
+export interface BundleRequirement {
+  var: string;
+  source: BundleRequirementSource;
+  about?: string;
 }
 
 export interface BundleListResponse {
@@ -364,6 +375,7 @@ export interface BundleCreateInput {
   children?: Array<Record<string, unknown>>;
   is_favorite?: boolean;
   content_rating?: "safe" | "nsfw";
+  requires?: BundleRequirement[];
 }
 
 export interface BundleUpdateInput {
@@ -375,6 +387,7 @@ export interface BundleUpdateInput {
   children?: Array<Record<string, unknown>>;
   is_favorite?: boolean;
   content_rating?: "safe" | "nsfw";
+  requires?: BundleRequirement[];
 }
 
 /** Library health (`/wp/api/health`, `engine/health.py`). */
@@ -989,6 +1002,9 @@ export interface AiConfig {
   /** Thinking levels set by hand for this model, each with the request
    *  fields it adds (Settings › Thinking levels). Empty: the detected ones. */
   thinking_levels?: AiThinkingHandLevel[] | undefined;
+  /** The Fill from preset those levels came from ("" = none): a level
+   *  changed or added later is written the same way. */
+  thinking_template?: AiThinkingTemplate | undefined;
   /** Meaning search: the embedding model ("" = off). */
   embed_model: string;
   /** Where the embedding model runs ("" = the server address). */
@@ -1043,6 +1059,8 @@ export interface AiConfig {
   choose_first?: boolean;
   /** Advanced: small models get one line per tool, its docs when first offered. */
   lean_prompt?: boolean;
+  /** Advanced: a local model of a family with published sampling gets it on
+   *  JSON calls (on when absent). */
   /** Advanced: samplers sent to a local or OpenAI-compatible server for the
    *  model set here. Absent ones use the server's setting. */
   sampling?: AiSampling;
@@ -1065,6 +1083,10 @@ export type AiThinking = "auto" | "off" | "on" | "minimal" | "low" | "medium" | 
 export type AiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 /** One thinking level set by hand: what it adds to each request. */
+/** Settings › Thinking levels' Fill from presets (`config.THINKING_TEMPLATES`). */
+export type AiThinkingTemplate =
+  "" | "detected" | "effort" | "template-effort" | "template-switch" | "openrouter";
+
 export interface AiThinkingHandLevel {
   level: "off" | "on" | AiThinkingLevel;
   send: Record<string, unknown>;
@@ -1107,6 +1129,7 @@ export interface AiConfigPatch {
   tool_format?: AiToolFormat;
   thinking?: AiThinking;
   thinking_levels?: AiThinkingHandLevel[];
+  thinking_template?: AiThinkingTemplate;
   embed_model?: string;
   embed_base_url?: string;
   embed_api?: AiEmbedApi;
@@ -1137,7 +1160,7 @@ export interface AiConfigPatch {
 
 export type AiRequestLanguage = "auto" | "english" | "other";
 
-export type AiSamplerId = "top_p" | "top_k" | "min_p" | "repeat_penalty" | "presence_penalty";
+export type AiSamplerId = "temperature" | "top_p" | "top_k" | "min_p" | "repeat_penalty" | "presence_penalty";
 export type AiSampling = Partial<Record<AiSamplerId, number>>;
 
 export interface AiTestResult {
@@ -1688,15 +1711,18 @@ export interface AiChatUsage {
 export interface AiNewCategoryStyle { color?: string; icon?: string }
 
 export type AiChatOp =
-  | { op: "create"; kind: "module"; new_category: string; new_category_style?: AiNewCategoryStyle; body: ModuleCreateInput }
-  | { op: "create"; kind: "bundle"; new_category: string; new_category_style?: AiNewCategoryStyle; body: BundleCreateInput }
-  | { op: "create"; kind: "template"; new_category: string; new_category_style?: AiNewCategoryStyle; body: TemplateCreateInput }
+  | { op: "create"; kind: "module"; new_category: string; new_category_style?: AiNewCategoryStyle; new_category_card?: string; body: ModuleCreateInput }
+  | { op: "create"; kind: "bundle"; new_category: string; new_category_style?: AiNewCategoryStyle; new_category_card?: string; body: BundleCreateInput }
+  | { op: "create"; kind: "template"; new_category: string; new_category_style?: AiNewCategoryStyle; new_category_card?: string; body: TemplateCreateInput }
   | {
       op: "update"; kind: "module" | "bundle" | "template"; type: string; id: string;
       name: string; body: ModuleUpdateInput & BundleUpdateInput & TemplateUpdateInput;
       before: ModuleUpdateInput & BundleUpdateInput & TemplateUpdateInput;
       new_category?: string;
       new_category_style?: AiNewCategoryStyle;
+      /** The Categories card of this answer that also makes `new_category`
+       *  (same look); whichever is applied first creates it. */
+      new_category_card?: string;
       /** "editor": built on the open editor's unsaved version; goes into it. */
       basis?: "editor";
     }
@@ -1722,7 +1748,7 @@ export type AiChatOp =
   /** One change to many items (`update_many`). `to_new`: into the
    *  category the card creates (`new_category`). */
   | {
-      op: "bulk"; kind: "bulk"; new_category: string; new_category_style?: AiNewCategoryStyle;
+      op: "bulk"; kind: "bulk"; new_category: string; new_category_style?: AiNewCategoryStyle; new_category_card?: string;
       items: Array<{
         kind: "module" | "bundle" | "template"; id: string; name: string; to_new?: boolean;
         body: { category_id?: string | null; tags?: string[]; content_rating?: "safe" | "nsfw" };
@@ -2003,9 +2029,13 @@ export interface AiPackSettings {
   /** three: the first plan is drafted three times and the code keeps the
    *  best fit; one: one draft. */
   drafts: "auto" | "one" | "three";
-  /** chat: the Thinking setting of Settings › AI assistant; any other value
-   *  replaces it for this pack's model calls (plan, items, review, fixes). */
-  thinking: "chat" | AiThinking;
+  /** local (the default): off on a local server, else the chat's; chat: the
+   *  Thinking setting of Settings › AI assistant; any other value replaces it
+   *  for this pack's model calls (plan, items, review, fixes). */
+  thinking: "local" | "chat" | AiThinking;
+  /** standalone: the open canvas's run-time variables aren't sent, so a
+   *  pack never counts on them; canvas: they count as set. */
+  canvas: "standalone" | "canvas";
 }
 
 /** Pack settings the code (and the chat, through a plan card) recommend
@@ -2159,11 +2189,24 @@ export interface AiPackDropped {
   why: string;
 }
 
+export type AiPackSpecKind = "subject" | "part" | "rule" | "share" | "style" | "other";
+
+/** One line of the checklist a pack must meet (`engine/ai/pack/spec.py`). */
+export interface AiPackSpecLine {
+  id: string;
+  kind: AiPackSpecKind;
+  text: string;
+}
+
 export interface AiPackPlan {
   title: string;
   summary: string;
   /** How the pack fits together: what decides what, and why each rule is there. */
   design?: string;
+  /** The user's request, kept on the plan so every item call reads it. */
+  request?: string;
+  /** What the pack must meet, from the request; the user can edit it. */
+  spec?: AiPackSpecLine[];
   rating: "safe" | "nsfw";
   /** How every option is written: Danbooru-style tags or natural phrases. */
   style: "tags" | "sentences";
@@ -2251,6 +2294,11 @@ export interface AiPackPlanRequest extends AiConversational {
   searched?: string[];
   /** "Extend with AI": the bundle the plan adds to. */
   bundle_id?: string;
+  /** The checklist as the user edited it (a follow-up sends it only then). */
+  spec?: AiPackSpecLine[];
+  /** "Fix in the plan": the test run's plan-owned findings, fixed with edits
+   *  to the plan as it is. */
+  fix?: string[];
 }
 
 /** A change a finding can make to the plan without the model. */
@@ -2393,7 +2441,15 @@ export interface AiPackCheck {
    *  pieces another wildcard picks): their new payload and preview, and the
    *  lines to add to their warnings. The report was run on these. */
   tidied?: Record<string, { payload: Record<string, unknown>; preview: string[]; warnings: string[] }>;
+  /** Who can fix each problem, in the order of `problems[key]`: the plan
+   *  (a rule, read or slot), the item's own options, or the code. */
+  owners?: Record<string, AiPackOwner[]>;
+  /** Who can fix each note, in the order of `notes`. */
+  note_owners?: AiPackOwner[];
 }
+
+/** Who can fix a test-run finding (`engine/ai/pack/owners.py`). */
+export type AiPackOwner = "plan" | "slot" | "code";
 
 export interface AiPackInstallResult {
   undo_entry_id: string;

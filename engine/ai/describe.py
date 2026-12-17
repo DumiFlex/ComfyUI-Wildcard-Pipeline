@@ -30,18 +30,64 @@ _SUMMARY_LIMIT = 4000
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False,
-    "required": ["description", "tags"],
+    "required": ["change", "description", "tags"],
     "properties": {
+        "change": {"type": "array", "items": {"type": "string",
+                                              "enum": ["description", "tags"]}},
         "description": {"type": "string"},
         "tags": {"type": "array", "items": {"type": "string"}},
     },
 }
+
+#: What a describe request can change.
+FIELDS = ("description", "tags")
+_ASKS = {
+    "description": re.compile(r"\b(?:descriptions?|blurb|summary|sentences?|wording)\b", re.I),
+    "tags": re.compile(r"\b(?:re-?)?(?:tag|tags|tagged|tagging)\b|#\w", re.I),
+}
+_NOT = {
+    "description": re.compile(r"\b(?:no|without|not|don'?t|leave(?: the)?|keep(?: the)?)\s+"
+                              r"(?:\w+\s+){0,2}descri", re.I),
+    "tags": re.compile(r"\b(?:no|without|not|don'?t|leave(?: the)?|keep(?: the)?)\s+"
+                       r"(?:\w+\s+){0,2}tags?\b", re.I),
+}
+
+
+def scope(request: str) -> tuple[str, ...]:
+    """What the request asks for: "just a description" → description,
+    "tag it" → tags, else both, less what it says to leave ("no tags").
+    Same reading as ``organize.scope``."""
+    text = request or ""
+    asked = [f for f in FIELDS if _ASKS[f].search(text) and not _NOT[f].search(text)]
+    out = asked or [f for f in FIELDS if not _NOT[f].search(text)]
+    return tuple(out) or FIELDS
+
+
+def schema_for(fields: tuple[str, ...] = FIELDS) -> dict[str, Any]:
+    """SCHEMA with only the asked fields, so the model can't answer others."""
+    if set(fields) == set(FIELDS):
+        return SCHEMA
+    return {**SCHEMA, "required": [f for f in FIELDS if f in fields],  # no "change" to ask
+            "properties": {k: v for k, v in SCHEMA["properties"].items() if k in fields}}
+
+
+def scope_note(fields: tuple[str, ...]) -> str:
+    if set(fields) == set(FIELDS):
+        return ""
+    left = [f for f in FIELDS if f not in fields]
+    return (f"Write only the {' and '.join(fields)}, as the request asks. "
+            f"Leave the {' and '.join(left)} as they are.")
+
 
 SYSTEM_PROMPT = """\
 You label items in a Wildcard Pipeline library. Wildcard Pipeline is a ComfyUI \
 extension that builds image-generation prompts from modules: wildcards (lists \
 of options, one picked per run), fixed values, combines, derivation rules, \
 constraints between wildcards, bundles of modules, and templates.
+
+First, "change": which of "description" and "tags" the user's request asks \
+for, whatever language it is written in. With no request, or one that names \
+neither ("shorter", "better"), list both. Leave out the other.
 
 Write:
 - description: one or two plain sentences saying what this item is for and \
@@ -138,7 +184,7 @@ def library_tags(rows: list[dict[str, Any]]) -> list[str]:
 
 def build_prompt(
     *, kind: str, name: str, description: str, tags: list[str], summary: str,
-    library: list[str], hint: str = "",
+    library: list[str], hint: str = "", fields: tuple[str, ...] = FIELDS,
 ) -> str:
     lines = [f"Item: {kind.replace('_', ' ')} \"{name or '(unnamed)'}\""]
     lines.extend(about.lines(description, tags))
@@ -150,6 +196,8 @@ def build_prompt(
     if hint.strip():
         lines.append("")
         lines.append(f"Request: {hint.strip()}")
+    if note := scope_note(fields):
+        lines.append(note)
     return "\n".join(lines)
 
 
@@ -162,13 +210,21 @@ def _clean_tag(raw: Any) -> str | None:
     return tag
 
 
-def compile_answer(raw: Any, *, current: list[str], library: list[str]) -> dict[str, Any]:
-    """Returns ``{"description", "tags": [{"tag", "new", "has"}]}``. ``new`` is
-    a tag nothing in the library uses yet; ``has`` one the item already has.
+def compile_answer(raw: Any, *, current: list[str], library: list[str],
+                   fields: tuple[str, ...] = FIELDS, request: str | None = None) -> dict[str, Any]:
+    """Only ``fields`` are kept (see ``scope``). Returns
+    ``{"description", "tags": [{"tag", "new", "has"}]}``. ``new`` is a tag
+    nothing in the library uses yet; ``has`` one the item already has.
     Raises ValueError when the answer isn't the expected shape."""
     if not isinstance(raw, dict):
         raise ValueError("the model's answer wasn't an object")
-    desc = raw.get("description")
+    # The model's own "change" counts only when there is a request to read:
+    # with none it once answered ["tags"] and the description was dropped.
+    got_change = raw.get("change") if request is None or request.strip() else None
+    if isinstance(got_change, list) and (picked := tuple(
+            f for f in FIELDS if f in got_change and f in fields)):
+        fields = picked  # the model read a request ``scope`` couldn't
+    desc = raw.get("description") if "description" in fields else None
     desc = re.sub(r"\s+", " ", desc).strip().strip('"') if isinstance(desc, str) else ""
     if len(desc) > MAX_DESCRIPTION:
         cut = desc[:MAX_DESCRIPTION]
@@ -177,7 +233,8 @@ def compile_answer(raw: Any, *, current: list[str], library: list[str]) -> dict[
     have = {t.lower() for t in current}
     tags: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for item in _got if isinstance(_got := raw.get("tags"), list) else []:
+    got = raw.get("tags") if "tags" in fields else None
+    for item in got if isinstance(got, list) else []:
         tag = _clean_tag(item)
         if tag is None or tag.lower() in seen:
             continue

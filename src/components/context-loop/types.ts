@@ -99,11 +99,39 @@ export function keepFramesWithin(cfg: ContextLoopConfig, count: number): Context
 function sweepCombos(cfg: ContextLoopConfig): string[] | null {
   const frames = sweepFrameCount(cfg);
   if (frames === null) return null;
-  let combos = [""];
+  let combos: string[][] = [[]];
   for (const a of liveAxes(cfg.sweep.axes)) {
-    combos = combos.flatMap((c) => a.option_ids.map((id) => `${c}${a.uid}=${id};`));
+    combos = combos.flatMap((c) => a.option_ids.map((id) => [...c, `${a.uid}=${id}`]));
   }
-  return combos.slice(0, frames);
+  // Keyed without axis order, so moving an axis up moves frames, not drops them.
+  return combos.slice(0, frames).map((c) => [...c].sort().join(";"));
+}
+
+/**
+ * How a sweep edit moves frames: old 0-based frame → the frame its
+ * combination runs at now (undefined when it no longer runs). Undefined
+ * when either side has no sweep.
+ */
+export function sweepFrameMover(
+  prev: ContextLoopConfig,
+  next: ContextLoopConfig,
+): ((frame: number) => number | undefined) | undefined {
+  const before = sweepCombos(prev);
+  const after = sweepCombos(next);
+  if (!before || !after) return undefined;
+  const at = new Map(after.map((c, i) => [c, i]));
+  return (i: number): number | undefined => {
+    const c = before[i];
+    return c === undefined ? undefined : at.get(c);
+  };
+}
+
+/** Whether a sweep edit leaves every frame where it was. */
+export function sweepKeepsFrames(prev: ContextLoopConfig, next: ContextLoopConfig): boolean {
+  const before = sweepCombos(prev);
+  const after = sweepCombos(next);
+  if (!before || !after) return true;
+  return before.length === after.length && before.every((c, i) => c === after[i]);
 }
 
 /** After a sweep edit, keep each seed lock / bypass on the combination it
@@ -111,14 +139,8 @@ function sweepCombos(cfg: ContextLoopConfig): string[] | null {
  *  combination no longer runs. Without a sweep on both sides, frames past
  *  the new frame count are dropped. */
 export function remapSweepFrames(prev: ContextLoopConfig, next: ContextLoopConfig, count: number): ContextLoopConfig {
-  const before = sweepCombos(prev);
-  const after = sweepCombos(next);
-  if (!before || !after) return keepFramesWithin(next, after?.length ?? count);
-  const at = new Map(after.map((c, i) => [c, i]));
-  const move = (i: number): number | undefined => {
-    const c = before[i];
-    return c === undefined ? undefined : at.get(c);
-  };
+  const move = sweepFrameMover(prev, next);
+  if (!move) return keepFramesWithin(next, sweepCombos(next)?.length ?? count);
   const locks: Record<string, number> = {};
   for (const [k, seed] of Object.entries(next.seed_locks)) {
     const to = move(Number(k));

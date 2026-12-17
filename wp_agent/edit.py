@@ -57,10 +57,33 @@ OPS = (
     "remove_bundle",
     "set_enabled",
     "set_binding",
+    "set_instance",
     "set_widget",
     "add_node",
     "wire",
+    "add_render",
 )
+
+#: A new node's size, as the canvas draws it with default widgets (medians of
+#: the example workflows). Guessing smaller made stacked nodes overlap once
+#: the workflow was loaded.
+SIZES: dict[str, tuple[int, int]] = {
+    "WP_Context": (600, 420),
+    "WP_ContextInjector": (600, 370),
+    "WP_ContextLoop": (400, 460),
+    "WP_Toggles": (560, 230),
+    "WP_Slider": (560, 230),
+    "WP_Seeds": (420, 390),
+    "WP_ModelInfo": (400, 320),
+    "WP_PromptAssembler": (500, 640),
+    "WP_Debug": (1080, 320),
+    "CheckpointLoaderSimple": (490, 100),
+    "CLIPTextEncode": (400, 160),
+    "EmptyLatentImage": (400, 110),
+    "KSampler": (320, 280),
+    "VAEDecode": (320, 50),
+    "SaveImage": (500, 560),
+}
 
 
 class EditError(ValueError):
@@ -71,6 +94,16 @@ class EditError(ValueError):
 class EditResult:
     data: dict[str, Any]
     done: list[str] = field(default_factory=list)
+    #: Findings that only say the workflow isn't finished (``UNFINISHED``).
+    still: list[str] = field(default_factory=list)
+
+
+#: Checks that only mean "not finished yet": they never refuse an edit.
+UNFINISHED = frozenset({"no_assembler", "no_image", "model_unwired", "assembler_unwired"})
+#: Unfinished too while nothing in the workflow writes the variable yet: a
+#: template written before the rows that set it (16/12 agent runs: refused 3
+#: times mid-build). A row that sets it in the wrong order is still refused.
+NOT_YET_SET = "missing_template_variable"
 
 
 # ── small helpers ────────────────────────────────────────────────────────
@@ -127,8 +160,19 @@ def find_node(data: dict[str, Any], ref: Any) -> dict[str, Any]:
             f"{len(hits)} nodes are titled {ref!r}: name it by id "
             f"({', '.join(_label(n) for n in hits)})."
         )
+    # A type named where a title goes ("WP_ModelInfo"): fine when only one
+    # node has it (the 16/12 agent runs tried this twice).
+    typed = [n for n in nodes if str(n.get("type") or "").lower() == key.lower()]
+    if len(typed) == 1:
+        return typed[0]
+    if len(typed) > 1:
+        raise EditError(
+            f"{len(typed)} nodes are {ref}: name one by id or title "
+            f"({', '.join(_label(n) for n in typed)})."
+        )
+    shown = ", ".join(_label(n) for n in nodes[:15]) + (" …" if len(nodes) > 15 else "")
     raise EditError(
-        f"No top-level node {ref!r}. wp_workflow_inspect lists the nodes "
+        f"No top-level node {ref!r}. Name a node by its id or title: {shown or 'none yet'} "
         "(nodes inside a subgraph can't be edited here)."
     )
 
@@ -221,6 +265,10 @@ class Body:
     # lookups
     def row_index(self, ref: Any) -> int:
         key = str(ref).strip()
+        if key.isdigit() and not any(
+            str((m.get("meta") or {}).get("name") or "").strip() == key for m in self.modules
+        ):
+            key = f"#{key}"  # a bare 1 is row #1 (16/12 agent runs)
         if key.startswith("#") and key[1:].isdigit():
             i = int(key[1:]) - 1
             if 0 <= i < len(self.modules):
@@ -243,9 +291,14 @@ class Body:
                 f"{len(hits)} rows in {_label(self.node)} are called {ref!r}: name one "
                 f"by _uid ({', '.join(str(self.modules[i]['_uid']) for i in hits)}) or #N."
             )
+        rows = ", ".join(
+            f"#{i + 1} {(m.get('meta') or {}).get('name') or m.get('type')}"
+            for i, m in enumerate(self.modules[:20])
+        )
         raise EditError(
-            f"No row {ref!r} in {_label(self.node)}. wp_workflow_inspect node="
-            f"{self.node.get('id')} lists its rows."
+            f"No row {ref!r} in {_label(self.node)}. Its rows: {rows or 'none yet'}"
+            + (" …" if len(self.modules) > 20 else "")
+            + ". Name a row by #N, its name or _uid."
         )
 
     def bundle(self, ref: Any) -> dict[str, Any]:
@@ -425,6 +478,22 @@ def _row_name(m: dict[str, Any]) -> str:
     return str((m.get("meta") or {}).get("name") or m.get("id"))
 
 
+def infer_kind(kind: Any, payload: Any) -> str:
+    """``kind`` as given, or read off the payload when it was left out or
+    null (11 refused library writes in one agent run sent ``"kind": null``
+    next to a wildcard payload)."""
+    if isinstance(kind, str) and kind.strip():
+        return kind.strip()
+    if not isinstance(payload, dict):
+        return ""
+    for key, k in (("options", "wildcard"), ("rules", "derivation"),
+                   ("source_wildcard_id", "constraint"), ("matrix", "constraint"),
+                   ("values", "fixed_values"), ("template", "combine")):
+        if key in payload:
+            return k
+    return ""
+
+
 def _check_payload(kind: str, payload: Any) -> None:
     import engine.modules  # noqa: F401  (registers the handlers)
     from engine.modules.dispatcher import get_handler
@@ -436,9 +505,22 @@ def _check_payload(kind: str, payload: Any) -> None:
     try:
         get_handler(kind).validate_payload(payload)
     except (ValueError, TypeError, KeyError) as exc:
+        hint = _ITEM_SHAPES.get(kind, "") if "must be an object" in str(exc) else ""
         raise EditError(
-            f"The engine refuses this {kind} payload: {exc}. wp_guide topic={kind} shows the shape."
+            f"The engine refuses this {kind} payload: {exc}.{hint} "
+            f"wp_guide topic={kind} shows the shape."
         ) from exc
+
+
+# Shown when an agent sends plain text where a list item must be an object.
+_ITEM_SHAPES = {
+    "derivation": (
+        ' Each rule is an object: {"branches": [{"condition": {"var": "x",'
+        ' "op": "equals", "value": "a"}, "action": {"target_var": "y",'
+        ' "mode": "replace", "value": "b"}}]}.'
+    ),
+    "fixed_values": ' Each value is an object: {"name": "x", "value": "text"}.',
+}
 
 
 def workflow_rows(data: dict[str, Any], ref: str) -> list[dict[str, Any]]:
@@ -466,13 +548,40 @@ def workflow_rows(data: dict[str, Any], ref: str) -> list[dict[str, Any]]:
 _ID_LISTS = {"wildcard": "options", "fixed_values": "values", "derivation": "rules"}
 
 
+def _text_numbers(node: Any) -> None:
+    """A number or true/false written where the payload takes text (a rule's
+    ``condition.value`` 0.5, a value's ``value`` 3): the engine stores text, so
+    it becomes the text the user would type ("0.5", "3"). An agent writing a
+    slider rule kept sending numbers and losing turns on the refusal."""
+    if isinstance(node, dict):
+        for k, v in node.items():
+            if k == "value" and isinstance(v, bool):
+                node[k] = "true" if v else "false"
+            elif k == "value" and isinstance(v, (int, float)):
+                node[k] = format(v, "g") if isinstance(v, float) else str(v)
+            else:
+                _text_numbers(v)
+    elif isinstance(node, list):
+        for v in node:
+            _text_numbers(v)
+
+
 def fill_ids(kind: str, payload: Any) -> list[str]:
     """Give every option / value / rule of a new payload that has no `id` a fresh one,
-    so an agent never has to make one up. Returns what it filled."""
+    so an agent never has to make one up (and turn numbers written as text
+    values into text). Returns the ids it filled."""
+    if kind in ("derivation", "fixed_values"):
+        _text_numbers(payload)
     key = _ID_LISTS.get(kind)
     items = payload.get(key) if key and isinstance(payload, dict) else None
     if not isinstance(items, list):
         return []
+    if kind == "wildcard":
+        # A plain "red" in a wildcard's options is the option whose text is
+        # "red": agents kept sending bare strings and losing a turn on it.
+        for i, it in enumerate(items):
+            if isinstance(it, (str, int, float)) and not isinstance(it, bool):
+                items[i] = {"value": str(it), "weight": 1}
     taken = {str(it["id"]) for it in items if isinstance(it, dict) and it.get("id")}
     filled: list[str] = []
     for it in items:
@@ -503,8 +612,11 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
                 "or pass kind + name + payload to add a new one."
             )
         row = library_row(mod, body.taken)
+        moved: dict[str, Any] = {}
     else:
-        kind, payload = str(op.get("kind") or ""), op.get("payload")
+        payload = op.get("payload")
+        kind = infer_kind(op.get("kind"), payload)
+        moved = _payload_instance_keys(kind, payload)
         fill_ids(kind, payload)
         _check_payload(kind, payload)
         assert isinstance(payload, dict)
@@ -521,12 +633,18 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
             "collapsed": True,
         }
     note = ""
+    inst = _instance_fields(row["type"], op.get("instance"))
+    if moved:
+        inst = {**moved, **inst}
+        note += f" (moved {', '.join(sorted(moved))} from the payload to instance)"
+    if inst:
+        row.setdefault("instance", {}).update(inst)
     if any(m.get("id") == row["id"] for m in body.modules):
         base = primary_binding(row)
         if base:
             new = next_suffix(base, body.bindings())
-            row["instance"] = {"variable_binding": new}
-            note = f" (already in the node, so this copy writes ${new})"
+            row.setdefault("instance", {})["variable_binding"] = new
+            note += f" (already in the node, so this copy writes ${new})"
     if op.get("binding"):
         row.setdefault("instance", {})["variable_binding"] = str(op["binding"]).lstrip("$")
     idx, owner = body.place(op)
@@ -701,13 +819,116 @@ def op_set_binding(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     return f"{_row_name(m)} in {_label(body.node)} now writes ${new}"
 
 
+#: Payload keys a kind really has (the engine-parity samples): anything else
+#: that is an instance field was meant for the row's ``instance``. The agent
+#: runs of 16/12 put ``seed_scope: hold`` in a payload, where the engine never
+#: reads it, so a "held" knight re-rolled every frame.
+PAYLOAD_KEYS = frozenset({
+    "options", "sub_categories", "tag_group_kinds", "tag_groups", "var_binding",
+    "input_vars", "negative", "output_var", "template", "exceptions", "matrix",
+    "source_wildcard_id", "target_wildcard_id", "target_select", "rules", "values",
+})
+
+
+def _instance_fields(kind: str, given: Any) -> dict[str, Any]:
+    """A row's instance fields, checked against the engine's instance schema."""
+    from engine.schemas.instance_schemas import INSTANCE_SCHEMAS, validate_instance
+
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise EditError('instance is an object, e.g. {"seed_scope": "hold"}.')
+    allowed = INSTANCE_SCHEMAS.get(kind, {})
+    bad = validate_instance(kind, given)
+    if bad:
+        raise EditError(
+            f"{'; '.join(bad)}. A {kind} row's instance fields: {', '.join(sorted(allowed))}."
+        )
+    scope = given.get("seed_scope")
+    if scope is not None and scope not in ("hold", "vary"):
+        raise EditError('seed_scope is "hold" (same pick on every frame) or "vary".')
+    return dict(given)
+
+
+def _payload_instance_keys(kind: str, payload: Any) -> dict[str, Any]:
+    """Pop instance-only fields out of a new row's payload."""
+    from engine.schemas.instance_schemas import INSTANCE_SCHEMAS
+
+    if not isinstance(payload, dict):
+        return {}
+    keys = [k for k in payload if k in INSTANCE_SCHEMAS.get(kind, {}) and k not in PAYLOAD_KEYS]
+    return _instance_fields(kind, {k: payload.pop(k) for k in keys}) if keys else {}
+
+
+def op_set_instance(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
+    """Set a row's instance fields (seed_scope hold, pick range, match_variable …);
+    a null value clears one."""
+    body = Body(find_node(data, op.get("node")))
+    i = body.row_index(op.get("row"))
+    m = body.modules[i]
+    fields = _instance_fields(str(m.get("type") or ""), op.get("fields"))
+    if not fields:
+        raise EditError('set_instance needs fields, e.g. {"seed_scope": "hold"}.')
+    inst = m.setdefault("instance", {})
+    for k, v in fields.items():
+        if v is None:
+            inst.pop(k, None)
+        else:
+            inst[k] = v
+    body.write()
+    shown = ", ".join(f"{k}={v!r}" for k, v in fields.items())
+    return f"set {shown} on {_row_name(m)} in {_label(body.node)}"
+
+
 def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     node = find_node(data, op.get("node"))
     name = str(op.get("widget") or "")
     if name in ("wp_modules",):
         raise EditError("A Context's modules change through the module operations, not set_widget.")
-    widget_set(node, name, op.get("value"))
-    return f"set {name} on {_label(node)} to {op.get('value')!r}"
+    value = op.get("value")
+    if name == "wp_toggles":
+        value = _toggles_value(value)
+    widget_set(node, name, value)
+    return f"set {name} on {_label(node)} to {value!r}"
+
+
+def _toggles_value(value: Any) -> str:
+    """A WP_Toggles widget value as the node stores it: a bare list of rows
+    becomes ``{"version": 1, "mode": "any", "rows": [...]}``, and each
+    toggle row gets its ``kind`` and an id (rows without one were dropped
+    by the node, so the template read a $var nothing set: 25 refused edits
+    in the agent runs of 16/12)."""
+    data = value
+    if isinstance(value, str):
+        try:
+            data = json.loads(value) if value.strip() else {}
+        except ValueError as exc:
+            raise EditError("wp_toggles must be JSON: {\"rows\": [{\"name\", \"var\", "
+                            "\"on\"}]}.") from exc
+    if isinstance(data, list):
+        data = {"rows": data}
+    if not isinstance(data, dict) or not isinstance(data.get("rows", []), list):
+        raise EditError('wp_toggles is {"mode": "any"|"one", "rows": [{"name": "Rain", '
+                        '"var": "rain", "on": false}, …]}.')
+    data = {"version": 1, "mode": "any", **data}
+    rows = []
+    for row in data.get("rows") or []:
+        if not isinstance(row, dict):
+            raise EditError('each wp_toggles row is an object like {"name": "Rain", '
+                            '"var": "rain", "on": false}.')
+        row = {"kind": "toggle", **row}
+        if row["kind"] == "toggle":
+            var = str(row.get("var") or "").strip().lstrip("$")
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", var):
+                raise EditError(f"toggle row {row.get('name')!r} needs a var like rain.")
+            row["var"] = var
+            row.setdefault("name", var.replace("_", " ").capitalize())
+            row["on"] = row.get("on") is True
+        if not row.get("id"):
+            row["id"] = secrets.token_hex(4)
+        rows.append(row)
+    data["rows"] = rows
+    return json.dumps(data, ensure_ascii=False)
 
 
 # ── nodes and wires ──────────────────────────────────────────────────────
@@ -718,6 +939,11 @@ def _slot(node: dict[str, Any], kind: str, type_name: str = CONTEXT) -> int:
     for i, s in enumerate(slots):
         if isinstance(s, dict) and s.get("type") == type_name:
             return i
+    if kind == "inputs" and type_name == CONTEXT:
+        raise EditError(
+            f"{_label(node)} has no context input: it starts a chain. Wire from it "
+            f"(wire from={node.get('id')} to=<next node>), not into it."
+        )
     raise EditError(f"{_label(node)} has no {type_name} {kind[:-1]}.")
 
 
@@ -800,8 +1026,6 @@ def _defaults_named(
         for o in spec.outputs
         if not _PINNED_OUT.match(o.name)
     ]
-    if node_type == "WP_PromptAssembler":
-        values["assembler-helper"] = ""  # the frontend's helper widget saves a slot too
     return inputs, outputs, values
 
 
@@ -829,7 +1053,9 @@ def _free_spot(data: dict[str, Any], x: float, y: float, w: float, h: float) -> 
 def op_add_node(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     node_type = str(op.get("type") or "")
     if node_type not in ADDABLE:
-        raise EditError(f"add_node makes {', '.join(ADDABLE)}.")
+        raise EditError(f"add_node makes {', '.join(ADDABLE)}."
+                        + ("" if node_type.startswith("WP_") else
+                           " For the image half (checkpoint, sampler, save) use add_render."))
     inputs, outputs, named = _defaults_named(node_type)
     nid = (
         max(
@@ -841,7 +1067,7 @@ def op_add_node(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
         + 1
     )
     data["last_node_id"] = nid
-    size = [420, 300] if node_type == "WP_Context" else [320, 180]
+    size = list(SIZES.get(node_type, (400, 300)))
     anchor = find_node(data, op["after"]) if op.get("after") is not None else None
     if (
         anchor is not None
@@ -900,6 +1126,132 @@ def op_wire(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     return f"wired {_label(src)} → {_label(dst)}"
 
 
+# ── the image half ───────────────────────────────────────────────────────
+
+
+def _core(data: dict[str, Any], node_type: str, x: float, y: float,
+          inputs: list[tuple[str, str, bool]], outputs: list[tuple[str, str]],
+          widgets: list[Any] | None, title: str | None = None) -> dict[str, Any]:
+    """A plain ComfyUI node (not WP) as the frontend saves it. ``inputs`` are
+    (name, type, is_widget)."""
+    nid = max([int(data.get("last_node_id") or 0),
+               *[int(n["id"]) for n in _nodes(data) if isinstance(n.get("id"), int)]]) + 1
+    data["last_node_id"] = nid
+    w, h = SIZES.get(node_type, (320, 120))
+    node: dict[str, Any] = {
+        "id": nid, "type": node_type, "pos": [x, y], "size": [w, h], "flags": {},
+        "order": len(_nodes(data)), "mode": 0,
+        "inputs": [{"localized_name": n, "name": n, "type": t, "link": None,
+                    **({"widget": {"name": n}} if wid else {})} for n, t, wid in inputs],
+        "outputs": [{"localized_name": n, "name": n, "type": t, "links": []}
+                    for n, t in outputs],
+        "properties": {"Node name for S&R": node_type},
+        "widgets_values": widgets,
+    }
+    if title:
+        node["title"] = title
+    data["nodes"].append(node)
+    return node
+
+
+def _in_slot(node: dict[str, Any], name: str) -> int:
+    for i, s in enumerate(node.get("inputs") or []):
+        if isinstance(s, dict) and s.get("name") == name:
+            return i
+    raise EditError(f"{_label(node)} has no input {name}.")
+
+
+def _out_slot(node: dict[str, Any], name: str) -> int:
+    for i, s in enumerate(node.get("outputs") or []):
+        if isinstance(s, dict) and s.get("name") == name:
+            return i
+    raise EditError(f"{_label(node)} has no output {name}.")
+
+
+def _wire_named(data: dict[str, Any], src: dict[str, Any], out: str,
+                dst: dict[str, Any], inp: str) -> None:
+    o = _out_slot(src, out)
+    _link(data, src, o, dst, _in_slot(dst, inp), str(src["outputs"][o]["type"]))
+
+
+def op_add_render(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
+    """The image half after an Assembler: checkpoint → two text encodes (its
+    prompt and negative) → KSampler on an empty latent → VAE decode → Save.
+    A WP Model Info whose ``model`` input is free gets the checkpoint's
+    MODEL, so it reads the real model in ComfyUI."""
+    asms = [n for n in _nodes(data) if n.get("type") == "WP_PromptAssembler"]
+    asm = find_node(data, op["assembler"]) if op.get("assembler") is not None else \
+        (asms[-1] if asms else None)
+    if asm is None or asm.get("type") != "WP_PromptAssembler":
+        raise EditError("add_render needs a WP Prompt Assembler to take the prompt from: "
+                        "add one first, or pass assembler=<its id or title>.")
+    for out in asm.get("outputs") or []:
+        if isinstance(out, dict) and out.get("name") in ("prompt", "negative") \
+                and out.get("links"):
+            raise EditError(f"{_label(asm)}'s {out['name']} output is already wired: "
+                            "this workflow seems to render already.")
+    pos, size = asm.get("pos"), asm.get("size")
+    ax = float(pos[0]) if isinstance(pos, list) else 0.0
+    ay = float(pos[1]) if isinstance(pos, list) else 0.0
+    aw = float(size[0]) if isinstance(size, list) else 500.0
+    x0, gap = ax + aw + 80, 40.0
+    width, height = int(op.get("width") or 1024), int(op.get("height") or 1024)
+    ckpt = _core(data, "CheckpointLoaderSimple", x0, ay, [("ckpt_name", "COMBO", True)],
+                 [("MODEL", "MODEL"), ("CLIP", "CLIP"), ("VAE", "VAE")],
+                 [str(op.get("checkpoint") or "pick a checkpoint.safetensors")],
+                 "Checkpoint")
+    pos_enc = _core(data, "CLIPTextEncode", x0, ay + 100 + gap,
+                    [("clip", "CLIP", False), ("text", "STRING", True)],
+                    [("CONDITIONING", "CONDITIONING")], [""], "Positive")
+    neg_enc = _core(data, "CLIPTextEncode", x0, ay + 260 + 2 * gap,
+                    [("clip", "CLIP", False), ("text", "STRING", True)],
+                    [("CONDITIONING", "CONDITIONING")], [""], "Negative")
+    latent = _core(data, "EmptyLatentImage", x0, ay + 420 + 3 * gap,
+                   [("width", "INT", True), ("height", "INT", True),
+                    ("batch_size", "INT", True)], [("LATENT", "LATENT")],
+                   [width, height, 1], "Image size")
+    x1 = x0 + 490 + 80
+    sampler = _core(data, "KSampler", x1, ay,
+                    [("model", "MODEL", False), ("positive", "CONDITIONING", False),
+                     ("negative", "CONDITIONING", False), ("latent_image", "LATENT", False),
+                     ("seed", "INT", True), ("steps", "INT", True), ("cfg", "FLOAT", True),
+                     ("sampler_name", "COMBO", True), ("scheduler", "COMBO", True),
+                     ("denoise", "FLOAT", True)], [("LATENT", "LATENT")],
+                    [0, "randomize", int(op.get("steps") or 25), float(op.get("cfg") or 6),
+                     "euler_ancestral", "normal", 1], "Sampler")
+    decode = _core(data, "VAEDecode", x1, ay + 280 + gap,
+                   [("samples", "LATENT", False), ("vae", "VAE", False)],
+                   [("IMAGE", "IMAGE")], None, "Decode")
+    save = _core(data, "SaveImage", x1 + 320 + 80, ay,
+                 [("images", "IMAGE", False), ("filename_prefix", "STRING", True)], [],
+                 [str(op.get("prefix") or "wp")], "Save")
+    _wire_named(data, ckpt, "CLIP", pos_enc, "clip")
+    _wire_named(data, ckpt, "CLIP", neg_enc, "clip")
+    _wire_named(data, asm, "prompt", pos_enc, "text")
+    _wire_named(data, asm, "negative", neg_enc, "text")
+    _wire_named(data, ckpt, "MODEL", sampler, "model")
+    _wire_named(data, pos_enc, "CONDITIONING", sampler, "positive")
+    _wire_named(data, neg_enc, "CONDITIONING", sampler, "negative")
+    _wire_named(data, latent, "LATENT", sampler, "latent_image")
+    _wire_named(data, sampler, "LATENT", decode, "samples")
+    _wire_named(data, ckpt, "VAE", decode, "vae")
+    _wire_named(data, decode, "IMAGE", save, "images")
+    msg = (f"added the image half after {_label(asm)}: checkpoint, positive and negative "
+           "encodes, image size, sampler, decode and save")
+    infos = [n for n in _nodes(data) if n.get("type") == "WP_ModelInfo"]
+    for info in infos:
+        try:
+            slot = _in_slot(info, "model")
+        except EditError:
+            continue
+        if info["inputs"][slot].get("link") is None:
+            _link(data, ckpt, 0, info, slot, "MODEL")
+            msg += f"; {_label(info)} reads the checkpoint's model"
+    if not op.get("checkpoint"):
+        msg += " (pick the checkpoint file in ComfyUI)"
+    return msg
+
+
 HANDLERS = {
     "add_module": op_add_module,
     "add_bundle": op_add_bundle,
@@ -909,9 +1261,11 @@ HANDLERS = {
     "remove_bundle": op_remove_bundle,
     "set_enabled": op_set_enabled,
     "set_binding": op_set_binding,
+    "set_instance": op_set_instance,
     "set_widget": op_set_widget,
     "add_node": op_add_node,
     "wire": op_wire,
+    "add_render": op_add_render,
 }
 
 
@@ -928,6 +1282,17 @@ def _problems(
         for f in res.findings
         if f.severity in ("error", "warning")
     }
+
+
+def _written_vars(data: dict[str, Any]) -> set[str]:
+    """Every variable a row of a Context-like node writes."""
+    out: set[str] = set()
+    for n in _nodes(data):
+        try:
+            out |= Body(n).bindings()
+        except EditError:
+            continue
+    return out
 
 
 def apply(
@@ -961,11 +1326,27 @@ def apply(
         except EditError as exc:
             raise EditError(f"op {n} ({op['op']}): {exc} Nothing was changed.") from exc
     after = _problems(out, library, canvas)
-    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if k not in before]
+    added = {k: msg for k, msg in after.items() if k not in before}
+    # What only says the workflow isn't finished yet (no Assembler after a
+    # new Context, no image half, Model Info's model not wired) never
+    # refuses a batch: a workflow built step by step passes through them
+    # (about 30 refused edits in the agent runs of 16/12). They are
+    # reported as ``still_to_do``.
+    written = _written_vars(out)
+
+    def unfinished(k: tuple[str, ...], msg: str) -> bool:
+        if k[0] in UNFINISHED:
+            return True
+        names = set(re.findall(r"\$([A-Za-z_]\w*)", msg))
+        return k[0] == NOT_YET_SET and bool(names) and not names & written
+
+    new = [f"{k[1]} {k[0]}: {msg}" for k, msg in added.items() if not unfinished(k, msg)]
     if new and not force:
         raise EditError(
             "These edits would add problems, so nothing was changed:\n- "
             + "\n- ".join(new)
             + "\nFix the plan (wp_order_explain helps with order), or pass force=true."
         )
-    return EditResult(out, done), new
+    result = EditResult(out, done)
+    result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if unfinished(k, msg)]
+    return result, new

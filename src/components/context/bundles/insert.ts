@@ -30,6 +30,7 @@ import {
   type BundleInstance,
 } from "../../../widgets/_shared";
 import { type ChildSnapshot } from "./uuid-remap";
+import { cleanNeeds } from "./bundle-needs";
 
 /** Minimal shape of a bundle library entry — same shape the
  *  `/wp/api/bundles/{id}` endpoint returns. Frontend doesn't need
@@ -41,6 +42,8 @@ export interface BundleLibraryEntry {
   color?: string | null;
   children: ChildSnapshot[];
   payload_hash: string;
+  /** Run-time needs (schema v16), copied onto the instance. */
+  requires?: unknown;
 }
 
 /** Output shape from `buildBundleInsertion`. */
@@ -80,6 +83,8 @@ export function buildBundleInsertion(
   outer.inserted_at_hash = entry.payload_hash;
   outer.name = entry.name;
   outer.color = entry.color ?? null;
+  const needs = cleanNeeds(entry.requires);
+  if (needs.length > 0) outer.requires = needs;
 
   // Walk the entry's children, expanding any bundle-typed reference
   // inline. Each leaf gets a fresh _uid and a bundle_origin pointing
