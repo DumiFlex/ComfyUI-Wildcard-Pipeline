@@ -505,9 +505,22 @@ def _check_payload(kind: str, payload: Any) -> None:
     try:
         get_handler(kind).validate_payload(payload)
     except (ValueError, TypeError, KeyError) as exc:
+        hint = _ITEM_SHAPES.get(kind, "") if "must be an object" in str(exc) else ""
         raise EditError(
-            f"The engine refuses this {kind} payload: {exc}. wp_guide topic={kind} shows the shape."
+            f"The engine refuses this {kind} payload: {exc}.{hint} "
+            f"wp_guide topic={kind} shows the shape."
         ) from exc
+
+
+# Shown when an agent sends plain text where a list item must be an object.
+_ITEM_SHAPES = {
+    "derivation": (
+        ' Each rule is an object: {"branches": [{"condition": {"var": "x",'
+        ' "op": "equals", "value": "a"}, "action": {"target_var": "y",'
+        ' "mode": "replace", "value": "b"}}]}.'
+    ),
+    "fixed_values": ' Each value is an object: {"name": "x", "value": "text"}.',
+}
 
 
 def workflow_rows(data: dict[str, Any], ref: str) -> list[dict[str, Any]]:
@@ -563,6 +576,12 @@ def fill_ids(kind: str, payload: Any) -> list[str]:
     items = payload.get(key) if key and isinstance(payload, dict) else None
     if not isinstance(items, list):
         return []
+    if kind == "wildcard":
+        # A plain "red" in a wildcard's options is the option whose text is
+        # "red": agents kept sending bare strings and losing a turn on it.
+        for i, it in enumerate(items):
+            if isinstance(it, (str, int, float)) and not isinstance(it, bool):
+                items[i] = {"value": str(it), "weight": 1}
     taken = {str(it["id"]) for it in items if isinstance(it, dict) and it.get("id")}
     filled: list[str] = []
     for it in items:
