@@ -195,6 +195,17 @@ def _item_names(plan: dict[str, Any]) -> str:
     return " \n".join(bits)
 
 
+#: A line asking that a narrowed pick never comes out empty ("the narrowed
+#: colour set must never come out empty"): the code gives every narrowed
+#: wildcard a fallback, so it is met, and reading its "never" as a rule
+#: clause filed a finding nothing could fix (Qwen 4 run of 17/12, #09).
+_NEVER_EMPTY = re.compile(
+    r"\b(?:never|not|no)\b.{0,40}\b(?:empty|blank|nothing left|no options?)\b"
+    r"|\b(?:always|still)\b.{0,30}\b(?:something|an option|a pick|a value)\b",
+    re.I,
+)
+
+
 def check_spec(plan: dict[str, Any], prompts: list[str] | None = None) -> list[str]:
     """Checklist lines the plan or the built pack doesn't meet, as notes
     starting ``CHECK_PREFIX``. A rule or share line is checked on the
@@ -209,6 +220,8 @@ def check_spec(plan: dict[str, Any], prompts: list[str] | None = None) -> list[s
     out: list[str] = []
     for line in spec:
         text = line["text"]
+        if _NEVER_EMPTY.search(text):
+            continue
         if graph and graph.get("slots"):
             needs = request_needs(graph, text)
             if needs:

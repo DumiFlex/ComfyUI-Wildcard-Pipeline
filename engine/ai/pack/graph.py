@@ -1521,6 +1521,28 @@ _WRITING = re.compile(r"\b(?:danbooru|booru|tags?|sentences?|natural language|pr
                       r"syntax|prompt (?:format|style))\b", re.I)
 
 
+def _printed_vars(graph: dict[str, Any]) -> set[str]:
+    """Variables (lower-case) the prompt prints: the template's order and
+    the ones its lead and tail name, then those named in the text of a
+    fixed value or a derive/append rule whose own variable prints."""
+    t = graph["template"]
+    printed = {v.lower() for v in t["order"]}
+    printed |= {v.lower() for v in _VAR.findall(" ".join([t["lead"], t["tail"]]))}
+    while True:
+        more: set[str] = set()
+        for f in graph["fixed"]:
+            if str(f.get("var") or "").lower() in printed:
+                more |= {v.lower() for v in _VAR.findall(f.get("text") or "")}
+        for r in graph["relations"]:
+            if r.get("kind") in ("derive", "append") \
+                    and str(r.get("var") or "").lower() in printed:
+                more |= {v.lower() for v in _VAR.findall(
+                    (r.get("text") or "") + " " + (r.get("otherwise") or ""))}
+        if more <= printed:
+            return printed
+        printed |= more
+
+
 def show_unread(graph: dict[str, Any]) -> list[str]:
     """Every pick the pack makes reaches the prompt. A prompt slot (or a
     fixed value, a derived variable) the template's order lost after the
@@ -1544,11 +1566,20 @@ def show_unread(graph: dict[str, Any]) -> list[str]:
                 and s["var"].lower() not in said:
             s["show"] = "prompt"
             lines.append(f"{s['name']} shows in the prompt: it was internal, and no rule read it")
-    wanted = [s["var"] for s in graph["slots"] if s["show"] == "prompt"]
-    wanted += [f["var"] for f in graph["fixed"]]
-    wanted += [r["var"] for r in graph["relations"] if r["kind"] == "derive"]
+    texts_vars = [f["var"] for f in graph["fixed"]]
+    texts_vars += [r["var"] for r in graph["relations"] if r["kind"] == "derive"]
+    # The fixed values and derived variables go in first, so a pick their
+    # text prints is seen as printed and not added a second time.
+    wanted = texts_vars + [s["var"] for s in graph["slots"] if s["show"] == "prompt"]
+    printed = _printed_vars({**graph, "template": {**t, "order": [
+        *t["order"], *(v for v in texts_vars if v.lower() not in said)]}})
     for var in dict.fromkeys(wanted):
-        if var not in t["order"] and var.lower() not in said:
+        # Named only in a text that never prints (a fixed value or a rule
+        # whose own variable the template doesn't read) is not shown:
+        # "$hair_color" inside such a text left 32 of 32 prompts without a
+        # hair colour, and plan repairs never put it back (Qwen 4, 17/12).
+        if var not in t["order"] and var.lower() not in (said if var in texts_vars
+                                                          else printed):
             t["order"].append(var)
             lines.append(f"Added ${var} to the template so it shows")
     slot_vars = {s["var"] for s in graph["slots"]}

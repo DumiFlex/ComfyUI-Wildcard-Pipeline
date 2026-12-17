@@ -59,6 +59,15 @@ def test_check_spec_on_the_plan_and_the_prompts():
     assert ps.check_spec(_plan([{"kind": "subject", "text": "dragons"}]), ["a red dragon"]) == []
 
 
+def test_a_never_empty_line_is_met_by_the_fallback():
+    plan = _plan([
+        {"kind": "rule", "text": "The narrowed colour set must never come out empty"},
+        {"kind": "rule", "text": "Dwarves never wear a winter outfit"},
+    ])
+    notes = ps.check_spec(plan, ["elf, mage, staff"])
+    assert len(notes) == 1 and "Dwarves" in notes[0]
+
+
 def test_the_plan_keeps_its_checklist_across_refines():
     spec = [{"id": "s1", "kind": "rule", "text": "Elves never carry guns"}]
     plan = _plan(spec)
