@@ -178,13 +178,16 @@ def test_organize_keeps_nsfw_unless_the_request_asks():
     answer = {"items": [{"id": "1", "category": "Adult", "tags_add": [],
                          "tags_remove": ["nsfw"], "rating": "safe", "reason": ""}]}
     out = organize.compile_answer(answer, items=items, categories=[], library=[],
-                                  request="one adult category for these")
+                                  request="tidy these adult ones up")
     change = out["changes"][0]
     assert change["rating"] is None and change["tags_remove"] == []
     assert any("needs your say-so" in s["reason"] for s in out["skipped"])
     asked = organize.compile_answer(answer, items=items, categories=[], library=[],
                                     request="these are safe, fix the ratings")
     assert asked["changes"][0]["rating"] == "safe"
+    only = organize.compile_answer(answer, items=items, categories=[], library=[],
+                                   request="one adult category for these")
+    assert only["changes"][0]["rating"] is None and only["changes"][0]["tags_remove"] == []
 
 
 def test_organize_rates_an_item_it_tags_nsfw():

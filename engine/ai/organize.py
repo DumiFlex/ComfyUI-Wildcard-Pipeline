@@ -34,8 +34,10 @@ RATINGS = ("safe", "nsfw")
 
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False,
-    "required": ["items"],
+    "required": ["change", "items"],
     "properties": {
+        "change": {"type": "array", "items": {"type": "string",
+                                              "enum": ["category", "tags", "rating"]}},
         "items": {
             "type": "array",
             "items": {
@@ -56,16 +58,77 @@ SCHEMA: dict[str, Any] = {
 
 
 
-def schema_for(ids: list[str]) -> dict[str, Any]:
+#: What an organize request can change, and the answer keys of each.
+FIELDS = ("category", "tags", "rating")
+_FIELD_KEYS = {"category": ("category",), "tags": ("tags_add", "tags_remove"),
+               "rating": ("rating",)}
+_NAMES = {"category": "categories", "tags": "tags", "rating": "ratings"}
+_ASKS = {
+    "category": re.compile(r"\bcategor(?:y|ies|ise|ize|ized|ised)\b|\bfolders?\b", re.I),
+    "tags": re.compile(r"\b(?:re-?)?(?:tag|tags|tagged|tagging)\b|#\w", re.I),
+    "rating": re.compile(r"\b(?:ratings?|rated?|re-?rate|nsfw|sfw)\b", re.I),
+}
+_NOT = {
+    "category": re.compile(r"\b(?:no|without|not|don'?t|leave(?: the)?|keep(?: the)?)\s+"
+                           r"(?:\w+\s+){0,2}categor", re.I),
+    "tags": re.compile(r"\b(?:no|without|not|don'?t|leave(?: the)?|keep(?: the)?)\s+"
+                       r"(?:\w+\s+){0,2}tags?\b", re.I),
+    "rating": re.compile(r"\b(?:no|without|not|don'?t|leave(?: the)?|keep(?: the)?)\s+"
+                         r"(?:\w+\s+){0,2}ratings?\b", re.I),
+}
+
+
+def scope(request: str) -> tuple[str, ...]:
+    """What the request asks to change: the fields it names ("organize
+    these with categories" → category only), else all three, less the ones
+    it says to leave ("no tags"). Before, every request got all three, so
+    "organize with categories" also added up to 4 tags per item (Dumi,
+    17/12)."""
+    asked = [f for f in FIELDS if _ASKS[f].search(request or "")
+             and not _NOT[f].search(request or "")]
+    out = asked or [f for f in FIELDS if not _NOT[f].search(request or "")]
+    return tuple(out) or FIELDS
+
+
+def scope_note(fields: tuple[str, ...]) -> str:
+    """The prompt's line for a narrowed request ("" when it asks for all)."""
+    if set(fields) == set(FIELDS):
+        return ""
+    left = [_NAMES[f] for f in FIELDS if f not in fields]
+    return (f"Change only the {' and '.join(_NAMES[f] for f in fields)}, as the request "
+            f"asks. Leave the {' and '.join(left)} as they are.")
+
+
+def schema_for(ids: list[str], fields: tuple[str, ...] = FIELDS) -> dict[str, Any]:
     """SCHEMA with ``id`` as one of the item numbers sent, as an integer: a
     small local model under a grammar fills a string id with "" or "},{"
-    (see ``wildcard_edit.schema_for``). ``compile_answer`` reads either."""
-    if not ids or not all(i.isdigit() for i in ids):
-        return SCHEMA
+    (see ``wildcard_edit.schema_for``). ``compile_answer`` reads either.
+    Keys of the fields out of ``fields`` are left out, so the model can't
+    answer them."""
     item = SCHEMA["properties"]["items"]["items"]
-    props = {**item["properties"], "id": {"type": "integer", "enum": [int(i) for i in ids]}}
-    return {**SCHEMA, "properties": {"items": {"type": "array",
-                                               "items": {**item, "properties": props}}}}
+    gone = {k for f in FIELDS if f not in fields for k in _FIELD_KEYS[f]}
+    props = {k: v for k, v in item["properties"].items() if k not in gone}
+    if ids and all(i.isdigit() for i in ids):
+        props["id"] = {"type": "integer", "enum": [int(i) for i in ids]}
+    elif not gone:
+        return SCHEMA
+    item = {**item, "properties": props,
+            "required": [k for k in item["required"] if k not in gone]}
+    top = {"items": {"type": "array", "items": item}}
+    if gone:  # the code already knows the scope: no "change" to ask
+        return {**SCHEMA, "required": ["items"], "properties": top}
+    return {**SCHEMA, "properties": {"change": SCHEMA["properties"]["change"], **top}}
+
+
+def model_scope(raw: Any, fields: tuple[str, ...]) -> tuple[str, ...]:
+    """The fields the model says the request asks for (its ``change``
+    answer, written first), within ``fields``. This is how a request in any
+    language narrows: ``scope`` only reads English words, so a request it
+    can't read leaves all three to the model's pick. Nothing usable keeps
+    ``fields``."""
+    got = raw.get("change") if isinstance(raw, dict) else None
+    picked = tuple(f for f in FIELDS if isinstance(got, list) and f in got and f in fields)
+    return picked or fields
 
 
 SYSTEM_PROMPT = """\
@@ -74,7 +137,12 @@ ComfyUI extension that builds image-generation prompts from modules: wildcards \
 (lists of options, one picked per run), fixed values, combines, derivation \
 rules, constraints between wildcards, and bundles of modules.
 
-For each numbered item, decide (and give its number as "id", e.g. 1):
+First, "change": which of "category", "tags" and "rating" the user's request \
+asks you to change, whatever language it is written in. A request that names \
+only categories gets ["category"]. With no request, or one that names none of \
+them ("organize these"), list all three. Leave the others as they are.
+
+Then, for each numbered item, decide (and give its number as "id", e.g. 1):
 - category: the one category it belongs in. Prefer the library's existing \
 categories, spelled exactly as listed. Propose a new category only when none \
 fits; keep it short (one to three words, Title Case). Use "" to leave the \
@@ -123,7 +191,8 @@ def library_categories(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def build_prompt(*, items: list[dict[str, Any]], categories: list[str],
-                 library: list[str], hint: str = "") -> str:
+                 library: list[str], hint: str = "",
+                 fields: tuple[str, ...] = FIELDS) -> str:
     lines = [
         f"Library categories: {', '.join(categories)}" if categories
         else "Library categories: none yet",
@@ -144,6 +213,8 @@ def build_prompt(*, items: list[dict[str, Any]], categories: list[str],
     if hint.strip():
         lines.append("")
         lines.append(f"Request: {hint.strip()}")
+    if note := scope_note(fields):
+        lines.append(note)
     return "\n".join(lines)
 
 
@@ -170,9 +241,11 @@ def _find(sid: str, by_id: dict[str, dict[str, Any]],
 
 def compile_answer(
     raw: Any, *, items: list[dict[str, Any]], categories: list[str], library: list[str],
-    request: str = "",
+    request: str = "", fields: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
-    """Returns ``{"changes": [...], "new_categories": [...], "skipped": [...]}``.
+    """``fields`` (default: ``scope(request)``) are what may change; an
+    answer about anything else is dropped. Returns
+    ``{"changes": [...], "new_categories": [...], "skipped": [...]}``.
 
     Each change: ``{"id", "category": {"name", "new"} | None,
     "tags_add": [{"tag", "new"}], "tags_remove": [str], "rating": str | None,
@@ -197,6 +270,8 @@ def compile_answer(
     entries = [e for e in raw["items"] if isinstance(e, dict)]
     # One answer per item, in order: the n-th answer is the n-th item even
     # when its id isn't the number (small models write the name, "item 2").
+    fields = scope(request) if fields is None else fields
+    fields = model_scope(raw, fields)
     in_order = len(entries) == len(items)
     guessed = 0
     for pos, entry in enumerate(entries):
@@ -216,7 +291,7 @@ def compile_answer(
         change: dict[str, Any] = {"id": sid, "category": None, "tags_add": [],
                                   "tags_remove": [], "rating": None,
                                   "reason": _clean(entry.get("reason"), 200) or ""}
-        if it["kind"] != "bundle":
+        if it["kind"] != "bundle" and "category" in fields:
             cat = _clean(entry.get("category"), MAX_CATEGORY_LEN)
             if cat and cat.lower() != (it["category"] or "").lower():
                 known = cat_by_lower.get(cat.lower()) or new_cats.get(cat.lower())
@@ -225,7 +300,8 @@ def compile_answer(
                 change["category"] = {"name": known or cat,
                                       "new": cat.lower() not in cat_by_lower}
         have = {t.lower() for t in it["tags"]}
-        adds = _got if isinstance(_got := entry.get("tags_add"), list) else []
+        adds = _got if "tags" in fields and isinstance(_got := entry.get("tags_add"), list) \
+            else []
         added: set[str] = set()
         for t in adds:
             tag = _clean(t, describe.MAX_TAG_LEN)
@@ -236,7 +312,8 @@ def compile_answer(
             change["tags_add"].append({"tag": known or tag.lower(), "new": known is None})
             if len(change["tags_add"]) >= MAX_TAGS_ADD:
                 break
-        removes = _got if isinstance(_got := entry.get("tags_remove"), list) else []
+        removes = _got if "tags" in fields \
+            and isinstance(_got := entry.get("tags_remove"), list) else []
         exact = {t.lower(): t for t in it["tags"]}
         for t in removes:
             tag = _clean(t, describe.MAX_TAG_LEN)
@@ -244,7 +321,7 @@ def compile_answer(
                 real = exact[tag.lower()]
                 if real not in change["tags_remove"]:
                     change["tags_remove"].append(real)
-        rating = entry.get("rating")
+        rating = entry.get("rating") if "rating" in fields else None
         rating, change["tags_remove"], held = ai_ratings.keep_nsfw(
             it["rating"], it["tags"], rating if rating in RATINGS else None,
             change["tags_remove"], request)
