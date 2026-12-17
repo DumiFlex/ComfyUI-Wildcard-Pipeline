@@ -27,7 +27,10 @@ import AiTagView from "./views/AiTagView.vue";
 import AiTextDiff from "./views/AiTextDiff.vue";
 import AiValuesTable from "./views/AiValuesTable.vue";
 
-defineProps<{ view: CardView; full?: boolean }>();
+/** `skip` + `toggle`: the card's pickable items (bulk items, new
+ *  categories) get ticks; `locked` once the card is settled. */
+defineProps<{ view: CardView; full?: boolean; skip?: readonly string[] | undefined; locked?: boolean }>();
+const emit = defineEmits<{ toggle: [id: string] }>();
 </script>
 
 <template>
@@ -40,9 +43,9 @@ defineProps<{ view: CardView; full?: boolean }>();
     <AiDeleteView v-else-if="view.kind === 'delete'" :view="view" :full="full" />
     <AiInfoDiff v-else-if="view.kind === 'info'" :rows="view.rows" :full="full" />
     <AiOptionDiff v-else-if="view.kind === 'options'" :view="view" :full="full" />
-    <AiCategoryView v-else-if="view.kind === 'categories'" :view="view" />
+    <AiCategoryView v-else-if="view.kind === 'categories'" :view="view" :skip="skip" :locked="locked" @toggle="(id) => emit('toggle', id)" />
     <AiTagView v-else-if="view.kind === 'tags'" :view="view" />
-    <AiBulkView v-else-if="view.kind === 'bulk'" :view="view" :full="full" />
+    <AiBulkView v-else-if="view.kind === 'bulk'" :view="view" :full="full" :skip="skip" :locked="locked" @toggle="(id) => emit('toggle', id)" />
     <dl v-else-if="view.kind === 'text'" class="wp-ai-card-view__text">
       <template v-for="r in view.rows" :key="r.label">
         <dt>{{ r.label }}</dt>

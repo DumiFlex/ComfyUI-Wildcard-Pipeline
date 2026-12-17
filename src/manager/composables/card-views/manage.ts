@@ -39,6 +39,7 @@ function tagsView(op: Extract<AiChatOp, { op: "tags" }>): CardView {
 function bulkView(op: Extract<AiChatOp, { op: "bulk" }>, ctx: CardViewContext): CardView | null {
   const fresh = op.new_category ? newChip(op.new_category, op.new_category_style, op.new_category_card) : null;
   const rows = op.items.map((it) => ({
+    id: it.id,
     name: it.name,
     itemKind: it.kind,
     changes: infoRows(it.body as Obj, it.before as Obj, ctx, it.to_new ? fresh : null),

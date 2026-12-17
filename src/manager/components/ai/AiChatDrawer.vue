@@ -1,3 +1,12 @@
+<script lang="ts">
+let drawers = 0;
+/** A number per drawer made, for ids no other drawer on the page uses. */
+function nextDrawerId(): number {
+  drawers += 1;
+  return drawers;
+}
+</script>
+
 <script setup lang="ts">
 /**
  * AiChatDrawer — the assistant chat, docked on the right of the manager.
@@ -69,7 +78,7 @@ import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
 import { useTemplateStore } from "../../stores/templateStore";
 import { starterQuestions, type StarterLibrary } from "../../utils/chat-starters";
-import { cardMeta, cardOptions, cardViews, draftRoute, otherPreview, type CardOption, type CardView } from "../../composables/aiCards";
+import { cardMeta, cardOptions, cardTicks, cardViews, draftRoute, otherPreview, type CardOption, type CardView } from "../../composables/aiCards";
 import { useCardViewContext } from "../../composables/card-views/context";
 import { isWebCall, webCallCard, type WebCall } from "../../utils/web-calls";
 
@@ -111,7 +120,7 @@ const zoomed = computed(() => {
 
 function zoomCanApply(entry: ChatAssistantEntry, p: AiChatProposal): boolean {
   if (entry.status[p.pid] || p.op.op === "open" || p.op.op === "delete") return false;
-  if (cardOptions(p) && keptCount(entry, p) === 0) return false;
+  if (cardTicks(p) && keptCount(entry, p) === 0) return false;
   return !chat.blockedReason(entry, p) || chat.chainOf(entry, p).length > 0;
 }
 
@@ -451,7 +460,7 @@ function rescued(i: number): number {
   return e?.role === "assistant" ? e.result.tool_use?.salvaged ?? 0 : 0;
 }
 
-/* ── Card groups: many cards of one kind as one (`utils/card-groups.ts`) ── */
+/* ── The plan card: an answer's change cards as one card of steps (`utils/card-groups.ts`) ── */
 
 const groupCache = new WeakMap<object, Map<string, CardGroup>>();
 
@@ -485,9 +494,12 @@ function toggleIn(i: number, pid: string): void {
   openInGroup.value = next;
 }
 
+/** This drawer's own prefix, so two drawers never share a row id. */
+const uid = nextDrawerId();
+
 /** Where a grouped card's body goes inside its row (`AiCardGroup`). */
 function bodyId(i: number, pid: string): string {
-  return `wp-ai-group-${i}-${pid.replace(/[^\w-]/g, "_")}`;
+  return `wp-ai-group-${uid}-${i}-${pid.replace(/[^\w-]/g, "_")}`;
 }
 
 function key(i: number, p: AiChatProposal): string {
@@ -529,9 +541,9 @@ function isSkipped(entry: ChatAssistantEntry, p: AiChatProposal, id: string): bo
   return !!entry.skip?.[p.pid]?.includes(id);
 }
 
+/** How many of a card's ticks (new options, or pickable items) are on. */
 function keptCount(entry: ChatAssistantEntry, p: AiChatProposal): number {
-  const opts = cardOptions(p) ?? [];
-  return opts.filter((o) => !isSkipped(entry, p, o.id)).length;
+  return (cardTicks(p) ?? []).filter((id) => !isSkipped(entry, p, id)).length;
 }
 
 function shownOptions(i: number, p: AiChatProposal): CardOption[] {
@@ -562,10 +574,10 @@ function canOpenInEditor(p: AiChatProposal): boolean {
 }
 
 function applyLabel(entry: ChatAssistantEntry, p: AiChatProposal): string {
-  const opts = cardOptions(p);
-  if (!opts) return "Apply";
+  const ticks = cardTicks(p);
+  if (!ticks) return "Apply";
   const kept = keptCount(entry, p);
-  return kept === opts.length ? "Apply" : `Apply ${kept}`;
+  return kept === ticks.length ? "Apply" : `Apply ${kept}`;
 }
 
 /** Warnings a card shows before "N more warnings". */
@@ -971,6 +983,7 @@ onMounted(() => {
               :proposals="entry.result.proposals"
               :open="openIn(i)"
               :status="{ ...entry.status }"
+              :skip="{ ...entry.skip }"
               :body-id="(pid) => bodyId(i, pid)"
               @toggle="(pid) => toggleIn(i, pid)"
             />
@@ -981,6 +994,7 @@ onMounted(() => {
               :data-in-group="groupFor(entry, p) ? 'true' : undefined"
               :data-status="entry.status[p.pid] ?? 'pending'"
               :data-kind="p.op.op === 'delete' ? 'delete' : undefined"
+              :data-pid="p.pid"
               data-test="ai-chat-proposal"
             >
               <div class="wp-ai-chat__card-head">
@@ -1059,7 +1073,14 @@ onMounted(() => {
               </div>
               <template v-if="views(p).length">
                 <p v-if="(p.parts?.length ?? 0) > 1" class="wp-ai-chat__card-parts" data-test="ai-chat-card-parts">{{ p.parts!.length }} changes in one: {{ p.parts!.map((part) => part.title).join(" · ") }}</p>
-                <AiCardView v-for="(v, j) in views(p)" :key="j" :view="v" />
+                <AiCardView
+                  v-for="(v, j) in views(p)"
+                  :key="j"
+                  :view="v"
+                  :skip="cardTicks(p) && !cardOptions(p) ? entry.skip?.[p.pid] ?? [] : undefined"
+                  :locked="!!entry.status[p.pid]"
+                  @toggle="(id) => chat.toggleOption(entry, p, id)"
+                />
               </template>
               <ol v-else-if="cardSteps(p)" class="wp-ai-chat__card-steps" data-test="ai-chat-card-steps">
                 <li v-for="(part, j) in cardSteps(p)" :key="j">
@@ -1119,18 +1140,7 @@ onMounted(() => {
               </ul>
               </template>
               <Banner v-if="entry.errors[p.pid]" tone="danger" size="sm" class="wp-ai-chat__error">{{ entry.errors[p.pid] }}</Banner>
-              <div v-if="groupFor(entry, p)" class="wp-ai-chat__actions">
-                <Button
-                  v-if="!entry.status[p.pid] && canOpenInEditor(p)"
-                  variant="secondary"
-                  size="sm"
-                  icon="pi-pencil"
-                  title="Open it in a new editor to check and change it before saving"
-                  data-test="ai-chat-open-editor"
-                  @click="chat.openInEditor(entry, p)"
-                >Open in editor</Button>
-              </div>
-              <div v-else class="wp-ai-chat__actions">
+              <div class="wp-ai-chat__actions">
                 <template v-if="p.op.op === 'open'">
                   <Button size="sm" icon="pi-arrow-up-right" data-test="ai-chat-open" @click="openItem(entry, p)">{{ openLabel(p) }}</Button>
                 </template>
@@ -1178,7 +1188,7 @@ onMounted(() => {
                     variant="secondary"
                     size="sm"
                     icon="pi-pencil"
-                    :disabled="(p.op.op !== 'create' && !!chat.blockedReason(entry, p)) || (!!cardOptions(p) && keptCount(entry, p) === 0)"
+                    :disabled="(p.op.op !== 'create' && !!chat.blockedReason(entry, p)) || (!!cardTicks(p) && keptCount(entry, p) === 0)"
                     :title="p.op.op === 'create' ? 'Open it in a new editor to check and change it before saving (links to cards not applied yet are kept)' : 'Put it into the item\'s editor, unsaved'"
                     data-test="ai-chat-open-editor"
                     @click="chat.openInEditor(entry, p)"
@@ -1197,7 +1207,7 @@ onMounted(() => {
                     variant="primary"
                     size="sm"
                     icon="pi-check"
-                    :disabled="!!chat.blockedReason(entry, p) || (!!cardOptions(p) && keptCount(entry, p) === 0)"
+                    :disabled="!!chat.blockedReason(entry, p) || (!!cardTicks(p) && keptCount(entry, p) === 0)"
                     data-test="ai-chat-apply"
                     @click="chat.apply(entry, p)"
                   >{{ applyLabel(entry, p) }}</Button>
