@@ -498,6 +498,7 @@ async def evaluate(complete: Any, requests: list[Any], *, seeds: int = 100,
                      **(adult_scores(result) if adult else {}),
                      **(feature_scores(feature, result) if feature else {}),
                      "log": result["log"][-12:], "issues": _issues(result),
+                     "repairs": repair_census(result.get("trail") or []),
                      "seconds": round(time.perf_counter() - started, 1), **calls})
     return rows
 
@@ -550,6 +551,51 @@ def _call_stats(log: CallLog | None, save: Path | None, n: int, req: str) -> dic
     return {"calls": len(calls), "call_errors": sum(1 for c in calls if c.get("error")),
             "calls_by_schema": per,
             "model_seconds": round(sum(c.get("seconds") or 0 for c in calls), 1)}
+
+
+def repair_census(trail: list[list[dict[str, Any]]]) -> dict[str, Any]:
+    """What the repair rounds did to the first check's findings, by owner:
+    ``fixed`` (gone by the last check), ``stuck`` (still there) and ``new``
+    (found later, not at first), plus ``rounds`` and the stuck texts. A
+    finding is matched by item key + text."""
+    if not trail:
+        return {"rounds": 0}
+    first, last = trail[0], trail[-1]
+    seen = {(f["key"], f["text"]) for f in first}
+    end = {(f["key"], f["text"]) for f in last}
+    out: dict[str, Any] = {"rounds": len(trail) - 1, "stuck_texts": []}
+    for o in ("plan", "slot", "code"):
+        out[o] = {"fixed": 0, "stuck": 0, "new": 0}
+    for f in first:
+        o = out.get(f["owner"])
+        if o is None:
+            continue
+        if (f["key"], f["text"]) in end:
+            o["stuck"] += 1
+            out["stuck_texts"].append(f"{f['owner']} {f['key'] or 'pack'}: {f['text']}")
+        else:
+            o["fixed"] += 1
+    for f in last:
+        if (f["key"], f["text"]) not in seen and f["owner"] in out:
+            out[f["owner"]]["new"] += 1
+    return out
+
+
+def repair_lines(rows: list[dict]) -> list[str]:
+    """The report's repair census: how many first-check findings each
+    owner's repairs fixed, left or added, summed over the requests."""
+    tot = {o: {"fixed": 0, "stuck": 0, "new": 0} for o in ("plan", "slot", "code")}
+    for r in rows:
+        for o, t in tot.items():
+            for k in t:
+                t[k] += ((r.get("repairs") or {}).get(o) or {}).get(k, 0)
+    lines = ["", "## Repair census (first check → last check)", "",
+             "| Owner | Fixed | Stuck | New |", "|---|---|---|---|"]
+    lines += [f"| {o} | {t['fixed']} | {t['stuck']} | {t['new']} |" for o, t in tot.items()]
+    stuck = [s for r in rows for s in (r.get("repairs") or {}).get("stuck_texts") or []]
+    if stuck:
+        lines += ["", "Stuck:", ""] + [f"- {s}" for s in stuck[:40]]
+    return lines
 
 
 def _issues(result: dict[str, Any]) -> list[dict[str, Any]]:
@@ -619,6 +665,7 @@ def report(rows: list[dict], model: str) -> str:
         fell = f"{r['fell']:.0%}" if r.get("fell") is not None else "-"
         lines.append(f"| {n} | {req}{feat} | yes | {r['built']}/{r['items']} | "
                      f"{r['problems']} | {wired} | {distinct_s} | {fell} | {r['seconds']} |")
+    lines += repair_lines(planned)
     lines += ["", "## Sample prompts", ""]
     for r in planned:
         if r["prompts"]:
