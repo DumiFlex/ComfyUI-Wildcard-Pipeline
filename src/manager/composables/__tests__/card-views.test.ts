@@ -139,6 +139,17 @@ describe("card views: library cards", () => {
     expect(v.rows[1].changes[0]).toEqual({ field: "rating", label: "Rating", from: "Safe", to: "NSFW" });
   });
 
+  it("files into a category another card makes in that card's look", () => {
+    const v = only(cardViews(card({
+      op: "bulk", kind: "bulk", new_category: "Sky", new_category_style: { color: "#0ea5e9", icon: "cloud" },
+      new_category_card: "p1",
+      items: [{ kind: "module", id: "a", name: "Rain", to_new: true, body: { category_id: null }, before: { category_id: null } }],
+    })), "bulk");
+    expect(v.rows[0].changes[0]).toMatchObject({
+      field: "category", to: { name: "Sky", color: "#0ea5e9", icon: "cloud", isNew: true, onCard: "p1" },
+    });
+  });
+
   it("falls back to the lines when a builder can't read the op", () => {
     expect(cardViews(card({ op: "tags", kind: "tags", rename: null }))).toEqual([]);
   });
