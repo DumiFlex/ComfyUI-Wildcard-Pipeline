@@ -92,3 +92,41 @@ def test_empty_ids_with_nothing_changed_are_an_unusable_answer():
     with pytest.raises(ValueError, match="named none"):
         organize.compile_answer({"items": [{**entry, "id": ""}] * 3}, items=_items(),
                                 categories=[], library=[])
+
+
+@pytest.mark.parametrize("request_, fields", [
+    ("Can we organize these with Categories?", ("category",)),
+    ("organize", ("category", "tags", "rating")),
+    ("", ("category", "tags", "rating")),
+    ("retag these", ("tags",)),
+    ("fix the ratings", ("rating",)),
+    ("categories and tags please", ("category", "tags")),
+    ("organize, no tags", ("category", "rating")),
+    ("sort into folders but keep the tags", ("category",)),
+    ("mark the adult ones nsfw", ("rating",)),
+])
+def test_scope_reads_what_the_request_asks_to_change(request_, fields):
+    assert organize.scope(request_) == fields
+
+
+def test_a_categories_request_neither_asks_for_nor_keeps_tags():
+    asked = "Can we organize these with Categories?"
+    fields = organize.scope(asked)
+    item = organize.schema_for(["1", "2"], fields)["properties"]["items"]["items"]
+    assert set(item["properties"]) == {"id", "category", "reason"}
+    assert "tags_add" not in item["required"] and "rating" not in item["required"]
+    text = organize.build_prompt(items=_items(), categories=["Characters"], library=[],
+                                 hint=asked, fields=fields)
+    assert "Change only the categories" in text and "Leave the tags and ratings" in text
+    out = organize.compile_answer({"items": [
+        {"id": "2", "category": "Poses", "tags_add": ["fantasy", "character"],
+         "tags_remove": [], "rating": "nsfw", "reason": "x"},
+    ]}, items=_items(), categories=["Characters"], library=[], request=asked)
+    (change,) = out["changes"]
+    assert change["category"] == {"name": "Poses", "new": True}
+    assert change["tags_add"] == [] and change["rating"] is None
+
+
+def test_a_full_request_keeps_the_whole_schema():
+    assert organize.schema_for([], organize.FIELDS) is organize.SCHEMA
+    assert organize.scope_note(organize.FIELDS) == ""

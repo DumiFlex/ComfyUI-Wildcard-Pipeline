@@ -741,22 +741,25 @@ async def post_describe(request: web.Request) -> web.Response:
         request, lambda conn: (ModuleRepository(conn).list(), BundleRepository(conn).list()))
     names = {m["id"]: m.get("name") or "" for m in modules if isinstance(m.get("id"), str)}
     library = ai_describe.library_tags([*modules, *bundles])
+    fields = ai_describe.scope(
+        " ".join(dict.fromkeys((ai_followup.first_instruction(turns, hint), hint))))
     first = ai_describe.build_prompt(
         kind=kind, name=name[:200], description=description, tags=tags,
         summary=ai_describe.summarize(kind, body.get("payload"), names=names),
-        library=library, hint=ai_followup.first_instruction(turns, hint),
+        library=library, hint=ai_followup.first_instruction(turns, hint), fields=fields,
     )
     try:
         answer = await _ask(
             cfg, first=first, turns=turns, instruction=hint,
             system=ai_describe.SYSTEM_PROMPT,
-            schema=ai_describe.SCHEMA, schema_name="describe", temperature=0.4,
+            schema=ai_describe.schema_for(fields), schema_name="describe", temperature=0.4,
             quick=True,
         )
     except _ai_client.AIError as e:
         return json_error(e.message, status=e.status)
     try:
-        result = ai_describe.compile_answer(answer, current=tags, library=library)
+        result = ai_describe.compile_answer(answer, current=tags, library=library,
+                                            fields=fields)
     except ValueError as e:
         return json_error(
             f"the model's answer couldn't be used ({e}). Try again, or a larger model.",
@@ -822,15 +825,17 @@ async def post_organize(request: web.Request) -> web.Response:
         return json_error("none of those items are in the library any more", status=404)
     categories = ai_organize.library_categories(cats)
     library = ai_describe.library_tags([*modules, *bundles])
+    asked = " ".join(dict.fromkeys((ai_followup.first_instruction(turns, hint), hint)))
+    fields = ai_organize.scope(asked)
     first = ai_organize.build_prompt(
         items=items, categories=categories, library=library,
-        hint=ai_followup.first_instruction(turns, hint),
+        hint=ai_followup.first_instruction(turns, hint), fields=fields,
     )
     try:
         answer = await _ask(
             cfg, first=first, turns=turns, instruction=hint,
             system=ai_organize.SYSTEM_PROMPT,
-            schema=ai_organize.schema_for([it["id"] for it in items]),
+            schema=ai_organize.schema_for([it["id"] for it in items], fields),
             schema_name="organize", temperature=0.3, quick=True,
         )
     except _ai_client.AIError as e:
@@ -838,7 +843,7 @@ async def post_organize(request: web.Request) -> web.Response:
     try:
         result = ai_organize.compile_answer(
             answer, items=items, categories=categories, library=library,
-            request=" ".join(dict.fromkeys((ai_followup.first_instruction(turns, hint), hint))),
+            request=asked, fields=fields,
         )
     except ValueError as e:
         return json_error(
