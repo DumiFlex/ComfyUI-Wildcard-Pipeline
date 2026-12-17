@@ -956,8 +956,8 @@ def test_request_gaps_skip_build_words_and_possessives_and_are_asked_once():
     assert again["gaps_tried"] == ["parka"]
     findings = pack.review_plan(again, request="an elf with a parka")
     assert not any(f["type"] == "request_gap" for f in findings)
-    left = next(f for f in findings if f["type"] == "request_gap_left")
-    assert left["level"] == "tip" and "parka" in left["text"]
+    # The planner looked and found no place: no tip listing it again.
+    assert not any(f["type"] == "request_gap_left" for f in findings)
     # The manager sends the plan back: the memory rides on it.
     back = pack.compile_graph_plan(again, settings=again["settings"],
                                    request="an elf with a parka")

@@ -383,12 +383,10 @@ def review_plan(plan: dict[str, Any],
             add(None, "fix", n["text"], type=n["type"], refs=tuple(n["refs"]))
         for n in list_reads(graph):
             add(None, "tip", n["text"], type=n["type"], refs=tuple(n["refs"]))
-        left = sorted(tried)
-        if left:
-            add(None, "tip", "The request also says " + ", ".join(left) + ", which the planner "
-                "was asked about and found no place for; add it by hand if it is a thing the "
-                "pack should pick, or leave it if it only says how to build the pack",
-                type="request_gap_left", refs=tuple(left))
+        # Words the planner was asked about and found no place for are left
+        # alone: they are almost always how to build the pack ("don't
+        # mention", "generating"), and the tip listed them as if they were
+        # missing (Dumi, 17/12).
     # A new wildcard the library already has. Not on a graph plan: there
     # the code swaps a fitting slot for the user's wildcard on every
     # compile (``graph.library_slots``), and a kind change on an item
