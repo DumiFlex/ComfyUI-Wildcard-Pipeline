@@ -348,12 +348,85 @@ def _only_with(graph: dict[str, Any], request: str) -> list[str]:
     return lines
 
 
+_NEVER_CUE = re.compile(r"\b(?:never|no)\b", re.I)
+_WHEN = re.compile(r"\b(?:in|during|for|on|at|when|with)\s+(?:the\s+|a\s+|an\s+)?([a-z]+)",
+                   re.I)
+#: The null option's share a whole slot gets when a rule must be able to
+#: leave it out: small, so it still shows in most runs where it may.
+WHOLE_SLOT_NONE = 15
+
+
+def _source_value(graph: dict[str, Any], word: str,
+                  target: str) -> tuple[dict[str, Any], str, str] | None:
+    """The slot value a "never X in <word>" clause keys on, never X's own:
+    "winter" is a value of Season and of Outfit's season tags alike, so
+    the slot the axis is named after (Season) wins."""
+    stems = _stems(word.lower())
+    hits = [(s, a["name"], v) for s in graph["slots"] if s["name"] != target
+            for a in s["axes"] for v in a["values"] if stems & _stems(v.lower())]
+    if len({(h[0]["name"], h[2]) for h in hits}) > 1:
+        hits = [h for h in hits if _stems(h[1]) & set().union(*(_stems(w) for w in re.findall(
+            r"[a-z]+", f"{h[0]['name']} {h[0]['var']}".lower().replace("_", " "))))] or hits
+    return hits[0] if len({(h[0]["name"], h[2]) for h in hits}) == 1 else None
+
+
+def _never_whole_slot(graph: dict[str, Any], request: str) -> list[str]:
+    """"Never sandals or shorts in winter" where Shorts is a slot of its
+    own: an exclude on one of its tags leaves its other options, so
+    winter prompts still said shorts (Qwen 4 run, 2026-12-17; two plan
+    repairs left it). Every value of the slot's first axis is excluded
+    for the source value, and the slot gets an empty option to fall on."""
+    lines: list[str] = []
+    by_name = {s["name"]: s for s in graph["slots"]}
+    own = {n: set().union(*(_stems(w) for w in re.findall(
+        r"[a-z]+", f"{s['name']} {s['var']}".lower().replace("_", " "))))
+        for n, s in by_name.items()}
+    for clause in _clauses(request):
+        cue = _NEVER_CUE.search(clause)
+        if not cue:
+            continue
+        rest = clause[cue.end():]
+        when = _WHEN.search(rest)
+        if not when:
+            continue
+        for w in _content_words(rest[:when.start()]):
+            stems = _stems(w)
+            names = [n for n, have in own.items() if stems & have]
+            if len(names) != 1:
+                continue
+            t = by_name[names[0]]
+            if _value_slot(graph, w) is not None or not t["axes"] or t["pick"]:
+                continue  # a value of a slot, not the slot itself
+            src = _source_value(graph, when.group(1), t["name"])
+            if src is None:
+                continue
+            axis = t["axes"][0]
+            have = {r["to"]["value"] for r in graph["relations"]
+                    if r["kind"] == "exclude" and r["from"]["slot"] == src[0]["name"]
+                    and r["from"]["value"] == src[2] and (r.get("to") or {}).get("slot")
+                    == t["name"] and r["to"].get("axis") == axis["name"]}
+            added = [v for v in axis["values"] if v not in have]
+            for v in added:
+                graph["relations"].append({
+                    "kind": "exclude", "from": {"slot": src[0]["name"], "axis": src[1],
+                                                "value": src[2]},
+                    "to": {"slot": t["name"], "axis": axis["name"], "value": v},
+                    "words": []})
+            if not t["sometimes_none"]:
+                t["sometimes_none"] = WHOLE_SLOT_NONE
+            if added:
+                lines.append(f"{t['name']} is left out when {src[0]['name']} is {src[2]}, as "
+                             "the request says (every option excluded, an empty one kept)")
+    return lines
+
+
 def apply_request_needs(graph: dict[str, Any], request: str) -> list[str]:
     """Settle what ``request_needs`` finds that has one answer: "a hat 30%
     of the time" sets Hat's sometimes_none to 70, "the same hero" holds
     Hero, and the subject of "Outfits and shoes: …" goes in the prompt.
     Edits ``graph`` in place; returns the lines saying so."""
     lines = _only_with(graph, request)
+    lines += _never_whole_slot(graph, request)
     by_name = {s["name"]: s for s in graph["slots"]}
     for n in request_needs(graph, request):
         s = by_name.get(n["refs"][0]) if len(n["refs"]) == 1 else None

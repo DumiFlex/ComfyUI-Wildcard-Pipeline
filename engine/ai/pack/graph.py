@@ -2851,6 +2851,11 @@ def _banned_texts(rel: dict[str, Any], payload: dict[str, Any] | None, kept: set
                   if not any(_has_word(f, b) for f in fine))
 
 
+def _is_empty_pick(graph: dict[str, Any], dst: dict[str, Any], ctx: dict[str, Any]) -> bool:
+    slot = next((x for x in graph["slots"] if x["name"] == dst.get("slot")), None)
+    return slot is not None and not str(ctx.get(slot["var"]) or "").strip()
+
+
 def _shown(row: dict[str, Any], said: list[str]) -> None:
     """Keep the first few banned words a broken rule's prompts showed."""
     if said:
@@ -3017,6 +3022,10 @@ def verify_relations(plan: dict[str, Any], built: dict[str, Any],
                     said = [w for w in said if not _has_word(mine, w)]
                 nested = _drawn_tags(graph, payloads, dst["slot"], ctx)
                 if not dt and not said and not nested:
+                    if kind == "exclude" and not fell and _is_empty_pick(graph, dst, ctx):
+                        # The target came out empty with the source picked:
+                        # the rule held (a whole slot left out in winter).
+                        row["seen"] += 1
                     continue
                 row["seen"] += 1
                 allowed = only_rows.get((src["slot"], src["value"], dst["slot"]), set())
