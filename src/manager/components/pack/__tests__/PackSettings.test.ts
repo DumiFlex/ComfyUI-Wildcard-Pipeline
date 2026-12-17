@@ -43,8 +43,8 @@ describe("PackSettings", () => {
     await w.vm.$nextTick();
     const sel = w.findAllComponents(Select).find((c) => c.attributes("data-test") === "pack-setting-thinking")!;
     const opts = sel.props("options") as Array<{ value: string; label: string }>;
-    expect(opts.map((o) => o.value)).toEqual(["chat", "auto", "off", "on"]);
-    expect(opts[0]!.label).toMatch(/^Same as the chat \(/);
+    expect(opts.map((o) => o.value)).toEqual(["local", "chat", "auto", "off", "on"]);
+    expect(opts[1]!.label).toMatch(/^Same as the chat \(/);
     sel.vm.$emit("update:modelValue", "off");
     expect(last(w.emitted("update:modelValue")).thinking).toBe("off");
     _resetAiThinkingForTests();

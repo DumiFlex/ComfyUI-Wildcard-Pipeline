@@ -687,9 +687,10 @@ def _served_model(base_url: str) -> str:
 
 def pack_cfg(cfg: dict[str, Any], settings: dict[str, Any]) -> dict[str, Any]:
     """``cfg`` with the pack's own Thinking setting from ``settings``
-    ("chat" keeps the chat's)."""
+    ("chat" keeps the chat's, "local" is off on a local server)."""
+    from engine.ai.pack.settings import thinking_for
     from wp_api import _ai_thinking
-    level = pack.parse_settings(settings)["thinking"]
+    level = thinking_for(pack.parse_settings(settings)["thinking"], cfg)
     return cfg if level == "chat" else _ai_thinking.unfitted(cfg, level)
 
 

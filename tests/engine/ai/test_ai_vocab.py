@@ -48,8 +48,11 @@ def test_notes_for_the_pack_builder():
     assert "red_hair" in vocab.vocab_note(fake, {"tags"}, ["red", "hair"])
     assert vocab.vocab_note(None, {"tags"}, ["red"]) == ""
     note = vocab.loras_note(fake, {"loras"}, ["aria"])
-    assert "characters/aria_v2.safetensors" in note and "styles/ink_wash" in note
+    assert "characters/aria_v2.safetensors" in note and "styles/ink_wash" not in note
     assert vocab.loras_note(fake, set(), ["aria"]) == ""
+    # A request that names no LoRA gets none; one that asks about LoRAs gets the list.
+    assert vocab.loras_note(fake, {"loras"}, ["knight", "armour"]) == ""
+    assert "styles/ink_wash" in vocab.loras_note(fake, {"loras"}, ["knight", "loras"])
 
 
 def test_pack_checks_tag_style_items():
