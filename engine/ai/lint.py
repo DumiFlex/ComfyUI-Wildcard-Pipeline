@@ -211,7 +211,9 @@ def exclude_shared_tags(payload: dict[str, Any],
         excluded = {t for t, c in row.items() if isinstance(c, dict) and c.get("mode") == "exclude"}
         for o in opts:
             tags = set(o.get("sub_categories") or [])
-            hit, kept = tags & excluded, tags & favoured
+            # A tag the row excludes outright isn't favoured, even the
+            # source's own: "winter never gets any shorts" excludes #winter.
+            hit, kept = tags & excluded, tags & (favoured - excluded)
             if hit and kept:
                 out.append(
                     f'With #{src}, "{o.get("value")}" is excluded by its #{sorted(hit)[0]} tag '
