@@ -285,6 +285,8 @@ async def run_pack(
         return check_pack(plan, built, seeds=seeds, library=library)
 
     report = checked()
+    # What each check found, round by round, for the eval's repair census.
+    trail: list[list[dict[str, Any]]] = [_trail(report)]
     # As the manager does: problems that come back unchanged after a
     # rebuild aren't sent again. Each finding goes to who can fix it
     # (``owners``): an item's own text to its rebuild, a rule or read to
@@ -345,4 +347,11 @@ async def run_pack(
                     if c["kind"] == "constraint" and w["var"] in (c["source"], c["target"]):
                         await build(c["key"])
         report = checked()
-    return {"plan": plan, "built": built, "check": report, "log": log, "failed": failed}
+        trail.append(_trail(report))
+    return {"plan": plan, "built": built, "check": report, "log": log, "failed": failed,
+            "trail": trail}
+
+
+def _trail(report: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [{"key": f.get("key"), "text": f.get("text"), "owner": f.get("owner")}
+            for f in (report or {}).get("findings") or []]

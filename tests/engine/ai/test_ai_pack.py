@@ -416,3 +416,25 @@ def test_the_pack_eval_sends_the_packs_own_thinking_setting():
     assert evals.pack_cfg(cfg, {"thinking": "off"})["thinking"] == "off"
     assert "thinking_setting" not in evals.pack_cfg(cfg, {"thinking": "off"})
     assert evals.pack_cfg(cfg, {}) is cfg
+
+
+def test_the_repair_census_counts_what_each_owner_fixed():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location(
+        "ai_pack_evals", Path(__file__).resolve().parents[3] / "scripts" / "ai_pack_evals.py")
+    evals = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(evals)
+    a = {"key": "w1", "text": "options overlap", "owner": "slot"}
+    b = {"key": "c1", "text": "rules out every option", "owner": "plan"}
+    c = {"key": None, "text": "the code writes it", "owner": "code"}
+    d = {"key": "w2", "text": "repeat", "owner": "slot"}
+    out = evals.repair_census([[a, b, c], [b, c], [b, c, d]])
+    assert out["rounds"] == 2
+    assert out["slot"] == {"fixed": 1, "stuck": 0, "new": 1}
+    assert out["plan"] == {"fixed": 0, "stuck": 1, "new": 0}
+    assert out["code"]["stuck"] == 1
+    lines = "\n".join(evals.repair_lines([{"repairs": out}]))
+    assert "| plan | 0 | 1 | 0 |" in lines and "plan c1: rules out every option" in lines
+    assert evals.repair_census([]) == {"rounds": 0}
