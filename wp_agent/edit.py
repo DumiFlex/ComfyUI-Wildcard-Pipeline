@@ -59,6 +59,7 @@ OPS = (
     "set_binding",
     "set_instance",
     "set_widget",
+    "set_title",
     "add_node",
     "wire",
     "add_render",
@@ -572,6 +573,8 @@ def fill_ids(kind: str, payload: Any) -> list[str]:
     values into text). Returns the ids it filled."""
     if kind in ("derivation", "fixed_values"):
         _text_numbers(payload)
+    if kind == "fixed_values" and isinstance(payload, dict):
+        _plain_values(payload)
     key = _ID_LISTS.get(kind)
     items = payload.get(key) if key and isinstance(payload, dict) else None
     if not isinstance(items, list):
@@ -589,6 +592,35 @@ def fill_ids(kind: str, payload: Any) -> list[str]:
             it["id"] = _module_id(taken)
             filled.append(it["id"])
     return filled
+
+
+_NAME_VALUE = re.compile(r"^\s*\$?([A-Za-z_][A-Za-z0-9_]*)\s*[:=]\s*(.*)$", re.S)
+
+
+def _plain_values(payload: dict[str, Any]) -> None:
+    """Fixed values written the short ways agents send them (12 refused calls
+    in one run of 17/12): ``{"mood": "calm"}`` for the whole list, or items
+    ``"mood=calm"`` / ``"mood: calm"`` / ``{"mood": "calm"}``. Each becomes
+    ``{"name": "mood", "value": "calm"}``. A bare text with no name stays
+    as sent, so the engine's refusal still names the shape."""
+    values = payload.get("values")
+    if isinstance(values, dict):
+        values = [{k: v} for k, v in values.items()]
+    if not isinstance(values, list):
+        return
+    out: list[Any] = []
+    for it in values:
+        if isinstance(it, str):
+            m = _NAME_VALUE.match(it)
+            if m:
+                it = {"name": m.group(1), "value": m.group(2).strip()}
+        elif isinstance(it, dict) and len(it) == 1 and not ({"name", "value", "id"} & set(it)):
+            (k, v), = it.items()
+            if re.match(r"^\$?[A-Za-z_][A-Za-z0-9_]*$", str(k)) and not isinstance(v, (dict, list)):
+                it = {"name": str(k).lstrip("$"), "value": v}
+        out.append(it)
+    _text_numbers(out)
+    payload["values"] = out
 
 
 def _workflow_ids(data: dict[str, Any]) -> set[str]:
@@ -883,6 +915,8 @@ def op_set_instance(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
 def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     node = find_node(data, op.get("node"))
     name = str(op.get("widget") or "")
+    if name == "title":
+        return op_set_title(data, {**op, "title": op.get("value")}, _lib)
     if name in ("wp_modules",):
         raise EditError("A Context's modules change through the module operations, not set_widget.")
     value = op.get("value")
@@ -890,6 +924,19 @@ def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
         value = _toggles_value(value)
     widget_set(node, name, value)
     return f"set {name} on {_label(node)} to {value!r}"
+
+
+def op_set_title(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
+    """Renames a node (the title the canvas shows). Agents kept trying
+    set_widget 'title' (13 refused calls in one run of 17/12)."""
+    node = find_node(data, op.get("node"))
+    title = str(op.get("title") or "").strip()
+    if not title:
+        raise EditError("set_title needs a title, e.g. {\"op\": \"set_title\", "
+                        "\"node\": \"Assembler\", \"title\": \"Main prompt\"}.")
+    old = _label(node)
+    node["title"] = title
+    return f"renamed {old} to {title!r}"
 
 
 def _toggles_value(value: Any) -> str:
@@ -1263,6 +1310,7 @@ HANDLERS = {
     "set_binding": op_set_binding,
     "set_instance": op_set_instance,
     "set_widget": op_set_widget,
+    "set_title": op_set_title,
     "add_node": op_add_node,
     "wire": op_wire,
     "add_render": op_add_render,

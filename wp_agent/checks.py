@@ -317,6 +317,32 @@ def _reaches_output(graph: Graph, start: str) -> bool:
     return False
 
 
+# Two $variables with nothing between them ("$tail$weather"): both print, but
+# their words run together ("soft lightrain"). An agent asked to end a prompt
+# with the weather wrote exactly that and reported success (agent run 17/12).
+_GLUED = re.compile(
+    r"(\$[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+){0,2})(\$[A-Za-z_][A-Za-z0-9_]*)"
+)
+
+
+def glued_vars(text: str) -> list[str]:
+    """Pairs of $variables written with nothing between them, as "$a$b"."""
+    return [m.group(1) + m.group(2) for m in _GLUED.finditer(text or "")]
+
+
+def _check_glued(node: Node, out: list[Finding]) -> None:
+    values = widget_values(node)
+    for widget in ("template", "negative_template"):
+        pairs = glued_vars(str(values.get(widget) or ""))
+        if pairs:
+            out.append(Finding(
+                "warning", node.id, node.label, "glued_variables",
+                f"The {widget.replace('_', ' ')} writes {', '.join(pairs)} with nothing "
+                "between them, so their words run together in the prompt.",
+                "Put a separator between them, such as \", \" ($a, $b).",
+            ))
+
+
 def structure_findings(graph: Graph) -> list[Finding]:
     out: list[Finding] = []
     for node in graph.nodes.values():
@@ -330,6 +356,7 @@ def structure_findings(graph: Graph) -> list[Finding]:
                     "Wire its context output on through the chain to an Assembler.",
                 ))
         elif node.type == "WP_PromptAssembler" and node.mode != MUTE:
+            _check_glued(node, out)
             idx = node.input_index("context")
             if idx is None or graph.link_into(node.id, idx) is None:
                 out.append(Finding(
