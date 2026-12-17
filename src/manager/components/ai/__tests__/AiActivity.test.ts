@@ -103,4 +103,22 @@ describe("AiActivity", () => {
     const typed = (await mountIt(live)).w;
     expect(typed.get('[data-test="ai-chat-live-thought"]').text()).toContain("with");
   });
+
+  it("never shows an empty Thinking line", async () => {
+    useUiStore().setChatDetail("detailed");
+    const { w } = await mountIt({ steps: STEPS.slice(0, 4), running: true, thinking: true, thought: "" });
+    expect(w.get('[data-test="ai-chat-live-empty"]').text()).toContain("hasn't sent");
+    const blank = { kind: "think", think: true, note: "  ", ok: true } as unknown as (typeof STEPS)[number];
+    const done = (await mountIt({ steps: [...STEPS.slice(0, 4), blank] })).w;
+    expect(done.findAll('[data-test="ai-chat-thought"]').length)
+      .toBe((await mountIt({ steps: STEPS.slice(0, 4) })).w.findAll('[data-test="ai-chat-thought"]').length);
+  });
+
+  it("shows the reasoning so far when the user opens the live group", async () => {
+    useUiStore().setChatDetail("standard");
+    const { w } = await mountIt({ steps: STEPS.slice(0, 4), running: true, thinking: true, thought: "Now the test\nwith", typing: false });
+    await w.findAll('[data-test="ai-activity-group"]').at(-1)?.trigger("click");
+    await flushPromises();
+    expect(w.get('[data-test="ai-chat-live-thought"]').text()).toContain("with");
+  });
 });
