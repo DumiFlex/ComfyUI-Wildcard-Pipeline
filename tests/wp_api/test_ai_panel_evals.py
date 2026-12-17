@@ -40,6 +40,13 @@ def _rule(var, op, value, actions, else_actions=(), extra=()):
 
 
 #: An answer per request that does what it asks.
+
+def _org(category: str, tags: list[str], change: list[str] | None = None) -> dict:
+    """One organize answer for item 1."""
+    item = {"id": 1, "category": category, "tags_add": tags, "tags_remove": [],
+            "rating": "keep", "reason": "r"}
+    return {"items": [item], **({"change": change} if change else {})}
+
 GOOD = {
     "add-3": _opts("green hair", "pink hair", "black hair"),
     "add-tagged": _opts("teal hair", "navy hair", "lavender hair", "ice white hair",
@@ -72,6 +79,10 @@ GOOD = {
     "organize": {"items": [{"id": n, "category": "Hair" if n < 3 else "", "tags_add": [],
                             "tags_remove": [], "rating": "keep", "reason": "r"}
                            for n in (1, 2, 3)]},
+    "organize-categories-only": _org("Hair", []),
+    "organize-categories-es": _org("Hair", ["hair"], ["category"]),
+    "organize-tags-only": _org("", ["hair"]),
+    "describe-tags-only": {"description": "", "tags": ["weather"]},
 }
 
 #: An answer per request that misses what it asks.
@@ -93,6 +104,10 @@ BAD = {
     "describe": {"description": "", "tags": []},
     "organize": {"items": [{"id": 1, "category": "Hair", "tags_add": [], "tags_remove": [],
                             "rating": "keep", "reason": "r"}]},
+    "organize-categories-only": _org("", []),
+    "organize-categories-es": _org("Hair", ["hair"], ["category", "tags", "rating"]),
+    "organize-tags-only": _org("", []),
+    "describe-tags-only": {"description": "Weather.", "tags": []},
 }
 
 
