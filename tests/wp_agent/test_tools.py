@@ -656,6 +656,31 @@ def test_plain_text_options_become_options_and_rules_say_their_shape():
         edit_mod._check_payload("derivation", rules)
 
 
+def test_plain_fixed_values_become_values():
+    payload = {"values": ["mood=calm", "$light: soft rim", {"era": 1920}, "no name here"]}
+    edit_mod.fill_ids("fixed_values", payload)
+    named = [(v.get("name"), v.get("value")) for v in payload["values"][:3]]
+    assert named == [("mood", "calm"), ("light", "soft rim"), ("era", "1920")]
+    assert all(v.get("id") for v in payload["values"][:3])
+    with pytest.raises(edit_mod.EditError, match="must be an object"):
+        edit_mod._check_payload("fixed_values", payload)
+    whole = {"values": {"mood": "calm", "light": "soft"}}
+    edit_mod.fill_ids("fixed_values", whole)
+    edit_mod._check_payload("fixed_values", whole)
+    assert [v["name"] for v in whole["values"]] == ["mood", "light"]
+
+
+def test_set_title_renames_a_node(lib_path, tmp_path):
+    wf = os.fspath(_workflow(tmp_path))
+    res = _agent(lib_path).edit(wf, [
+        {"op": "set_title", "node": "Out", "title": "Main prompt"},
+        {"op": "set_widget", "node": "Main", "widget": "title", "value": "Scene"},
+    ])
+    data = _read(res["written"])
+    assert edit_mod.find_node(data, "Main prompt")["type"] == "WP_PromptAssembler"
+    assert edit_mod.find_node(data, "Scene")["type"] == "WP_Context"
+
+
 def test_add_render_gives_the_workflow_its_image_half(lib_path, tmp_path):
     wf = os.fspath(_workflow(tmp_path, template="$hair"))
     data = _read(wf)

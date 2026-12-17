@@ -115,6 +115,14 @@ def test_unwired_assembler_and_unread_context():
     assert {"assembler_unwired", "no_assembler"} <= _checks(found)
 
 
+def test_glued_variables_warn():
+    found = structure_findings(_graph(_wf(context_value(WHO), template="$who$who.0, $who")))
+    glued = [f for f in found if f.check == "glued_variables"]
+    assert len(glued) == 1 and glued[0].severity == "warning" and "$who$who" in glued[0].message
+    clean = structure_findings(_graph(_wf(context_value(WHO), template="$who, $who $who")))
+    assert "glued_variables" not in _checks(clean)
+
+
 def test_plain_graph_splices_reroutes():
     wf = Workflow("t")
     ctx = wf.add("WP_Context", (0, 0), widgets={"seed": 1, "wp_modules": context_value(WHO)})

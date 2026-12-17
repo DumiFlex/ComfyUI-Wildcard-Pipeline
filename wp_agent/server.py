@@ -159,7 +159,7 @@ def build(agent: Agent) -> Any:
                     "set_instance {node, row, fields}: per-use fields on the row, not the "
                     "payload, e.g. {seed_scope: hold} keeps a pick the same on every frame "
                     "(null clears a field)\n"
-                    "set_widget {node, widget, value}\n"
+                    "set_widget {node, widget, value}; set_title {node, title} renames a node\n"
                     "add_node {type: WP_Context|WP_ContextInjector|WP_Toggles|WP_Slider|WP_Seeds|"
                     "WP_ModelInfo|WP_PromptAssembler|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"
