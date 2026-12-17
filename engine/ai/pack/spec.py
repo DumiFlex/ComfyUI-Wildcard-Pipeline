@@ -58,6 +58,36 @@ _REGISTER = re.compile(
     r"phrasing|written|writing|format)\b)", re.I)
 
 
+#: Words about the pack itself, not what its prompts show: a part line made
+#: only of these ("a prompt template that accepts the two wildcards", "each
+#: part that varies") names nothing a slot could pick.
+_META = {"prompt", "prompts", "template", "templates", "wildcard", "wildcards", "preset",
+         "presets", "pack", "part", "parts", "varies", "vary", "varying", "slot", "slots",
+         "accepts", "accept", "two", "three", "item", "items", "rule", "rules", "image",
+         "images", "pick", "picks", "picked", "random", "randomly", "different", "variable",
+         "variables", "list", "lists", "set", "sets", "value", "values", "builder", "node"}
+#: "The subject is typed in by the user": a run-time input, not a slot.
+_GIVEN_LINE = re.compile(r"\b(?:typed?|given|supplied|provided|user'?s? own|injector|"
+                         r"i (?:type|give|pick|choose))\b", re.I)
+_LOOK = re.compile(r"\b(?:style|styled|look|aesthetic|art ?style)\b", re.I)
+
+
+def _part_kind(text: str, kind: str) -> str:
+    """A subject or part line's kind once the pack's own words are out:
+    ``style`` for a look ("an anime-style preset"), ``other`` for a line
+    that names no content or a run-time input. Those lines were checked
+    as parts, and "no slot of the plan names it" came back after every
+    plan repair (34 of the Qwen 4 runs' stuck findings)."""
+    if _GIVEN_LINE.search(text):
+        return "other"
+    words = [w for w in _content_words(text) if w.lower() not in _META]
+    if not words:
+        return "other"
+    if _LOOK.search(text) and re.search(r"\bpresets?\b", text, re.I):
+        return "style"
+    return kind
+
+
 def parse_spec(raw: Any) -> list[dict[str, str]]:
     """Checked lines ``{id, kind, text}``; ids ``s1``… are kept when sent
     back, so an edited line stays the same line."""
@@ -80,6 +110,8 @@ def parse_spec(raw: Any) -> list[dict[str, str]]:
             # a part a slot picks: as a part it asked for a "Phrasing" slot
             # that printed "sentences" (Qwen 4 smoke #11, 2026-12-15).
             kind = "style"
+        if kind in ("subject", "part"):
+            kind = _part_kind(text, str(kind))
         sid = row.get("id")
         sid = sid if isinstance(sid, str) and re.fullmatch(r"s\d{1,3}", sid) else ""
         out.append({"id": sid, "kind": str(kind), "text": text})
