@@ -279,7 +279,7 @@ describe("createDomWidgetHost — content height under Nodes 2.0", () => {
     host.unmount();
   });
 
-  it("fits content shorter than the widget's minHeight (one WP Toggles row)", () => {
+  it("keeps the widget's minHeight, which Nodes 2.0 never draws the box under (one WP Toggles row)", () => {
     const { node, sizes, nodeEl } = vueNode([]);
     node.size = [460, 150];
     node.computeSize = () => [300, 150];
@@ -291,8 +291,8 @@ describe("createDomWidgetHost — content height under Nodes 2.0", () => {
     Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 88 });
     Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 44 });
     host.requestRelayout();
-    // 150 - (88 - 44) = 106 → 110, under the 80 px floor's 150.
-    expect(sizes.at(-1)?.[1]).toBe(110);
+    // Only the stretch past the 80 px floor goes: 150 - (88 - 80) = 142 → 150.
+    expect(sizes.at(-1)?.[1] ?? node.size[1]).toBe(150);
     host.unmount();
   });
 });
@@ -357,5 +357,46 @@ describe("createDomWidgetHost — Nodes 2.0 slot kept across a graph reload", ()
     expect(other.widget.element.isConnected).toBe(false);
     live.unmount();
     other.unmount();
+  });
+});
+
+describe("createDomWidgetHost — Nodes 2.0 size follows the drawn node", () => {
+  afterEach(() => {
+    const lg = (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph;
+    if (lg) delete lg.vueNodesMode;
+    document.body.innerHTML = "";
+  });
+
+  it("grows a node built small to the height Nodes 2.0 draws (WP Slider 2D)", () => {
+    (globalThis as { LiteGraph?: Record<string, unknown> }).LiteGraph = { vueNodesMode: true, NODE_TITLE_HEIGHT: 30 };
+    const sizes: number[][] = [];
+    const widgets: Record<string, unknown>[] = [];
+    const node = {
+      id: "9",
+      size: [400, 140] as number[],
+      widgets,
+      computeSize: () => [344, 140],
+      setSize(s: number[]) { sizes.push([...s]); node.size = [...s]; },
+      addDOMWidget(name: string, type: string, el: HTMLElement, opts?: Record<string, unknown>) {
+        const w = { element: el, options: opts, name, type };
+        widgets.push(w);
+        return w;
+      },
+    };
+    const nodeEl = document.createElement("div");
+    nodeEl.setAttribute("data-node-id", "9");
+    document.body.appendChild(nodeEl);
+    const host = createDomWidgetHost(node as never, "w", { render: () => null } as never, {
+      minHeight: 60,
+      sizing: { height: "content" },
+    });
+    nodeEl.appendChild(host.widget.element);
+    Object.defineProperty(nodeEl, "offsetHeight", { configurable: true, get: () => 528 });
+    Object.defineProperty(host.widget.element, "offsetHeight", { configurable: true, get: () => 424 });
+    Object.defineProperty(host.element, "offsetHeight", { configurable: true, get: () => 424 });
+    host.requestRelayout();
+    // 528 drawn - 30 title = 498 → 500.
+    expect(sizes.at(-1)).toEqual([400, 500]);
+    host.unmount();
   });
 });

@@ -17,6 +17,7 @@ import {
   type RunReport,
 } from "../components/cleaner/types";
 import { inputLinkId } from "../extension/slot-links";
+import { compactLinkedTextRows, type LinkedRowNode } from "./linked-text-row";
 
 const CleanerWidget = defineAsyncComponent(
   () => import("../components/cleaner/CleanerWidget.vue"),
@@ -53,6 +54,8 @@ interface CleanerHostNode extends MountTargetNode {
 export function create(node: CleanerHostNode, inputName: string) {
   /** Shown on a subgraph node: the dots stay on the node itself. */
   const mirrored = isMirrorBuild(node);
+  // Wired prompt / negative boxes: one labelled row each in legacy.
+  if (!mirrored) compactLinkedTextRows(node as unknown as LinkedRowNode, ["prompt", "negative"]);
   const initialRaw = "";
   const parsed = parseWidgetJsonWithRecovery<CleanerNodeConfig>(initialRaw, emptyCleanerConfig());
   const config = ref<CleanerNodeConfig>(parsed.value);
