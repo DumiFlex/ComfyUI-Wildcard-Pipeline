@@ -5,7 +5,7 @@ import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
 import { DISCORD_INVITE, GITHUB_REPO, KIT_SITE, SUPPORT_LINKS, WPC_API_URL, kitVersion } from "../../../config/links";
 
-// Build-time injected via vite `define` (see vite.config.mts) — source of
+// Build-time injected via vite `define` (see config/vite.config.mts) — source of
 // truth is package.json, which the release PR stamps on every release.
 const appVersion = __APP_VERSION__;
 const appLicense = __APP_LICENSE__;

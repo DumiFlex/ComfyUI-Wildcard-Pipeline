@@ -19,7 +19,7 @@ mean the commit-type controls the next release version bump:
   - refactor → patch
   - docs/style/test/build/ci/chore → no release
 The PR title is the squash commit release-please reads, and the
-pr-title check holds it to these types. See release-please-config.json. -->
+pr-title check holds it to these types. See .github/release-please-config.json. -->
 
 - [ ] 🐛 `fix` — bug fix (patch release)
 - [ ] ✨ `feat` — new feature (minor release)

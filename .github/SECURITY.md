@@ -34,7 +34,7 @@ most useful when they cross a line this project draws on top of that:
   appearing in ComfyUI's storage.
 - Script injection through module names, options, docs or chat replies.
 
-[docs/network-access.md](docs/network-access.md) lists every outbound request
+[docs/network-access.md](../docs/network-access.md) lists every outbound request
 and how each one is locked down.
 
 Out of scope: running ComfyUI with `--listen` on an untrusted network (ComfyUI

@@ -45,7 +45,7 @@ function viewDebug(row: AiDebugRow): void {
 }
 
 // Version is injected at build time from package.json via vite's
-// `define` config (see vite.config.mts). The release check composable
+// `define` config (see config/vite.config.mts). The release check composable
 // looks up the latest GitHub release once per app session and surfaces a
 // `hasUpdate` flag + severity classification (major/minor/patch).
 const { current: version, latestVersion, hasUpdate, severity } = useReleaseCheck();
