@@ -136,6 +136,19 @@ describe("buildDepGraph", () => {
     expect(graph["cccc1112"]).toEqual([]);
   });
 
+  it("a combine's @{} refs in its template and negative are edges (schema v17)", () => {
+    const payload = makePayload({
+      combines: [
+        { id: "cccc1113", name: "cb2", template: "a @{aaaa1111}", negative: "no @{bbbb2222}", tags: [] },
+        { id: "cccc1114", name: "cb3", payload: { template: "@{aaaa1111} @{cccc1114}" }, tags: [] },
+      ],
+    });
+    const graph = buildDepGraph(payload);
+    expect(graph["cccc1113"]).toEqual(["aaaa1111", "bbbb2222"]);
+    // Nested payload form, and never itself.
+    expect(graph["cccc1114"]).toEqual(["aaaa1111"]);
+  });
+
   it("derivations have empty edge list", () => {
     const payload = makePayload({
       derivations: [{ id: "dddd1113", name: "dr1", tags: [] }],

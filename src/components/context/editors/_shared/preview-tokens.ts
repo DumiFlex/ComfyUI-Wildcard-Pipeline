@@ -9,7 +9,7 @@
  *
  *   surface       VAR  REF
  *   wildcard       no   yes
- *   combine        yes  no
+ *   combine        yes  yes  (schema v17)
  *   fixed_values   no   no
  *   derivation     yes  no
  *   assembler      yes  no
@@ -42,7 +42,7 @@ export interface PreviewToken {
 }
 
 const VAR_VALID_SURFACES = new Set<Surface>(["combine", "derivation", "assembler"]);
-const REF_VALID_SURFACES = new Set<Surface>(["wildcard"]);
+const REF_VALID_SURFACES = new Set<Surface>(["wildcard", "combine"]);
 
 // Group 2 = optional `.K` list accessor (SP2a) so `$mood.0` is ONE var token
 // (base name in m[1], index in m[2]) — mirrors engine tokenize.py +

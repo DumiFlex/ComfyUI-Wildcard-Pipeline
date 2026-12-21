@@ -5,8 +5,11 @@ all $var / {a|b|c} / {N$$sep$$...} constructs against the runtime ctx,
 binds the result to payload.output_var. Its own negative is
 payload.negative, or instance.negative_override when that is a string.
 
-Surface-gated: combine resolves $var (it's the consumer) but not @{uuid}
-(refs only resolve from wildcard option values — RefOutOfSurfaceError).
+Nested refs (schema v17): `@{uuid}` in the template picks from that wildcard
+as a wildcard option's ref does (filters, chain constraints, fallback). The
+combine use is the CARRIER of its refs (carrier key `template`), so a
+constraint's `pick` reach can name "the ref inside this combine", and the
+picked options' negatives follow the phrase.
 
 Seed lock: instance.locked_seed pins {a|b|c} resolution per instance;
 without it, derives from chain seed via the shared
@@ -15,6 +18,8 @@ engine.modules._seed.derive_module_rng helper.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 from engine import negatives
@@ -30,6 +35,33 @@ _TEMPLATE_VAR_RE = re.compile(r"(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)")
 _IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 _MAX_IDENT_LEN = 64
 _MAX_TEMPLATE_LEN = 8000
+
+
+#: The carrier key a combine's `@{}` refs are filed under (the `option_id`
+#: half of a constraint `pick`'s nested occurrence). Mirrors the TS
+#: `COMBINE_CARRIER_KEY` in `src/extension/constraint-pairs.ts`.
+COMBINE_CARRIER_KEY = "template"
+
+
+@contextmanager
+def _carrying(ctx: Any, resolve_ctx: Any) -> Iterator[None]:
+    """Stamp this combine use as the carrier of the refs in its template for
+    the duration of the resolve, then restore the prior carrier (mirrors the
+    derivation's per-branch carrier and the resolver's own save/restore)."""
+    set_carrier: Any = getattr(resolve_ctx, "set_carrier", None)
+    get_carrier: Any = getattr(resolve_ctx, "get_carrier", None)
+    if not (callable(set_carrier) and callable(get_carrier)):
+        yield
+        return
+    uid = None
+    if isinstance(ctx, dict):
+        uid = ctx.get("__wp_current_module_uid__") or ctx.get("__wp_current_module_id__")
+    prev: Any = get_carrier()
+    set_carrier(uid, COMBINE_CARRIER_KEY)
+    try:
+        yield
+    finally:
+        set_carrier(*prev)
 
 
 class CombineHandler(ModuleHandler):
@@ -138,7 +170,7 @@ class CombineHandler(ModuleHandler):
         resolve_ctx = build_resolve_ctx(
             ctx_local, surface="combine", stream=stream_key(effective_seed, ikey),
         )
-        with negatives.collecting(resolve_ctx) as col:
+        with negatives.collecting(resolve_ctx) as col, _carrying(ctx, resolve_ctx):
             result = resolve_text(template, resolve_ctx)
         # Send-to-negative: the phrase carries the negatives of every variable
         # its template rendered, plus its own (resolved quietly on the
@@ -148,8 +180,9 @@ class CombineHandler(ModuleHandler):
         own = negatives.clean_negative(
             neg_override if isinstance(neg_override, str) else payload.get("negative"))
         entries = negatives.entries_for_reads(ctx, col.reads)
+        # The negatives of the options its `@{}` refs picked, then its own.
         entries += negatives.own_entries(
-            [own] if own else [], resolve_ctx,
+            [*col.ref_negatives, *([own] if own else [])], resolve_ctx,
             negatives.neg_rng(effective_seed, ikey),
             pick=None, source=output_var,
         )

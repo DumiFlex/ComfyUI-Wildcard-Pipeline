@@ -4,6 +4,7 @@ import pytest
 
 from engine.migrations import (
     BOOL_ACCESSOR_SCHEMA_VERSION,
+    COMBINE_REFS_SCHEMA_VERSION,
     CONSTRAINT_ONLY_SCHEMA_VERSION,
     CURRENT_SCHEMA_VERSION,
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -410,3 +411,28 @@ def test_requires_needs_v16(node, expected):
     assert _schema_version_per_scan(node) == expected
     assert uses_requires(node) is (expected == REQUIRES_SCHEMA_VERSION)
     assert MAX_KNOWN_SCHEMA_VERSION >= REQUIRES_SCHEMA_VERSION
+
+
+def _combine(**extra):
+    return {"output_var": "line", "input_vars": [], **extra}
+
+
+@pytest.mark.parametrize("node,expected", [
+    (_combine(template="a @{a1b2c3d4} hat"), COMBINE_REFS_SCHEMA_VERSION),
+    (_combine(template="plain", negative="no @{a1b2c3d4}"), COMBINE_REFS_SCHEMA_VERSION),
+    ({"children": [{"id": "c1", "type": "combine", "payload": _combine(template="x"),
+                    "instance": {"template_override": "{2$$@{a1b2c3d4}}"}}]},
+     COMBINE_REFS_SCHEMA_VERSION),
+    # An escaped `@`, a non-uuid, and a wildcard option's ref stay below it.
+    (_combine(template="mail @@{a1b2c3d4}"), CURRENT_SCHEMA_VERSION),
+    (_combine(template="@{zzzzzzzz}"), CURRENT_SCHEMA_VERSION),
+    ({"var_binding": "w", "options": [{"id": "o", "value": "@{a1b2c3d4}"}]},
+     CURRENT_SCHEMA_VERSION),
+])
+def test_combine_refs_need_v17(node, expected):
+    from engine.migrations.stamping import _schema_version_per_scan, uses_combine_refs
+
+    assert schema_version_for_payload(node) == expected
+    assert _schema_version_per_scan(node) == expected
+    assert uses_combine_refs(node) is (expected == COMBINE_REFS_SCHEMA_VERSION)
+    assert MAX_KNOWN_SCHEMA_VERSION >= COMBINE_REFS_SCHEMA_VERSION

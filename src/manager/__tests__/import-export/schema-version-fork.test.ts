@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   CURRENT_SCHEMA_VERSION,
   MAX_KNOWN_SCHEMA_VERSION,
-  REQUIRES_SCHEMA_VERSION,
+  COMBINE_REFS_SCHEMA_VERSION,
 } from "@/manager/import-export/migrations";
 import { MAX_KNOWN_SCHEMA_VERSION as MAX_KNOWN_VIA_INSTALL } from "@/manager/import-export/install";
 import { schemaVersionForPayload } from "@/manager/import-export/single-row-publish";
@@ -12,22 +12,22 @@ import { schemaVersionForPayload } from "@/manager/import-export/single-row-publ
  * `docs/superpowers/specs/2026-06-14-schema-gate-max-known-version-design.md`):
  *
  *   - CURRENT_SCHEMA_VERSION = 2  — head of the migration chain (v2→v3
- *     through v15→v16 are no-ops, so the chain genuinely stops at 2).
- *   - MAX_KNOWN_SCHEMA_VERSION = 16 — highest version this runtime can READ +
+ *     through v16→v17 are no-ops, so the chain genuinely stops at 2).
+ *   - MAX_KNOWN_SCHEMA_VERSION = 17 — highest version this runtime can READ +
  *     WRITE; the value advertised to the community publish-gate / boot
  *     catalog-probe.
  *
  * The community gate predicate is `hostSchema < minCompatible` where
  * `minCompatible = max(breaking versions) = 3`. Advertising CURRENT (2)
- * fails the gate (`2 < 3`); advertising MAX_KNOWN (16) clears it.
+ * fails the gate (`2 < 3`); advertising MAX_KNOWN (17) clears it.
  */
 describe("schema-version fork: MAX_KNOWN vs CURRENT", () => {
   it("CURRENT_SCHEMA_VERSION is the migration-chain head (2)", () => {
     expect(CURRENT_SCHEMA_VERSION).toBe(2);
   });
 
-  it("MAX_KNOWN_SCHEMA_VERSION is the support ceiling (16)", () => {
-    expect(MAX_KNOWN_SCHEMA_VERSION).toBe(16);
+  it("MAX_KNOWN_SCHEMA_VERSION is the support ceiling (17)", () => {
+    expect(MAX_KNOWN_SCHEMA_VERSION).toBe(17);
   });
 
   it("the ceiling is strictly above the chain head (the whole point of the fork)", () => {
@@ -40,7 +40,7 @@ describe("schema-version fork: MAX_KNOWN vs CURRENT", () => {
     // whatever install.ts re-exports. Pin that it is MAX_KNOWN, identical to
     // the source-of-truth constant.
     expect(MAX_KNOWN_VIA_INSTALL).toBe(MAX_KNOWN_SCHEMA_VERSION);
-    expect(MAX_KNOWN_VIA_INSTALL).toBe(16);
+    expect(MAX_KNOWN_VIA_INSTALL).toBe(17);
   });
 
   it("a plain v2-content payload still stamps at the chain head (unchanged)", () => {
@@ -58,8 +58,9 @@ describe("schema-version fork: MAX_KNOWN vs CURRENT", () => {
     // "does not contain" test and an "Add to negative" action, plus a
     // wildcard use whose pool filter reads `$model_variant` and a test on
     // `rain.bool`, a slider number read `shot.num`, a math block in the
-    // action, a `.prev` read kept across frames and a run-time need → stamps
-    // REQUIRES_SCHEMA_VERSION (16).
+    // action, a `.prev` read kept across frames, a run-time need and a
+    // combine picking from a wildcard with `@{…}` → stamps
+    // COMBINE_REFS_SCHEMA_VERSION (17).
     const highestFeaturePayload = { children: [{
       id: "wc-001abc",
       type: "wildcard",
@@ -86,9 +87,13 @@ describe("schema-version fork: MAX_KNOWN vs CURRENT", () => {
           }],
         }],
       },
+    }, {
+      id: "cb-001abc",
+      type: "combine",
+      payload: { template: "a @{a1b2c3d4} hat", output_var: "line", input_vars: [] },
     }], requires: [{ var: "rain", source: "toggle", about: "rain on or off" }] };
     const stamped = schemaVersionForPayload(highestFeaturePayload);
-    expect(stamped).toBe(REQUIRES_SCHEMA_VERSION);
+    expect(stamped).toBe(COMBINE_REFS_SCHEMA_VERSION);
 
     // The mechanical maintenance contract from the spec: if someone teaches
     // schemaVersionForPayload a higher stamp without bumping MAX_KNOWN, update

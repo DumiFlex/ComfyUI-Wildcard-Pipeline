@@ -57,7 +57,12 @@ const REF_REGEX_VIA = /@\{([0-9a-f]{8})(?:#[^#:}@{]*)?(?::[^}]*)?\}/g;
  *  derivations carry refs in `payload.rules[].branches[].action.value`
  *  and `payload.rules[].else.action.value`, keyed by the engine branch
  *  key (`${rule_id}:${bi}` / `${rule_id}:else`). */
-export const CARRIER_TYPES = new Set(["wildcard", "derivation"]);
+export const CARRIER_TYPES = new Set(["wildcard", "derivation", "combine"]);
+
+/** The carrier key a combine's `@{}` refs are filed under (schema v17): the
+ *  `option_id` half of a constraint `pick`'s nested occurrence. Mirrors
+ *  `engine/modules/combine_handler.py:COMBINE_CARRIER_KEY`. */
+export const COMBINE_CARRIER_KEY = "template";
 
 /** Reachability hop cap. The runtime engine resolves `@{}` to any
  *  depth, but a static badge walk must bound itself against deep /
@@ -314,6 +319,10 @@ function refBearingEntries(carrier: ChainModule): Array<{ id: string; value: str
       else?: { action?: { value?: string } } | null;
     }>;
   };
+  if (carrier.type === "combine") {
+    const tpl = (carrier.payload as { template?: unknown }).template;
+    return typeof tpl === "string" ? [{ id: COMBINE_CARRIER_KEY, value: tpl }] : [];
+  }
   if (carrier.type === "derivation") {
     const out: Array<{ id: string; value: string }> = [];
     for (const r of Array.isArray(p.rules) ? p.rules : []) {

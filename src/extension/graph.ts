@@ -2764,6 +2764,13 @@ export function collectDownstreamNestedReachUuids(
           }
           scanValue(r?.else?.action?.value);
         }
+      } else if (m.type === "combine") {
+        // A combine's template (the use's override first) hosts @{uuid}
+        // refs since schema v17.
+        const override = (m.instance as { template_override?: unknown } | undefined)?.template_override;
+        scanValue(typeof override === "string" && override !== ""
+          ? override
+          : (m.payload as { template?: unknown } | undefined)?.template);
       }
     }
   }

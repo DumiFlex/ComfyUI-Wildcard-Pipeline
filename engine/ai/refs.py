@@ -21,7 +21,7 @@ What each surface may hold follows the engine (docs: Syntax):
     option      –        ✓            ✓        wildcard option text
     negative    –        ✓            ✓        a wildcard option's negative
     action      ✓        ✓            ✓        derivation action value
-    combine     ✓        ✓            –        combine template
+    combine     ✓        ✓            ✓        combine template
     fixed       –        ✓            –        fixed value
     template    ✓        –            –        Assembler template (seedless)
 
@@ -43,7 +43,7 @@ _ALLOW: dict[str, tuple[bool, bool, bool]] = {
     "option": (False, True, True),
     "negative": (False, True, True),
     "action": (True, True, True),
-    "combine": (True, True, False),
+    "combine": (True, True, True),
     "fixed": (False, True, False),
     "template": (True, False, False),
 }
@@ -58,8 +58,6 @@ _WHY_NO_PICK = {
                 "put the choice in a wildcard or a combine and read its variable",
 }
 _WHY_NO_REF = {
-    "combine": "a combine can't pick from another wildcard (@{…} stays as written); "
-               "add the wildcard to the stack and read its $variable",
     "fixed": "a fixed value can't pick from another wildcard; use a wildcard",
     "template": "the Assembler can't pick from a wildcard; read its $variable",
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computePairings, computePairingsFull, carrierOptionIdsFor, CARRIER_TYPES, branchKey, type ChainModule } from "./constraint-pairs";
+import { computePairings, computePairingsFull, carrierOptionIdsFor, CARRIER_TYPES, COMBINE_CARRIER_KEY, branchKey, type ChainModule } from "./constraint-pairs";
 import { varColorIndex } from "../components/shared/var-color";
 import corpus from "../../tests/fixtures/constraint-corpus.json";
 
@@ -528,5 +528,32 @@ describe("B2+B3 — derivation as @{} carrier", () => {
     expect(full.get("1#d1")?.contributors.length ?? 0).toBe(0);
     expect(full.get("cn1#uid")?.direct?.isOrphan).toBe(false);
     expect(full.get("cn1#uid")?.direct?.via?.carrierRowKey).toBe("1#d1");
+  });
+});
+
+describe("combine as @{} carrier (schema v17)", () => {
+  it("carrierOptionIdsFor reads the template under the `template` key", () => {
+    const tgt = "aabbccdd";
+    const cmb: ChainModule = {
+      id: "c1", rowKey: "1#c1", type: "combine",
+      payload: { template: `wearing a @{${tgt}}`, output_var: "line" },
+    };
+    expect(CARRIER_TYPES.has("combine")).toBe(true);
+    const match = carrierOptionIdsFor(cmb, tgt, () => []);
+    expect(match.optionIds).toEqual([COMBINE_CARRIER_KEY]);
+    expect(COMBINE_CARRIER_KEY).toBe("template");
+  });
+
+  it("a constraint targeting a wildcard reached only via a combine is not an orphan", () => {
+    const tgt = "aabbccdd";
+    const chain: ChainModule[] = [
+      module_("s1", "wildcard"),
+      module_("cn1", "constraint", { source_wildcard_id: "s1", target_wildcard_id: tgt }, "cn1#uid"),
+      { id: "c1", rowKey: "1#c1", type: "combine",
+        payload: { template: `@{${tgt}}`, output_var: "line" } },
+    ];
+    const full = computePairingsFull(chain);
+    expect(full.get("cn1#uid")?.direct?.isOrphan).toBe(false);
+    expect(full.get("cn1#uid")?.direct?.via?.carrierRowKey).toBe("1#c1");
   });
 });

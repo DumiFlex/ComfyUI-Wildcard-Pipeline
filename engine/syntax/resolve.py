@@ -144,6 +144,8 @@ def _strip_trail(text: str) -> str:
 
 
 _VAR_SURFACES_ALLOWED = frozenset(["combine", "derivation", "assembler"])
+#: Surfaces whose text may hold `@{uuid}` refs (combine since schema v17).
+_REF_SURFACES_ALLOWED = frozenset(["wildcard", "derivation", "combine"])
 
 
 def _resolve_math(
@@ -634,10 +636,13 @@ def _resolve_multi_pick(
     if count <= 0:
         return ""
 
-    # Lone nested-ref body, unique mode, count>=2, wildcard surface → pick N
-    # DISTINCT options from the ref's filtered pool (per-site SP2a multi-select).
-    # count==1 stays on the legacy branch path below so its seed is unchanged.
-    if not independent and count >= 2 and len(branches) == 1 and ctx.surface == "wildcard":
+    # Lone nested-ref body, unique mode, count>=2, wildcard or combine surface
+    # → pick N DISTINCT options from the ref's filtered pool (per-site SP2a
+    # multi-select). count==1 stays on the legacy branch path below so its
+    # seed is unchanged. (Derivations keep the branch path: their seeds are
+    # older than this and must not move.)
+    if (not independent and count >= 2 and len(branches) == 1
+            and ctx.surface in ("wildcard", "combine")):
         bt = tokenize_text(branches[0])
         if len(bt) == 1 and bt[0].kind == TokenKind.REF:
             ref_tok = bt[0]
@@ -1028,10 +1033,11 @@ def _resolve_ref(
         )
         return ""
 
-    # Surface check — wildcard options AND derivation action values may host
-    # `@{}` refs (both run resolve_text inside a seeded Context with the chain
-    # constraint bucket threaded). combine + assembler stay gated.
-    if ctx.surface not in ("wildcard", "derivation"):
+    # Surface check — wildcard options, derivation action values and combine
+    # templates may host `@{}` refs (all run resolve_text inside a seeded
+    # Context with the chain constraint bucket threaded; combine since schema
+    # v17). fixed_values + assembler stay gated.
+    if ctx.surface not in _REF_SURFACES_ALLOWED:
         if ctx.strict:
             raise RefOutOfSurfaceError(uuid, ctx.surface)
         # Try to resolve module name for the warning detail (best-effort)

@@ -12,13 +12,19 @@
  * override, locked seed, hide-from-prompt.
  */
 import Kbd from "@/kit/Kbd.vue";
-import { computed } from "vue";
+import { computed, inject, onMounted, ref } from "vue";
 import { type ResolvedValue } from "../../../../widgets/richTokenize";
 import type { ModuleEntry } from "../../../../widgets/_shared";
 import IdentitySection from "./sections/IdentitySection.vue";
 import TemplateSection from "./sections/TemplateSection.vue";
 import type { VarProducerLike } from "../../../../manager/components/RefChip.vue";
 import RuntimeSection from "./sections/RuntimeSection.vue";
+import type { ModuleRow } from "../../../../manager/api/types";
+import {
+  buildWildcardRefData,
+  collectLibraryWildcardRefs,
+} from "../../../../manager/utils/library-suggestions";
+import { CONTEXT_POOLS_KEY, overlayContextPools } from "../../../../extension/context-pools";
 import InstanceIdChip from "../InstanceIdChip.vue";
 import Button from "@/kit/Button.vue";
 import Modal from "@/kit/Modal.vue";
@@ -58,6 +64,34 @@ const props = withDefaults(
     siblingVars: () => [],
   },
 );
+
+// ── Library catalog → `@{}` ref-data (schema v17) ─────────────────
+//
+// The template (and negative) can pick from wildcards with `@{}`, so the
+// editor needs the same per-wildcard ref-data the derivation modal builds:
+// the library fetched once on mount, with this node's own pools overlaid
+// (the engine resolves a ref against the snapshot when it has one).
+const catalog = ref<ModuleRow[]>([]);
+const contextPools = inject(CONTEXT_POOLS_KEY, undefined);
+const refData = computed(() =>
+  overlayContextPools(buildWildcardRefData(catalog.value), contextPools?.value));
+const refSuggestions = computed(() =>
+  collectLibraryWildcardRefs({ catalog: catalog.value }, props.module.id, refData.value.uuidToName),
+);
+
+onMounted(async () => {
+  // Fire-and-forget, as in the derivation modal: until it resolves the
+  // `@` list is empty and chips fall back to their cached names.
+  try {
+    if (typeof fetch !== "function") return;
+    const res = await fetch("/wp/api/modules", { credentials: "same-origin" });
+    if (!res.ok) return;
+    const json = (await res.json()) as { items?: ModuleRow[] };
+    if (Array.isArray(json.items)) catalog.value = json.items;
+  } catch {
+    // Non-fatal — the editor still works without `@{}` data.
+  }
+});
 
 const emit = defineEmits<{
   "update": [patch: Partial<ModuleEntry>];
@@ -110,7 +144,7 @@ function onSpaClick(): void {
           <span class="wp-cbm__chip" data-test="cbm-chip">combine</span>
           <InstanceIdChip :id="module.id" :uid="module._uid" />
         </div>
-        <div class="wp-cbm__sub">Library entry · template interpolates $vars into output binding</div>
+        <div class="wp-cbm__sub">Library entry · template fills $vars and @wildcards into its output</div>
       </div>
     </template>
   <div class="cbm">
@@ -129,6 +163,8 @@ function onSpaClick(): void {
       :upstream-vars="upstreamVars"
       :upstream-resolved="upstreamResolved"
       :sibling-vars="siblingVars"
+      :ref-suggestions="refSuggestions"
+      :ref-data="refData"
       @update="onUpdate"
     />
     <div class="wp-cbm__dock">

@@ -99,7 +99,7 @@ const jobTables: GuideTable[] = [
       ["A pick only in some cases", "A derivation action holding `@{Accessories:winter}`", "A wildcard that is mostly the null option", "That pick sets no variable."],
       ["Another source replaces a pick (a LoRA replaces the rolled character)", "A derivation: IF `$character_lora` is set, Replace `$character`", "", "The one good reason to overwrite a wildcard's variable."],
       ["A lookup from one pick to another (mage → robe, 20 times)", "A constraint on a tagged list", "20 equals → Replace branches", "Story text keyed on `$iteration` is the exception: there is no pick to constrain from."],
-      ["Several picks joined into one phrase", "A combine", "Retyping it in each template", "A combine drops `@{}`. Use it for phrases, not picks."],
+      ["Several picks joined into one phrase", "A combine", "Retyping it in each template", "A `@{}` in a combine is a fresh pick each run that sets no variable. Read `$var` when the parts must match."],
       ["A tag group printed as text", "A combine: `wearing $outfit with $outfit.SHOES`", "", "Only accepts groups can be read. `$outfit.STYLE` on a classify group renders nothing."],
       ["Always-on text (quality, style preset)", "Fixed values", "A one-option wildcard", "Never a wildcard for the same variable as well: the later one wins without a word."],
       ["A prompt skeleton you reuse", "The Templates library (Save and Load on the Assembler)", "Fixed values", "A template holds no variables and rolls nothing."],

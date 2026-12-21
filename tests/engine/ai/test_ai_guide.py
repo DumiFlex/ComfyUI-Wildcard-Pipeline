@@ -20,9 +20,10 @@ def test_the_syntax_examples_compile_where_the_guide_says():
     for text, surface in [("{a|b|c}", "fixed"), ("{2$$, $$a|b|c}", "combine"),
                           ("{1-3$$ and $$a|b|c}", "option"),
                           ("@{Colors:warm and not wet}", "option"), ("@{Colors!null}", "action"),
-                          ("$name.0 $name.neg $$5", "action"), ("$hair $eyes", "template")]:
+                          ("$name.0 $name.neg $$5", "action"), ("$hair $eyes", "template"),
+                          ("$hair @{Colors}", "combine")]:
         ai_refs.compile_text(text, surface=surface, refs=refs)
-    for text, surface in [("$x", "option"), ("{a|b}", "template"), ("@{Colors}", "combine")]:
+    for text, surface in [("$x", "option"), ("{a|b}", "template"), ("@{Colors}", "fixed")]:
         with pytest.raises(ValueError):
             ai_refs.compile_text(text, surface=surface, refs=refs)
 

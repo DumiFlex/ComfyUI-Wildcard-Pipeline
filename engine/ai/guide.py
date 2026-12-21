@@ -21,7 +21,7 @@ the same one twice.
 from its options with those tags (!wet means not wet); @{Name!null} never its \
 empty option.
 Where each works: wildcard options and negatives: picks and @{…}, no $. \
-Derivation actions: everything. Combines: $ and picks, no @{…}. Fixed values: \
+Derivation actions and combines: everything. Fixed values: \
 picks only (small variations; a real choice is a wildcard). The Assembler \
 template: $ only (it has no seed: {a|b} prints as typed, @{…} prints nothing). \
 Conditions: plain text or one $var.\

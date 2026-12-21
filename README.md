@@ -117,12 +117,12 @@ You stack **modules** inside a **WP Context** node. Each module sets one or more
 |---|---|
 | **Wildcard** | Picks one option from a weighted list. |
 | **Fixed Values** | Sets variables to values you choose, like a style or quality tags. |
-| **Combine** | Builds one variable out of others, e.g. `$style $subject`. |
+| **Combine** | Builds one variable out of others, e.g. `$style $subject`. Its template can also draw from a wildcard with `@{…}`. |
 | **Derivation** | If/else rules: "if `$weather` is rain AND `$time` is night, set `$lighting` to neon". Conditions can be grouped with AND / OR. In a loop, **Keep across frames** carries what an action writes into the next frame (counters, a story that builds up), and `$name.prev` reads the previous frame. |
 | **Constraint** | Makes an earlier pick change the odds of a later one, or rule options out entirely. |
 | **Bundle** | A saved group of modules you can drop in as one piece. |
 
-An option can draw from another wildcard: type `@` in the option and pick it from
+An option (or a combine template) can draw from another wildcard: type `@` and pick it from
 the list, and it goes in as a reference chip (`@{…}`). If the module you want
 doesn't exist yet, pick **Placeholder** from the `@` list and connect it later.
 

@@ -1676,15 +1676,24 @@ describe("scanConflicts — constraint_broken_exception_ref", () => {
   });
 });
 
-describe("scanConflicts — combine @{} templates are an intentional non-gap", () => {
-  it("a combine template containing @{uuid} emits NOTHING", () => {
-    // Combine treats `@{}` as literal text (never resolved), so there is
-    // deliberately no broken-ref scan for combine templates.
+describe("scanConflicts — combine @{} refs (schema v17)", () => {
+  it("flags a combine template ref that resolves nowhere", () => {
     const value: ContextWidgetValue = {
       version: 1,
       modules: [combine("cb1", "see @{deadbeef} now")],
     };
-    expect(scanConflicts(value, [])).toEqual([]);
+    expect(scanConflicts(value, [])).toEqual([
+      { moduleId: "cb1", variable: "deadbeef", type: "combine_broken_nested_ref", severity: "warning" },
+    ]);
+  });
+
+  it("stays quiet for a ref to a wildcard the chain has", () => {
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [combine("cb1", "see @{deadbeef} now")],
+    };
+    expect(scanConflicts(value, [], ["deadbeef"]).filter((c) => c.type === "combine_broken_nested_ref"))
+      .toEqual([]);
   });
 });
 

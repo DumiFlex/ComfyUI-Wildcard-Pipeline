@@ -30,7 +30,7 @@ CURRENT_SCHEMA_VERSION = 2
 # MAINTENANCE CONTRACT: bump this whenever the TS `schemaVersionForPayload()`
 # learns to stamp a new (higher) version — otherwise this commit-side
 # re-validate will reject the very shapes the runtime just learned to produce.
-MAX_KNOWN_SCHEMA_VERSION = 16
+MAX_KNOWN_SCHEMA_VERSION = 17
 
 # Feature stamps (mirror of the TS constants beside MAX_KNOWN). Each is the
 # catalog version a payload needs once it uses that feature; see
@@ -62,6 +62,9 @@ MATH_SCHEMA_VERSION = 14
 KEEP_SCHEMA_VERSION = 15
 # bundle run-time needs: a bundle with a non-empty `requires` list
 REQUIRES_SCHEMA_VERSION = 16
+# nested refs in combines: a combine's template, override or negative holding
+# a `@{uuid}` reference
+COMBINE_REFS_SCHEMA_VERSION = 17
 
 _CHAIN = {
     0: migrate_v0_to_v1,
