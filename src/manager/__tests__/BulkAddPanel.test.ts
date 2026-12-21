@@ -26,10 +26,14 @@ describe("BulkAddPanel — pending work", () => {
   });
 
   it("clears pending on unmount, so a closed panel never blocks the page", async () => {
-    const w = mount(BulkAddPanel, { props: { mode: "options", existingValues: [] } });
+    // test-utils 2.6 stops recording emits once unmount starts, so listen
+    // the way the host does.
+    const seen: boolean[] = [];
+    const w = mount(BulkAddPanel, {
+      props: { mode: "options", existingValues: [], "onUpdate:pending": (v: boolean) => seen.push(v) },
+    });
     await w.get("textarea").setValue("alpha");
     w.unmount();
-    const ev = w.emitted("update:pending") ?? [];
-    expect(ev[ev.length - 1]).toEqual([false]);
+    expect(seen[seen.length - 1]).toBe(false);
   });
 });
