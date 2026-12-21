@@ -970,6 +970,10 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
     // Chip rows reflow → content min-height shrinks; without this the
     // user-stuck tall size kept a dead band below the template input.
     autoHeight: true,
+    // Capped at its content, so a legacy node's spare height goes to the
+    // template editor above instead of a dead band under the preview (the
+    // frame bar's 30 px used to come out of the editor, cutting its last line).
+    fitContent: true,
     // The frames' own texts. A workflow saved before them stored "" here.
     onValueRestored: (v: string) => {
       frameState.frames.value = parseAssemblerFrames(v);

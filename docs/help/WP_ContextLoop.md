@@ -10,7 +10,7 @@ Runs the whole chain N times from one Generate. Put it in front of your WP Conte
 ## On the node
 
 - **seed** `INT`: The loop's own seed. Only used when Override Context seed is on.
-- **count** `INT`: How many frames one Generate makes (1–999). 1 switches looping off without unwiring the node.
+- **count** `INT`: How many frames one Generate makes (1–999). 1 switches looping off without unwiring the node. While a sweep is on it shows the sweep's frame count and is locked.
 - **values** `STRING`: Optional text from another node: one frame per line (or per list entry), each writing its line to $iteration_value. The values set the frame count and count follows the last run; with a sweep on, every value runs every combination. Its dot sits beside the iteration variable (beside the values note once wired) and shows when you hover it.
 - **Strategy**: hash, sequential or stride: how the frame seeds are worked out when Override Context seed is on. See Seeds & loops.
 - **Per-iteration seeds**: The seed each frame will use. Lock single frames, Lock all, Copy / Paste, or Prev to keep the seed a frame used last run. Locks need Override Context seed on.

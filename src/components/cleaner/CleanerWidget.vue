@@ -667,7 +667,9 @@ function isOverridden(rid: RuleId): boolean {
    padding wrapper now that the root is a flat flex column. */
 .wp-cleaner__blocklist { display: flex; }
 .wp-cleaner__blocklist-fill { flex: 1; }
-.wp-cleaner__blocklist-chev { color: var(--wp-text-dim, var(--wp-text3)); }
+/* The kit label is trimmed to cap height, so a baseline icon rides ~3 px
+   high; middle puts it on the button's centre line. */
+.wp-cleaner__blocklist-chev { color: var(--wp-text-dim, var(--wp-text3)); vertical-align: middle; }
 .wp-cleaner__blocklist-meta {
   font-size: 10px;
   color: var(--wp-text-dim, var(--wp-text3));
