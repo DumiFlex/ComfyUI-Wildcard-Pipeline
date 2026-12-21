@@ -123,7 +123,7 @@ function setCount(v: number | null): void {
 // Build a uuid → option-value-strings lookup from the chain (first-seen
 // wins, carriers only), EXACTLY as computePairingsFull does, so the
 // transitive carrier scan matches what the badge layer + engine resolve.
-const CARRIER_TYPES = new Set(["wildcard", "derivation"]);
+const CARRIER_TYPES = new Set(["wildcard", "derivation", "combine"]);
 const lookup = computed<(uuid: string) => string[]>(() => {
   const byUuid = new Map<string, string[]>();
   for (const m of props.chainModules) {
@@ -147,6 +147,10 @@ const lookup = computed<(uuid: string) => string[]>(() => {
           }
         }
       }
+    } else if (m.type === "combine") {
+      // A combine's template hosts `@{uuid}` refs since schema v17.
+      const tpl = (m.payload as { template?: unknown }).template;
+      if (typeof tpl === "string") values.push(tpl);
     } else {
       const opts = (m.payload as { options?: Array<{ value?: string }> }).options;
       if (!Array.isArray(opts)) continue;

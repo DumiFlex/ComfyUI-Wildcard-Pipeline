@@ -161,3 +161,20 @@ def test_math_block_kept_as_written_and_noted() -> None:
     out = wx.export_items([w], "p")
     assert out.file_texts()["p/w.txt"] == "(red:{= 1 + 0.2})\n"
     assert any("math" in n for n in out.files[0].notes)
+
+
+def test_combine_ref_becomes_a_file_reference() -> None:
+    # Schema v17: a combine's `@{id}` picks from that wildcard, which in a
+    # plain pack is its file.
+    bundle = {
+        "id": "bun00002",
+        "name": "Bundle",
+        "children": [
+            {"id": "aaaa1111", "type": "wildcard", "meta": {"name": "Hat"},
+             "payload": {"var_binding": "hat", "options": [_opt("beret")]}},
+            {"id": "c2", "type": "combine", "meta": {"name": "Head"},
+             "payload": {"template": "wearing a @{aaaa1111}", "output_var": "head"}},
+        ],
+    }
+    texts = wx.export_envelope({"bundles": [bundle]}, "Pack").file_texts()
+    assert texts["pack/head.txt"] == "wearing a __pack/hat__\n"

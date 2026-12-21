@@ -144,8 +144,8 @@ def test_combine_handler_uses_resolve_text_with_combine_surface():
     assert out["result"][-1] in ("a", "b")
 
 
-def test_combine_handler_ref_emits_empty_with_warning():
-    """@{uuid} in combine surface is lenient — emits empty string + warning."""
+def test_combine_handler_ref_draws_from_the_wildcard():
+    """@{uuid} in a combine template draws a pick (schema v17)."""
     ctx = {
         "__wp_rng__": random.Random(42),
         "__wp_warnings__": [],
@@ -162,8 +162,8 @@ def test_combine_handler_ref_emits_empty_with_warning():
         instance={},
         ctx=ctx,
     )
-    assert out["result"] == "x y"
-    assert any(w["type"] == "ref_out_of_surface" for w in ctx["__wp_warnings__"])
+    assert out["result"] == "x red y"
+    assert not any(w["type"] == "ref_out_of_surface" for w in ctx["__wp_warnings__"])
 
 
 # ── Phase: combine v2 + syntax parity cycle ──────────────────────────

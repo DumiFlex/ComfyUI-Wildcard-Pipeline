@@ -10,7 +10,7 @@ const printing = [
   { term: "A $variable prints nothing (MISSING VAR)", desc: "Nothing before the Assembler sets it, the name is misspelt, or it's hidden (the globe on its row is on). WP Model Info and the loop's $iteration are hidden by default." },
   { term: "A wildcard prints nothing", desc: "It picked its null option, a constraint ruled out every option, or a tag filter matched none. Give it a fallback option; WP Debug's Warnings tab says which it was." },
   { term: "{a|b} prints as typed", desc: "The Assembler doesn't roll anything. Put the choice in a wildcard, fixed value or combine and print its variable." },
-  { term: "@{…} prints nothing", desc: "References only work in wildcard options and derivation actions. In a combine or the Assembler they print nothing." },
+  { term: "@{…} prints nothing", desc: "References work in wildcard options, derivation actions and combine templates. In a fixed value or the Assembler they print nothing." },
   { term: "$name in a wildcard option prints as typed", desc: "Options and fixed values can't read variables. Use a Combine below them." },
   { term: "Commas or words go missing around an empty variable", desc: "The Assembler tidies the commas and joining words around a variable that came out empty. Write the template so it still reads well when something is empty." },
 ];

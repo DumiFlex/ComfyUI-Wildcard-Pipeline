@@ -255,9 +255,9 @@ class MoreTools:
                 lines.append(line)
             return lines
         if kind == "combine":
-            lines = [f"Sets ${p.get('output_var', '')} = {p.get('template', '')}"]
+            lines = [f"Sets ${p.get('output_var', '')} = {self._show(p.get('template', ''))}"]
             if p.get("negative"):
-                lines.append(f"Negative: {p['negative']}")
+                lines.append(f"Negative: {self._show(p['negative'])}")
             return lines
         if kind == "derivation":
             rules = [x for x in p.get("rules") or [] if isinstance(x, dict)]
@@ -407,7 +407,7 @@ class MoreTools:
         if not name or not var:
             raise ValueError("give the combine a name and the variable it sets")
         cat = dict(self.catalog)  # type: ignore[attr-defined]
-        out = text_items.compile_combine(args, out_var=var, catalog=cat)
+        out = text_items.compile_combine(args, out_var=var, catalog=cat, refs=self.refs)
         meta = self._meta(args)  # type: ignore[attr-defined]
         warnings = list(out["warnings"])
         if var in cat:
@@ -431,7 +431,7 @@ class MoreTools:
         var = _short(args.get("var"), 64).lstrip("$") or was
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var):
             raise ValueError(f"${var} isn't a variable name (letters, digits, _)")
-        out = text_items.compile_combine(raw, out_var=var,
+        out = text_items.compile_combine(raw, out_var=var, refs=self.refs,
                                          catalog=self.catalog, existing=old)  # type: ignore
         if out["payload"] == old:
             raise ValueError("that changes nothing")

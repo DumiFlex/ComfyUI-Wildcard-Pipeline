@@ -73,7 +73,17 @@ export function buildDepGraph(payload: RawPayload): DepGraph {
     graph[(v as { id: string }).id] = [];
   }
   for (const v of payload.combines) {
-    graph[(v as { id: string }).id] = [];
+    // Schema v17: a combine's template (and negative) can pick from
+    // wildcards with `@{}`, so exporting it pulls them in. Both payload
+    // forms, as for wildcards above.
+    const c = v as { id: string; template?: unknown; negative?: unknown;
+      payload?: { template?: unknown; negative?: unknown } };
+    const edges = new Set<string>();
+    for (const text of [c.template ?? c.payload?.template, c.negative ?? c.payload?.negative]) {
+      if (typeof text === "string") for (const ref of extractRefsFromText(text)) edges.add(ref);
+    }
+    edges.delete(c.id);
+    graph[c.id] = [...edges];
   }
   for (const v of payload.derivations) {
     graph[(v as { id: string }).id] = [];

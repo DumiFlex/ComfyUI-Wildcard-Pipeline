@@ -9,10 +9,11 @@ builder:
     template      {"template", "negative"}
 
 What each may hold follows the engine (see `refs.compile_text`): a fixed
-value is text with optional ``{a|b}`` picks; a combine reads ``$vars`` and
-may pick; the Assembler's template reads ``$vars`` only (it has no seed, so a
-pick would stay as written) and its negative has a ``$negatives`` slot where
-the negatives of the variables the prompt used go.
+value is text with optional ``{a|b}`` picks; a combine reads ``$vars``,
+may pick and may draw from wildcards with ``@{…}`` refs; the Assembler's
+template reads ``$vars`` only (it has no seed, so a pick would stay as
+written) and its negative has a ``$negatives`` slot where the negatives of
+the variables the prompt used go.
 """
 from __future__ import annotations
 
@@ -96,8 +97,10 @@ COMBINE_SYSTEM = _INTRO + """
 You write a combine: a template that joins variables into a new one ("$hair \
 $eyes" → $look). Read variables as $name ($name.0 for the first of a \
 multi-pick, $name.AXIS for an accepts tag group's rolled tag, $name.neg for \
-a variable's negative words). {a|b} picks one of a or b each run. You can't \
-point at wildcards here (@{...} stays as written); read their variables. \
+a variable's negative words). {a|b} picks one of a or b each run. \
+@{Name} draws a fresh pick from the wildcard Name each run ("@{Colors} \
+trim"); it sets no variable, so read $var instead when anything else needs \
+the same pick. \
 In the tags style, put ", " between the variables it joins ("$hair, $eyes"), \
 since each holds its own tags. \
 negative: words this combine adds to the negative prompt when the prompt \
@@ -445,16 +448,19 @@ def missing_asked(text: str, asked: str) -> str:
 def compile_combine(
     raw: Any, *, out_var: str, catalog: dict[str, Any] | None = None,
     existing: dict[str, Any] | None = None, request: str = "",
+    refs: ai_refs.RefIndex | None = None,
 ) -> dict[str, Any]:
     """A combine payload. Returns ``{payload, preview, warnings}``. With
     ``request`` (the panel's typed ask) the text is also held to it, see
-    `_tidy_text`."""
+    `_tidy_text`. ``refs`` turns ``@{Name}`` into id refs (schema v17)."""
     if not isinstance(raw, dict) or not isinstance(raw.get("template"), str):
         raise ValueError("the answer had no template")
-    text = ai_refs.compile_text(_flat(raw["template"], MAX_TEMPLATE), surface="combine")
+    text = ai_refs.compile_text(_flat(raw["template"], MAX_TEMPLATE), surface="combine",
+                                refs=refs)
     if not text:
         raise ValueError("the template is empty")
-    negative = ai_refs.compile_text(_flat(raw.get("negative"), MAX_TEXT), surface="combine")
+    negative = ai_refs.compile_text(_flat(raw.get("negative"), MAX_TEXT), surface="combine",
+                                    refs=refs)
     why = adult.blocked(text)
     if why:
         raise ValueError(why)
@@ -480,7 +486,8 @@ def compile_combine(
     else:
         payload.pop("negative", None)
     CombineHandler.validate_payload(payload)
-    preview = [f"${out_var} = {text}"] + ([f"Negative: {negative}"] if negative else [])
+    preview = [f"${out_var} = {ai_refs.display_text(text, refs)}"] + (
+        [f"Negative: {ai_refs.display_text(negative, refs)}"] if negative else [])
     return {"payload": payload, "preview": preview, "warnings": warnings}
 
 

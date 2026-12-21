@@ -50,11 +50,11 @@ def _w(pattern: str) -> re.Pattern[str]:
 CARDS: tuple[Card, ...] = (
     Card("refs", "Refs",
          "@{Name} inside an option draws a fresh pick from another wildcard each run "
-         "(\"@{Colors} jacket\"). It works in wildcard options, negatives and derivation "
-         "actions, not in combines, fixed values or the template. A ref sets no variable and "
-         "nothing can test it: if a rule or the template needs the value, make it its own "
-         "wildcard and read $var. [[id#Name]] only names an item in chat; it is not a ref. A "
-         "wildcard used only through refs has var \"\".",
+         "(\"@{Colors} jacket\"). It works in wildcard options, negatives, derivation "
+         "actions and combine templates, not in fixed values or the template. A ref sets "
+         "no variable and nothing can test it: if a rule or the template needs the value, "
+         "make it its own wildcard and read $var. [[id#Name]] only names an item in chat; "
+         "it is not a ref. A wildcard used only through refs has var \"\".",
          _w(r"\bref(?:erence)?s?\b|\bnest\w*|\b(?:draws?|drawing|picks?|pulls?|takes?)\b"
             r"[^.?!]{0,40}\bfrom\b|@\{|\bvocabular\w*|\bshared list|"
             r"\buses? (?:my|the|our) \w+ (?:list|wildcard)\b"),
@@ -237,7 +237,7 @@ CARDS: tuple[Card, ...] = (
     Card("fixed_combine", "Fixed values and combines",
          "Fixed values: variables with the same text every run (quality tags, a style line); "
          "{a|b} only for small variations, no $. A combine joins variables into one: template "
-         "\"$hair $eyes\" sets $look; it may use {a|b} but not @{…}. Neither is a list to pick "
+         "\"$hair $eyes\" sets $look; it may use {a|b} and @{Name}. Neither is a list to pick "
          "from: that is a wildcard.",
          _w(r"\bfixed[ -]?values?\b|\bquality tags?\b|\bstyle line\b|\bpresets?\b|"
             r"\bcombines?\b|\bjoin\w*\b|\balways the same\b"),

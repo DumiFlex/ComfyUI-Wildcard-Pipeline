@@ -117,18 +117,21 @@ describe("combine TemplateSection", () => {
     expect(altSpans[0].text()).toBe("{moody|cinematic}");
   });
 
-  it("preview flags @{uuid} REF token with tpl-tok--ref-error class on combine surface", () => {
-    // REF refs don't resolve on combine surface (binding consumer, not
-    // wildcard chain). Tokenizer marks invalid → renderer applies error
-    // class with dashed underline + tooltip.
+  it("preview shows a @{uuid} ref by its wildcard's name (schema v17)", () => {
     const w = mount(TemplateSection, {
       props: {
         module: makeModule({
           payload: { output_var: "out", template: "see @{abcdef12} ref" },
         }),
+        refData: {
+          uuidToName: new Map([["abcdef12", "hat"]]),
+          uuidToSubCategories: new Map(), uuidToTagGroups: new Map(), uuidToHasNull: new Map(),
+          uuidToOptionTagSets: new Map(), uuidToOptionsCount: new Map(),
+        },
       },
     });
-    expect(w.find(".tpl-tok--ref-error").exists()).toBe(true);
+    expect(w.find(".tpl-tok--ref-error").exists()).toBe(false);
+    expect(w.find(".tpl-tok--ref").text()).toBe("@hat");
   });
 
   it("renders 'stored as $output_var' line below preview", () => {

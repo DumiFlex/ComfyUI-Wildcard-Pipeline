@@ -48,10 +48,11 @@ import { useCategoryStore } from "../stores/categoryStore";
 import { useRecentStore } from "../stores/recentStore";
 import { toIdentifier } from "../utils/slug";
 import { validateVariableName } from "../validation/names";
-import { buildUuidToName } from "../utils/wildcardSyntax";
 import {
   buildLibraryVarProducers,
+  buildWildcardRefData,
   collectLibraryVarHints,
+  collectLibraryWildcardRefs,
   type VarHint,
 } from "../utils/library-suggestions";
 import type { VarProducerLike } from "../components/RefChip.vue";
@@ -390,10 +391,15 @@ const varProducers = computed<Map<string, VarProducerLike>>(() => {
   }
   return out;
 });
-// Surfaces `@{uuid}` chips with human var-names in template + preview.
-// Combine surface ignores `@` refs at resolve time, but stray UUIDs
-// pasted in still benefit from the labelled chip.
-const uuidToName = computed(() => buildUuidToName(moduleStore.catalog));
+// `@{}` nested refs (schema v17): the template and the negative pick from
+// wildcards like a wildcard option's refs, so both get the same `@`
+// autocomplete, chips and step-2 sub-category picker, built ONCE from the
+// catalog by the shared walker the wildcard + derivation editors use.
+const refData = computed(() => buildWildcardRefData(moduleStore.catalog));
+const uuidToName = computed(() => refData.value.uuidToName);
+const refSuggestions = computed(() =>
+  collectLibraryWildcardRefs(moduleStore, props.id, refData.value.uuidToName),
+);
 const hintByLabel = computed<Map<string, VarHint>>(() => {
   const m = new Map<string, VarHint>();
   for (const h of varHints.value) m.set(h.label, h);
@@ -729,7 +735,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
         </Field>
         <Field
           label="Template"
-          hint="Reference variables with $name. Use $$ for a literal $. Use {a|b|c} for inline choices."
+          hint="Reference variables with $name. Type @ to pick from a wildcard. Use $$ for a literal $. Use {a|b|c} for inline choices."
         >
           <RichTextInput
             v-model="template"
@@ -737,6 +743,13 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
             :var-suggestions="varSuggestions"
             :var-producers="varProducers"
             :uuid-to-name="uuidToName"
+            allow-nested-refs
+            :ref-suggestions="refSuggestions"
+            :uuid-to-sub-categories="refData.uuidToSubCategories"
+            :uuid-to-has-null="refData.uuidToHasNull"
+            :uuid-to-options-count="refData.uuidToOptionsCount"
+            :uuid-to-option-tag-sets="refData.uuidToOptionTagSets"
+            :uuid-to-tag-groups="refData.uuidToTagGroups"
             :multiline="true"
             :rows="3"
             :placeholder="PLACEHOLDER"
@@ -746,7 +759,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
         </Field>
         <Field
           label="Negative"
-          hint="Words this phrase puts in the Assembler's negative output, on top of what its $vars carry. $name and {a|b} work here."
+          hint="Words this phrase puts in the Assembler's negative output, on top of what its $vars carry. $name, @wildcards and {a|b} work here."
         >
           <NegativeField
             :model-value="negative || undefined"
@@ -758,6 +771,13 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
             :var-suggestions="varSuggestions"
             :var-producers="varProducers"
             :uuid-to-name="uuidToName"
+            allow-nested-refs
+            :ref-suggestions="refSuggestions"
+            :uuid-to-sub-categories="refData.uuidToSubCategories"
+            :uuid-to-has-null="refData.uuidToHasNull"
+            :uuid-to-options-count="refData.uuidToOptionsCount"
+            :uuid-to-option-tag-sets="refData.uuidToOptionTagSets"
+            :uuid-to-tag-groups="refData.uuidToTagGroups"
             @update:model-value="(v: string | undefined) => (negative = v ?? '')"
           />
         </Field>

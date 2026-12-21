@@ -13,7 +13,7 @@ const instanceOptions = [
   { term: "Template override", desc: "Change the template on this node only." },
   { term: "Output variable", desc: "Write to a different $variable on this node." },
   { term: "Negative override", desc: "Change the combine's negative on this node. An empty one clears it." },
-  { term: "Lock seed", desc: "Keeps the template's {a|b} choices the same on every Generate." },
+  { term: "Lock seed", desc: "Keeps the template's {a|b} choices and its references' picks the same on every Generate." },
   { term: "Hold across run", desc: "Keeps the result the same for one loop run." },
   { term: "Hide from prompt", desc: "The result prints nothing; other modules can still read it." },
 ];
@@ -74,10 +74,19 @@ const instanceOptions = [
           variable's negatives.
         </li>
         <li>
-          <VarToken kind="ref">@{}</VarToken> references are dropped here: they print nothing
-          and WP Debug notes it. Put a reference in a wildcard option instead.
+          <VarToken kind="ref">@{Colors}</VarToken> draws a fresh pick from another wildcard each
+          run, as in a wildcard option: type <code>@</code> to pick one. Its filters
+          (<code>@{Colors:warm}</code>), <code>!null</code> and multi-picks
+          (<code>{2$$, $$@{Colors}}</code>) work too, and its option negatives go into the
+          combine's negative. A reference sets no variable, so if anything else needs the same
+          pick, make it a wildcard above and read its <VarToken>$var</VarToken>.
         </li>
       </ul>
+      <p>
+        A constraint whose target is used only inside the combine's references still reaches it:
+        pick the combine row in the constraint's reach list. Publishing a combine with a
+        reference lists the wildcard it points at as a dependency.
+      </p>
       <Banner tone="info" note>
         The variables your template reads show as chips under it. A chip marked missing means no
         module above sets that variable.

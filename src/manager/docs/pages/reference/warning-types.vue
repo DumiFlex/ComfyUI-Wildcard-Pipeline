@@ -15,7 +15,7 @@ const runtimeWarnings: WarningRow[] = [
   { label: "Unknown variable", severity: "warn", desc: "A template or combine used a $variable nothing set, so it printed nothing." },
   { label: "Reference not found", severity: "warn", desc: "An @{…} reference points at a wildcard that wasn't found on the node or in the library." },
   { label: "Filter matched no options", severity: "warn", desc: "A reference's tag filter left no options, so it printed nothing." },
-  { label: "Reference not allowed here", severity: "warn", desc: "An @{…} reference sits somewhere that can't use one, such as a combine or the Assembler, so it printed nothing." },
+  { label: "Reference not allowed here", severity: "warn", desc: "An @{…} reference sits somewhere that can't use one, such as a fixed value or the Assembler, so it printed nothing." },
   { label: "Variable not allowed here", severity: "warn", desc: "A $variable was written somewhere that can't read one, such as a wildcard option. It printed as typed." },
   { label: "Unknown tag axis", severity: "warn", desc: "A $name.GROUP read names a group that isn't an accepts group on that wildcard, so it printed nothing." },
   { label: "Pick has no tag on this axis", severity: "info", desc: "The picked option has no tag from the accepts group being read, so $name.GROUP printed nothing." },
