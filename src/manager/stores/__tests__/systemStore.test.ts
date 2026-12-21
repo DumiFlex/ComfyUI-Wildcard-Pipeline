@@ -18,27 +18,37 @@ describe("systemStore", () => {
     expect(store.restarting).toBe(false);
   });
 
-  it("detectRestartCapability sets canRestart=true on 2xx response", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("", { status: 200 }));
+  /** Our server's answer to "which Managers have routes here". */
+  function serverSays(v3: boolean, v4: boolean, extra: (url: string) => Promise<Response> | null = () => null) {
+    return vi.fn().mockImplementation((url: string) => {
+      if (url === "/wp/api/system/manager") {
+        return Promise.resolve(new Response(JSON.stringify({ v3, v4 }), { status: 200 }));
+      }
+      return extra(url) ?? Promise.reject(new Error("unexpected url " + url));
+    });
+  }
+
+  it("asks our server which Manager is there, never the Manager routes", async () => {
+    const fetchMock = serverSays(true, false);
     vi.stubGlobal("fetch", fetchMock);
     const store = useSystemStore();
     await store.detectRestartCapability();
-    expect(fetchMock).toHaveBeenCalledWith("/manager/version", { method: "GET" });
+    expect(fetchMock).toHaveBeenCalledWith("/wp/api/system/manager", { method: "GET" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(store.canRestart).toBe(true);
   });
 
-  it("detectRestartCapability finds the Manager built into ComfyUI and reboots through /v2", async () => {
+  it("finds the Manager built into ComfyUI and reboots through /v2", async () => {
     const reloadMock = vi.fn();
     Object.defineProperty(window, "location", {
       configurable: true,
       value: { ...window.location, reload: reloadMock },
     });
-    const fetchMock = vi.fn().mockImplementation((url: string) => {
-      if (url === "/manager/version") return Promise.resolve(new Response("", { status: 404 }));
-      if (url === "/v2/manager/version") return Promise.resolve(new Response("", { status: 200 }));
+    const fetchMock = serverSays(false, true, (url) => {
+      if (url === "/v2/manager/is_legacy_manager_ui") return Promise.resolve(new Response("{}", { status: 200 }));
       if (url === "/v2/manager/reboot") return Promise.reject(new Error("connection dropped"));
       if (url === "/wp/api/database/config") return Promise.resolve(new Response("{}", { status: 200 }));
-      return Promise.reject(new Error("unexpected url " + url));
+      return null;
     });
     vi.stubGlobal("fetch", fetchMock);
     const store = useSystemStore();
@@ -53,25 +63,35 @@ describe("systemStore", () => {
     expect(reloadMock).toHaveBeenCalled();
   });
 
-  it("detectRestartCapability sets canRestart=false on 404", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("", { status: 404 })));
+  it("sets canRestart=false when no Manager is there, without probing its routes", async () => {
+    const fetchMock = serverSays(false, false);
+    vi.stubGlobal("fetch", fetchMock);
     const store = useSystemStore();
     await store.detectRestartCapability();
     expect(store.canRestart).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("detectRestartCapability sets canRestart=false on network error", async () => {
+  it("falls back to probing the Manager routes when our server can't say", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) =>
+      Promise.resolve(new Response("", { status: url === "/manager/queue/status" ? 200 : 404 }))));
+    const store = useSystemStore();
+    await store.detectRestartCapability();
+    expect(store.canRestart).toBe(true);
+  });
+
+  it("sets canRestart=false on network error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("net")));
     const store = useSystemStore();
     await store.detectRestartCapability();
     expect(store.canRestart).toBe(false);
   });
 
-  it("detectRestartCapability probes only once per session", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response("", { status: 200 }));
+  it("probes once per session, also when two callers ask at once", async () => {
+    const fetchMock = serverSays(true, false);
     vi.stubGlobal("fetch", fetchMock);
     const store = useSystemStore();
-    await store.detectRestartCapability();
+    await Promise.all([store.detectRestartCapability(), store.detectRestartCapability()]);
     await store.detectRestartCapability();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

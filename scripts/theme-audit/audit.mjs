@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
  * Theme audit — opens every manager screen in every look (and the palettes in
- * dark + light) and checks the layout in a real browser:
+ * dark + light) at 1440 px, and every screen once more at 1024 px in the
+ * default look, and checks the layout in a real browser:
  *
  *   - nothing spills out of the box it sits in (the bulk bar's Delete did),
- *   - the page never scrolls sideways,
+ *   - the page, and no panel in it, scrolls sideways,
  *   - one-line controls (buttons, chips, nav, counts) never wrap,
  *   - a checkbox draws its state once: the tick in boxed looks, only the
  *     "[x]" text in TUI, and the text matches the box's real state,
@@ -36,6 +37,9 @@ const SHOTS = args.includes("--shots");
 const ONLY_LOOKS = opt("looks", "")?.split(",").filter(Boolean);
 const ONLY_SCREENS = opt("screens", "")?.split(",").filter(Boolean);
 const ONLY_PALETTES = opt("palettes", "")?.split(",").filter(Boolean);
+/** The window every run uses, and the narrow one each screen gets once more. */
+const WIDE = 1440;
+const NARROW = 1024;
 
 // Kept in step with LOOK_OPTIONS / PALETTE_OPTIONS (tweaksStore.ts); the
 // vitest guard theme-audit-ids.test.ts fails when they drift.
@@ -190,6 +194,19 @@ function pageChecks({ look }) {
     const out = Math.max(b.left - r.left, r.right - b.right);
     if (out > 2) {
       issues.push({ check: "escapes-box", detail: `${label(el)} sticks ${Math.round(out)}px out of ${label(box)}` });
+    }
+  }
+
+  // 2b. A panel that scrolls sideways: its content is wider than it is, so
+  //     what sits past the edge is hidden behind a scrollbar (the Test
+  //     Runner's seed fields at 1024 px). Code, tables and tab strips may.
+  for (const el of root.querySelectorAll("*")) {
+    if (!visible(el) || outOfFlow(el)) continue;
+    const cs = getComputedStyle(el);
+    if (cs.overflowX !== "auto" && cs.overflowX !== "scroll") continue;
+    if (el.matches("pre, code, table, [role=tablist], [data-hscroll]") || el.querySelector(":scope > table")) continue;
+    if (el.scrollWidth > el.clientWidth + 2) {
+      issues.push({ check: "scrolls-sideways", detail: `${label(el)} is ${el.scrollWidth}px wide inside ${el.clientWidth}px` });
     }
   }
 
@@ -382,6 +399,16 @@ async function run() {
       runs.push({ look, palette: "orbit", mode: "dark", screen: s });
     }
   }
+  // Every screen once more in a 1024 px window (the sidebar open), where
+  // footers, number fields and stat tiles ran out of their cards (bug hunt
+  // 21/12/2026). One look is enough: the layout is the same in each.
+  if (!ONLY_LOOKS?.length || ONLY_LOOKS.includes("orbit")) {
+    for (const s of SCREENS) {
+      if (ONLY_SCREENS?.length && !ONLY_SCREENS.includes(s.id)) continue;
+      if (ONLY_PALETTES?.length) break;
+      runs.push({ look: "orbit", palette: "orbit", mode: "dark", screen: s, width: NARROW });
+    }
+  }
   for (const palette of PALETTES) {
     if (ONLY_PALETTES?.length && !ONLY_PALETTES.includes(palette)) continue;
     if (ONLY_LOOKS?.length && !ONLY_PALETTES?.length) break;
@@ -397,7 +424,7 @@ async function run() {
     }
   }
 
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+  const context = await browser.newContext({ viewport: { width: WIDE, height: 900 }, deviceScaleFactor: 1 });
   let current = "";
   let comfySettings = COMFY_SETTINGS.dark;
   await context.route((url) => url.pathname === "/api/settings", (route) =>
@@ -420,6 +447,8 @@ async function run() {
         localStorage.setItem("wp-last-seen-version", "999.0.0");
       }, r);
     }
+    const width = r.width ?? WIDE;
+    if (page.viewportSize()?.width !== width) await page.setViewportSize({ width, height: 900 });
     await page.goto(`${BASE}/wp/${r.screen.path}`);
     await page.waitForLoadState("networkidle");
     await page.locator(".wp-content").first().waitFor({ timeout: 10_000 }).catch(() => {});
@@ -430,7 +459,7 @@ async function run() {
     }
     await page.waitForTimeout(250);
     const issues = await page.evaluate(pageChecks, { look: r.look });
-    const name = `${r.look}--${r.palette}-${r.mode}--${r.screen.id}`;
+    const name = `${r.look}--${r.palette}-${r.mode}--${r.screen.id}${r.width ? `@${r.width}` : ""}`;
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `${name}.png`), fullPage: false });
     report.push({ name, ...r, screen: r.screen.id, issues });
     const tag = issues.length ? `FAIL ${issues.length}` : "ok";

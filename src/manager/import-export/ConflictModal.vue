@@ -1077,7 +1077,7 @@ const importItemCount = computed<number>(() => {
         :disabled="unresolvedCount > 0"
         data-test="commit-btn"
         @click="onCommit"
-      >Import {{ importItemCount }} items</Button>
+      >Import {{ importItemCount }} {{ importItemCount === 1 ? "item" : "items" }}</Button>
     </template>
   </Modal>
 </template>

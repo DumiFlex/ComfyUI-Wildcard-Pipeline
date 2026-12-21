@@ -1008,8 +1008,11 @@ function presetFavoritesOnly(): void {
 
 .wp-picker-footer {
   display: flex;
+  /* Narrow windows (1024 px with the sidebar) wrap the buttons onto a
+     second line instead of pushing Export out of the card. */
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   padding: 11px 14px;
   background: var(--wp-bg-2);
   border: 1px solid var(--wp-border);
@@ -1020,6 +1023,7 @@ function presetFavoritesOnly(): void {
   flex: 1;
 }
 .wp-picker-footer__counter {
+  white-space: nowrap;
   font-size: var(--wp-text-sm);
   color: var(--wp-text-muted);
   font-feature-settings: "tnum";

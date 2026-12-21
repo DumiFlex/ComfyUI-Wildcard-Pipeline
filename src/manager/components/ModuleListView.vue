@@ -895,7 +895,7 @@ defineExpose({
     <!-- Tag-add modal -->
     <Modal :open="tagAddOpen" @update:open="tagAddOpen = $event">
       <template #header="{ titleId }">
-        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Add tag to {{ selected.size }} items</h3>
+        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Add tag to {{ selected.size }} {{ selected.size === 1 ? "item" : "items" }}</h3>
       </template>
       <div class="wp-bulk-modal-body">
         <Input
@@ -929,7 +929,7 @@ defineExpose({
     <!-- Tag-remove modal -->
     <Modal :open="tagRemoveOpen" @update:open="tagRemoveOpen = $event">
       <template #header="{ titleId }">
-        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Remove tag from {{ selected.size }} items</h3>
+        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Remove tag from {{ selected.size }} {{ selected.size === 1 ? "item" : "items" }}</h3>
       </template>
       <div class="wp-bulk-modal-body">
         <div class="wp-bulk-modal-suggestions">
@@ -957,7 +957,7 @@ defineExpose({
     <!-- Set-category modal -->
     <Modal :open="categoryOpen" @update:open="categoryOpen = $event">
       <template #header="{ titleId }">
-        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Set category for {{ selected.size }} items</h3>
+        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Set category for {{ selected.size }} {{ selected.size === 1 ? "item" : "items" }}</h3>
       </template>
       <div class="wp-bulk-modal-body">
         <Select v-model="categoryValue" :options="categoryOptions" aria-label="Category" />
@@ -976,7 +976,7 @@ defineExpose({
     <!-- Delete confirm -->
     <Modal :open="deleteOpen" @update:open="deleteOpen = $event">
       <template #header="{ titleId }">
-        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Delete {{ selected.size }} items?</h3>
+        <h3 :id="titleId" class="wp-modal__title wp-mlv-modal-title">Delete {{ selected.size }} {{ selected.size === 1 ? "item" : "items" }}?</h3>
       </template>
       <p>This cannot be undone.</p>
       <template #footer>
