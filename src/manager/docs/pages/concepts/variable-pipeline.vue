@@ -209,7 +209,7 @@ import DocRef from "../../../components/docs/DocRef.vue";
           <tr>
             <td>Combine template</td>
             <td>✓</td>
-            <td>nothing</td>
+            <td>✓</td>
             <td>✓</td>
           </tr>
           <tr>

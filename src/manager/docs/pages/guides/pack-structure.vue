@@ -175,7 +175,7 @@ const syntaxRows: string[][] = [
   ["Wildcard option", "no (stays as text)", "no", "yes", "yes", "Weights like `(tag:1.2)` pass through as text."],
   ["Option negative", "no", "no", "yes (no pick recorded)", "yes", "Rolls on its own stream, so it never moves a pick."],
   ["Fixed value and its negative", "no", "no", "no", "yes", "No weights, tags or constraints on the inline pick."],
-  ["Combine template and its negative", "yes", "yes", "dropped", "yes", ""],
+  ["Combine template and its negative", "yes", "yes", "yes", "yes", "A reference is a fresh pick each run (schema 17)."],
   ["Derivation condition", "names the variable it tests", "yes", "no", "no", "The value it compares to is plain text."],
   ["Derivation action (all modes)", "yes", "yes", "yes", "yes", "A fresh pick each time the branch fires."],
   ["Category filter, `:filter`", "no", "no", "no", "no", "Tag names with and, or, not and parentheses."],

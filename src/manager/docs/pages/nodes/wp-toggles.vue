@@ -128,8 +128,9 @@ import VarToken from "../../../components/docs/VarToken.vue";
         In the toggle's window, open <b>Advanced</b>, set <b>When on</b> to <b>Lock seed</b> or
         <b>Lock value</b> and pick the rows in <b>Rows to lock</b>: any row of any WP Context on the
         canvas, named by the node's codename, its title and the row, with its module's icon. No
-        wires. Constraints aren't listed (they have no seed to lock), and Lock value lists only
-        wildcards, since only a wildcard has a value to keep. Switching the toggle on locks those
+        wires. Constraints aren't listed (they have no seed to lock), and Lock value lists
+        wildcards, and combines or derivations whose text has an @reference (it keeps what those
+        references picked). Switching the toggle on locks those
         rows to what the last run did, as the row's own lock button would: Lock value keeps the
         option each wildcard picked (all picks of a multi-pick row), Lock seed keeps the seed. A run over several frames keeps each frame's pick or seed.
         Under a WP Context Loop a lock toggle has a switch per frame like any other toggle (see

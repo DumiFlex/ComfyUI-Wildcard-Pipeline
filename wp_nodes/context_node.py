@@ -746,11 +746,12 @@ class WPContext(io.ComfyNode):
         }
         # The picks inside each picked option's text (nested `@{}` refs at
         # any depth, by spot) and the seed that text rolled on, so a value
-        # lock holds them too (`locked_refs`).
+        # lock holds them too (`locked_refs`). Combines and derivations list
+        # theirs too: their value lock is these picks alone.
         raw_refs = ctx.get(REF_SITES_KEY)
         module_refs: dict[str, dict[str, Any]] = {
             str(uid): r for uid, r in (raw_refs.items() if isinstance(raw_refs, dict) else [])
-            if uid in module_picks and isinstance(r, dict) and r.get("picks")
+            if uid in own_uids and isinstance(r, dict) and r.get("picks")
         }
         # The Loop's full derived per-iteration series (present only when the
         # Loop drives seeds via override). Captured by the frontend so the

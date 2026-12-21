@@ -25,6 +25,7 @@ from engine.modules import build_resolve_ctx, restream
 from engine.modules._detail import module_detail
 from engine.modules._seed import derive_module_rng, instance_key, stream_key
 from engine.modules.dispatcher import ModuleHandler
+from engine.modules.wildcard_handler import locked_refs, note_ref_sites, track_sites
 from engine.syntax import resolve_text
 from engine.syntax.resolve import BOOL_ACCESSOR, NEG_ACCESSOR, NUM_ACCESSOR
 from engine.syntax.types import (
@@ -660,6 +661,10 @@ class DerivationHandler(ModuleHandler):
         # wrong: the user wants the chosen branch to follow the inputs.)
         _hold = False
         effective_seed = 0
+        held_seed, held_sites = locked_refs(instance)
+        # What each action's refs picked this run (spot → option id), keyed
+        # "<rule>:<branch>/a<i>:<spot>" so a value lock taken from it holds them.
+        sites: dict[str, Any] = {}
         module_id = "derivation"
         ctx_local: dict[str, Any] = {}
         if isinstance(ctx, dict) and "__wp_rng__" in ctx:
@@ -675,6 +680,11 @@ class DerivationHandler(ModuleHandler):
                 int(locked_seed) if isinstance(locked_seed, (int, float))
                 else chain_seed
             )
+            # A value lock (`locked_refs`) holds the seed its actions rolled
+            # on and each `@{}` pick by its spot; conditions and $vars stay
+            # live, so which branch fires still follows the inputs.
+            if held_seed is not None:
+                effective_seed = held_seed
             module_id = instance_key(ctx, "derivation")
             rng = derive_module_rng(effective_seed, module_id)
             ctx_local = {**ctx, "__wp_rng__": rng}
@@ -746,10 +756,20 @@ class DerivationHandler(ModuleHandler):
                     action = {**action, "value": override}
                 # Later actions key their negative stream apart so two
                 # "Add to negative" actions on one branch never share rolls.
+                a_ctx = (
+                    restream(b_ctx, f"{b_ctx.stream_key}|a{ai}")
+                    if getattr(b_ctx, "stream_key", None) else b_ctx
+                )
+                prefix = f"{carrier}/a{ai}:"
+                a_log: dict[str, Any] = {}
+                if a_ctx is not b_ctx:
+                    track_sites(a_ctx, {
+                        k[len(prefix):]: v for k, v in held_sites.items()
+                        if k.startswith(prefix)
+                    }, a_log)
                 pair = _apply_action(
                     action, ctx,
-                    restream(b_ctx, f"{b_ctx.stream_key}|a{ai}")
-                    if getattr(b_ctx, "stream_key", None) else b_ctx,
+                    a_ctx,
                     carrier_key=carrier,
                     neg_seed=effective_seed,
                     neg_key=(
@@ -757,6 +777,7 @@ class DerivationHandler(ModuleHandler):
                         else f"{module_id}::{carrier}.{ai}"
                     ),
                 )
+                sites.update({prefix + k: v for k, v in a_log.items()})
                 if pair is not None and pair[1] is not None:
                     out[pair[0]] = pair[1]
                     # The next action (this branch's or a later rule's)
@@ -829,6 +850,10 @@ class DerivationHandler(ModuleHandler):
                 else_clause = rule.get("else")
                 if isinstance(else_clause, dict):
                     run_clause(rule_id, "else", else_clause, rd)
+        if ctx_local:
+            note_ref_sites(ctx, effective_seed, sites)
         if detail is not None:
             detail["rules"] = explained
+            if held_seed is not None or held_sites:
+                detail["locked_value"] = True
         return out

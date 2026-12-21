@@ -54,7 +54,7 @@ export const INSTANCE_FIELDS_PER_KIND: Record<ModuleEntryKind, readonly Instance
     "match_variable",
   ],
   fixed_values: ["values_overrides", "enabled_options", "locked_seed", "seed_scope", "internal"],
-  combine: ["template_override", "negative_override", "variable_binding", "locked_seed", "seed_scope", "internal"],
+  combine: ["template_override", "negative_override", "variable_binding", "locked_seed", "locked_refs", "seed_scope", "internal"],
   derivation: [
     // Tier-D modal expansion (2026-05-10):
     //   - rule-group overrides (cleared by Reset btn)
@@ -65,6 +65,7 @@ export const INSTANCE_FIELDS_PER_KIND: Record<ModuleEntryKind, readonly Instance
     "condition_value_overrides",
     "rule_order_override",
     "locked_seed",
+    "locked_refs",
     "internal",
     // Hold (the node offers it): freezes the {a|b} dice in each branch.
     "seed_scope",
@@ -96,9 +97,9 @@ export const FRAME_OVERRIDABLE_FIELDS: Record<ModuleEntryKind, readonly Instance
   wildcard: ["enabled_options", "option_weights", "category_filter", "exclude_null",
     "locked_seed", "locked_option_id", "locked_option_ids", "locked_refs", "pick_min", "pick_max", "pick_separator", "pick_independent"],
   fixed_values: ["values_overrides", "enabled_options", "locked_seed"],
-  combine: ["template_override", "negative_override", "locked_seed"],
+  combine: ["template_override", "negative_override", "locked_seed", "locked_refs"],
   derivation: ["disabled_rule_ids", "disabled_branch_keys", "action_value_overrides",
-    "condition_value_overrides", "rule_order_override", "locked_seed"],
+    "condition_value_overrides", "rule_order_override", "locked_seed", "locked_refs"],
   constraint: ["disabled_exception_keys", "disabled_matrix_cells", "cell_mode_overrides",
     "cell_factor_overrides", "exception_mode_overrides", "exception_factor_overrides",
     "extra_exceptions", "target_select"],

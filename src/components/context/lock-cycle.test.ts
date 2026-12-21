@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModuleEntry } from "../../widgets/_shared";
-import { cleanRefs, lockedOptionIds, lockedText, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner } from "./lock-cycle";
+import { canLockValue, cleanRefs, lockedOptionIds, lockedText, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner } from "./lock-cycle";
 import { dropRedundantFrameLockNulls } from "./frame-overrides";
 
 function wc(instance: ModuleEntry["instance"] = {}, iteration_overrides?: ModuleEntry["iteration_overrides"]): ModuleEntry {
@@ -121,5 +121,36 @@ describe("value lock on a multi-pick row", () => {
     const m = { id: "w", type: "wildcard", enabled: true, entries: [], instance: { locked_option_ids: ["a", "b"] } } as unknown as ModuleEntry;
     expect(withFrameLock(m, 1, { locked_option_ids: ["a", "b"] }).iteration_overrides).toBeUndefined();
     expect(withFrameLock(m, 1, { locked_option_ids: ["b"] }).iteration_overrides).toEqual({ "1": { locked_option_ids: ["b"] } });
+  });
+});
+
+describe("combine / derivation value lock (their @{} picks)", () => {
+  const refs = { seed: 4, picks: { "t1|r0": "c2", "t1|r1": "c5" } };
+  const combine = (template: string, instance: ModuleEntry["instance"] = {}): ModuleEntry => ({
+    id: "c1", _uid: "cu", type: "combine", enabled: true, meta: { name: "c", description: "", tags: [] },
+    entries: [], instance, payload: { template, output_var: "look" },
+  } as unknown as ModuleEntry);
+
+  it("reads locked_refs alone as a value lock", () => {
+    expect(lockStateOf({ locked_refs: refs })).toBe("value");
+    expect(lockStateOf({ locked_refs: { seed: 4, picks: {} } })).toBe("off");
+  });
+
+  it("steps seed → value only when the run left ref picks", () => {
+    expect(nextLockState("seed", null, refs)).toBe("value");
+    expect(nextLockState("seed", null, null)).toBe("off");
+    expect(lockFields("value", 7, null, refs)).toEqual({ locked_refs: refs });
+  });
+
+  it("offers the value step only to text with a ref", () => {
+    expect(canLockValue(combine("$mood @{abcdef01}"))).toBe(true);
+    expect(canLockValue(combine("$mood {a|b}"))).toBe(false);
+    expect(canLockValue(combine("$mood", { template_override: "@{abcdef01}" }))).toBe(true);
+    const deriv = { ...combine(""), type: "derivation", payload: { rules: [{ branches: [{ action: { value: "@{abcdef01}" } }] }] } } as unknown as ModuleEntry;
+    expect(canLockValue(deriv)).toBe(true);
+  });
+
+  it("names how many picks it holds", () => {
+    expect(lockedText(combine("@{abcdef01}"), { locked_refs: refs })).toBe("2 picks held");
   });
 });

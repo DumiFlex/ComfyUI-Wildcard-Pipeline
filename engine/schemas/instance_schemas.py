@@ -91,6 +91,9 @@ INSTANCE_SCHEMAS: dict[str, dict[str, InstanceFieldType]] = {
         "negative_override": "string",
         "variable_binding": "string",
         "locked_seed": "number",
+        # Value lock: the seed the template rolled on and each `@{}` pick by
+        # its spot ({seed, picks}); $vars still read live.
+        "locked_refs": "dict",
         # Iteration seed scope: hold/vary control (parity with wildcard).
         "seed_scope": "string",
         "internal": "boolean",
@@ -113,6 +116,9 @@ INSTANCE_SCHEMAS: dict[str, dict[str, InstanceFieldType]] = {
         "condition_value_overrides": "dict[string,dict]",
         "rule_order_override": "list[string]",
         "locked_seed": "number",
+        # Value lock: {seed, picks} like a combine's; spots are keyed
+        # "<rule>:<branch>/a<i>:<spot>".
+        "locked_refs": "dict",
         "internal": "boolean",
         # Hold freezes the {a|b} dice inside each branch across Loop frames
         # (the condition is still tested every frame).

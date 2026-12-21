@@ -14,6 +14,7 @@ const instanceOptions = [
   { term: "Output variable", desc: "Write to a different $variable on this node." },
   { term: "Negative override", desc: "Change the combine's negative on this node. An empty one clears it." },
   { term: "Lock seed", desc: "Keeps the template's {a|b} choices and its references' picks the same on every Generate." },
+  { term: "Lock value", desc: "Click the lock again (template with an @reference, after one run): keeps what its references picked last run even when rules or filters around them change. $variables still read live." },
   { term: "Hold across run", desc: "Keeps the result the same for one loop run." },
   { term: "Hide from prompt", desc: "The result prints nothing; other modules can still read it." },
 ];
