@@ -86,10 +86,8 @@ const SHIP_PATHS = [
  */
 const DEV_ONLY = new Set([
   ".comfyignore", ".gitattributes", ".github", ".gitignore", ".husky", ".npmrc",
-  ".release-please-manifest.json", "CHANGELOG.md", "CLAUDE.md", "config", "conftest.py",
-  "eslint.config.js", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "release-please-config.json",
-  "scripts", "src", "tests", "tsconfig.json", "tsconfig.node.json",
-  "vite.config.mts", "vitest.config.ts", "SECURITY.md", "bench", "eslint-baseline.json", "tutorials",
+  "CHANGELOG.md", "CLAUDE.md", "config", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+  "scripts", "src", "tests", "tsconfig.json", "bench", "tutorials",
 ]);
 
 function assertShipListIsTotal() {

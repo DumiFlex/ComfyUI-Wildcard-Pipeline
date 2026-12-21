@@ -4,7 +4,7 @@ name: Release
 #
 #   1. Every push to main runs release-please. It opens or updates a release PR
 #      ("chore(main): release x.y.z") that bumps package.json, pyproject.toml
-#      and .release-please-manifest.json. The bump comes from the Conventional
+#      and .github/.release-please-manifest.json. The bump comes from the Conventional
 #      Commits since the last tag: feat → minor, fix/perf/refactor/revert →
 #      patch, `!` → major. Commits touching only `.github/` or `scripts/` never
 #      count (exclude-paths), so tooling work can't cut an empty release (2.13.0).
@@ -69,8 +69,8 @@ jobs:
         uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.GH_TOKEN }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
 
       - uses: actions/checkout@v7
         if: steps.release.outputs.prs_created == 'true'

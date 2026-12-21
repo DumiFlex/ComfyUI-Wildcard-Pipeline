@@ -62,7 +62,7 @@ jobs:
       - run: pnpm check:css-isolation
       - run: pnpm test:coverage
       - name: TS syntax tests (parity + snapshot)
-        run: pnpm vitest run src/manager/__tests__/syntax/
+        run: pnpm exec vitest --config config/vitest.config.ts run src/manager/__tests__/syntax/
       - run: pnpm build:extension
       - run: pnpm size
       - run: pnpm build:manager
@@ -162,4 +162,4 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: TS fuzz
-        run: pnpm vitest run src/manager/__tests__/syntax/fuzz.test.ts
+        run: pnpm exec vitest --config config/vitest.config.ts run src/manager/__tests__/syntax/fuzz.test.ts

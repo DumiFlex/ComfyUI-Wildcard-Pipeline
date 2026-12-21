@@ -68,7 +68,7 @@ export function previousStableTag(tags, version) {
 
 /**
  * The bump the Conventional Commits since the last release ask for, with the
- * rules release-please-config.json uses: `!` or BREAKING CHANGE → major,
+ * rules .github/release-please-config.json uses: `!` or BREAKING CHANGE → major,
  * feat → minor, fix/perf/refactor/revert → patch, anything else → none.
  */
 export function bumpFor(commits) {
