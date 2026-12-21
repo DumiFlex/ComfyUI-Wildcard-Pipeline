@@ -47,8 +47,8 @@ const chipStates = [
         </li>
         <li>
           <b>Ref chips</b> (<VarToken kind="ref">@{abcd1234#Mood}</VarToken>) embed a fresh pick
-          from another module. They appear where references work: wildcard options and derivation
-          actions. A chip shows the target's name, not its id, and it is one unit: the caret steps
+          from another module. They appear where references work: wildcard options, derivation
+          actions and combine templates. A chip shows the target's name, not its id, and it is one unit: the caret steps
           over it in one move and Backspace deletes it whole, so you can't half-delete a reference
           and leave broken syntax behind.
         </li>

@@ -39,7 +39,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
  * very shapes this runtime just learned to produce, one version up. The
  * regression test below pins MAX_KNOWN >= the highest content-stamp.
  */
-export const MAX_KNOWN_SCHEMA_VERSION = 16;
+export const MAX_KNOWN_SCHEMA_VERSION = 17;
 
 /**
  * Community catalog version for the SP2b nested multi-pick TEXT grammar
@@ -213,6 +213,16 @@ export const KEEP_SCHEMA_VERSION = 15;
  * front. Publish stamps it only when a bundle carries one (`usesRequires`).
  */
 export const REQUIRES_SCHEMA_VERSION = 16;
+
+/**
+ * Community catalog version for nested refs in combines: a combine's
+ * `template` (or a use's `template_override`) or its negative holds a
+ * `@{uuid}` reference, which the engine resolves like a wildcard option's.
+ * Additive, no migrator; a pre-v17 runtime prints nothing for the ref, so the
+ * stamp makes it refuse the pack up front. Publish stamps it only when a
+ * combine holds one (`usesCombineRefs`).
+ */
+export const COMBINE_REFS_SCHEMA_VERSION = 17;
 
 export interface MigrationOk<T> {
   ok: true;

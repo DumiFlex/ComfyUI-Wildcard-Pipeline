@@ -50,9 +50,9 @@ describe("preview-tokens", () => {
       expect(toks[0]).toMatchObject({ kind: "ref", refUuid: "abcdef12", invalid: false });
     });
 
-    it("flags REF as invalid on combine surface", () => {
+    it("accepts REF on combine surface (schema v17)", () => {
       const toks = tokenize("@{abcdef12}", "combine");
-      expect(toks[0]).toMatchObject({ kind: "ref", invalid: true });
+      expect(toks[0]).toMatchObject({ kind: "ref", invalid: false });
     });
 
     it("flags REF as invalid on fixed_values surface", () => {
@@ -116,8 +116,8 @@ describe("preview-tokens", () => {
       );
       const kinds = toks.map((t) => t.kind);
       expect(kinds).toEqual(["alt", "text", "var", "text", "escape", "text", "ref"]);
-      // REF on combine surface = invalid
-      expect(toks[6]).toMatchObject({ kind: "ref", invalid: true });
+      // REF on combine surface = valid (schema v17)
+      expect(toks[6]).toMatchObject({ kind: "ref", invalid: false });
       // VAR on combine surface = valid
       expect(toks[2]).toMatchObject({ kind: "var", invalid: false });
     });

@@ -64,8 +64,8 @@ def test_combine_handler_uses_resolve_text_with_combine_surface():
     assert out["result"][-1] in ("a", "b")
 
 
-def test_combine_handler_ref_emits_empty_with_warning():
-    """@{uuid} in combine surface is lenient → empty + warning."""
+def test_combine_handler_ref_draws_from_the_wildcard():
+    """@{uuid} in a combine template draws a pick (schema v17)."""
     import random  # noqa: PLC0415
 
     from engine.modules.combine_handler import CombineHandler  # noqa: PLC0415
@@ -80,5 +80,5 @@ def test_combine_handler_ref_emits_empty_with_warning():
         },
     }
     out = CombineHandler.resolve(payload, {}, ctx)
-    assert out["result"] == "x y"
-    assert any(w["type"] == "ref_out_of_surface" for w in ctx["__wp_warnings__"])
+    assert out["result"] == "x red y"
+    assert not any(w["type"] == "ref_out_of_surface" for w in ctx["__wp_warnings__"])

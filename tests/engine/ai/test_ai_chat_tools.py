@@ -119,8 +119,9 @@ def test_combine_create_and_edit():
     pay = p["op"]["body"]["payload"]
     assert pay["output_var"] == "scene" and pay["input_vars"] == ["look", "nope"]
     assert any("$nope" in w for w in p["warnings"])
-    with pytest.raises(ValueError, match="@"):
-        lib.run("create_combine", {"name": "S", "var": "s", "template": "@{Colors}"})
+    # Schema v17: a combine may draw from a wildcard; an unknown name is refused.
+    with pytest.raises(ValueError, match="Nowhere"):
+        lib.run("create_combine", {"name": "S", "var": "s", "template": "@{Nowhere}"})
     # A read of its own variable is taken out, the rest kept (bench K3).
     own = lib.run("create_combine", {"name": "S", "var": "s", "template": "$s and $look"})
     assert own["op"]["body"]["payload"]["template"] == "$look"

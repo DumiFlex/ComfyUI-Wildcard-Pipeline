@@ -184,10 +184,11 @@ describe("listReferencedUuids", () => {
       expect(listReferencedUuids(mod({ id: "ffff1111", type: "fixed_values", payload: { values: [{ name: "x", value: "y" }] } }))).toEqual([]);
     });
 
-    it("combine returns [] (templates treat `@{}` as literal text)", () => {
+    it("combine lists the refs in its template and negative (schema v17)", () => {
       expect(
-        listReferencedUuids(mod({ id: "cccc9999", type: "combine", payload: { template: "hi @{aaaaaaaa}", output_var: "o", input_vars: [] } })),
-      ).toEqual([]);
+        listReferencedUuids(mod({ id: "cccc9999", type: "combine", payload: {
+          template: "hi @{aaaaaaaa}", negative: "no @{bbbbbbbb}", output_var: "o", input_vars: [] } })),
+      ).toEqual(["aaaaaaaa", "bbbbbbbb"]);
     });
 
     it("bundle returns []", () => {

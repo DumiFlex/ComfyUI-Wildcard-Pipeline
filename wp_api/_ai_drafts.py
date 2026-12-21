@@ -606,8 +606,9 @@ async def post_text_draft(request: web.Request) -> web.Response:
         if kind == "fixed_values":
             result = text_items.compile_fixed(answer, existing=payload, request=held_to)
         elif kind == "combine":
+            refs = ai_refs.RefIndex([m for m in modules if m.get("type") == "wildcard"])
             result = text_items.compile_combine(answer, out_var=out_var, catalog=catalog,
-                                                existing=payload, request=held_to)
+                                                existing=payload, request=held_to, refs=refs)
         else:
             result = text_items.compile_template(answer, catalog=catalog, request=held_to)
         if kind != "fixed_values":

@@ -436,12 +436,22 @@ def test_the_empty_option_weight_can_change_by_number():
     assert row["is_null"] and row["weight"] == 0.5 and row["value"] == ""
 
 
-def test_a_combine_ref_refusal_names_the_variable_to_read():
+def test_a_combine_ref_compiles_to_an_id_ref():
+    # Schema v17: combines draw from wildcards too (was refused before).
     from engine.ai import refs
     index = refs.RefIndex([{"id": "aaaa0001", "name": "Hair",
                             "payload": {"var_binding": "hair", "options": []}}])
-    with pytest.raises(ValueError, match=r"write \$hair instead of @\{Hair\}, and call"):
-        refs.compile_text("@{Hair}, @{aaaa0001}, smile", surface="combine", refs=index)
+    out = refs.compile_text("@{Hair}, @{aaaa0001}, smile", surface="combine", refs=index)
+    assert out == "@{aaaa0001#Hair}, @{aaaa0001#Hair}, smile"
+
+
+def test_create_combine_compiles_named_refs_and_shows_names():
+    lib = _lib()
+    out = lib.run("create_combine", {"name": "Look", "var": "look",
+                                     "template": "$mood, @{aaaa0001} hair"})
+    payload = out["op"]["body"]["payload"]
+    assert payload["template"] == "$mood, @{aaaa0001#Outfit} hair"
+    assert "aaaa0001" not in out["preview"][0] and "@{Outfit}" in out["preview"][0]
 
 
 def test_reading_a_category_name_lists_its_items():

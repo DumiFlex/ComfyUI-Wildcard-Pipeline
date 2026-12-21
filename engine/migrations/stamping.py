@@ -5,6 +5,9 @@ A payload is stamped with the LOWEST catalog version its features need, so
 an older consumer can still install everything that doesn't use a newer
 feature:
 
+- ``COMBINE_REFS_SCHEMA_VERSION`` (17): a combine's ``template`` (or a
+  use's ``template_override``) or its negative holds a nested ``@{uuid}``
+  reference.
 - ``REQUIRES_SCHEMA_VERSION`` (16): a bundle carries a non-empty
   ``requires`` list (the canvas nodes it reads at run time).
 - ``KEEP_SCHEMA_VERSION`` (15): a derivation action carries ``keep: true``
@@ -51,6 +54,7 @@ from typing import Any
 
 from engine.migrations import (
     BOOL_ACCESSOR_SCHEMA_VERSION,
+    COMBINE_REFS_SCHEMA_VERSION,
     CONSTRAINT_ONLY_SCHEMA_VERSION,
     CURRENT_SCHEMA_VERSION,
     DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -334,6 +338,38 @@ def uses_num_accessor(node: Any) -> bool:
     return any(uses_num_accessor(value) for value in node.values())
 
 
+#: A nested ``@{uuid}`` reference (``@@`` is an escaped ``@``). Same uuid
+#: shape as the tokenizer's ``_REF_RE``.
+_COMBINE_REF_RE = re.compile(r"(?<!@)@\{[0-9a-f]{8}")
+
+
+def _combine_has_ref(node: dict[str, Any]) -> bool:
+    """A combine payload (``template`` + ``output_var``) or a combine use's
+    overrides (``template_override``) whose text holds a ``@{uuid}`` ref."""
+    if isinstance(node.get("template"), str) and isinstance(node.get("output_var"), str):
+        keys: tuple[str, ...] = ("template", "negative")
+    elif isinstance(node.get("template_override"), str):
+        keys = ("template_override", "negative_override")
+    else:
+        return False
+    return any(
+        isinstance(node.get(k), str) and _COMBINE_REF_RE.search(node[k]) is not None
+        for k in keys
+    )
+
+
+def uses_combine_refs(node: Any) -> bool:
+    """A combine (or combine use) whose template or negative holds a nested
+    ``@{uuid}`` reference, at any depth."""
+    if isinstance(node, list):
+        return any(uses_combine_refs(child) for child in node)
+    if not isinstance(node, dict):
+        return False
+    if _combine_has_ref(node):
+        return True
+    return any(uses_combine_refs(value) for value in node.values())
+
+
 def _has_requires(node: dict[str, Any]) -> bool:
     req = node.get("requires")
     return isinstance(node.get("children"), list) and isinstance(req, list) and bool(req)
@@ -412,6 +448,8 @@ def _scan_dict(node: dict[str, Any], found: set[int]) -> None:
 
     if _has_requires(node):
         found.add(REQUIRES_SCHEMA_VERSION)
+    if _combine_has_ref(node):
+        found.add(COMBINE_REFS_SCHEMA_VERSION)
     var = node.get("var")
     if isinstance(var, str) and _BOOL_VAR_RE.match(var.strip()):
         found.add(BOOL_ACCESSOR_SCHEMA_VERSION)
@@ -531,6 +569,8 @@ def schema_version_for_payload(payload: Any) -> int:
 def _schema_version_per_scan(payload: Any) -> int:
     """The answer one ``uses_*`` scan at a time, highest version first: the
     reference ``schema_version_for_payload`` is tested against."""
+    if uses_combine_refs(payload):
+        return COMBINE_REFS_SCHEMA_VERSION
     if uses_requires(payload):
         return REQUIRES_SCHEMA_VERSION
     if uses_keep(payload):
