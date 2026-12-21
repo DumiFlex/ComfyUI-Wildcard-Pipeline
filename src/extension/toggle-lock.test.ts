@@ -349,3 +349,26 @@ describe("withFrameRolls", () => {
     expect(m.iteration_overrides).toBeUndefined();
   });
 });
+
+describe("value locks on combines and derivations", () => {
+  const refs = { seed: 9, picks: { "s|1": "c3" } };
+  const combine = (uid: string, template: string): ModuleEntry =>
+    ({ ...mod(uid, "combine"), payload: { template, output_var: "look" } } as unknown as ModuleEntry);
+
+  it("offers Lock value for a combine with a ref only", () => {
+    const list = contextChoices("slate-marten", "WP Context", ctx(combine("c", "@{abcdef01} trim"), combine("d", "$a $b")));
+    expect(list.map((c) => canLock(c, "value"))).toEqual([true, false]);
+  });
+
+  it("locks a combine's ref picks from the run", () => {
+    const r = lockRows(ctx(combine("c", "@{abcdef01}")), new Set(["c"]), "value", OWNER, run({ refs: { c: refs } }));
+    expect(r.locked).toBe(1);
+    expect(r.value.modules[0]?.instance?.locked_refs).toEqual(refs);
+    expect(r.value.modules[0]?.instance?.locked_seed).toBeUndefined();
+  });
+
+  it("falls back to a seed lock when the combine's run left no picks", () => {
+    const r = lockRows(ctx(combine("b", "@{abcdef01}")), new Set(["b"]), "value", OWNER, run());
+    expect(r.value.modules[0]?.instance?.locked_seed).toBe(22);
+  });
+});

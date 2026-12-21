@@ -13,7 +13,7 @@ import {
   toggleFrameEnabled,
 } from "./frame-overrides";
 import { withFrameRolls, type LastRun } from "../../extension/toggle-lock";
-import { lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
+import { REFS_LOCK_KINDS, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
 import {
   animateEnterBatch,
   captureFlipSnapshot,
@@ -70,7 +70,10 @@ export function createModuleOps(
     const key = m._uid ?? m.id;
     const pick = m.type === "wildcard" ? (props.lastPickReader?.(key, k) ?? null) : null;
     // The picks inside it (nested refs), so the value lock holds those too.
-    const refs = pick ? (props.lastRefsReader?.(key, k) ?? null) : null;
+    // A combine's or derivation's value lock is those picks alone.
+    const refsOnly = REFS_LOCK_KINDS.has(m.type);
+    const refs = pick || refsOnly ? (props.lastRefsReader?.(key, k) ?? null) : null;
+    const lockRefs = refsOnly ? refs : null;
     const lastUsed = props.lastUsedSeedReader?.(key);
     const stored = typeof m.instance?._ui?.last_locked_seed === "number" ? m.instance._ui.last_locked_seed : 0;
     const list = [...value.value.modules];
@@ -80,14 +83,14 @@ export function createModuleOps(
       // surfaced.
       const frameSeed = props.frameSeedReader?.(k);
       const seed = typeof frameSeed === "number" ? frameSeed : typeof lastUsed === "number" ? lastUsed : stored;
-      const next = nextLockState(lockStateAt(m, k), pick);
+      const next = nextLockState(lockStateAt(m, k), pick, lockRefs);
       list[idx] = withFrameLock(m, k, lockFields(next, seed, pick, refs));
       commitModules(list);
       return;
     }
     const inst = m.instance ?? {};
     const seed = typeof lastUsed === "number" ? lastUsed : stored;
-    const next = nextLockState(lockStateOf(inst), pick);
+    const next = nextLockState(lockStateOf(inst), pick, lockRefs);
     // A hand click makes the row the user's: a WP Toggles toggle that locked
     // it no longer unlocks it when it goes off.
     let nextInst = withoutLockOwner(withBaseLock(inst, lockFields(next, seed, pick, refs)));

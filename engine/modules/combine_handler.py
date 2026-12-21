@@ -27,6 +27,7 @@ from engine.modules import build_resolve_ctx
 from engine.modules._detail import module_detail
 from engine.modules._seed import derive_module_rng, instance_key, stream_key
 from engine.modules.dispatcher import ModuleHandler
+from engine.modules.wildcard_handler import locked_refs, note_ref_sites, track_sites
 from engine.syntax import resolve_text
 
 #: `$name` (not `$$`) in a template, for WP Debug's list of what it read.
@@ -161,6 +162,12 @@ class CombineHandler(ModuleHandler):
             effective_seed = int(locked_seed)
         else:
             effective_seed = chain_seed
+        # A value lock (`locked_refs`) holds the seed the template rolled on
+        # (so its {a|b} picks stay) and each `@{}` pick by its spot, past the
+        # rules and filters around it; $vars still read live.
+        held_seed, held_sites = locked_refs(instance)
+        if held_seed is not None:
+            effective_seed = held_seed
         ikey = instance_key(ctx, output_var)
         rng = derive_module_rng(effective_seed, ikey)
 
@@ -170,8 +177,12 @@ class CombineHandler(ModuleHandler):
         resolve_ctx = build_resolve_ctx(
             ctx_local, surface="combine", stream=stream_key(effective_seed, ikey),
         )
+        sites: dict[str, Any] = {}
+        track_sites(resolve_ctx, held_sites, sites)
         with negatives.collecting(resolve_ctx) as col, _carrying(ctx, resolve_ctx):
             result = resolve_text(template, resolve_ctx)
+        # What its refs picked this run, so a value lock taken from it holds them.
+        note_ref_sites(ctx, effective_seed, sites)
         # Send-to-negative: the phrase carries the negatives of every variable
         # its template rendered, plus its own (resolved quietly on the
         # combine's negative stream so its {a|b} never shifts the value's).
@@ -205,4 +216,6 @@ class CombineHandler(ModuleHandler):
                 detail["reads"] = reads
             if instance.get("locked_seed") is not None:
                 detail["locked_seed"] = True
+            if held_seed is not None or held_sites:
+                detail["locked_value"] = True
         return {output_var: result}

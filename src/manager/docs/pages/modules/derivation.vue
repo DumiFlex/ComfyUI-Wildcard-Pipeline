@@ -32,6 +32,7 @@ const instanceOptions = [
   { term: "Change a value", desc: "Change what an action writes, or the text a test compares with, on this node only." },
   { term: "Rule order", desc: "Reorder the rules on this node." },
   { term: "Lock seed", desc: "Keeps the {a|b} and @{} rolls inside the actions the same on every Generate." },
+  { term: "Lock value", desc: "Click the lock again (actions with an @reference, after one run): each action keeps what its references picked last run. Conditions still choose the branch and $variables still read live." },
   { term: "Hold across run", desc: "Keeps those rolls the same for one loop run. The tests still run every frame, so a frame can still take another branch." },
   { term: "Hide from prompt", desc: "The variables the rules set print nothing; other modules can still read them." },
 ];

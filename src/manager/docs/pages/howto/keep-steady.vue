@@ -7,7 +7,7 @@ import DocRef from "../../../components/docs/DocRef.vue";
 import CrossLinks from "../../../components/docs/CrossLinks.vue";
 
 const ways = [
-  { term: "Keep one pick for good: the row lock", desc: "Click the lock on a row once to lock its seed: it keeps rolling the same way on every Generate. On a wildcard, click again to lock the value: it always takes the option it picked last run, whatever the seed or the rules above it do. A third click unlocks. The value step needs one run first; until then the second click unlocks." },
+  { term: "Keep one pick for good: the row lock", desc: "Click the lock on a row once to lock its seed: it keeps rolling the same way on every Generate. On a wildcard, click again to lock the value: it always takes the option it picked last run, whatever the seed or the rules above it do. On a combine or derivation whose text has an @reference, the second click locks what those references picked last run (and its {a|b} rolls), while its $variables still read live and a derivation still picks its branch by its conditions. A third click unlocks. The value step needs one run first; until then the second click unlocks." },
   { term: "Keep one pick for a batch: Hold across run", desc: "Right-click a row, or switch it on in the row's editor. Every loop frame of one Generate shares the pick; the next Generate picks again. Good for one character through a story." },
   { term: "Always the same option: untick the others", desc: "In the row's editor, untick every option but one. Or use a Fixed Values module if it never changes at all." },
   { term: "Keep every pick: fix the Context seed", desc: "Set the WP Context's seed to fixed (control after generate). The same seed and the same modules give the same prompt every time." },
@@ -41,7 +41,8 @@ const ways = [
           value (see <DocRef id="constraints" />). Hold across run keeps the finished text for one
           Generate.</li>
         <li>A value-locked row shows its option in a small badge next to its name. Its editor shows
-          a <b>Locked value</b> switch to turn it off.</li>
+          a <b>Locked value</b> switch to turn it off. A value-locked combine or derivation shows
+          how many picks it holds (<b>2 picks held</b>); click its lock to unlock it.</li>
         <li>Hide from prompt and Hold across run apply to every frame, so they're greyed out while
           you edit a single frame.</li>
         <li>The full story of seeds is on <DocRef id="seeds-and-loops" />.</li>

@@ -96,7 +96,7 @@ function setGroups(v: string[] | string | null): void {
 const LOCKS = [
   { value: "", label: "Nothing", hint: "On doesn't lock anything" },
   { value: "seed", label: "Lock seed", hint: "On locks the seed each picked row rolled last run" },
-  { value: "value", label: "Lock value", hint: "On locks the option each picked wildcard took last run" },
+  { value: "value", label: "Lock value", hint: "On locks the option each picked wildcard took last run, and the picks of a combine's or derivation's @ references" },
 ];
 /** Rows dropped when the mode changed to Lock value (they can only lock a seed). */
 const droppedForValue = ref(0);
@@ -114,7 +114,8 @@ function setLock(v: string): void {
 }
 /** Picked targets the canvas no longer has (node or row gone). */
 const goneTargets = computed(() => (props.lockChoices ? missingTargets(d.value.lock_targets, props.lockChoices) : []));
-/** The rows the picked mode can lock (Lock value: wildcards only), each
+/** The rows the picked mode can lock (Lock value: wildcards, and combines
+ *  or derivations with an @ reference), each
  *  with its module's icon, plus picked rows that are gone. */
 const lockOptions = computed(() => {
   const mode = d.value.lock ?? "seed";
