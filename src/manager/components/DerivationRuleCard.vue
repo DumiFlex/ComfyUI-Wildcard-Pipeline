@@ -44,6 +44,9 @@ interface Props {
   uuidToTagGroups?: Map<string, Record<string, string[]>>;
   /** Default-collapsed when many rules exist (set by editor). */
   defaultCollapsed?: boolean;
+  /** Opens the card and every branch in it: a rule just added from an
+   *  example, so its contents show. Wins over `defaultCollapsed`. */
+  startOpen?: boolean;
   /** Broadcast from the editor's Collapse-all / Expand-all buttons. When
    *  `nonce` changes, the card adopts `collapsed` — but the user can still
    *  toggle any card individually afterwards. */
@@ -61,9 +64,10 @@ const props = withDefaults(defineProps<Props>(), {
   uuidToOptionTagSets: () => new Map(),
   uuidToTagGroups: () => new Map(),
   defaultCollapsed: false,
+  startOpen: false,
 });
 
-const collapsed = ref<boolean>(props.defaultCollapsed);
+const collapsed = ref<boolean>(props.defaultCollapsed && !props.startOpen);
 function toggleCollapsed() { collapsed.value = !collapsed.value; }
 
 // Editor-driven Collapse-all / Expand-all: adopt the broadcast state whenever
@@ -88,7 +92,7 @@ function allBranchKeys(): number[] {
 // Branches start COLLAPSED on open (matches the request for a compact
 // editor). Newly-added branches aren't in this set, so they open expanded
 // for immediate editing.
-const collapsedBranches = ref<Set<number>>(new Set(allBranchKeys()));
+const collapsedBranches = ref<Set<number>>(new Set(props.startOpen ? [] : allBranchKeys()));
 function toggleBranch(bi: number): void {
   const next = new Set(collapsedBranches.value);
   if (next.has(bi)) next.delete(bi);
@@ -188,9 +192,9 @@ const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · 
 
 /** What "Keep across frames" does, on its hover. */
 const KEEP_HINT =
-  "In a WP Context Loop, the next frame starts with the value this action wrote, "
-  + "instead of starting fresh. Use it for counters and anything that builds up over frames "
-  + "(read the old value with $name or $name.prev). A single image without a Loop just writes.";
+  "For a WP Context Loop. On: the next frame starts with the value written here, "
+  + "so a rule can build on it (a counter: 1, 2, 3). Off: the next frame starts fresh. "
+  + "Changes nothing without a Loop.";
 
 /** Set or clear `keep` on an action. Stored only as `true`. */
 function setKeep(key: ClauseKey, ai: number, on: boolean): void {

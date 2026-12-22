@@ -27,6 +27,16 @@ const actionModes = [
   { term: "Replace negative", desc: "Like Add to negative, but the words replace whatever negative the variable had." },
 ];
 
+const exampleRules = [
+  { term: "Add a detail that fits a pick", desc: "If $season is winter, append a scarf to $outfit; if summer, sunglasses." },
+  { term: "Only when two things match", desc: "If $time is night AND $weather is rain, append neon reflections to $lighting." },
+  { term: "Fill in when nothing was picked", desc: "If $background is missing or empty, write a plain background." },
+  { term: "Keep things out of the picture", desc: "If $place contains indoors, add sky and trees to its negative." },
+  { term: "LoRA by model", desc: "For WP Model Info: sets $loras to a Pony or Illustrious LoRA tag by $model_variant, otherwise nothing. Put your LoRA names in, add a branch per model you use, and write $loras in your template." },
+  { term: "Quality words by model", desc: "For WP Model Info: sets $quality to the words Pony or Illustrious knows, and plain ones for the rest." },
+  { term: "Count the frames", desc: "For WP Context Loop: $count goes 1, 2, 3 with Keep across frames." },
+];
+
 const instanceOptions = [
   { term: "Switch off a rule or branch", desc: "Skip one rule, or one IF, ELIF or ELSE, on this node only." },
   { term: "Change a value", desc: "Change what an action writes, or the text a test compares with, on this node only." },
@@ -164,13 +174,12 @@ const instanceOptions = [
       </DocDetails>
     </DocSection>
 
-    <DocSection title="LoRA by model">
+    <DocSection title="Start from an example">
       <p>
-        <b>LoRA by model</b> in the editor adds a ready-made rule for WP Model Info: if
-        <VarToken>$model_variant</VarToken> is pony, <VarToken>$loras</VarToken> gets a Pony LoRA
-        tag; if illustrious, an Illustrious one; otherwise nothing. Put your LoRA names in, add a
-        branch per model you use, and write <VarToken>$loras</VarToken> in your template.
+        <b>Examples</b>, beside <b>Add rule</b> in the editor, adds a ready-made rule under the
+        ones you have. Swap its variables and words for your own.
       </p>
+      <DocKeyList :items="exampleRules" />
     </DocSection>
 
     <DocSection title="Change it for one node">

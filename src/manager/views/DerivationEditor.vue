@@ -22,7 +22,9 @@ import DerivationRuleCard from "../components/DerivationRuleCard.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import ListFilter from "@/kit/ListFilter.vue";
 import { derivationRuleHaystack } from "../utils/listFilter";
-import { loraByModelRule } from "../utils/derivation-presets";
+import { DERIVATION_EXAMPLES, exampleRule, type DerivationExample } from "../utils/derivation-presets";
+import DropdownMenu from "@/kit/DropdownMenu.vue";
+import type { ContextMenuEntry } from "@/kit/ContextMenu.vue";
 import BulkDeleteToolbar from "../components/BulkDeleteToolbar.vue";
 import AiDerivationPanel from "../components/ai/AiDerivationPanel.vue";
 import { useAiConfig } from "../composables/useAiConfig";
@@ -430,10 +432,23 @@ function addAiRules(incoming: DerivationRule[]): void {
 function addRule() {
   rules.value = [...rules.value, blankRule()];
 }
-/** Preset: `$loras` per `$model_variant` (pairs with WP Model Info). */
-function addLoraByModelRule() {
-  rules.value = [...rules.value, loraByModelRule(newRuleId())];
+/** The Examples menu: ready-made rules under a heading per group. An added
+ *  one opens, so what it does shows straight away. */
+const addedExamples = new Set<string>();
+function addExample(example: DerivationExample): void {
+  const rule = exampleRule(example, newRuleId());
+  addedExamples.add(rule.id);
+  rules.value = [...rules.value, rule];
 }
+const exampleItems: ContextMenuEntry[] = DERIVATION_EXAMPLES.flatMap((ex, i) => {
+  const item: ContextMenuEntry = {
+    label: ex.label,
+    subtitle: ex.about,
+    icon: ex.icon,
+    onSelect: () => addExample(ex),
+  };
+  return ex.group === DERIVATION_EXAMPLES[i - 1]?.group ? [item] : [{ section: ex.group }, item];
+});
 function removeRule(idx: number) {
   rules.value = rules.value.filter((_, i) => i !== idx);
 }
@@ -608,7 +623,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
   { label: isEdit.value ? (name.value || "Editing") : "New derivation" },
 ]);
 
-defineExpose({ rules, addRule, addLoraByModelRule, removeRule, applyRestore });
+defineExpose({ rules, addRule, removeRule, applyRestore });
 </script>
 
 <template>
@@ -715,14 +730,21 @@ defineExpose({ rules, addRule, addLoraByModelRule, removeRule, applyRestore });
           data-test="drv-ai"
           @click="aiOpen = !aiOpen"
         >AI</Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          icon="pi-microchip"
-          data-test="add-lora-by-model"
-          title="Add a rule that sets $loras from $model_variant (WP Model Info)"
-          @click="addLoraByModelRule"
-        >LoRA by model</Button>
+        <DropdownMenu
+          :items="exampleItems"
+          :header="{ icon: 'pi-lightbulb', label: 'Add a ready-made rule, then swap in your own variables' }"
+          placement="bottom-end"
+        >
+          <template #trigger="{ props: triggerProps }">
+            <Button
+              v-bind="triggerProps"
+              size="sm"
+              variant="ghost"
+              icon="pi-lightbulb"
+              data-test="drv-examples"
+            >Examples</Button>
+          </template>
+        </DropdownMenu>
         <Button size="sm" variant="primary" icon="pi-plus" data-test="add-rule" @click="addRule">
           Add rule
         </Button>
@@ -766,7 +788,7 @@ defineExpose({ rules, addRule, addLoraByModelRule, removeRule, applyRestore });
 
       <div v-if="rules.length === 0" class="wp-empty-card" data-test="rules-empty">
         No rules yet. Click <strong>Add rule</strong> to start defining IF / ELIF / ELSE behaviour,
-        or <strong>LoRA by model</strong> for a rule that picks LoRAs per checkpoint.
+        or pick a ready-made rule from <strong>Examples</strong> and change it.
       </div>
 
       <div
@@ -808,6 +830,7 @@ defineExpose({ rules, addRule, addLoraByModelRule, removeRule, applyRestore });
             :uuid-to-option-tag-sets="refData.uuidToOptionTagSets"
             :uuid-to-tag-groups="refData.uuidToTagGroups"
             :default-collapsed="true"
+            :start-open="addedExamples.has(rule.id)"
             :collapse-command="collapseCommand"
             :data-test="`rule-${idx}`"
             @update:model-value="(v) => updateRule(idx, v)"

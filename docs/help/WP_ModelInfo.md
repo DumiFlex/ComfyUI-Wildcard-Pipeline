@@ -28,7 +28,7 @@ Pony and Illustrious are both SDXL underneath, so only the file name can tell th
 ## How to use
 
 1. Wire **Load Checkpoint → MODEL** into **model**, and Model Info's **context** into your first WP Context.
-2. Branch on `$model_variant` in a derivation. The derivation editor's **LoRA by model** button adds a ready-made rule that sets `$loras` per variant; put `$loras` in your Assembler template.
+2. Branch on `$model_variant` in a derivation. The derivation editor's **Examples › LoRA by model** adds a ready-made rule that sets `$loras` per variant; put `$loras` in your Assembler template.
 3. To drive a **constraint** from the model, make a wildcard (say "Model") with options `pony` and `illustrious`, and in its node settings set **Match variable** to `model_variant`. It then picks the option equal to the detected variant, and any constraint can use it as its source.
 
 ## Tips
