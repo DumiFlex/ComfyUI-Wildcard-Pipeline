@@ -861,7 +861,7 @@ onMounted(() => {
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" />
-            <Banner v-if="entry.result.stopped" tone="warn" size="sm" data-test="ai-chat-stopped">
+            <Banner v-if="entry.result.stopped" tone="warn" size="sm" class="wp-ai-chat__stopped" data-test="ai-chat-stopped">
               Stopped: the model was repeating itself.
               <template v-if="canRetry && i === chat.entries.value.length - 1" #actions>
                 <Button
@@ -1500,6 +1500,8 @@ onMounted(() => {
 .wp-ai-chat__opts .wp-ai-chat__more { margin: 0 8px 4px; }
 .wp-ai-chat__warning-text { display: inline; }
 .wp-ai-chat__warning-text :deep(p) { display: inline; margin: 0; }
+/* One line beside a taller button: keep the icon and text level with it. */
+.wp-ai-chat__stopped { align-items: center; }
 .wp-ai-chat__note { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; align-items: baseline; gap: 6px; }
 .wp-ai-chat__warnings { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--wp-warn); display: flex; flex-direction: column; gap: 2px; }
 .wp-ai-chat__warnings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
