@@ -436,6 +436,8 @@ const countByKey = computed<Record<string, number>>(() => {
   color: var(--wp-warn);
   background: color-mix(in oklab, var(--wp-warn) 16%, transparent);
 }
+/* Soft fills the active row with the accent, and the tint above goes under in it. */
+:global(html[data-wp-look="soft"] .wp-nav[data-active] .wp-nav__count--health) { background: var(--wp-bg-1); }
 
 /* Recents section CSS removed — Dashboard owns the recent surface now. */
 </style>

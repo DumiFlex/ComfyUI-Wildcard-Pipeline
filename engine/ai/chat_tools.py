@@ -1313,6 +1313,7 @@ class MoreTools:
             if kind != "template":
                 stack.append({"bundle": row["id"]} if kind == "bundle" else {"module": row["id"]})
         runs = report["runs"]
+        worked = runs - report["failed"]
 
         def pct(var: dict[str, Any] | None, value: str) -> int | None:
             if not var:
@@ -1339,6 +1340,7 @@ class MoreTools:
                     top["was"] = share
                 tops.append(top)
             variables.append({"name": name, "distinct": v["distinct"], "tops": tops,
+                              **({"set": v["set"]} if v.get("set", worked) < worked else {}),
                               **({"internal": True} if v.get("internal") else {})})
         never = []
         for m in modules:
@@ -1378,6 +1380,14 @@ class MoreTools:
             total = sum(var["counts"].values()) + var["other"]
             return f"{round(100 * var['counts'].get(value, 0) / total) if total else 0}%"
 
+        def unset(var: dict[str, Any]) -> str:
+            # The shares are of the runs that set it: say so, or a rule that
+            # holds a quarter of the time reads as "100%".
+            worked = runs - report["failed"]
+            n = var.get("set", worked)
+            return (f", set in only {n} of {worked} runs; the shares are of those"
+                    if n < worked else "")
+
         for name, v in report["variables"].items():
             total = sum(v["counts"].values()) + v["other"]
             tops = "; ".join(
@@ -1386,7 +1396,7 @@ class MoreTools:
                    else "") + f"{round(100 * n / total) if total else 0}%"
                 for k, n in list(v["counts"].items())[:TOP_VALUES])
             tag = " (internal)" if v.get("internal") else ""
-            lines.append(f"${name}{tag}: {tops} ({v['distinct']} different)")
+            lines.append(f"${name}{tag}: {tops} ({v['distinct']} different{unset(v)})")
         for m in modules:
             if m.get("type") != "wildcard":
                 continue

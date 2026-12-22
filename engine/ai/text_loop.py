@@ -82,6 +82,47 @@ def nearly(text: str) -> bool:
     return len({kept[i:i + NEAR_GRAM] for i in range(grams)}) < NEAR_NEW * grams
 
 
+#: A reply said again in other words: the least a passage holds, how much of
+#: its opening must come back, and how alike the two passages are.
+MIN_RESTATED = 150
+_OPENING = 24
+_ALIKE = 0.6
+_ITEM = re.compile(r"[ \t]*(?:[-*+|>#]|\d+[.)])")
+
+
+def _grams(text: str) -> set[str]:
+    kept = _NOT_LETTERS.sub(" ", text).lower()
+    return {kept[i:i + 12] for i in range(len(kept) - 11)}
+
+
+def restated(text: str) -> str:
+    """`text` without the passages that say its answer again in slightly
+    other words. Only a run of them up to the end goes: each opens with the
+    words the first one opened with (a line that isn't a list item, heading
+    or table row) and shares most of its wording."""
+    if "```" in text or len(text) < 2 * MIN_RESTATED:
+        return text
+    at = 0
+    for line in text.splitlines(keepends=True):
+        start, at = at, at + len(line)
+        opening = line.strip()[:_OPENING]
+        if len(opening) < _OPENING or _ITEM.match(line):
+            continue
+        marks = [start + len(line) - len(line.lstrip())]
+        while (nxt := text.find(opening, marks[-1] + _OPENING)) >= 0:
+            marks.append(nxt)
+        if len(marks) < 2:
+            continue
+        ends = [*marks[1:], len(text)]
+        parts = [text[a:b] for a, b in zip(marks, ends, strict=True)]
+        first = _grams(parts[0])
+        if len(parts[0]) >= MIN_RESTATED and all(
+                len(p) >= MIN_RESTATED and (g := _grams(p))
+                and len(g & first) >= _ALIKE * len(g) for p in parts[1:]):
+            return text[:marks[1]].rstrip()
+    return text
+
+
 @dataclass
 class Watch:
     """The text of one model call as it comes, per channel ("text",

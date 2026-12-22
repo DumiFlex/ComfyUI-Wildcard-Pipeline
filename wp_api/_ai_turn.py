@@ -34,6 +34,7 @@ from engine.ai import safety as ai_safety
 from engine.ai import tools as ai_tools
 from engine.ai import trace as ai_trace
 from engine.ai.step_fields import strip_step_fields
+from engine.ai.text_loop import restated
 from engine.db.repositories import (
     ChatNotFound,
     ChatRepository,
@@ -344,6 +345,28 @@ class _Turn:
     @property
     def split(self) -> bool:
         return _splits(self.cfg, self.meta, self.fmt)
+
+    def turn_views(self) -> list[dict[str, Any]]:
+        """What this answer showed before it paused (on a page tool, a
+        search or a question): its earlier requests' shown entries."""
+        out: list[dict[str, Any]] = []
+        if self.ask.resume:
+            for e in reversed(self.log):
+                if e.get("kind") == "user":
+                    break
+                if e.get("kind") == "shown" and isinstance(e.get("view"), dict):
+                    out.insert(0, e["view"])
+        return out
+
+    def all_cards(self) -> list[dict[str, Any]]:
+        """The whole answer's cards, those before a pause included."""
+        return [p for v in self.turn_views() for p in v.get("proposals") or []
+                if isinstance(p, dict)] + self.proposals
+
+    def all_steps(self) -> list[dict[str, Any]]:
+        """The whole answer's step lines, the same way."""
+        return [s for v in self.turn_views() for s in v.get("steps") or []
+                if isinstance(s, dict)] + self.steps
 
     def no_step_yet(self, *, in_log: bool = False) -> bool:
         """Nothing worked out yet in this answer (or, `in_log`, the chat)."""
@@ -699,6 +722,7 @@ async def _prepare(
         meta.pop("asks", None)  # ask pauses are counted per user message
         meta.pop("pointed", None)  # so are the parts already highlighted
         meta.pop("page_reads", None)  # and the page parts already read
+        meta.pop("opened", None)
         # The user's words and the restatement both: item names may be in
         # either language.
         found = text if check == text else f"{text}\n{check}"
@@ -1063,6 +1087,11 @@ async def _model_step(t: _Turn) -> dict[str, Any] | str | web.Response:
             return _NEXT
         if over is not None:
             e = _ai_client.AIError(_too_small(t.window, t.fixed, over), status=400)
+        if _BAD_ANSWER.search(e.message) and t.all_cards():
+            # An unreadable last step (asked twice by then) must not lose the
+            # cards that are already there (Qwen 4, smoke s-tag-filter).
+            t.message = t.message or t.interim or t.set_aside or CARDS_READY
+            return _STOP
         if t.no_step_yet():
             hint = (" The model may not see images; pick a vision model."
                     if t.ask.images and re.search(r"image|vision|multimodal|mmproj",
@@ -1070,6 +1099,12 @@ async def _model_step(t: _Turn) -> dict[str, Any] | str | web.Response:
             return json_error(e.message + hint, status=e.status)
         t.message = f"(Stopped early: {e.message})"
         return _STOP
+
+
+#: A step the client could not read as JSON, or one cut inside it.
+_BAD_ANSWER = re.compile(r"wasn't valid JSON|" + re.escape(_ai_client.CUT_OFF_MESSAGE))
+#: The answer when its cards are there but the model never summed them up.
+CARDS_READY = "The changes are on the cards above. Check them and apply what you want."
 
 
 def _said(t: _Turn, st: dict[str, Any], calls: list[dict[str, Any]]) -> str:
@@ -1085,6 +1120,8 @@ def _said(t: _Turn, st: dict[str, Any], calls: list[dict[str, Any]]) -> str:
         # "message" empty: that showed as an empty answer.
         said = strip_step_fields(ai_safety.strip_invisible(plan_text.strip()))[
             :ai_chat.MAX_MESSAGE]
+    if said and not calls:
+        said = restated(said)
     native_note = st.get("plan") if t.fmt == "native" else ""
     if not said and calls and isinstance(native_note, str) and native_note.strip():
         # Native text written next to calls ("I've proposed the two
@@ -1480,6 +1517,14 @@ async def _pause_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any],
             run.result(call, ai_chat.READ_AGAIN)
             return
         t.meta["page_reads"] = [*read_before, again][-20:]
+    if tool == "open" and t.meta.get("opened") == cargs:
+        # Qwen 4 opened the same card three times, one pause each.
+        run.repeats += 1
+        run.needs_reply = True
+        t.closed.add(tool)
+        run.result(call, "open: it is already open; nothing to do. Answer the user now. "
+                         f"({tool} is closed for the rest of this answer.)")
+        return
     if tool in ai_tools.WEB and _reworded(t, run, call, args):
         run.add_to_last(_loop_check(t, tool))
         return
@@ -1682,17 +1727,19 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
         t.new.append(ai_chatlog.note_entry(ai_chat.EMPTY_NUDGE))
         return _NEXT
     can_nudge = not calls and not t.nudged and t.step < t.cap
-    if can_nudge and not proposals and not cut and ai_chat.unfinished(said):
+    # A card from before a pause backs what the answer claims, too.
+    cards = t.all_cards()
+    if can_nudge and not cards and not cut and ai_chat.unfinished(said):
         return _nudge(t, said, ai_chat.UNFINISHED_NUDGE)
     promised = ai_chat.promised_call(said)
-    if can_nudge and not proposals and promised:
+    if can_nudge and not cards and promised:
         return _nudge(t, said, ai_chat.promise_nudge(promised))
     # Said it made, tested or opened something with no call behind
     # it, or answered an organize ask with a list: ask once for the
     # call (9B: 3 of 3 organize and plan-a-pack turns, "the Test
     # Runner is now open" with no run).
     organize = bool(_ORGANIZE_ASK.search(t.check))
-    if can_nudge and not proposals and (ai_chat.claims_change(said) or _card_as_text(said)
+    if can_nudge and not cards and (ai_chat.claims_change(said) or _card_as_text(said)
                                         or organize):
         if not organize or ai_chat.claims_change(said):
             # The 9B met the claim nudge with the same claim again (smoke
@@ -1718,7 +1765,7 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     # Asked leave instead of proposing, or met "yes" with more talk:
     # tell it once to act. Small models loop on "Should I proceed?".
     # The stalled question isn't the answer, unless nothing better comes.
-    if can_nudge and not proposals and ai_chat.stalls(said, t.check, t.last_answer):
+    if can_nudge and not cards and ai_chat.stalls(said, t.check, t.last_answer):
         return _nudge(t, said, ai_chat.GO_NUDGE)
     # The request asks for a feature no card has (a constraint, an
     # "only" rule, a fallback, negatives): ask once, before the test, so
@@ -1757,8 +1804,9 @@ def _next_tail(t: _Turn, calls: list[dict[str, Any]], run: _Calls, dropped: int)
     items = run.items
     if t.step >= t.cap:
         t.new.append(ai_chatlog.results_entry(items, ""))
-        t.message = (t.message or t.interim
-                     or "I ran out of steps before finishing; ask me to continue.")
+        t.message = t.message or t.carry or t.interim or t.set_aside or (
+            CARDS_READY if t.all_cards()
+            else "I ran out of steps before finishing; ask me to continue.")
         return _STOP
     if t.queue is not None and (t.queue.active or run.planned_now):
         # A plan runs: code says which item is next, and repeats, reads
@@ -1865,7 +1913,8 @@ def _claim_notes(t: _Turn) -> None:
     """Notes on what the answer claims that its steps don't back (a test,
     a card, a kind of item), the cloud offer, and chips for the items it
     names."""
-    proposals, steps, text, message = t.proposals, t.steps, t.text, t.message
+    # The whole answer: a card or a test from before a pause counts.
+    proposals, steps, text, message = t.all_cards(), t.all_steps(), t.text, t.message
     if not t.pause and _TESTED.search(message or "") and not any(
             s_.get("tool") == "run_test" and s_.get("ok") for s_ in steps):
         # Chat eval round 1: "I ran a test on your Lighting wildcard" after
@@ -2298,6 +2347,8 @@ async def _paused_results(
                 text += ai_client_tools.open_note(c["args"])
                 meta.pop("page_read", None)  # a new page: read it again
                 meta.pop("page_reads", None)
+                if not (answer.get("cancelled") or ai_client_tools.failed(text)):
+                    meta["opened"] = c["args"]  # opening it again does nothing
             if not (answer.get("denied") or answer.get("cancelled")
                     or ai_client_tools.failed(text)):
                 # Its step line was shown when the turn paused, so not

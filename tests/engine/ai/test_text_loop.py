@@ -96,3 +96,23 @@ def test_real_docs_and_schemas_are_left_alone():
             if _stops_at(channel, text, 400):
                 hits.append((f.name, channel))
     assert hits == []
+
+
+_SAID = ("I've proposed adding negatives to Lighting:\n\n- Option 1 (dimly lit room): "
+         "`overexposed, too bright`\n- Option 2 (shadowy): `overexposed, too bright`\n\n"
+         "The template uses `$lighting`, so apply the card to add them.")
+
+
+def test_an_answer_said_again_in_other_words_is_kept_once():
+    again = _SAID.replace(", so apply", ". Apply")
+    assert text_loop.restated(f"{_SAID}\n\n{again} {again}") == _SAID
+    assert text_loop.restated(f"First, a look.\n\n{_SAID} {again}") == f"First, a look.\n\n{_SAID}"
+
+
+def test_passages_that_only_open_alike_are_left_alone():
+    two = (_SAID + "\n\nI've proposed adding negatives to Weather as well, since fog and rain "
+           "both wash out the picture: heavy snow gets `flat grey sky`, thunder gets "
+           "`daylight`, and the calm options stay without any so nothing else moves.")
+    assert text_loop.restated(two) == two
+    rows = "\n".join(f"- a wildcard with the option number {i} in it" for i in range(20))
+    assert text_loop.restated(rows) == rows

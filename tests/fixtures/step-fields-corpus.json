@@ -115,6 +115,21 @@
       "empty text",
       "",
       ""
+    ],
+    [
+      "a whole empty step after the words",
+      "Done.\n\n{\"calls\": []\n}",
+      "Done."
+    ],
+    [
+      "the same with spaces, and a plan",
+      "Done.\n\n{ \"plan\": \"\", \"calls\": [] }",
+      "Done."
+    ],
+    [
+      "a brace that belongs to the words",
+      "Use {a|b} here.\n\n{",
+      "Use {a|b} here.\n\n{"
     ]
   ]
 }

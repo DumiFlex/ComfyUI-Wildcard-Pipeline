@@ -1684,7 +1684,8 @@ export interface AiTestCard {
   /** The saved items of the run, for "Open in Test Runner". */
   stack: Array<{ module: string } | { bundle: string }>;
   pins?: Record<string, string>;
-  vars: Array<{ name: string; distinct: number; internal?: boolean;
+  /** `set`: how many runs set it, when not all did (shares are of those). */
+  vars: Array<{ name: string; distinct: number; internal?: boolean; set?: number;
     tops: Array<{ v: string; pct: number; was?: number }> }>;
   never: Array<{ name: string; values: string[]; more: number }>;
   warnings: Array<{ text: string; count: number }>;

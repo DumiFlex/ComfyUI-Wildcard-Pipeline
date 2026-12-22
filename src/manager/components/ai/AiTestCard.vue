@@ -93,7 +93,7 @@ function delta(top: { pct: number; was?: number }): string {
     <div v-for="v in (expanded ? card.vars : shown)" :key="v.name" class="wp-ai-test__var" data-test="ai-test-var">
       <div class="wp-ai-test__var-head">
         <code>${{ v.name }}</code>
-        <span class="wp-ai-test__dim">{{ v.distinct }} different</span>
+        <span class="wp-ai-test__dim">{{ v.distinct }} different{{ v.set === undefined ? "" : `, set in ${v.set} of ${card.runs} runs` }}</span>
       </div>
       <div v-for="(t, i) in tops(v)" :key="i" class="wp-ai-test__bar-row">
         <span class="wp-ai-test__value" :title="t.v">{{ t.v || "(empty)" }}</span>

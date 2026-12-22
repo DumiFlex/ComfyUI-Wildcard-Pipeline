@@ -163,7 +163,6 @@ defineExpose({ reveal });
     </div>
     <footer v-if="waiting.length" class="wp-ai-changes__foot">
       <Button variant="ghost" size="sm" :disabled="busy" data-test="ai-changes-dismiss" @click="dismiss">{{ left.length && left.length < waiting.length ? `Dismiss the other ${left.length}` : `Dismiss all` }}</Button>
-      <span class="wp-ai-changes__gap" />
       <Button variant="secondary" size="sm" icon="pi-bolt" :disabled="!compared" :pressed="testing" :hint="compared ? 'Run one prompt with and without these changes' : 'Nothing ticked changes a prompt'" data-test="ai-changes-test-first" @click="testing = !testing">Test first</Button>
       <Button variant="primary" size="sm" icon="pi-check" :disabled="!ticked.length" :loading="busy" data-test="ai-changes-apply" @click="apply">{{ ticked.length === waiting.length && ticked.length > 1 ? `Apply all ${ticked.length}` : `Apply ${ticked.length || ""}` }}</Button>
     </footer>
@@ -197,6 +196,6 @@ defineExpose({ reveal });
 .wp-ai-changes__row > .pi { color: var(--wp-text-dim); }
 .wp-ai-changes__row > .pi[data-ok] { color: var(--wp-success); }
 .wp-ai-changes__test { flex: none; max-height: 45%; overflow-y: auto; padding: 10px 14px; border-top: 1px solid var(--wp-border); }
-.wp-ai-changes__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid var(--wp-border); }
-.wp-ai-changes__gap { flex: 1; }
+.wp-ai-changes__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--wp-border); }
+.wp-ai-changes__foot > :first-child { margin-right: auto; }
 </style>
