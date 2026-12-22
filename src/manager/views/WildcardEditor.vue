@@ -86,6 +86,12 @@ import WildcardSubcategoriesCard from "../components/wildcard-editor/WildcardSub
 import OptionFilterBar from "../components/wildcard-editor/OptionFilterBar.vue";
 import OptionTagsCell from "../components/wildcard-editor/OptionTagsCell.vue";
 import OptionProbabilityCell from "../components/wildcard-editor/OptionProbabilityCell.vue";
+import ProposedChange from "../components/wildcard-editor/ProposedChange.vue";
+import ProposedOptionRow from "../components/wildcard-editor/ProposedOptionRow.vue";
+import PageReviewBar from "../components/ai/PageReviewBar.vue";
+import { usePageReview } from "../composables/usePageReview";
+import type { PageRow } from "../utils/page-review";
+import { scrollInPane } from "../utils/scroll-in-pane";
 import {
   acceptsPromotionRefusal,
   axisIndexOf,
@@ -274,6 +280,61 @@ const fillFromChat = registerOpenEditor({
     if (typeof next.var_binding === "string" && next.var_binding) varBinding.value = next.var_binding;
   },
 });
+
+// A waiting change card for this item, shown on the page: its options as
+// tinted rows, the rest in the bar above. Kept ones join the draft.
+const review = usePageReview({
+  ready: () => loaded.value,
+  read: () => ({
+    name: name.value, description: description.value, tags: tags.value, categoryId: categoryId.value,
+    contentRating: contentRating.value, varBinding: varBinding.value, options: options.value,
+    subCategories: subCategories.value, tagGroups: tagGroups.value, tagGroupKinds: tagGroupKinds.value,
+  }),
+  write: (next) => {
+    if (next.name !== undefined) name.value = next.name;
+    if (next.description !== undefined) description.value = next.description;
+    if (next.tags) tags.value = [...next.tags];
+    if (next.categoryId !== undefined) categoryId.value = next.categoryId;
+    if (next.contentRating) contentRating.value = next.contentRating;
+    if (next.varBinding !== undefined) varBinding.value = next.varBinding;
+    if (next.subCategories) subCategories.value = [...next.subCategories];
+    if (next.tagGroups) tagGroups.value = { ...next.tagGroups };
+    if (next.tagGroupKinds) tagGroupKinds.value = { ...next.tagGroupKinds };
+    if (next.options) options.value = next.options.map((o) => ({ ...o, sub_categories: [...o.sub_categories] }));
+  },
+});
+/** Changes and removals by the option they are about, drawn in its row. */
+const reviewByOption = computed(() => new Map(
+  review.rows.value.filter((r) => r.diff.change !== "added").map((r) => [r.diff.id, r]),
+));
+/** The rest go below the list: new options, and changes to an option the
+ *  filter hides. */
+const reviewTail = computed<PageRow[]>(() => {
+  const shown = new Set(visibleOptionRows.value.map(({ o }) => o.id));
+  return review.rows.value.filter((r) => r.diff.change === "added" || !shown.has(r.diff.id));
+});
+const reviewAdds = computed(() => review.rows.value.filter((r) => r.diff.change === "added").length);
+const reviewWeight = computed(() => totalWeightOf([
+  ...options.value,
+  ...review.rows.value.map((r) => review.editable(r)).filter((o): o is WildcardOption => !!o),
+]));
+const reviewFor = (id: string): PageRow[] => {
+  const r = reviewByOption.value.get(id);
+  return r ? [r] : [];
+};
+const reviewRowProps = computed(() => ({
+  refs: {
+    moduleId: props.id, refSuggestions: wcSuggestions.value, uuidToName: nameByUuid.value,
+    uuidToSubCategories: uuidToSubCategories.value, uuidToOptionTagSets: uuidToOptionTagSets.value,
+    uuidToTagGroups: uuidToTagGroups.value, uuidToHasNull: uuidToHasNull.value,
+    uuidToOptionsCount: uuidToOptionsCount.value,
+  },
+  groups: optionTagGroups.value, allTags: subCategories.value, tagStyle: chipStyle,
+}));
+const reviewTable = ref<HTMLElement | null>(null);
+function jumpToReview(): void {
+  scrollInPane(reviewTable.value?.querySelector(".wp-prop-row, .wp-prop-change"));
+}
 
 // The chat's `draft_options`: open the AI panel on Add and draft there, so
 // the user picks what to keep exactly as if they had asked the panel.
@@ -1646,7 +1707,7 @@ defineExpose({
     </div>
 
     <div id="editor-section-options">
-    <Card :title="`Options (${options.length})`" :padding="false" sticky-header>
+    <Card :title="reviewAdds ? `Options (${options.length} + ${reviewAdds} proposed)` : `Options (${options.length})`" :padding="false" sticky-header>
       <template #actions>
         <!-- One row. The filter and the row-count belong with Bulk edit / Add
              option: they all act on the same list, and splitting them over two
@@ -1703,6 +1764,18 @@ defineExpose({
         </Button>
       </template>
       <template #subheader>
+      <PageReviewBar
+        v-if="review.count.value"
+        :rows="review.rows.value"
+        :fields="review.fields.value"
+        :count="review.count.value"
+        :jump="options.length > 5 && review.rows.value.length > 0"
+        @keep-all="review.keepAll()"
+        @skip-all="review.skipAll()"
+        @keep="(k: string) => review.keep(k)"
+        @skip="(k: string) => review.skip(k)"
+        @jump="jumpToReview"
+      />
       <div v-if="bulkMode && (selectedCount > 0 || bulkNote)" class="wpc-bulk-controls">
         <SelectionToolbar
           v-if="selectedCount > 0"
@@ -1773,7 +1846,7 @@ defineExpose({
           @update:pending="(v: boolean) => (aiPending = v)"
         />
       </div>
-      <table class="wp-table wp-options-table" data-ai-anchor="options" data-ai-label="Options list">
+      <table ref="reviewTable" class="wp-table wp-options-table" data-ai-anchor="options" data-ai-label="Options list">
         <thead>
           <tr>
             <th v-if="bulkMode" scope="col" class="opt-col-check">
@@ -1807,12 +1880,13 @@ defineExpose({
               dragFrom === i, dragOver === i, dragFrom !== null,
               optionFilterActive, probabilityFor(o),
               expandedOptTags.has(o.id), openOptTagPicker === o.id,
-              rowLook, wcSuggestions, refData, props.id,
+              rowLook, wcSuggestions, refData, props.id, reviewByOption.get(o.id),
             ]"
             :data-test="o.is_null ? 'wc-opt-row-null' : `wc-opt-row-${i}`"
             :class="{
               'wc-opt-row--null': o.is_null,
               'wc-opt-row--fallback': o.fallback,
+              [`wc-opt-row--${reviewByOption.get(o.id)?.diff.change}`]: reviewByOption.has(o.id),
               'wc-opt-row--selected': bulkMode && isSelected(o.id),
               'wc-opt-row--dragging': dragFrom === i,
               'wc-opt-row--dropbefore': dragOver === i && dragFrom !== null && dragFrom !== i,
@@ -1928,6 +2002,13 @@ defineExpose({
                 :uuid-to-options-count="uuidToOptionsCount"
                 @update:model-value="(v: string | undefined) => setNegative(o, v)"
               />
+              <ProposedChange
+                v-for="r in reviewFor(o.id)"
+                :key="r.key"
+                :row="r"
+                @keep="review.keep(r.key)"
+                @skip="review.skip(r.key)"
+              />
             </td>
             <td>
               <span v-if="o.is_null" class="wc-em-dash" aria-hidden="true">—</span>
@@ -1970,6 +2051,19 @@ defineExpose({
               />
             </td>
           </tr>
+          <ProposedOptionRow
+            v-for="r in reviewTail"
+            :key="r.key"
+            :row="r"
+            :option="review.editable(r)"
+            :bulk="bulkMode"
+            :percent="((Number(review.editable(r)?.weight) || 0) / reviewWeight) * 100"
+            v-bind="reviewRowProps"
+            :picker-open="openOptTagPicker === r.key"
+            @update:picker-open="(v: boolean) => setOptTagPicker(r.key, v)"
+            @keep="review.keep(r.key)"
+            @skip="review.skip(r.key)"
+          />
           <tr v-if="!options.length">
             <td :colspan="bulkMode ? 6 : 5" class="opt-empty">No options yet.</td>
           </tr>
@@ -2048,6 +2142,11 @@ defineExpose({
   align-items: center;
   gap: 2px;
 }
+/* An option the assistant would change or remove. */
+.wc-opt-row--changed > td { background: color-mix(in oklab, var(--wp-warn) 7%, transparent); }
+.wc-opt-row--changed > td:first-child { box-shadow: inset 3px 0 0 var(--wp-warn); }
+.wc-opt-row--removed > td { background: color-mix(in oklab, var(--wp-danger) 7%, transparent); }
+.wc-opt-row--removed > td:first-child { box-shadow: inset 3px 0 0 var(--wp-danger); }
 /* Pencil rename button uses the shared <Button variant="ghost" size="sm">.
  * Override sits at 0,0,1,1 to bump the at-rest opacity down so the
  * affordance reads as secondary next to the primary remove chip. */
