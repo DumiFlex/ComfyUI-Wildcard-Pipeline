@@ -37,7 +37,7 @@ import { useBundleStore } from "../stores/bundleStore";
 import { useTemplateStore } from "../stores/templateStore";
 import { useCategoryStore } from "../stores/categoryStore";
 import { useUiStore } from "../stores/uiStore";
-import { openEditor, stageDraft } from "./useOpenEditor";
+import { openEditor, stageDraft, type PageReviewer } from "./useOpenEditor";
 import { useAiConfig } from "./useAiConfig";
 import { applyManage, isManageOp, undoManage, type ManageOp } from "./aiManageOps";
 import { EDIT_ROUTES, runCall, type AiActionHost } from "./useAiActions";
@@ -65,6 +65,12 @@ export interface ChatUserEntry {
   aside?: boolean;
 }
 
+/** The changes of one card the user kept or skipped on the page, by key. */
+export interface PageAnswers {
+  kept: string[];
+  skipped: string[];
+}
+
 export interface ChatAssistantEntry {
   role: "assistant";
   result: AiChatResult;
@@ -82,6 +88,9 @@ export interface ChatAssistantEntry {
   /** Options the user unticked on a card, by proposal: left out when it is
    *  applied or opened in an editor. */
   skip?: Record<string, string[]>;
+  /** Changes of a card answered on the item's own page (`usePageReview`),
+   *  by proposal, while the rest of the card still waits. */
+  page?: Record<string, PageAnswers>;
   /** What the user answered to this answer's questions (`ask`), by call id. */
   answered?: Record<string, AiAskAnswered>;
   /** The user's thumbs up or down. */
@@ -813,11 +822,21 @@ function blockedReason(entry: ChatAssistantEntry, p: AiChatProposal): string {
   if (op.op === "update" && op.basis === "editor" && !entry.status[p.pid]) {
     const ed = openEditor();
     if (!ed || ed.id !== op.id) return `Open ${op.name} in its editor to apply`;
-    const now = editorJson();
+    // An editor that goes through a card row by row merges it into the draft
+    // as it is now, so edits made since are no problem.
+    const now = ed.review?.shows(entry, p) ? undefined : editorJson();
     if (entry.editorSnap && now && entry.editorSnap.json !== now.json) {
       return "The editor changed since; ask again";
     }
   }
+  if (op.op === "update" && entry.page?.[p.pid]?.kept.length && !entry.status[p.pid] && openEditor()?.id !== op.id) {
+    return `You kept part of this already: open ${op.name} in its editor for the rest`;
+  }
+  return waitsFor(entry, p);
+}
+
+/** Which earlier card has to go first, as a sentence, else "". */
+function waitsFor(entry: ChatAssistantEntry, p: AiChatProposal): string {
   for (const need of needsOf(p)) {
     const found = cardOf(entry, need);
     const st = found?.entry.status[need];
@@ -997,6 +1016,9 @@ async function openInEditor(entry: ChatAssistantEntry, p: AiChatProposal): Promi
         touch();
         return;
       }
+      // An editor that draws the changes on its page shows them there, to
+      // keep or skip one by one; nothing goes into its draft yet.
+      if (ed.review?.shows(entry, p)) return;
       const body = { ...op.body };
       if (op.new_category) body.category_id = (await categoryId(op.new_category, op.new_category_style)) ?? null;
       ed.write(body);
@@ -1028,7 +1050,9 @@ async function openProposal(current: ChatAssistantEntry, pid: string): Promise<s
     delete entry.status[pid];
     await openInEditor(entry, p);
     const err = entry.errors[pid];
-    return err ? `couldn't: ${err}` : `opened ${p.title} in its editor, unsaved; the user saves it there`;
+    if (err) return `couldn't: ${err}`;
+    return entry.status[pid] ? `opened ${p.title} in its editor, unsaved; the user saves it there`
+      : `showing ${p.title} on the item's page; the user keeps or skips each change there, then saves`;
   }
   return `couldn't: no card ${pid} in this chat`;
 }
@@ -1134,11 +1158,42 @@ async function showManageInEditor(op: ManageOp): Promise<void> {
   else if (targets.has(ed.id)) await showInEditor(ed.id, targets.get(ed.id));
 }
 
+/** The open editor's page, when it is the one to answer this card: the card
+ *  is built on that editor's unsaved version, the editor has unsaved work a
+ *  write to the saved item would clash with, or part of it was answered
+ *  there. */
+function pageReviewer(entry: ChatAssistantEntry, p: AiChatProposal): PageReviewer | undefined {
+  const ed = openEditor();
+  if (p.op.op !== "update" || !ed?.review || ed.id !== p.op.id || entry.status[p.pid]) return undefined;
+  if (!ed.review.shows(entry, p)) return undefined;
+  return p.op.basis === "editor" || entry.page?.[p.pid] || ed.dirty() ? ed.review : undefined;
+}
+
+/** Every change of a card was answered on the page: into the editor's
+ *  draft (`left` of them skipped), or dismissed when none was kept. */
+function settlePage(entry: ChatAssistantEntry, p: AiChatProposal, kept: boolean, left: number): void {
+  if (!kept) {
+    dismiss(entry, p);
+    return;
+  }
+  delete entry.errors[p.pid];
+  entry.status[p.pid] = "editor";
+  entry.editorSnap = editorJson();
+  record(p.pid, "editor", undefined, left);
+  touch();
+}
+
 async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<void> {
   const skip = skipped(entry, p0);
   const p = skip.size ? { ...p0, op: withoutOptions(p0.op, skip) } : p0;
   const op = p.op;
   if (op.op === "open" || blockedReason(entry, p0)) return;
+  const reviewer = pageReviewer(entry, p0);
+  if (reviewer) {
+    delete entry.errors[p0.pid];
+    await reviewer.keepAll(entry, p0);
+    return;
+  }
   const modules = useModuleStore();
   const bundles = useBundleStore();
   const templates = useTemplateStore();
@@ -1206,7 +1261,8 @@ async function undo(entry: ChatAssistantEntry, p: AiChatProposal): Promise<void>
     if (!ed || ed.id !== op.id) {
       entry.errors[p.pid] = `Open ${op.name} in its editor to undo`;
     } else {
-      ed.write(op.before);
+      if (!ed.review?.undo(p.pid)) ed.write(op.before);
+      if (entry.page) delete entry.page[p.pid];
       entry.editorSnap = editorJson();
       delete entry.status[p.pid];
       delete entry.errors[p.pid];
@@ -1301,6 +1357,14 @@ function askFix(p: AiChatProposal, warning: string): void {
 }
 
 function dismiss(entry: ChatAssistantEntry, p: AiChatProposal): void {
+  // Part of it is in the draft already: what is left is skipped, and the
+  // card stays "in the editor".
+  if (entry.page?.[p.pid]?.kept.length && !entry.status[p.pid]) {
+    const reviewer = pageReviewer(entry, p);
+    if (reviewer) reviewer.skipAll(entry, p);
+    else settlePage(entry, p, true, 0);
+    return;
+  }
   entry.status[p.pid] = "dismissed";
   record(p.pid, "dismissed");
   touch();
@@ -1312,7 +1376,7 @@ export function useAiChat() {
   return {
     open, input, entries, loading, error, started, queued, chatId, asking, running, live, startNew,
     context, compacting, editing,
-    send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, ask, answerSearch, attach,
+    send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, waitsFor, settlePage, categoryId, touch, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
     retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
     askCalls, answerAsk, editLast, editBlocked, cancelEdit,

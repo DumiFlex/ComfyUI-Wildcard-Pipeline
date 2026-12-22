@@ -18,7 +18,8 @@
  * bundle child, an @{id} ref) still work.
  */
 import { onBeforeUnmount, shallowRef, type Ref } from "vue";
-import type { AiChatEditorState, ModuleUpdateInput } from "../api/types";
+import type { AiChatEditorState, AiChatProposal, ModuleUpdateInput } from "../api/types";
+import type { ChatAssistantEntry } from "./useAiChat";
 import { newShortId } from "../utils/ids";
 
 export interface OpenEditor {
@@ -34,6 +35,22 @@ export interface OpenEditor {
   /** Take the editor's current state as saved (after the chat wrote a
    *  change the server already has, so it doesn't count as unsaved). */
   rebase(): void;
+  /** Going through a card's changes on the editor's own page, row by row
+   *  (`usePageReview`), for the editors that draw them. */
+  review?: PageReviewer;
+}
+
+/** What the chat's own buttons do with a card the page is going through. */
+export interface PageReviewer {
+  /** The page has something of this card to show (nothing once its item
+   *  holds every change already). */
+  shows(entry: ChatAssistantEntry, p: AiChatProposal): boolean;
+  /** Keep everything of the card that has no answer yet. */
+  keepAll(entry: ChatAssistantEntry, p: AiChatProposal): Promise<void>;
+  skipAll(entry: ChatAssistantEntry, p: AiChatProposal): void;
+  /** Take what was kept back out of the draft, other edits left alone.
+   *  False: this editor didn't put it there. */
+  undo(pid: string): boolean;
 }
 
 export interface OpenEditorSpec {

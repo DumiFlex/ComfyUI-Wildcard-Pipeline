@@ -74,7 +74,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Apply', desc: 'Makes the change. A change to the item open in your editor goes into the editor; keep it with Save there. Other changes save to the library.' },
           { term: 'Undo', desc: 'Puts back what the card replaced, or deletes what it created.' },
           { term: 'Dismiss', desc: 'Tells the assistant you said no.' },
-          { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
+          { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save. On a change to a wildcard: opens its page with the change shown there.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
           { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply. In a plan card it opens the review window at that change.' },
           { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
@@ -122,6 +122,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         in order and dismisses the skipped ones; anything you didn't decide on keeps waiting, and
         closing the window keeps your marks. Accepting a change also accepts what it needs. Keys:
         <b>J</b> / <b>K</b> move, <b>Space</b> accepts, <b>X</b> skips, <b>Enter</b> applies.
+      </p>
+      <p>
+        While you have a wildcard open, a change to it also shows on its page. New options stand at
+        the end of the option list, tinted, and you can edit them there first. A changed or removed
+        option says so in its own row. The bar above the list names everything proposed, the
+        description and tags included. The tick keeps a change, the cross skips it, and
+        <b>Keep all</b> / <b>Skip all</b> answer the rest. Nothing is in the item until you keep it,
+        and a kept change only writes the part it is about, so your own unsaved edits stay. Press
+        <b>Save</b> to store what you kept. The card in the chat follows along.
       </p>
       <p>
         Every card is checked before you see it, and warns about things like a wildcard that mixes
