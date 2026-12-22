@@ -191,6 +191,13 @@ IMAGE_NOTE = (
     "wildcard options, written in the pack's style.")
 
 
+def model_formats(instruction: str) -> str:
+    """How the image model(s) a request names read a prompt, for the
+    planner: it writes the template's sentences, or the lead's tags."""
+    fams = ai_guide.families_in(instruction)[:2]
+    return "".join(f"\nHow the image model reads a prompt: {ai_guide.FORMATS[f]}" for f in fams)
+
+
 def plan_prompt(instruction: str, *, library_note: str = "", sample: str = "",
                 settings: dict[str, Any] | None = None,
                 decisions: list[dict[str, str]] | None = None,
@@ -204,6 +211,7 @@ def plan_prompt(instruction: str, *, library_note: str = "", sample: str = "",
     pony = ai_guide.model_word_note(instruction)
     if pony:
         out += "\n" + pony
+    out += model_formats(instruction)
     sample = sample.strip()[:MAX_SAMPLE]
     if sample:
         out += (

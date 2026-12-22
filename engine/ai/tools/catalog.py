@@ -83,6 +83,7 @@ MORE_GROUPS: dict[str, str] = {
     "lists": "tidying many items: organize, select rows, duplicates, many at once, tags, "
              "categories",
     "test": "show a run in the Test Runner",
+    "note": "remember a rule for every later chat",
     "pack": "the Pack builder",
     "web": "web search and reading result pages, when the user set it up",
     "danbooru": "Danbooru tag lookup, when the user turned it on",
@@ -154,11 +155,13 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "react", "read",
-        "Put one emoji on the user's message, like a chat reaction: for thanks, praise or "
-        "good news. With nothing else to say, react and write no reply.",
+        "Put one emoji on the user's message, like a chat reaction, when it has a mood: thanks, "
+        "praise, good news, a joke, an idea they are excited about. Then answer as usual; "
+        "with nothing else to say, write no reply.",
         '{"emoji": one of 👍 ❤️ 🎉 😄 🙏 👀}: shows that emoji on the user\'s message. For '
-        "thanks or praise, react and leave your message empty; never react instead of "
-        "answering a question or a request.",
+        "thanks, praise, good news, a joke or an idea they are excited about. Only thanks or "
+        "praise: leave your message empty. Never react instead of answering a question or a "
+        "request, nor to plain questions and small edits.",
         obj({"emoji": s("one of 👍 ❤️ 🎉 😄 🙏 👀", enum=["👍", "❤️", "🎉", "😄", "🙏", "👀"])},
             ("emoji",)),
         ("core",),
@@ -496,6 +499,28 @@ TOOLS: list[Tool] = [
         ("lists",),
     ),
     Tool(
+        "library_health", "read",
+        "What the Library health page finds: broken references, rules for options that are "
+        "gone, options that never roll, look-alikes and clutter, each with how to fix it.",
+        '{"check"?: one check\'s id, "level"?: "problem"|"warning"|"tidy"}: what is wrong with '
+        "the library, item by item, and how to fix each kind. {} for everything.",
+        obj({"check": s("only this check, by its id"),
+             "level": s("only problem, warning or tidy")}),
+        ("lists",),
+    ),
+    Tool(
+        "remember", "change",
+        "Propose a line for the user's \"About my library\" note, which every later chat, AI "
+        "panel and pack reads.",
+        '{"line": one short sentence, as the user would say it ("I write tags with '
+        'underscores")}: a card; nothing is kept until the user applies it. When the note is '
+        'full: {"note": the whole note rewritten, at most 600 characters}.',
+        obj({"line": s("one lasting rule or fact, one short sentence"),
+             "note": s("the whole note rewritten; only when it is full or a line in it is "
+                       "wrong")}),
+        ("note",),
+    ),
+    Tool(
         "update_many", "change",
         "Propose one change to many items at once: move them into a category (or out of "
         "one), add or remove library tags, or set their rating.",
@@ -655,15 +680,18 @@ TOOLS: list[Tool] = [
         "use_panel", "client",
         "Open an item's editor and ask one of its AI panels, as if the user typed it there "
         "(Describe for name, description and tags; a wildcard's add / remove / rewrite / "
-        "retag / reweight tabs; Draft with AI in the other editors). The user reviews the "
-        "answer in the panel and applies it.",
+        "retag / reweight tabs; Draft with AI in the other editors; a bundle's version, which "
+        "rewrites all its items at once as a copy). The user reviews the answer in the panel "
+        "and applies it.",
         '{"id": item, "panel": "describe" | "add" | "remove" | "rewrite" | "retag" | '
         '"reweight" (wildcards) | "draft" (fixed values, combines, templates, derivations, '
-        'constraints), "request": what to ask}: opens the item and asks that panel. Use it '
-        "when the user asks for this on the page, or wants to look before anything changes; "
-        "a wildcard edit works on the options the user selected, else all.",
+        'constraints) | "version" (bundles), "request": what to ask}: opens the item and asks '
+        "that panel. Use it when the user asks for this on the page, or wants to look before "
+        "anything changes; a wildcard edit works on the options the user selected, else all. "
+        "To change the wording of a WHOLE bundle (another model, season, style or language), "
+        "always use the bundle's version panel, never edits item by item.",
         obj({"id": s("item id or name"),
-             "panel": s("describe, add, remove, rewrite, retag, reweight or draft"),
+             "panel": s("describe, add, remove, rewrite, retag, reweight, draft or version"),
              "request": s("what to ask the panel")}, ("id", "panel", "request")),
         ("wildcards", "text", "rules", "bundles"),
     ),
@@ -743,7 +771,8 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "explain": ("the user asks how a feature, a setting or a node works; one call gives the "
                 "section to answer from. Not for the user's own items (search, read).",
                 {"topic": "constraint reach"}),
-    "react": ("thanks, praise or good news; never instead of answering.", {"emoji": "👍"}),
+    "react": ("thanks, praise, good news, a joke or excitement; never instead of answering.",
+              {"emoji": "👍"}),
     "run_test": ("you check a change you proposed (proposed: true) or find why something "
                  "never shows; not to show the user the Test Runner (show_test).",
                  {"stack": ["Season", "Weather"], "proposed": True}),
@@ -789,6 +818,11 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "update_info": ("you rename, describe, tag, file or rate ONE item; many items: "
                     "update_many; option tags: edit_options.",
                     {"id": "Weather", "tags_add": ["scene"]}),
+    "library_health": ("the user asks what is wrong, broken or messy in their library; not for "
+                       "one item's odds (run_test).", {}),
+    "remember": ("the user says to remember something or to do it that way from now on, or "
+                 "corrects you with a rule that holds for every chat; not for facts about one "
+                 "item (update_info).", {"line": "I never want text or watermarks in options"}),
     "update_many": ("one change (category, tags, rating) to many items at once.", None),
     "plan_pack": ("a whole pack or a set of modules for one subject; one to a few items: "
                   "the create tools.", None),
@@ -803,8 +837,10 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
                       "add_options.", None),
     "show_test": ("the user wants to see a run on the Test Runner page; to check results "
                   "yourself, run_test.", {"stack": ["Weather"], "seeds": 20}),
-    "use_panel": ("the user asks for an editor's AI panel, or wants to look before anything "
-                  "changes; otherwise propose with the change tools.", None),
+    "use_panel": ("the user wants a whole bundle reworded (a version for another model, "
+                  "season or style: panel version), asks for an editor's AI panel, or wants to "
+                  "look before anything changes; otherwise propose with the change tools.",
+                  None),
     "ask": ("the answer changes what you build and you can't read it anywhere; never for "
             "permission.", None),
 }
@@ -850,7 +886,11 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
                              r"|\boptions?\b")),
     ("lists", re.compile(r"\b(?:re)?tag(?:s|ged|ging)?\b|\bcategor(?:y|ies)\b|\brename\b"
                          r"|\bduplicates?\b|\brating\b|\borgani[sz]e\b|\btidy\b"
-                         r"|\bclean ?up\b|\bnsfw\b|\bsfw\b")),
+                         r"|\bclean ?up\b|\bnsfw\b|\bsfw\b|\blibrary health\b"
+                         r"|\bmy library\b.*\b(?:broken|wrong)\b"
+                         r"|\b(?:broken|wrong)\b.*\bmy library\b")),
+    ("note", re.compile(r"\bremember\b|\bfrom now on\b|\bkeep in mind\b|\bdon'?t forget\b"
+                        r"|\babout my library\b")),
     ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b")),
 )
 

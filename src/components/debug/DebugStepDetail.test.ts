@@ -160,6 +160,24 @@ describe("DebugStepDetail per-kind details", () => {
     expect(reads).toContain("not set");
   });
 
+  it("says when a combine or derivation ran on a value lock or a seed lock", () => {
+    const { w } = mountStep([{
+      id: "c0000002", type: "combine", status: "ok", writes: [{ variable: "look", value: "red hair" }],
+      detail: { template: "@{aaaa0001} hair", template_source: "library", locked_value: true, locked_seed: true },
+    }]);
+    expect(w.find('[data-test="dbg-lock-facts"]').text()).toContain("locked value");
+    const { w: d } = mountStep([{
+      id: "d0000009", type: "derivation", status: "ok", writes: [],
+      detail: { rules: [], locked_seed: true },
+    }]);
+    expect(d.find('[data-test="dbg-lock-facts"]').text()).toContain("locked seed");
+    const { w: none } = mountStep([{
+      id: "c0000003", type: "combine", status: "ok", writes: [],
+      detail: { template: "plain", template_source: "library" },
+    }]);
+    expect(none.find('[data-test="dbg-lock-facts"]').exists()).toBe(false);
+  });
+
   it("lists the steps a constraint re-weighted", () => {
     const { w } = mountStep([
       { id: "k0000001", _uid: "k1", type: "constraint", status: "ok", name: "Fits", detail: { uid: "k1", reach: { mode: "all" } } },
@@ -169,6 +187,22 @@ describe("DebugStepDetail per-kind details", () => {
       },
     ]);
     expect(w.find('[data-test="dbg-constraint-targets"]').text()).toContain("2 · Mood");
+  });
+
+  it("says how many options No repeats had left, and when it rolled again", () => {
+    const { w } = mountStep([{
+      id: "w0000001", _uid: "u1", type: "wildcard", status: "ok", name: "Hat", writes: [{ variable: "hat", value: "cap" }],
+      detail: { option_id: "o1", no_repeat: { left: 2, of: 5, rerolled: true } },
+    }]);
+    expect(w.find('[data-test="dbg-no-repeat"]').text()).toBe("no repeats: 2 of 5 left, rolled again");
+  });
+
+  it("says where a row in order stands", () => {
+    const { w } = mountStep([{
+      id: "w0000001", _uid: "u1", type: "wildcard", status: "ok", name: "Hat", writes: [{ variable: "hat", value: "cap" }],
+      detail: { option_id: "o1", in_order: { at: 3, of: 12 } },
+    }]);
+    expect(w.find('[data-test="dbg-in-order"]').text()).toBe("in order: 3 of 12");
   });
 
   it("says why a toggle is off and what upstream read", () => {

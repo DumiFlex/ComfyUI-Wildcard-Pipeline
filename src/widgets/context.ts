@@ -16,7 +16,10 @@ import {
   collectUpstreamResolved,
   collectUpstreamVariables,
   collectUpstreamWildcardUuids,
+  contextRunSeeds,
   findRootGraph,
+  incrementSeed,
+  randomSeedSource,
   findWildcardHomesElsewhere,
   hasUpstreamLoopOverridingSeed,
   resolveUpstreamLoopSeed,
@@ -29,7 +32,8 @@ import { deriveLoopSeeds, applySeedLocks, effectiveChainSeed } from "../componen
 import type { ChainModule, PairingBadge, RowPairings, TargetSelect } from "../extension/constraint-pairs";
 import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
 import { cleanRefs, type LockedRefs } from "../components/context/lock-cycle";
-import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
+import { restoreLastRun, saveLastRun } from "../extension/last-run-cache";
+import { nodeFrameRowSeeds, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
 import { parseSeedsConfig, seedRows, SEED_FROM_AUTO, SEED_FROM_OWN } from "../extension/seeds";
 import { applyVarAccessor, type ResolvedValue } from "./richTokenize";
 import { inputLinkId } from "../extension/slot-links";
@@ -238,6 +242,10 @@ export function create(node: ContextNode, inputName: string) {
   // before the async SFC chunk mounts) are handled by the SFC's watch on this
   // prop. No imperative remount, no focus loss on edits.
   const currentJson = ref(initial);
+  /** A row rolls in order. Its own ref, because an edit in the widget doesn't
+   *  move `currentJson` (that one only carries restored values in). */
+  const rollsInOrder = ref(false);
+  const readsInOrder = (json: string): boolean => json.includes('"in_order":true');
 
   // State-driven minWidth, updated by ContextWidget's
   // `onRequestMinWidth` callback (formula based on conflict + state-
@@ -387,6 +395,24 @@ export function create(node: ContextNode, inputName: string) {
         stringArrayEqual,
         { gated: true },
       );
+
+      // The seed this node runs on is random after each run: rows in order
+      // jump about, so the scanner warns and the row offers to fix it. Only
+      // read while a row is in order.
+      const orderGraph = (): LiteGraphLike => findRootGraph(
+        (node as unknown as { graph?: LiteGraphLike }).graph
+        ?? (app.graph as unknown as LiteGraphLike),
+      );
+      const randomSeed = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => (rollsInOrder.value ? randomSeedSource(orderGraph(), node) : null),
+        Object.is,
+        { gated: true, triggers: [rollsInOrder] },
+      );
+      const onIncrementSeed = (): void => {
+        if (!incrementSeed(orderGraph(), node)) return;
+        randomSeed.value = randomSeedSource(orderGraph(), node);
+      };
 
       // Cross-node pairing badges. Flat map keyed by `${nodeId}#${_uid}`
       // so duplicate library instances + cross-node rows don't collide.
@@ -568,6 +594,7 @@ export function create(node: ContextNode, inputName: string) {
       }
 
       function lastUsedSeedReader(moduleId?: string): number | null {
+        restoreLastRun(node);
         const perModule = nodeLastUsedPerModule.get(node);
         if (moduleId && perModule && typeof perModule[moduleId] === "number") {
           return perModule[moduleId];
@@ -579,6 +606,7 @@ export function create(node: ContextNode, inputName: string) {
       // The option a wildcard use picked last run (lock value). With a frame
       // active, what it picked on that frame; null when unknown.
       function lastPickReader(uid: string, frame: number | null): LastPick | null {
+        restoreLastRun(node);
         const picks = nodeLastPicks.get(node);
         if (!picks) return null;
         const v = frame != null ? picks.frames.get(frame)?.[uid] : picks.all[uid];
@@ -588,6 +616,7 @@ export function create(node: ContextNode, inputName: string) {
       // The picks inside that use's picked option(s) last run (nested refs
       // by spot + the text's seed), for a value lock to hold too.
       function lastRefsReader(uid: string, frame: number | null): LockedRefs | null {
+        restoreLastRun(node);
         const refs = nodeLastRefs.get(node);
         if (!refs) return null;
         const v = frame != null ? refs.frames.get(frame)?.[uid] : refs.all[uid];
@@ -600,8 +629,11 @@ export function create(node: ContextNode, inputName: string) {
       // own per-iteration locks) and feed it through effectiveChainSeed exactly
       // like wp_nodes/context_node.py. Null when no frame active / no Loop /
       // frame out of range — caller then falls back to the stored seed.
-      function frameSeedReader(frame: number): number | null {
+      function frameSeedReader(frame: number, uid?: string): number | null {
         if (!Number.isInteger(frame) || frame < 0) return null;
+        // A row No repeats rolled again that frame has a seed of its own.
+        const own = uid ? nodeFrameRowSeeds.get(node)?.get(frame)?.[uid] : undefined;
+        if (typeof own === "number") return own;
         // What this node itself ran with on that frame last run (any Seed
         // from source: Loop, own, a WP Seeds row).
         const ran = nodeFrameSeeds.get(node)?.get(frame);
@@ -623,6 +655,14 @@ export function create(node: ContextNode, inputName: string) {
           (node as unknown as { graph?: LiteGraphLike }).graph
           ?? (app.graph as unknown as LiteGraphLike);
         const rootGraph = findRootGraph(startGraph);
+        // A row in order runs on its place in the list, not on the node's seed.
+        const rows = uid
+          ? parseWidgetJson<ContextWidgetValue>(currentJson.value, emptyContextValue()).modules : [];
+        const row = rows.find((m) => (m._uid ?? m.id) === uid);
+        if (row?.instance?.in_order === true) {
+          const order = contextRunSeeds(rootGraph, node, frame)?.order;
+          if (order) return row.instance.seed_scope === "hold" ? order[1] : order[0];
+        }
         const loop = resolveUpstreamLoopSeed(rootGraph, node);
         const seedWidget = (node as unknown as {
           widgets?: Array<{ name?: string; value?: unknown }>;
@@ -678,6 +718,8 @@ export function create(node: ContextNode, inputName: string) {
           downstreamWildcardUuids: downstreamUuids.value,
           downstreamNestedReachUuids: downstreamNestedReach.value,
           downstreamKeptVars: downstreamKept.value,
+          randomSeed: randomSeed.value,
+          onIncrementSeed,
           pairings: pairingsRef.value,
           chainModules: chainModulesRef.value,
           nodeMode: nodeMode.value,
@@ -694,7 +736,10 @@ export function create(node: ContextNode, inputName: string) {
           onSeedFrom: (v: string) => {
             seedFrom.value = v;
           },
-          onChange: (json: string) => host.setValue(json),
+          onChange: (json: string) => {
+            rollsInOrder.value = readsInOrder(json);
+            host.setValue(json);
+          },
           onRequestMinWidth: (w: number) => {
             if (w === dynamicMinWidth) return;
             dynamicMinWidth = w;
@@ -721,6 +766,7 @@ export function create(node: ContextNode, inputName: string) {
       // Workflow load — push the restored value into the reactive prop so the
       // SFC picks it up whether it has already mounted or not.
       if (v !== currentJson.value) currentJson.value = v;
+      rollsInOrder.value = readsInOrder(v);
     },
   });
   host.onCleanup(attachThemeDetector(host.widget.element, app));
@@ -828,11 +874,18 @@ export function create(node: ContextNode, inputName: string) {
     const rawFrames = out.frame_seeds;
     if (Array.isArray(rawFrames)) {
       const frames = new Map<number, number>();
+      const rowSeeds = new Map<number, Record<string, number>>();
       for (const f of rawFrames) {
-        const { frame, seed } = (f ?? {}) as { frame?: unknown; seed?: unknown };
-        if (typeof frame === "number" && typeof seed === "number") frames.set(frame, seed);
+        const { frame, seed, rows } = (f ?? {}) as { frame?: unknown; seed?: unknown; rows?: unknown };
+        if (typeof frame !== "number" || typeof seed !== "number") continue;
+        frames.set(frame, seed);
+        if (!rows || typeof rows !== "object") continue;
+        rowSeeds.set(frame, Object.fromEntries(
+          Object.entries(rows).filter((e): e is [string, number] => typeof e[1] === "number"),
+        ));
       }
       nodeFrameSeeds.set(node, frames);
+      nodeFrameRowSeeds.set(node, rowSeeds);
     }
     // What each wildcard use picked (lock value). `frame_picks` holds one
     // entry per frame run; `module_picks` is the first frame's (ComfyUI joins
@@ -859,6 +912,9 @@ export function create(node: ContextNode, inputName: string) {
       }
       nodeLastRefs.set(node, { all: allRefs, frames: frameRefs });
     }
+    // Kept for this tab so a reload (whose same-input rerun ComfyUI answers
+    // from its cache, with no UI output) can still lock to this run.
+    saveLastRun(node);
     const rawSource = pickArrayValue(out, "seed_source");
     const rawUsed = pickArrayValue(out, "seed_used");
     if (typeof rawSource === "string" && typeof rawUsed === "number") {

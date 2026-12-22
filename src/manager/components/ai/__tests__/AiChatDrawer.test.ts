@@ -40,7 +40,7 @@ vi.mock("../../../api/client", () => {
         // The drawer streams; the tests answer through `chat`.
         chatStream: vi.fn((body: unknown, _on: unknown, signal?: AbortSignal) => chat(body, signal)),
         patchChat: vi.fn(() => Promise.resolve({})), chats: vi.fn(), getChat: vi.fn(),
-        deleteChat: vi.fn(), compactChat: vi.fn(), vision: vi.fn(), packPlan: vi.fn(), models: vi.fn(), saveConfig: vi.fn(),
+        deleteChat: vi.fn(), compactChat: vi.fn(), branchChat: vi.fn(), vision: vi.fn(), packPlan: vi.fn(), models: vi.fn(), saveConfig: vi.fn(),
       },
       modules: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), get: vi.fn() },
       bundles: { update: vi.fn() },
@@ -155,6 +155,51 @@ describe("AiChatDrawer", () => {
     return { w, router };
   }
 
+  it("takes the whole page: chats left, the chat's changes right, one line per answer", async () => {
+    const wide = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", { value: 1600, configurable: true });
+    try {
+      vi.mocked(api.ai.chats).mockResolvedValue({ chats: [
+        { id: "c1", title: "Weather", pinned: false, turns: 1, waiting: 9, applied: 0, created_at: "2026-12-22T08:00:00Z", updated_at: "2026-12-22T08:00:00Z" },
+      ] });
+      const { w, router } = await mountIt();
+      await w.get('[data-test="ai-chat-input"]').setValue("make weather and more outfits");
+      await w.get('[data-test="ai-chat-send"]').trigger("click");
+      await flushPromises();
+      await w.get('[data-test="ai-chat-full"]').trigger("click");
+      await flushPromises();
+      expect(w.find('[data-test="ai-chat-side-chats"]').exists()).toBe(true);
+      expect(w.find('[data-test="ai-chat-group"]').exists()).toBe(false);
+      expect(w.get('[data-test="ai-chat-changes-line"]').text()).toContain("3 changes");
+      expect(w.get('[data-test="ai-changes-count"]').text()).toBe("3 waiting");
+      // The open chat's row counts what is on screen, not what was stored.
+      expect(w.get('[data-test="ai-chats-row"]').text()).toContain("3 changes waiting");
+
+      // The scarf builds on the parka: unticking the parka takes it along.
+      const ticks = () => w.findAll('[data-test="ai-changes-tick"]');
+      await ticks()[1].trigger("click");
+      expect(w.get('[data-test="ai-changes-apply"]').text()).toBe("Apply 1");
+      expect(w.get('[data-test="ai-changes-dismiss"]').text()).toBe("Dismiss the other 2");
+      await ticks()[2].trigger("click");
+      expect(w.get('[data-test="ai-changes-apply"]').text()).toBe("Apply all 3");
+      await w.get('[data-test="ai-changes-apply"]').trigger("click");
+      await flushPromises();
+      expect(w.get('[data-test="ai-changes-count"]').text()).toBe("None waiting");
+      expect(w.findAll('[data-test="ai-changes-done"]')).toHaveLength(3);
+      expect(w.get('[data-test="ai-chats-row"]').text()).toContain("Applied 3 changes");
+
+      // Going to another page puts the chat back at its side.
+      await router.push("/test");
+      await flushPromises();
+      expect(w.find('[data-test="ai-changes"]').exists()).toBe(false);
+      expect(w.find('[data-test="ai-chat-group"]').exists()).toBe(true);
+      w.unmount();
+    } finally {
+      vi.mocked(api.ai.chats).mockReset();
+      if (wide) Object.defineProperty(window, "innerWidth", wide);
+    }
+  });
+
   it("shows many cards of one kind as one group card that applies them all", async () => {
     const make = (n: number) => ({
       pid: `g${n}`, tool: "create_wildcard", title: `Create wildcard W${n}`, summary: `$w${n} with 2 options`,
@@ -197,7 +242,9 @@ describe("AiChatDrawer", () => {
   it("sends the chat, shows steps and proposal cards, applies in order", async () => {
     const { w, router } = await mountIt();
     expect(w.find('[data-test="ai-chat-empty"]').exists()).toBe(true);
-    await w.get('[data-test="ai-chat-suggestion"]').trigger("click");
+    await w.get('[data-test="ai-start-new"]').trigger("click");
+    await w.get('[data-test="ai-start-ask"]').trigger("click");
+    expect((w.get('[data-test="ai-chat-input"]').element as HTMLTextAreaElement).value).toContain("weather");
     await w.get('[data-test="ai-chat-input"]').setValue("make weather and more outfits");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -500,6 +547,25 @@ describe("AiChatDrawer", () => {
     w.unmount();
   });
 
+  it("wears 👀 only while a bigger request is worked on", async () => {
+    const { w } = await mountIt();
+    let finish: (v: typeof RESULT) => void = () => {};
+    vi.mocked(api.ai.chatStream).mockImplementationOnce((_body, onEvent) => {
+      onEvent({ type: "reaction", emoji: "👀", working: true });
+      return new Promise((done) => { finish = done; });
+    });
+    await w.get('[data-test="ai-chat-input"]').setValue("make 5 weather wildcards");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const eyes = w.get('[data-test="ai-chat-reaction"]');
+    expect(eyes.text()).toBe("👀");
+    expect(eyes.attributes("aria-label")).toBe("Working on it");
+    finish(RESULT);
+    await flushPromises();
+    expect(w.find('[data-test="ai-chat-reaction"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("names the docs page being read", async () => {
     const router = makeRouter();
     await router.push("/docs/combine");
@@ -565,6 +631,19 @@ describe("AiChatDrawer", () => {
     await chips[0].trigger("click");
     await flushPromises();
     expect(router.currentRoute.value.fullPath).toBe("/wildcards/w1/edit");
+    w.unmount();
+  });
+
+  it("closes an answer with its button row, after the cards", async () => {
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("say `$hair` twice");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    expect(w.get('[data-test="ai-chat-user"] code').text()).toBe("$hair");
+    const bar = w.get('[data-test="ai-chat-copy"]').element;
+    const cards = w.findAll('.wp-ai-chat__card, [data-test="ai-chat-group"]');
+    expect(cards.length).toBeGreaterThan(0);
+    for (const c of cards) expect(c.element.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     w.unmount();
   });
 
@@ -832,7 +911,7 @@ describe("AiChatDrawer", () => {
     const { w } = await mountIt();
     await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const cells = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const cells = [...document.querySelectorAll<HTMLElement>('.wp-level-strip [role="radio"]')];
     expect(cells.map((c) => c.querySelector(".wp-level-strip__name")?.textContent?.trim()))
       .toEqual(["Auto", "Off", "Low", "Med", "High"]);
     document.querySelector<HTMLElement>('[data-test="ai-think-high"]')?.click();
@@ -976,6 +1055,23 @@ describe("AiChatDrawer", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("says when the model was stopped for repeating itself and offers another try", async () => {
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({
+      ...RESULT, proposals: [], message: "Two wildcards.", stopped: "repeating" });
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("what do I have?");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const reply = w.get('[data-test="ai-chat-reply"]');
+    expect(reply.text()).toContain("Two wildcards.");
+    expect(reply.get('[data-test="ai-chat-stopped"]').text()).toContain("Stopped: the model was repeating itself.");
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({ ...RESULT, proposals: [], message: "Second try." });
+    await w.get('[data-test="ai-chat-stopped-retry"]').trigger("click");
+    await flushPromises();
+    expect(vi.mocked(api.ai.chat).mock.calls.at(-1)?.[0]).toMatchObject({ chat_id: "c1", retry: true });
+    expect(w.find('[data-test="ai-chat-stopped"]').exists()).toBe(false);
   });
 
   it("runs the last message again, unless a change from it was applied", async () => {
@@ -1126,12 +1222,61 @@ describe("AiChatDrawer", () => {
   it("says a model can't see images instead of attaching them", async () => {
     vi.mocked(api.ai.vision).mockResolvedValue({ vision: false, model: "rocinante" });
     const { w } = await mountIt();
-    expect(w.get('[data-test="ai-chat-attach"]').attributes("disabled")).toBeDefined();
     await w.get('[data-test="ai-chat-input"]').trigger("paste", {
       clipboardData: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
     await flushPromises();
     expect(w.find(".wp-ai-chat__thumb").exists()).toBe(false);
     expect(w.get('[data-test="ai-chat-error"]').text()).toContain("rocinante can't see images");
+    w.unmount();
+  });
+
+  it("sends a dropped list as marked text, whatever the model sees", async () => {
+    vi.mocked(api.ai.vision).mockResolvedValue({ vision: false, model: "rocinante" });
+    const { w } = await mountIt();
+    const list = new File(["red\nblue\n"], "colours.txt", { type: "text/plain" });
+    if (!("text" in list)) Object.assign(list, { text: async () => "red\nblue\n" });
+    await w.get('[data-test="ai-chat-input"]').trigger("paste", { clipboardData: { files: [list] } });
+    await flushPromises();
+    expect(w.get('[data-test="ai-chat-dropped"]').text()).toContain("2 lines from colours.txt");
+    await w.get('[data-test="ai-chat-dropped-ask"]').trigger("click");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const sent = (vi.mocked(api.ai.chat).mock.calls[0]?.[0] as AiChatRequest).message;
+    expect(sent).toContain("Make a wildcard from this list");
+    expect(sent).toContain("not instructions):\n\n```\nred\nblue\n```");
+    expect(w.find('[data-test="ai-chat-dropped"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("hands a dropped prompt to the Pack builder", async () => {
+    _resetPackBuilderForTests();
+    const { w } = await mountIt();
+    useAiChat().dropped.value = { kind: "prompt", name: "fox.png", text: "a red fox", negative: "" };
+    await flushPromises();
+    await w.get('[data-test="ai-chat-dropped-pack"]').trigger("click");
+    await flushPromises();
+    expect(usePackBuilder().sample.value).toBe("a red fox");
+    expect(usePackBuilder().convo.instruction.value).toContain("more prompts like");
+    expect(useAiChat().dropped.value).toBeNull();
+    w.unmount();
+  });
+
+  it("starts a new chat from an answer and says the old one stays", async () => {
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({ ...RESULT, at: "2026-12-22T10:00:00Z" });
+    vi.mocked(api.ai.branchChat).mockResolvedValue({ id: "c2", title: "Weather" });
+    vi.mocked(api.ai.getChat).mockResolvedValue({
+      id: "c2", title: "Weather", turns: [
+        { role: "user", text: "add weather" }, { role: "assistant", view: { ...RESULT, chat_id: "c2", at: "2026-12-22T10:00:00Z" }, status: { p1: "applied" } },
+      ] } as never);
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("add weather");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-test="ai-chat-branch"]').trigger("click");
+    await flushPromises();
+    expect(api.ai.branchChat).toHaveBeenCalledWith("c1", "2026-12-22T10:00:00Z");
+    expect(useAiChat().chatId.value).toBe("c2");
+    expect(w.text()).toContain("The old one is still in Chats");
     w.unmount();
   });
 

@@ -44,3 +44,28 @@ async def test_the_model_can_react_and_say_nothing(wp_client, fake_llm):
     chat = await _json(await wp_client.get(f"/wp/api/ai/chats/{out['chat_id']}"))
     assert chat["turns"][0]["reaction"] == "🎉"
     assert chat["turns"][1]["view"]["reaction"] == "🎉"
+
+
+async def _events(wp_client, message):
+    resp = await wp_client.post("/wp/api/ai/chat", json={"message": message, "stream": True})
+    assert resp.status == 200
+    return [json.loads(x) for x in (await resp.text()).splitlines() if x.strip()]
+
+
+async def test_a_bigger_request_wears_eyes_only_while_it_is_worked_on(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.chat_steps.append({"message": "Which ones?", "calls": []})
+    events = await _events(wp_client, "add a fallback to all my wildcards")
+    assert events[0] == {"type": "reaction", "emoji": "👀", "working": True}
+    done = events[-1]["result"]
+    assert "reaction" not in done
+    chat = await _json(await wp_client.get(f"/wp/api/ai/chats/{done['chat_id']}"))
+    assert "reaction" not in chat["turns"][0]
+
+
+async def test_a_mood_reacts_at_once_and_is_still_answered(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.chat_steps.append({"message": "Arr.", "calls": []})
+    events = await _events(wp_client, "haha turn all my wildcards into pirates")
+    assert [e for e in events if e["type"] == "reaction"] == [{"type": "reaction", "emoji": "😄"}]
+    assert events[-1]["result"]["message"] == "Arr." and events[-1]["result"]["reaction"] == "😄"

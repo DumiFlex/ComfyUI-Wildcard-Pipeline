@@ -51,6 +51,29 @@ describe("DerivationEditor.vue", () => {
     expect(wrap.text()).toContain("Each rule runs independently");
   });
 
+  it("adds a ready-made rule from the Examples menu", async () => {
+    const wrap = mount(DerivationEditor, {
+      global: { plugins: [makeRouter()] },
+      attachTo: document.body,
+    });
+    await flushPromises();
+    await wrap.find('[data-test="drv-examples"]').trigger("click");
+    await flushPromises();
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((el) => el.textContent?.includes("Count the frames"));
+    item?.click();
+    await flushPromises();
+    const { rules } = wrap.vm as unknown as { rules: DerivationRule[] };
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.branches[0]?.action).toEqual({
+      target_var: "count", mode: "replace", value: "{= $count + 1}", keep: true,
+    });
+    // It opens, so its contents show without two more clicks.
+    expect(wrap.find('[data-test="toggle-rule-0"]').attributes("aria-expanded")).toBe("true");
+    expect(wrap.find('[data-test="toggle-branch-0-0"]').attributes("aria-expanded")).toBe("true");
+    wrap.unmount();
+  });
+
   it("starts with no rules and shows the empty-state card", async () => {
     const wrap = mount(DerivationEditor, {
       global: { plugins: [makeRouter()] },

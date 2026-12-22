@@ -384,7 +384,7 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
     heads: dict[str, str] = {}
     for text, name in others.items():
         head = text.split()[-1]
-        if len(head) >= 4 and "@{" not in head:
+        if len(text.split()) <= 4 and len(head) >= 4 and "@{" not in head:
             heads.setdefault(head, name)
     firsts = [str(o.get("value") or "").split(",")[0].split() for o in payload.get("options")
               or [] if isinstance(o, dict) and not o.get("is_null")]
@@ -395,7 +395,10 @@ def _strip_sibling_picks(plan: dict[str, Any], built: dict[str, Any], item: dict
     # up beneath the hat brim" in an Angle next to a Hat): cut from its
     # preposition on, when what is left still says something (Qwen 4
     # release runs, 17/12: the slot repairs never cleared these).
-    lead = {t.split()[-1] for t in others if len(t.split()[-1]) >= 3} - set(own_heads)
+    # Not in a pack written as sentences, where the cut leaves a stump ("a
+    # peregrine falcon hovers above open ground"; Qwen 4, 2026-12-22).
+    lead = {t.split()[-1] for t in others if len(t.split()[-1]) >= 3} - set(own_heads) \
+        if (plan.get("graph") or {}).get("style") != "sentences" else set()
     phrase = re.compile(
         r"\s+(?:beneath|under|underneath|below|above|behind|over|from|against|through|"
         r"framing|shading|toward|towards)\s+(?:(?:the|her|his|their|its|a|an)\s+)?"

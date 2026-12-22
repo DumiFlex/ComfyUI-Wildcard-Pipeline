@@ -4,6 +4,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { useAskHandoff } from "../../composables/useAskHandoff";
 import { _resetAiChatForTests, useAiChat } from "../../composables/useAiChat";
+import { ASK_KEY, ASK_WINDOW } from "../../../extension/ask-assistant";
 import { askInManagerUrl } from "../../router/frame-mode";
 
 const Shell = defineComponent({ setup() { useAskHandoff(); return () => h("div"); } });
@@ -34,5 +35,32 @@ describe("useAskHandoff", () => {
     mount(Shell, { global: { plugins: [router] } });
     await flushPromises();
     expect(useAiChat().open.value).toBe(false);
+  });
+
+  it("attaches what the canvas handed over, only in the tab it opened, and keeps typed words", async () => {
+    _resetAiChatForTests();
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: Page }] });
+    await router.push("/");
+    const put = (): void => localStorage.setItem(ASK_KEY, JSON.stringify({ name: "the last run", text: "3 steps", message: "Why?", at: Date.now() }));
+    put();
+    const other = mount(Shell, { global: { plugins: [router] } });
+    expect(useAiChat().open.value).toBe(false);
+    other.unmount();
+
+    window.name = ASK_WINDOW;
+    const shell = mount(Shell, { global: { plugins: [router] } });
+    const chat = useAiChat();
+    expect(chat.open.value).toBe(true);
+    expect(chat.input.value).toBe("Why?");
+    expect(chat.dropped.value).toMatchObject({ kind: "run", name: "the last run", text: "3 steps" });
+
+    chat.input.value = "my own words";
+    put();
+    window.dispatchEvent(new StorageEvent("storage", { key: ASK_KEY, newValue: "x" }));
+    expect(chat.input.value).toBe("my own words");
+    expect(localStorage.getItem(ASK_KEY)).toBeNull();
+    shell.unmount();
+    window.name = "";
+    _resetAiChatForTests();
   });
 });

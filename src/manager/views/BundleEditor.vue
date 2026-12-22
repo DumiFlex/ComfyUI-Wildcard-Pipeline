@@ -113,14 +113,14 @@ import { DEFAULT_COLOUR } from "@/kit/colour-presets";
  *   /bundles/new            → create-mode (disabled Save, points user to Context widget)
  *   /bundles/:id/edit       → edit-mode
  */
-import { computed, onMounted, ref, toRaw, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from "vue";
 import type { BreadcrumbItem } from "../components/Breadcrumb.types";
 import type { SaveState, EditorFieldError } from "../components/EditorFrame.types";
 import { useRouter } from "vue-router";
 import EditorFrame from "../components/EditorFrame.vue";
 import SendToTestRunner from "../components/SendToTestRunner.vue";
 import IdentityCard from "../components/IdentityCard.vue";
-import { usePanelAction } from "../composables/usePanelAction";
+import { usePanelAction, viaPanel } from "../composables/usePanelAction";
 import Card from "@/kit/Card.vue";
 import Button from "@/kit/Button.vue";
 import CommunityRowActions from "../components/CommunityRowActions.vue";
@@ -130,6 +130,9 @@ import BundleChildRow from "../components/BundleChildRow.vue";
 import BundleChildPane from "../components/BundleChildPane.vue";
 import BundleAddChildModal from "../components/BundleAddChildModal.vue";
 import BundleReattachSection from "../components/BundleReattachSection.vue";
+import AiVersionModal from "../components/ai/AiVersionModal.vue";
+import { useBundleVersion } from "../composables/useBundleVersion";
+import { markLibraryChanged } from "../composables/useLibraryChanged";
 import BundleSplitModal, { type SplitGroup } from "../components/BundleSplitModal.vue";
 import { useAiConfig } from "../composables/useAiConfig";
 import { usePackBuilder } from "../composables/usePackBuilder";
@@ -150,7 +153,7 @@ import { useCascadeStore } from "../cascade/cascade-store";
 import { useCascadeApply } from "../cascade/useCascadeApply";
 import CascadeConfirmDialog from "../cascade/CascadeConfirmDialog.vue";
 import Chip from "@/kit/Chip.vue";
-import type { BundleRow, ModuleRow } from "../api/types";
+import type { AiVersionSaved, BundleRow, ModuleRow } from "../api/types";
 import type { ModuleEntry } from "../../widgets/_shared";
 import {
   extractBundleChildren,
@@ -364,9 +367,20 @@ const fillFromChat = registerOpenEditor({
     bundleBaseline.value = bundleSnapshot();
   },
 });
-// The chat's `use_panel`: a bundle has only Describe.
+// The chat's `use_panel`: Describe, or Make a version.
 const identityCard = ref<InstanceType<typeof IdentityCard> | null>(null);
-usePanelAction({ id: () => props.id, identity: identityCard, panels: {} });
+const { openFor: versionFor } = useBundleVersion(() => props.id ?? "", () => name.value);
+/** Held by the version itself, so "It's ready" in a toast can open it. */
+const versionOpen = computed<boolean>({
+  get: () => !!props.id && versionFor.value === props.id,
+  set: (on) => { versionFor.value = on ? props.id ?? "" : ""; },
+});
+onBeforeUnmount(() => { if (versionOpen.value) versionOpen.value = false; });
+const versionRef = ref<InstanceType<typeof AiVersionModal> | null>(null);
+usePanelAction({ id: () => props.id, identity: identityCard, panels: {
+  version: async (text) => (dirty.value ? "couldn't: the bundle has unsaved changes, so the user has to save it first"
+    : viaPanel(versionOpen, versionRef)(text)),
+} });
 /** The chat's draft this new bundle was opened with (Save creates it at the
  *  id the card reserved, if any, and marks the card applied). */
 let chatDraft: StagedDraft | null = null;
@@ -460,6 +474,29 @@ const childrenSubtitle = computed<string>(() => {
   return `Editing snapshot of ${name} — click × on the pane to close`;
 });
 
+/** Fill the editor from the saved bundle. */
+async function loadRow(): Promise<void> {
+  if (!props.id) return;
+  loading.value = true;
+  try {
+    const row = await store.get(props.id);
+    original.value = row;
+    name.value = row.name;
+    description.value = row.description ?? "";
+    categoryId.value = row.category_id;
+    tags.value = [...(row.tags ?? [])];
+    contentRating.value = row.content_rating ?? "safe";
+    loadContent(row);
+    baselineByChildId.value = snapshotBaseline(children.value);
+    recent.push({ id: props.id, kind: "bundle", name: name.value });
+  } catch (e) {
+    toast.push({ severity: "error", summary: "Load failed", detail: String(e), life: 4000 });
+  } finally {
+    loading.value = false;
+  }
+  bundleBaseline.value = bundleSnapshot();
+}
+
 onMounted(async () => {
   // Pull the bundle-default token from CSS so the picker shows the
   // same colour the canvas + Dashboard + Bundles list paint when the
@@ -503,25 +540,9 @@ onMounted(async () => {
     }
     return;
   }
-  loading.value = true;
-  try {
-    const row = await store.get(props.id);
-    original.value = row;
-    name.value = row.name;
-    description.value = row.description ?? "";
-    categoryId.value = row.category_id;
-    tags.value = [...(row.tags ?? [])];
-    contentRating.value = row.content_rating ?? "safe";
-    loadContent(row);
-    baselineByChildId.value = snapshotBaseline(children.value);
-    recent.push({ id: props.id, kind: "bundle", name: name.value });
-  } catch (e) {
-    toast.push({ severity: "error", summary: "Load failed", detail: String(e), life: 4000 });
-  } finally {
-    loading.value = false;
-  }
-  bundleBaseline.value = bundleSnapshot();
+  await loadRow();
 });
+
 
 function cancel() {
   router.push(resolveReturnTo("/bundles"));
@@ -1027,6 +1048,36 @@ async function onSplit(groups: SplitGroup[]): Promise<void> {
   });
 }
 
+/** Saved from Make a version: a copy opens in its own editor, and a change
+ *  to this bundle loads it again. One Undo takes it all back. */
+async function onVersionSaved(res: AiVersionSaved, mode: "copy" | "replace", saved: string): Promise<void> {
+  const from = props.id ?? "";
+  versionOpen.value = false;
+  const refresh = async (): Promise<void> => {
+    markLibraryChanged();
+    await Promise.allSettled([store.fetchCatalog(), moduleStore.fetchCatalog()]);
+  };
+  await refresh();
+  if (mode === "replace") await loadRow();
+  else void router.push({ name: "bundles-edit", params: { id: res.bundle_id } });
+  toast.push({
+    severity: "success",
+    summary: mode === "copy" ? `Saved ${saved}` : `Changed ${saved}`,
+    detail: res.copied ? `${res.copied} item${res.copied === 1 ? "" : "s"} ${mode === "copy" ? "made" : "changed"} with it.` : "",
+    life: 10_000,
+    action: { label: "Undo", run: async () => {
+      try {
+        await api.importExport.undo(res.undo_entry_id);
+        await refresh();
+        if (mode === "replace") await loadRow();
+        else void router.push({ name: "bundles-edit", params: { id: from } });
+      } catch (err) {
+        toast.push({ severity: "error", summary: "Couldn't undo", detail: err instanceof Error ? err.message : String(err) });
+      }
+    } },
+  });
+}
+
 /** Open the pack builder aimed at this bundle. */
 function extendWithAi(): void {
   if (!props.id) return;
@@ -1245,6 +1296,15 @@ const visibleErrors = computed<EditorFieldError[]>(() =>
             @click="extendWithAi"
           >Extend with AI</Button>
           <Button
+            v-if="isEdit && aiReady"
+            variant="ghost"
+            icon="pi-language"
+            data-test="bd-version-ai"
+            :disabled="dirty || children.length === 0"
+            :title="dirty ? 'Save your changes first: the AI works from the saved bundle' : 'Rewrite the whole bundle for another model, season or style, as a copy'"
+            @click="versionOpen = true"
+          >Make a version</Button>
+          <Button
             variant="ghost"
             icon="pi-box"
             data-test="bd-split-btn"
@@ -1313,6 +1373,15 @@ const visibleErrors = computed<EditorFieldError[]>(() =>
         :nested="nestedInOther"
         @close="splitOpen = false"
         @apply="onSplit"
+      />
+      <AiVersionModal
+        v-if="isEdit && props.id"
+        ref="versionRef"
+        :open="versionOpen"
+        :bundle-id="props.id"
+        :bundle-name="name"
+        @close="versionOpen = false"
+        @saved="onVersionSaved"
       />
       <BundleAddChildModal
         :visible="addModalOpen"

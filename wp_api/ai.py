@@ -72,8 +72,10 @@ from wp_api._ai_chats import (
     get_chat,
     get_chats,
     get_context,
+    get_parallel,
     get_vision,
     patch_chat,
+    post_branch,
     post_compact,
     put_rating,
 )
@@ -81,6 +83,7 @@ from wp_api._ai_common import (
     _body,
     _enabled_cfg,
 )
+from wp_api._ai_compare import post_compare
 from wp_api._ai_context import (
     _LIBRARY_HEAD,
     _decls,
@@ -117,8 +120,21 @@ from wp_api._ai_pack import (
     post_pack_search,
     post_pack_spec,
 )
+from wp_api._ai_requests import (
+    delete_request,
+    get_requests,
+    post_request,
+    put_request,
+)
 from wp_api._ai_turn import (
     post_chat,
+)
+from wp_api._ai_version import (
+    post_version_check,
+    post_version_item,
+    post_version_plan,
+    post_version_prompt,
+    post_version_save,
 )
 from wp_api._helpers import cancel_on_disconnect, in_db_thread, json_error, json_ok
 
@@ -161,6 +177,8 @@ async def put_config(request: web.Request) -> web.Response:
             # A new choice gets a fresh try on this model.
             _ai_thinking.forget(ai_config.load_effective())
         return json_ok(view)
+    except ai_config.BlockedAddress as e:
+        return web.json_response({"error": str(e), "blocked_server": e.line}, status=400)
     except ai_config.ConfigError as e:
         return json_error(str(e), status=400)
     except OSError as e:
@@ -318,8 +336,15 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/organize", post_organize)
     add("POST", "/wp/api/ai/library-note/suggest", post_library_note)
     add("POST", "/wp/api/ai/chat", post_chat)
+    add("POST", "/wp/api/ai/compare", post_compare)
+    add("POST", "/wp/api/ai/version/plan", post_version_plan)
+    add("POST", "/wp/api/ai/version/item", post_version_item)
+    add("POST", "/wp/api/ai/version/check", post_version_check)
+    add("POST", "/wp/api/ai/version/prompt", post_version_prompt)
+    add("POST", "/wp/api/ai/version/save", post_version_save, cut_short=False)
     add("GET", "/wp/api/ai/vision", get_vision)
     add("GET", "/wp/api/ai/context", get_context)
+    add("GET", "/wp/api/ai/parallel", get_parallel)
     add("GET", "/wp/api/ai/progress/{pid}", get_progress, cut_short=False)
     add("GET", "/wp/api/ai/chats", get_chats, cut_short=False)
     add("GET", "/wp/api/ai/chats/{chat_id}", get_chat, cut_short=False)
@@ -328,6 +353,11 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/chats/{chat_id}/compact", post_compact)
     add("PUT", "/wp/api/ai/chats/{chat_id}/rating", put_rating, cut_short=False)
     add("DELETE", "/wp/api/ai/chats/{chat_id}/turns/{at}", delete_turn, cut_short=False)
+    add("POST", "/wp/api/ai/chats/{chat_id}/branch", post_branch, cut_short=False)
+    add("GET", "/wp/api/ai/requests", get_requests, cut_short=False)
+    add("POST", "/wp/api/ai/requests", post_request, cut_short=False)
+    add("PUT", "/wp/api/ai/requests/{request_id}", put_request, cut_short=False)
+    add("DELETE", "/wp/api/ai/requests/{request_id}", delete_request, cut_short=False)
     add("POST", "/wp/api/ai/pack/plan", post_pack_plan)
     add("POST", "/wp/api/ai/pack/change", post_pack_change)
     add("POST", "/wp/api/ai/pack/images", post_pack_images)

@@ -43,8 +43,10 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           input. <b>Undo</b> removes all of it.</li>
       </ol>
       <Banner tone="info" note>
-        Building takes one request per item, so a local model needs a few minutes. Use a builder
-        model. If an item fails, you can retry it, rebuild it or leave it out.
+        Building takes one request per item, so a local model needs a few minutes. When the server
+        answers several requests side by side (Basalt, llama.cpp or LM Studio with parallel slots, a
+        cloud model), items that don't depend on each other are written at the same time; see
+        Requests at once under Settings › AI › Advanced. Use a builder model. If an item fails, you can retry it, rebuild it or leave it out.
       </Banner>
     </DocSection>
 
@@ -86,6 +88,11 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <li><b>Edit an item.</b> Click it to change it by hand, ask the AI to change just that item,
           or remove it. <b>Add an item</b>, <b>Add a slot</b> or <b>Add a relation</b> adds your own.
           What you edit by hand is marked "yours" and kept through every update.</li>
+        <li><b>List or Map.</b> <b>Map</b> draws the items as boxes and the rules between them as lines
+          that say what each rule does, such as <em>elven never gun</em>. Click a box or a line to edit
+          that item under the map. Items no rule touches are listed below as <b>On their own</b>.
+          <b>One prompt in outline</b> shows the kinds one image could combine under those rules;
+          <b>Another</b> picks again.</li>
         <li><b>Change the plan.</b> Type what to change and press <b>Update plan</b>. Each item then
           says whether it's new or what changed. <b>Plan 2 of 3</b> flips between versions, and
           nothing is overwritten.</li>
@@ -155,6 +162,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           describe what to add ("a weather wildcard the outfits follow"). New items are installed
           where they belong, and Undo puts the bundle back. <b>Add to the bundle</b> waits until at
           least one new item (not just the template) has built.</li>
+        <li><b>Make a version</b> in a bundle's editor rewords all of it for another model, season
+          or style, as a copy. See <DocRef id="ai-library" />.</li>
         <li><b>Make sub-bundles</b> in a bundle's editor groups its children by a name you type, pick
           or let <b>Suggest with AI</b> choose. The AI only groups children that sit next to each
           other, so the run order stays the same.</li>
@@ -226,6 +235,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>"Change with AI" on an item changes just that slot, value, rule or the template. An
             image added after the plan is read on its own. <b>Fix all with AI</b> sends each finding
             about one item as a change to that item.</li>
+          <li>For a model that reads natural language (Flux, Krea 2, Z-Image, Qwen-Image, Wan, LTX,
+            MiniMax H3) the planner writes the prompt as sentences with the picks in them, and each
+            wildcard's options are written to fit their sentence. A pick the sentences forget is
+            added. MiniMax H3 gets its three labelled fields, shot times and speech tags from the
+            code. Name the model in your request, and open the template on the plan to change the
+            sentences, the sounds or the music by hand.</li>
+          <li>In a video pack something always happens. If the plan has no action and its sentences
+            only say how things look, the code adds an <b>Action</b> slot ("Added Action" in the
+            plan's notes). Take it out and it stays out.</li>
           <li>The template reads every printed slot, fixed value and derived variable. Defect tags
             written in its lead (ugly, bad anatomy) move to the negative, and "1girl, solo" is taken
             out when the request names no person.</li>

@@ -39,6 +39,7 @@ export const NODE_DOC_PAGES: Readonly<Record<string, string>> = {
   WP_Bookmark: "wp-bookmark",
   WP_PromptAssembler: "wp-prompt-assembler",
   WP_PromptCleaner: "wp-prompt-cleaner",
+  WP_FileName: "wp-file-name",
   WP_ImageFilter: "wp-image-filter",
   WP_LabelGrid: "wp-label-grid",
   WP_Debug: "wp-debug",

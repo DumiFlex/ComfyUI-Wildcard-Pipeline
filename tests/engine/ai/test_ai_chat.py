@@ -265,6 +265,13 @@ def test_editor_version_and_page_note():
     other = _lib()
     other.use_editor({"id": "zzzz0000", "name": "x"})
     assert other.editor_id is None
+    # A payload nothing can read is ignored for the saved item.
+    for broken in ({"options": True}, {"var_binding": "outfit", "options": [
+            {"value": "a", "sub_categories": 1}]},
+                   {"var_binding": [1]}):
+        other.use_editor({"id": "aaaa0001", "payload": broken})
+        assert other.modules["aaaa0001"]["payload"] == _lib().modules["aaaa0001"]["payload"]
+        assert other.catalog
 
     doc = chat.Library([], [], []).page_note({"route": "documentation-page", "doc": "combine"})
     assert '"Combine"' in doc and "docs_read" in doc
@@ -304,6 +311,18 @@ def test_stalls_spots_asking_leave_and_repeats():
     assert not chat.stalls(long, "what do my pose pools look like?", "")
     assert chat.unfinished("Here's a quick summary of the key concepts:")
     assert not chat.unfinished("Done: two cards.")
+    # Only a promise to look (Qwen 4, 22/12/2026).
+    assert chat.unfinished("Let me check those docs sections for you.")
+    assert chat.unfinished("Sure! I'll look at the backups page first.")
+    assert chat.unfinished("The user wants to fix a broken reference. I need to read Hat phrase "
+                           "to see where it sits.")
+    assert chat.unfinished("The user wants a shared vocabulary wildcard for 6 colours, so other "
+                           "wildcards can reference it.")
+    for whole in ("A row shows the name the user wants on the node.",
+                  "Let me know if you want another one.",
+                  "Backups are on the Backups page. Let me know what you find.",
+                  "I'll read the picture once you attach it."):
+        assert not chat.unfinished(whole)
     assert chat.read_budget("small") < chat.read_budget("large")
 
 

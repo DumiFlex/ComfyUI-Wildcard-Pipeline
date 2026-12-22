@@ -154,6 +154,19 @@ function formatDate(iso: string): string {
   }
 }
 
+/** The tile shows the day as its value and the time under it: the whole
+ *  date-time wrapped to three lines and ran out of the tile at 1024 px. */
+function formatDay(iso: string): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString();
+}
+function formatTime(iso: string): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 onMounted(() => {
   void store.fetchInfo();
   void store.fetchConfig();
@@ -193,7 +206,7 @@ onMounted(() => {
         <Stat size="sm" label="on disk" :value="formatBytes(store.info.size_bytes)" />
         <Stat size="sm" label="library rows" :value="totalRows" />
         <Stat size="sm" :label="`schema · ${store.info.pragma.journal_mode}`" :value="`v${store.info.migration.current_version}`" />
-        <Stat size="sm" label="last modified" :value="formatDate(store.info.mtime_iso)" />
+        <Stat size="sm" label="last modified" :value="formatDay(store.info.mtime_iso)" :delta="formatTime(store.info.mtime_iso)" />
       </div>
 
       <!-- Reference detail most people never need. <details> rather than v-if
@@ -286,7 +299,9 @@ onMounted(() => {
 <style scoped>
 .wp-db__stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* A tile is never narrower than its value: the date can't break, and at
+     1024 px an even split cut it off. */
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
   gap: var(--wp-space-4);
   margin-bottom: var(--wp-space-5);
 }

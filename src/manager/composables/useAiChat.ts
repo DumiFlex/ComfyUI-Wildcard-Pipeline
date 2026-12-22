@@ -37,15 +37,17 @@ import { useBundleStore } from "../stores/bundleStore";
 import { useTemplateStore } from "../stores/templateStore";
 import { useCategoryStore } from "../stores/categoryStore";
 import { useUiStore } from "../stores/uiStore";
-import { openEditor, stageDraft } from "./useOpenEditor";
+import { openEditor, stageDraft, type PageReviewer } from "./useOpenEditor";
 import { useAiConfig } from "./useAiConfig";
 import { applyManage, isManageOp, undoManage, type ManageOp } from "./aiManageOps";
 import { EDIT_ROUTES, runCall, type AiActionHost } from "./useAiActions";
 import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
-import { MAX_IMAGES, prepareImage, type ChatImage } from "../utils/chat-image";
+import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../utils/chat-image";
+import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
+import { pngPrompt } from "../utils/png-text";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
-import { chatInput, chatLive, chatLoading, chatOpen, EMPTY_LIVE } from "./aiChatShell";
+import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
 
 export type { LiveAnswer } from "./aiChatShell";
 
@@ -65,6 +67,12 @@ export interface ChatUserEntry {
   aside?: boolean;
 }
 
+/** The changes of one card the user kept or skipped on the page, by key. */
+export interface PageAnswers {
+  kept: string[];
+  skipped: string[];
+}
+
 export interface ChatAssistantEntry {
   role: "assistant";
   result: AiChatResult;
@@ -82,6 +90,9 @@ export interface ChatAssistantEntry {
   /** Options the user unticked on a card, by proposal: left out when it is
    *  applied or opened in an editor. */
   skip?: Record<string, string[]>;
+  /** Changes of a card answered on the item's own page (`usePageReview`),
+   *  by proposal, while the rest of the card still waits. */
+  page?: Record<string, PageAnswers>;
   /** What the user answered to this answer's questions (`ask`), by call id. */
   answered?: Record<string, AiAskAnswered>;
   /** The user's thumbs up or down. */
@@ -206,10 +217,17 @@ function onEvent(ev: AiChatStreamEvent): void {
     live.value = { ...cur, thinking: true, waitingSince: undefined, progress: undefined,
                    ...(ev.v !== undefined ? { thought: ev.v } : {}) };
   }
+  else if (ev.type === "again") {
+    live.value = { ...cur, text: "", thought: "", thinking: false, status: ev.v,
+                   waitingSince: undefined, progress: undefined };
+  }
   else if (ev.type === "status") live.value = { ...cur, status: ev.v, waitingSince: undefined };
   else if (ev.type === "progress") live.value = { ...cur, progress: ev.v, waitingSince: undefined };
   // As soon as it is decided, not when the answer is done.
-  else if (ev.type === "reaction") react(ev.emoji);
+  else if (ev.type === "reaction") {
+    if (ev.working) chatWorking.value = ev.emoji;
+    else react(ev.emoji);
+  }
   else if (ev.type === "doing") {
     live.value = { ...cur, doing: ev.v, doingTool: ev.tool, waitingSince: undefined };
   }
@@ -227,6 +245,8 @@ async function turn(
   body: AiChatRequest | AiChatResume | AiChatRetry, signal: AbortSignal,
 ): Promise<AiChatResult> {
   live.value = { ...EMPTY_LIVE, waitingSince: Date.now(), startedAt: Date.now() };
+  // A resumed turn is still the same request; anything else starts without.
+  if (!("results" in body)) chatWorking.value = "";
   try {
     const result = await api.ai.chatStream(body, onEvent, signal);
     if (result.context) context.value = result.context;
@@ -248,6 +268,14 @@ function react(emoji: string): void {
     entries.value[at] = { ...user, reaction: emoji };
     triggerRef(entries);
   }
+}
+
+/** The emoji on the message at `i`: its own, or 👀 while a bigger request is
+ *  worked on (gone once the turn ends, however it ends). */
+function reactionAt(i: number): string {
+  const e = entries.value[i];
+  if (e?.role !== "user") return "";
+  return e.reaction || (loading.value && i === lastUserIndex() ? chatWorking.value : "");
 }
 
 /** Show an answer, then apply its small changes when auto-apply is on. */
@@ -313,7 +341,9 @@ function editorJson(): { id: string; json: string } | undefined {
 
 async function send(page?: AiChatPage): Promise<void> {
   // `@Name` picked from the menu goes as its `[[id#Name]]` mention.
-  const text = withMentionIds(input.value.trim());
+  const typed = withMentionIds(input.value.trim());
+  const extra = dropped.value;
+  const text = withDropped(typed, extra);
   const pics = attachments.value;
   if ((!text && !pics.length) || loading.value) return;
   if (editing.value && text) {
@@ -322,6 +352,7 @@ async function send(page?: AiChatPage): Promise<void> {
       error.value = why;
       return;
     }
+    dropped.value = null;
     await retry(page, text);
     return;
   }
@@ -337,6 +368,7 @@ async function send(page?: AiChatPage): Promise<void> {
   entries.value = next;
   input.value = "";
   attachments.value = [];
+  dropped.value = null;
   error.value = "";
   const mine = new AbortController();
   controller = mine;
@@ -359,7 +391,8 @@ async function send(page?: AiChatPage): Promise<void> {
     await pushAnswer(result, snap);
     await carryOn(result, mine.signal);
   } catch (err) {
-    unsent(next, text, pics);
+    unsent(next, typed, pics);
+    if (input.value || attachments.value.length) dropped.value = extra;
     if (waiting) {
       for (const c of waiting.calls) delete waiting.entry.answered?.[c.id];
       touch();
@@ -524,11 +557,26 @@ async function load(id: string): Promise<void> {
           ...(typeof t.view.elapsed_ms === "number" ? { elapsed_ms: t.view.elapsed_ms } : {}),
           ...(t.view.spent ? { spent: t.view.spent } : {}),
           ...(t.view.at ? { at: t.view.at } : {}),
+          ...(t.view.stopped ? { stopped: t.view.stopped } : {}),
         },
         status: { ...t.status }, created: { ...t.created }, errors: {},
         ...(t.view.at && chat.ratings?.[t.view.at] ? { rating: chat.ratings[t.view.at] } : {}),
         ...(t.view.answered ? { answered: { ...t.view.answered } } : {}),
       });
+}
+
+/** A new chat that starts as this one was right after answer `i`; this one
+ *  stays. Returns an error message, or "". */
+async function branch(i: number): Promise<string> {
+  const e = entries.value[i];
+  const id = chatId.value;
+  if (e?.role !== "assistant" || !e.result.at || !id || loading.value) return "Older answers can't start a new chat";
+  try {
+    await load((await api.ai.branchChat(id, e.result.at)).id);
+    return "";
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
 }
 
 /** Summarise this chat's older turns now. Returns an error message, or "". */
@@ -555,12 +603,32 @@ function unsent(next: ChatEntry[], text: string, pics: ChatImage[] = []): void {
   }
 }
 
-/** Shrink and attach image files (dropped, pasted or picked). Returns
- *  what went wrong, or "". */
+/** Attach files (dropped, pasted or picked): images are shrunk, the prompt
+ *  a PNG was made from and a `.txt` list go along as text, which works with
+ *  any model. Returns what went wrong, or "". */
 async function addFiles(files: Iterable<File>): Promise<string> {
-  const list = [...files].filter((f) => f.type.startsWith("image/"));
-  if (!list.length) return "Only images can be attached";
+  const all = [...files];
+  const list = all.filter((f) => f.type.startsWith("image/"));
+  const lists = all.filter(isTextFile);
+  if (!list.length && !lists.length) return "Only images and .txt lists can be attached";
+  if (lists[0]) {
+    const got = droppedList(lists[0].name, await lists[0].text());
+    if (typeof got === "string") return got;
+    dropped.value = got;
+    if (!list.length) return "";
+  }
+  let onlyGraph = "";
+  for (const f of lists.length ? [] : list) {
+    const got = f.type === "image/png" && f.size <= MAX_SOURCE_BYTES ? await pngPrompt(f).catch(() => null) : null;
+    if (got === "workflow") onlyGraph = f.name;
+    else if (got) {
+      dropped.value = droppedPrompt(f.name || "the image", got);
+      break;
+    }
+  }
   if (vision.value === false) {
+    if (dropped.value) return "";
+    if (onlyGraph) return `${onlyGraph} holds its workflow but not its final prompt, which was put together while it ran, and ${visionModel.value || "this model"} can't see images.`;
     return `${visionModel.value || "This model"} can't see images. Pick a vision model (Gemma 3, Qwen2.5-VL, Llama 3.2 Vision, …) to send one.`;
   }
   const room = MAX_IMAGES - attachments.value.length;
@@ -747,7 +815,9 @@ function editLast(): void {
   if (loading.value || editBlocked()) return;
   const last = entries.value[lastUserIndex()];
   if (last?.role !== "user") return;
-  input.value = withMentionLabels(last.text);
+  const { message, dropped: went } = splitDropped(last.text);
+  input.value = withMentionLabels(message);
+  dropped.value = went;
   editing.value = true;
 }
 
@@ -756,6 +826,7 @@ function cancelEdit(): void {
   if (!editing.value) return;
   editing.value = false;
   input.value = "";
+  dropped.value = null;
 }
 
 /** The drawer hands over how to navigate and read the page. */
@@ -789,7 +860,9 @@ function reset(): void {
   pending = [];
   context.value = null;
   live.value = EMPTY_LIVE;
+  chatWorking.value = "";
   attachments.value = [];
+  dropped.value = null;
 }
 
 /** New chat: an empty log and an empty box (reset alone keeps the draft). */
@@ -808,11 +881,21 @@ function blockedReason(entry: ChatAssistantEntry, p: AiChatProposal): string {
   if (op.op === "update" && op.basis === "editor" && !entry.status[p.pid]) {
     const ed = openEditor();
     if (!ed || ed.id !== op.id) return `Open ${op.name} in its editor to apply`;
-    const now = editorJson();
+    // An editor that goes through a card row by row merges it into the draft
+    // as it is now, so edits made since are no problem.
+    const now = ed.review?.shows(entry, p) ? undefined : editorJson();
     if (entry.editorSnap && now && entry.editorSnap.json !== now.json) {
       return "The editor changed since; ask again";
     }
   }
+  if (op.op === "update" && entry.page?.[p.pid]?.kept.length && !entry.status[p.pid] && openEditor()?.id !== op.id) {
+    return `You kept part of this already: open ${op.name} in its editor for the rest`;
+  }
+  return waitsFor(entry, p);
+}
+
+/** Which earlier card has to go first, as a sentence, else "". */
+function waitsFor(entry: ChatAssistantEntry, p: AiChatProposal): string {
   for (const need of needsOf(p)) {
     const found = cardOf(entry, need);
     const st = found?.entry.status[need];
@@ -894,6 +977,16 @@ async function applyAll(entry: ChatAssistantEntry, p: AiChatProposal): Promise<v
     if (step.entry.status[step.p.pid] !== "applied") return;
   }
   await apply(entry, p);
+}
+
+/** Apply several cards of one answer in order; one that waits on another
+ *  applies that one first. A card that can't go yet is left waiting. */
+async function applyMany(entry: ChatAssistantEntry, cards: AiChatProposal[]): Promise<void> {
+  for (const p of cards) {
+    if (entry.status[p.pid]) continue;
+    if (!blockedReason(entry, p)) await apply(entry, p);
+    else if (chainOf(entry, p).length) await applyAll(entry, p);
+  }
 }
 
 /** The id of the category called `name`, made (with the card's icon and
@@ -982,6 +1075,9 @@ async function openInEditor(entry: ChatAssistantEntry, p: AiChatProposal): Promi
         touch();
         return;
       }
+      // An editor that draws the changes on its page shows them there, to
+      // keep or skip one by one; nothing goes into its draft yet.
+      if (ed.review?.shows(entry, p)) return;
       const body = { ...op.body };
       if (op.new_category) body.category_id = (await categoryId(op.new_category, op.new_category_style)) ?? null;
       ed.write(body);
@@ -1013,7 +1109,9 @@ async function openProposal(current: ChatAssistantEntry, pid: string): Promise<s
     delete entry.status[pid];
     await openInEditor(entry, p);
     const err = entry.errors[pid];
-    return err ? `couldn't: ${err}` : `opened ${p.title} in its editor, unsaved; the user saves it there`;
+    if (err) return `couldn't: ${err}`;
+    return entry.status[pid] ? `opened ${p.title} in its editor, unsaved; the user saves it there`
+      : `showing ${p.title} on the item's page; the user keeps or skips each change there, then saves`;
   }
   return `couldn't: no card ${pid} in this chat`;
 }
@@ -1107,7 +1205,7 @@ async function showInEditor(id: string | undefined, body?: ModuleUpdateInput): P
  *  it says); undefined = it can touch any item. */
 function manageTargets(op: ManageOp): Map<string, ModuleUpdateInput> | undefined {
   if (op.op === "bulk") return new Map(op.items.map((it) => [it.id, it.to_new ? {} : it.body]));
-  if (op.op === "categories") return new Map();
+  if (op.op === "categories" || op.op === "note") return new Map();
   return undefined;
 }
 
@@ -1119,11 +1217,42 @@ async function showManageInEditor(op: ManageOp): Promise<void> {
   else if (targets.has(ed.id)) await showInEditor(ed.id, targets.get(ed.id));
 }
 
+/** The open editor's page, when it is the one to answer this card: the card
+ *  is built on that editor's unsaved version, the editor has unsaved work a
+ *  write to the saved item would clash with, or part of it was answered
+ *  there. */
+function pageReviewer(entry: ChatAssistantEntry, p: AiChatProposal): PageReviewer | undefined {
+  const ed = openEditor();
+  if (p.op.op !== "update" || !ed?.review || ed.id !== p.op.id || entry.status[p.pid]) return undefined;
+  if (!ed.review.shows(entry, p)) return undefined;
+  return p.op.basis === "editor" || entry.page?.[p.pid] || ed.dirty() ? ed.review : undefined;
+}
+
+/** Every change of a card was answered on the page: into the editor's
+ *  draft (`left` of them skipped), or dismissed when none was kept. */
+function settlePage(entry: ChatAssistantEntry, p: AiChatProposal, kept: boolean, left: number): void {
+  if (!kept) {
+    dismiss(entry, p);
+    return;
+  }
+  delete entry.errors[p.pid];
+  entry.status[p.pid] = "editor";
+  entry.editorSnap = editorJson();
+  record(p.pid, "editor", undefined, left);
+  touch();
+}
+
 async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<void> {
   const skip = skipped(entry, p0);
   const p = skip.size ? { ...p0, op: withoutOptions(p0.op, skip) } : p0;
   const op = p.op;
   if (op.op === "open" || blockedReason(entry, p0)) return;
+  const reviewer = pageReviewer(entry, p0);
+  if (reviewer) {
+    delete entry.errors[p0.pid];
+    await reviewer.keepAll(entry, p0);
+    return;
+  }
   const modules = useModuleStore();
   const bundles = useBundleStore();
   const templates = useTemplateStore();
@@ -1191,7 +1320,8 @@ async function undo(entry: ChatAssistantEntry, p: AiChatProposal): Promise<void>
     if (!ed || ed.id !== op.id) {
       entry.errors[p.pid] = `Open ${op.name} in its editor to undo`;
     } else {
-      ed.write(op.before);
+      if (!ed.review?.undo(p.pid)) ed.write(op.before);
+      if (entry.page) delete entry.page[p.pid];
       entry.editorSnap = editorJson();
       delete entry.status[p.pid];
       delete entry.errors[p.pid];
@@ -1286,6 +1416,14 @@ function askFix(p: AiChatProposal, warning: string): void {
 }
 
 function dismiss(entry: ChatAssistantEntry, p: AiChatProposal): void {
+  // Part of it is in the draft already: what is left is skipped, and the
+  // card stays "in the editor".
+  if (entry.page?.[p.pid]?.kept.length && !entry.status[p.pid]) {
+    const reviewer = pageReviewer(entry, p);
+    if (reviewer) reviewer.skipAll(entry, p);
+    else settlePage(entry, p, true, 0);
+    return;
+  }
   entry.status[p.pid] = "dismissed";
   record(p.pid, "dismissed");
   touch();
@@ -1296,10 +1434,11 @@ const started = computed(() => entries.value.length > 0);
 export function useAiChat() {
   return {
     open, input, entries, loading, error, started, queued, chatId, asking, running, live, startNew,
-    context, compacting, editing,
-    send, stop, reset, apply, applyAll, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, ask, answerSearch, attach,
+    context, compacting, editing, reactionAt,
+    send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, waitsFor, settlePage, categoryId, touch, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
     retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
+    branch, dropped,
     askCalls, answerAsk, editLast, editBlocked, cancelEdit,
     attachments, vision, visionModel, addFiles, removeAttachment, checkVision,
   };

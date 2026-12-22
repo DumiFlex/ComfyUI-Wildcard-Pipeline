@@ -17,11 +17,10 @@
  *   - nested `@{uuid}` tokens inside resolvable string values (wildcard
  *     option values AND option negatives, derivation action values —
  *     including "Add to negative" actions — constraint exception
- *     strings). Scanned with the SAME `REF_TOKEN_RE` the conflict scanner
- *     uses (`@\{[0-9a-f]{8}…\}`) — one shared 8-hex token regex, never a
- *     forked copy. Combine templates are intentionally NOT scanned: the
- *     engine treats their `@{}` as literal text, mirroring
- *     `scanConflicts`' broken-nested-ref exclusion.
+ *     strings, combine templates and negatives since schema v17). Scanned
+ *     with the SAME `REF_TOKEN_RE` the conflict scanner uses
+ *     (`@\{[0-9a-f]{8}…\}`) — one shared 8-hex token regex, never a
+ *     forked copy.
  *
  * The module's OWN id is excluded — a self-reference is not a dependency.
  */
@@ -115,9 +114,16 @@ export function listReferencedUuids(module: ReferencingModule): string[] {
       }
       break;
     }
-    // fixed_values / combine / bundle: no wildcard refs the downloader
-    // would need to reattach. Combine `@{}` is literal text; bundle
-    // children are self-contained snapshots.
+    case "combine": {
+      // Schema v17: a combine's template picks from the wildcards it refs,
+      // and its negative resolves them quietly, so both are dependencies.
+      collectNestedRefs(payload.template, refs);
+      collectNestedRefs(payload.negative, refs);
+      break;
+    }
+    // fixed_values / bundle: no wildcard refs the downloader would need to
+    // reattach (fixed values never resolve `@{}`; bundle children are
+    // self-contained snapshots).
     default:
       break;
   }

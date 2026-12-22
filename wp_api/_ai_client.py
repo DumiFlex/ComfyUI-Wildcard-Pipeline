@@ -47,17 +47,21 @@ users behind a corporate proxy can still reach a cloud provider.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import ipaddress
 import json
 import re
+import socket
 import time
 import urllib.parse
+from collections.abc import Iterator
 from typing import Any
 
 import aiohttp
+from aiohttp.abc import AbstractResolver
 
-from engine.ai import budget
+from engine.ai import addresses, budget
 from wp_api import _ai_debug, _ai_progress
 
 _MAX_BODY = 4 * 1024 * 1024
@@ -67,7 +71,38 @@ _COMPLETE_TIMEOUT = aiohttp.ClientTimeout(total=300, sock_connect=10)
 _ANTHROPIC_VERSION = "2023-06-01"
 _TOOL_NAME = "submit"
 
-_semaphore = asyncio.Semaphore(2)
+#: Model calls running now (`call_slot`).
+_running = 0
+#: Most requests at once a server is sent, whatever it says it can take.
+MAX_PARALLEL = 8
+#: On Automatic: the most sent to a local server, and to a cloud one (which
+#: never says; more runs into rate limits on small plans).
+AUTO_PARALLEL = 4
+CLOUD_PARALLEL = 3
+#: Context one pack item needs. Servers that share their window between
+#: requests (llama.cpp's unified KV, LM Studio) get no more than fit in it.
+PARALLEL_ROOM = 8192
+
+
+def running() -> int:
+    """How many model calls are running now."""
+    return _running
+
+
+@contextlib.contextmanager
+def call_slot(cfg: dict[str, Any]) -> Iterator[None]:
+    """One model call's place. A server takes as many as it answers at once
+    (`parallel_limit`), plus one so a chat still works during a pack build,
+    and never fewer than two; past that the call is refused."""
+    global _running
+    most = max(2, _known_parallel(cfg) + 1)
+    if _running >= most:
+        raise AIError(f"the assistant is already busy with {_running} requests", status=429)
+    _running += 1
+    try:
+        yield
+    finally:
+        _running -= 1
 
 #: Claude models that answer 400 to `temperature` (removed, or only the
 #: default allowed) and models that answer 400 to a forced `tool_choice`
@@ -103,8 +138,37 @@ def _is_loopback(url: str) -> bool:
         return False
 
 
-def _session(base_url: str, timeout: aiohttp.ClientTimeout) -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(timeout=timeout, trust_env=not _is_loopback(base_url))
+def require_allowed(base_url: str) -> None:
+    """Raise unless the machine's owner approved this server address
+    (`engine/ai/addresses.py`). Every request to a saved address asks first."""
+    why = addresses.refusal(base_url)
+    if why:
+        raise AIError(why, status=400)
+
+
+class _Resolver(AbstractResolver):
+    """The default resolver, minus link-local and metadata answers, so an
+    approved name can't be pointed at one."""
+
+    def __init__(self) -> None:
+        self._inner = aiohttp.ThreadedResolver()
+
+    async def resolve(self, host: str, port: int = 0,
+                      family: socket.AddressFamily = socket.AF_INET) -> list[Any]:
+        found = await self._inner.resolve(host, port, family)
+        ok = [r for r in found if not addresses.forbidden_ip(str(r["host"]))]
+        if not ok:
+            raise OSError(f"{host} leads to a link-local or metadata address")
+        return ok
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+def _session(url: str, timeout: aiohttp.ClientTimeout) -> aiohttp.ClientSession:
+    """A session for one address, which the caller has checked."""
+    return aiohttp.ClientSession(timeout=timeout, trust_env=not _is_loopback(url),
+                                 connector=aiohttp.TCPConnector(resolver=_Resolver()))
 
 
 def _headers(cfg: dict[str, Any]) -> dict[str, str]:
@@ -249,6 +313,7 @@ async def stream_request(
     stream, or the parsed body when the server answered with plain JSON
     instead (it ignored `stream`). Raises AIError like `_request`; the
     status is on the error for the caller's fallback."""
+    require_allowed(cfg["base_url"])
     url = _url(cfg, path)
     try:
         async with _session(url, _STREAM_TIMEOUT) as s:
@@ -332,6 +397,7 @@ async def _send(
     cfg: dict[str, Any], method: str, path: str, *,
     body: dict[str, Any] | None, timeout: aiohttp.ClientTimeout,
 ) -> Any:
+    require_allowed(cfg["base_url"])
     url = _url(cfg, path)
     try:
         async with _session(url, timeout) as s:
@@ -885,6 +951,29 @@ async def _claude_thinking_json(
     return _parse_text_json(text, cut_off=cut)
 
 
+#: What kept repeating in the last streamed call of this task ("text",
+#: "thinking" or "args"; "" for nothing) and the reply up to there, set by
+#: `_ai_chat._post`.
+_LOOPED: contextvars.ContextVar[tuple[str, str]] = contextvars.ContextVar(
+    "wp_ai_looped", default=("", ""))
+#: A model that repeated itself twice in a row.
+LOOP_MESSAGE = ("the model kept repeating itself, so it was stopped. Try again, or pick "
+                "another model")
+#: Added to the request when it is asked again after a loop.
+LOOP_NOTE = ("(Your last answer was stopped: it kept repeating itself. Write it again from the "
+             "start, say each thing once, and end when it is done.)")
+
+
+def looped() -> str:
+    """What the last call was stopped for repeating, "" for nothing."""
+    return _LOOPED.get()[0]
+
+
+def before_loop() -> str:
+    """The reply that call wrote, with one copy of what it repeated."""
+    return _LOOPED.get()[1]
+
+
 async def complete_json(
     cfg: dict[str, Any], *, system: str, user: str, schema: dict[str, Any],
     schema_name: str, temperature: float = 0.8, max_tokens: int = 8192,
@@ -926,10 +1015,32 @@ async def complete_json(
         and not quick and cfg.get("thinking") != "off"
     from wp_api import _ai_thinking  # imports this module
     cfg = await _ai_thinking.fitted(cfg)
-    answer = await _complete_json(
-        cfg, system=system, user=user, schema=schema, schema_name=schema_name,
-        temperature=temperature, max_tokens=max_tokens, history=history,
-        num_ctx=num_ctx, images=images, quick=quick, think=thinks)
+    for again in (False, True):
+        _LOOPED.set(("", ""))
+        failed: AIError | None = None
+        answer: Any = None
+        try:
+            answer = await _complete_json(
+                cfg, system=system, user=f"{user}\n\n{LOOP_NOTE}" if again else user,
+                schema=schema, schema_name=schema_name, temperature=temperature,
+                max_tokens=max_tokens, history=history, num_ctx=num_ctx, images=images,
+                quick=quick, think=thinks)
+        except AIError as e:
+            failed = e
+        loop = looped()
+        if not loop:
+            if failed is not None:
+                raise failed
+            break
+        # It was stopped for repeating itself: once more, unless the caller
+        # can use what came before.
+        if partial and isinstance(answer, dict):
+            return answer
+        if again:
+            raise AIError(LOOP_MESSAGE)
+        if loop == "thinking" and cfg.get("thinking") != "off":
+            cfg, thinks = _ai_thinking.unfitted(cfg, "off"), False
+            cfg = await _ai_thinking.fitted(cfg)
     if not partial and isinstance(answer, dict) and answer.get(CUT_OFF):
         raise AIError(CUT_OFF_MESSAGE)
     return answer
@@ -943,9 +1054,7 @@ async def _complete_json(
 ) -> Any:
     _require_model(cfg)
     history = history or []
-    if _semaphore.locked():
-        raise AIError("the assistant is already busy with two requests", status=429)
-    async with _semaphore:
+    with call_slot(cfg):
         if cfg["api"] == "anthropic":
             async def send(body: dict[str, Any]) -> Any:
                 return await _answer(cfg, "/messages", body, "anthropic")
@@ -1269,6 +1378,89 @@ async def claude_context(cfg: dict[str, Any]) -> int | None:
 #: (api, address, model) → (when, window or None): asked again after this long.
 _CONTEXT_TTL_S = 600.0
 _found_context: dict[tuple[str, str, str], tuple[float, int | None]] = {}
+
+
+#: (api, address, model) → (when, requests the server answers at once).
+_found_parallel: dict[tuple[str, str, str], tuple[float, int]] = {}
+
+
+def _server_key(cfg: dict[str, Any]) -> tuple[str, str, str]:
+    return (str(cfg.get("api")), str(cfg.get("base_url") or ""), str(cfg.get("model") or ""))
+
+
+def _known_parallel(cfg: dict[str, Any]) -> int:
+    """`parallel_limit` without asking the server: what it said last."""
+    chosen = int(cfg.get("parallel") or 0)
+    if chosen > 0:
+        return min(chosen, MAX_PARALLEL)
+    hit = _found_parallel.get(_server_key(cfg))
+    return hit[1] if hit else 1
+
+
+def _count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+async def _server_parallel(cfg: dict[str, Any]) -> int:
+    """How many requests a local OpenAI-compatible server answers at once,
+    where it says: Basalt (`/v1/status`), LM Studio (the loaded model's
+    `parallel`), llama.cpp (`/props`). 1 when nothing says."""
+    root = {**cfg, "base_url": re.sub(r"/v1$", "", cfg["base_url"].rstrip("/"))}
+
+    async def get(path: str) -> dict[str, Any]:
+        try:
+            data = await _request(root, "GET", path, timeout=_LIST_TIMEOUT)
+        except AIError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def fits(slots: int, window: Any) -> int:
+        room = _count(window)
+        return min(slots, max(1, room // PARALLEL_ROOM)) if room else slots
+
+    if cfg.get("provider") == "lmstudio":
+        model = cfg.get("model")
+        for m in (await get("/api/v1/models")).get("models") or []:
+            for run in (m.get("loaded_instances") or []) if isinstance(m, dict) else []:
+                if isinstance(run, dict) and model in (m.get("key"), run.get("id")):
+                    conf = run.get("config") if isinstance(run.get("config"), dict) else {}
+                    return fits(_count(conf.get("parallel")) or 1, conf.get("context_length"))
+        return 1
+    serving = (await get("/v1/status")).get("concurrency")
+    slots = _count(serving.get("serving")) if isinstance(serving, dict) else None
+    if slots:
+        # Every slot reaches the whole window from one pool; a request the
+        # pool can't hold waits on the server.
+        return slots
+    props = await get(props_path(cfg))
+    conf = props.get("default_generation_settings")
+    window = conf.get("n_ctx") if isinstance(conf, dict) else None
+    return fits(_count(props.get("total_slots")) or 1, window)
+
+
+async def parallel_limit(cfg: dict[str, Any]) -> int:
+    """How many pack items are written at once: the user's number, or on
+    Automatic what the server says it can answer side by side. Ollama
+    doesn't say, so it gets one. Remembered for a few minutes per model."""
+    chosen = int(cfg.get("parallel") or 0)
+    if chosen > 0:
+        return min(chosen, MAX_PARALLEL)
+    key = _server_key(cfg)
+    hit = _found_parallel.get(key)
+    if hit and time.monotonic() - hit[0] < _PARALLEL_TTL_S:
+        return hit[1]
+    if not cfg.get("local"):
+        found = CLOUD_PARALLEL
+    elif cfg["api"] == "openai":
+        found = min(AUTO_PARALLEL, await _server_parallel(cfg))
+    else:
+        found = 1
+    _found_parallel[key] = (time.monotonic(), found)
+    return found
+
+
+#: Short: a server restarted with more slots counts at the next build.
+_PARALLEL_TTL_S = 30.0
 
 
 def props_path(cfg: dict[str, Any]) -> str:

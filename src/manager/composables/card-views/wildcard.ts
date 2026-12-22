@@ -41,20 +41,11 @@ function fieldRows(was: Obj, now: Obj): InfoRowView[] {
   return rows;
 }
 
-export function wildcardView(op: AiChatOp): CardView | null {
-  if (op.op !== "update" || op.kind !== "module" || op.type !== "wildcard") return null;
-  const nowPayload = isObj(op.body.payload) ? op.body.payload : null;
-  if (!nowPayload) return null;
-  const wasPayload = isObj(op.before?.payload) ? op.before.payload : {};
-  const before = optionsIn(op.before);
-  const after = optionsIn(op.body);
-  const fields = fieldRows(wasPayload, nowPayload);
-  if (onlyAdds(before, after)) {
-    return fields.length ? { kind: "options", rows: [], same: 0, before: before.length, after: after.length, fields } : null;
-  }
+/** The options of an edit, each with what happens to it. */
+export function optionRows(before: readonly Obj[], after: readonly Obj[]): OptionDiffRow[] {
   const wasShare = new Map(shares(before.map(weightOf)).map((s, i) => [String(before[i].id), s]));
   const nowShare = new Map(shares(after.map(weightOf)).map((s, i) => [String(after[i].id), s]));
-  const rows = diffList(before, after, (o) => String(o.id)).map((r): OptionDiffRow => {
+  return diffList(before, after, (o) => String(o.id)).map((r): OptionDiffRow => {
     const id = String(r.now.id);
     const was = r.change === "changed" ? r.was : null;
     const differs = <T>(a: T, b: T): T | null => (was && a !== b ? b : null);
@@ -76,6 +67,20 @@ export function wildcardView(op: AiChatOp): CardView | null {
       wasFallback: was ? differs(r.now.fallback === true, was.fallback === true) : null,
     };
   });
+}
+
+export function wildcardView(op: AiChatOp): CardView | null {
+  if (op.op !== "update" || op.kind !== "module" || op.type !== "wildcard") return null;
+  const nowPayload = isObj(op.body.payload) ? op.body.payload : null;
+  if (!nowPayload) return null;
+  const wasPayload = isObj(op.before?.payload) ? op.before.payload : {};
+  const before = optionsIn(op.before);
+  const after = optionsIn(op.body);
+  const fields = fieldRows(wasPayload, nowPayload);
+  if (onlyAdds(before, after)) {
+    return fields.length ? { kind: "options", rows: [], same: 0, before: before.length, after: after.length, fields } : null;
+  }
+  const rows = optionRows(before, after);
   const same = rows.filter((r) => r.change === "same").length;
   if (same === rows.length && !fields.length) return null;
   return { kind: "options", rows, same, before: before.length, after: after.length, fields };

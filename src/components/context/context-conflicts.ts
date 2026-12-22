@@ -16,6 +16,7 @@ export interface ContextConflictProps {
   readonly downstreamWildcardUuids?: string[];
   readonly downstreamNestedReachUuids?: string[];
   readonly downstreamKeptVars?: string[];
+  readonly randomSeed?: "control" | "row" | null;
   readonly pairings: Map<string, RowPairings>;
   readonly chainModules?: ChainModule[];
   /** Litegraph mode of this node: 2 (mute) / 4 (bypass) never run. */
@@ -64,6 +65,7 @@ export function useContextConflicts(state: WidgetState, props: ContextConflictPr
       new Set(Object.keys(libraryHashes.value ?? {})),
       deadEndsByUid.value,
       props.downstreamKeptVars ?? [],
+      props.randomSeed != null,
     );
     // Filter by user's validation-strictness preference. The accessor
     // reads from the same module-level state map the panel onChange

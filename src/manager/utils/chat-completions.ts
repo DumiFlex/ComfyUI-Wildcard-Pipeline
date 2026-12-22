@@ -11,13 +11,15 @@
  *   the message is sent, so the model gets the exact id and the server can
  *   hand it the item's facts (`engine/ai/index.py::mentioned`) without a
  *   search. The raw `[[id#Name]]` in the box read as noise.
+ * - `/word`  → a saved request, at the start of an empty box. Inserts its
+ *   text; its `[blanks]` are filled in one after another with Tab.
  * - `$word`  → a variable some library item writes. Inserts `$name`.
  * - `<lora:` / `embedding:` → that kind of model file. Inserts its path.
  * - a bare word (3+ letters) → booru tags, LoRAs and embeddings, when those
  *   completion sources are switched on (the same settings as the editors).
  */
 import { probeAutocomplete, probeModelRef, probeTagWord } from "./autocompleteProbe";
-import type { ModelKind, ModelSuggestion, TagSuggestion } from "../api/types";
+import type { AiSavedRequest, ModelKind, ModelSuggestion, TagSuggestion } from "../api/types";
 
 /** A library item the `@` menu can offer. */
 export interface MentionItem {
@@ -51,6 +53,7 @@ export interface VarItem {
 }
 
 export type ChatProbe =
+  | { mode: "request"; start: number; query: string }
   | { mode: "item"; start: number; query: string }
   | { mode: "var"; start: number; query: string }
   | { mode: "model"; start: number; query: string; kind: ModelKind }
@@ -60,6 +63,8 @@ export type ChatProbe =
  *  names hold dots and spaces no other probe can bound), then `@` / `$`,
  *  then a bare word. */
 export function probeChat(text: string, caret: number): ChatProbe | null {
+  const slash = /^\s*\/([\p{L}\p{N}_-]*)$/u.exec(text.slice(0, caret));
+  if (slash && !text.slice(caret).trim()) return { mode: "request", start: text.indexOf("/"), query: slash[1] ?? "" };
   const model = probeModelRef(text, caret);
   if (model) return { mode: "model", start: model.start, query: model.query, kind: model.kind };
   const sigil = probeAutocomplete(text, caret);
@@ -109,8 +114,29 @@ export function matchVars(vars: readonly VarItem[], query: string, limit = 8): V
     .map((e) => e.v);
 }
 
-/** One popover row. */
+/** Saved requests for a `/query`, by name first, then by what they say. */
+export function matchRequests(list: readonly AiSavedRequest[], query: string, limit = 8): AiSavedRequest[] {
+  const q = query.toLowerCase();
+  return list
+    .map((r) => ({ r, n: rank(r.name, q), t: q.length > 2 && r.text.toLowerCase().includes(q) ? 4 : -1 }))
+    .map((e) => ({ r: e.r, at: e.n >= 0 ? e.n : e.t }))
+    .filter((e) => e.at >= 0)
+    .sort((a, b) => a.at - b.at || a.r.name.localeCompare(b.r.name))
+    .slice(0, limit)
+    .map((e) => e.r);
+}
+
+/** The next `[blank]` of a request from `from` on (then from the top), as
+ *  the range to select. `[[…]]` mentions are no blanks. */
+export function nextBlank(text: string, from = 0): { start: number; end: number } | null {
+  const all = [...text.matchAll(/(?<!\[)\[[^[\]\n]{1,40}\](?!\])/g)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  return all.find((b) => b.start >= from) ?? all[0] ?? null;
+}
+
+/** One popover row. `manage` opens the saved requests' window. */
 export type ChatRow =
+  | { source: "request"; request: AiSavedRequest }
+  | { source: "manage" }
   | { source: "item"; item: MentionItem }
   | { source: "var"; v: VarItem }
   | { source: "tag"; tag: TagSuggestion }
@@ -193,6 +219,8 @@ export function _resetMentionsForTests(): void {
 /** What a picked row puts in the box (without any trailing separator). */
 export function rowText(row: ChatRow, probe: ChatProbe): string {
   switch (row.source) {
+    case "request": return row.request.text;
+    case "manage": return "";
     case "item": return mentionLabel(row.item.name);
     case "var": return `$${row.v.name}`;
     case "tag": return row.tag.name;
@@ -220,9 +248,10 @@ export function applyRow(
   if (probe.mode !== "model") {
     while (to < text.length && /[A-Za-z0-9_]/.test(text[to])) to++;
   }
+  if (probe.mode === "request") to = text.length;
   const after = text.slice(to);
   const body = rowText(row, probe) + suffix;
-  const space = probe.mode === "model" || /^\s/.test(after) || suffix.endsWith(" ") ? "" : " ";
+  const space = probe.mode === "request" || probe.mode === "model" || /^\s/.test(after) || suffix.endsWith(" ") ? "" : " ";
   const insert = body + space;
   const next = text.slice(0, from) + insert + after;
   return { text: next, caret: from + insert.length, from, to, insert };

@@ -91,9 +91,17 @@ def effective_chain_seed(
     return (base ^ shift) & MAX_SAFE_SEED
 
 
+def order_position(base: int, count: int, index: int) -> int:
+    """Where frame ``index`` of a ``count``-frame run stands for a row that
+    rolls in order (``engine/modules/_in_order.py``): one step per frame, and
+    seed + 1 goes on after the last frame. A single image is ``base``."""
+    return (int(base) * max(1, int(count)) + int(index)) & MAX_SAFE_SEED
+
+
 #: Cross-node internal from WP_ContextLoop, set on every frame whether or not
 #: the Loop overrides Context seeds: ``{"seed": this frame, "frame0": frame 0}``
-#: of its derived series. A Context set to "Seed from: Loop" reads it.
+#: of its derived series, plus ``order`` / ``order0``: the same two frames'
+#: positions for rows in order. A Context set to "Seed from: Loop" reads it.
 LOOP_SEED_KEY = "__wp_loop_seed__"
 #: Cross-node internal from WP_Seeds (mirrors ``engine.seeds.ROWS_KEY``).
 ROWS_KEY = "__wp_seed_rows__"
@@ -177,6 +185,47 @@ def resolve_context_seed(
     else:
         hold = own()[1]
     return chain, hold, SEED_FROM_AUTO
+
+
+def _order_pair(entry: object) -> tuple[int, int] | None:
+    if not isinstance(entry, dict):
+        return None
+    here, first = entry.get("order"), entry.get("order0")
+    if isinstance(here, bool) or isinstance(first, bool):
+        return None
+    if not isinstance(here, int) or not isinstance(first, int):
+        return None
+    return here, first
+
+
+def resolve_order_positions(
+    *, widget_seed: int, seed_source: str, internals: dict, chain_seed: int, hold_seed: int,
+) -> tuple[int, int]:
+    """``(this frame, held)`` positions for a WP_Context's rows in order.
+
+    They count from the same source the node's seed comes from
+    (``seed_source``, as :func:`resolve_context_seed` returned it), but from
+    the number the user sees there: the seeds made from it are hashed, so
+    adding 1 to it would jump about in the list instead of taking the next.
+    A sweep that holds the other picks stands still, like a held row."""
+    here, held = _source_positions(widget_seed, seed_source, internals) or (chain_seed, hold_seed)
+    return (held if internals.get("__wp_sweep_hold__") is True else here), held
+
+
+def _source_positions(
+    widget_seed: int, seed_source: str, internals: dict,
+) -> tuple[int, int] | None:
+    root = seed_root(seed_source, internals)
+    if root == SEED_FROM_OWN:
+        index = int(internals.get("__wp_loop_index__", 0) or 0)
+        total = internals.get("__wp_loop_count__")
+        count = total if isinstance(total, int) and total > 0 else 1
+        return order_position(widget_seed, count, index), int(widget_seed) & MAX_SAFE_SEED
+    if root == SEED_FROM_LOOP:
+        return _order_pair(internals.get(LOOP_SEED_KEY))
+    rows = internals.get(ROWS_KEY)
+    row = _row_key(root[len(SEED_FROM_ROW):])
+    return _order_pair(rows.get(row)) if isinstance(rows, dict) else None
 
 
 def seed_root(seed_source: str, internals: dict) -> str:

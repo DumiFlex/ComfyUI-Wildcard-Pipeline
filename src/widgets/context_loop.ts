@@ -37,6 +37,7 @@ import {
   type LiteNodeLike,
 } from "../extension/graph";
 import { inputLinkId } from "../extension/slot-links";
+import { isVueNodes } from "../extension/renderer";
 
 const ContextLoopWidget = defineAsyncComponent(
   () => import("../components/context-loop/ContextLoopWidget.vue"),
@@ -165,7 +166,7 @@ function build(node: ContextLoopHostNode, inputName: string, scope: EffectScope)
     ],
     ([frames]) => {
       const w = (node.widgets ?? []).find((x) => x.name === "count");
-      if (w && syncCountToSweep(w, frames)) {
+      if (w && syncCountToSweep(w, frames, !isVueNodes())) {
         (node as unknown as { setDirtyCanvas?: (fg: boolean, bg: boolean) => void })
           .setDirtyCanvas?.(true, true);
       }
@@ -262,18 +263,46 @@ export function parseLoopValues(raw: unknown): { count: number; frames: number }
   return { count, frames };
 }
 
+/** The count widget's own bounds, kept while a legacy sweep pins them. */
+const countBounds = new WeakMap<object, { min?: number | undefined; max?: number | undefined }>();
+
 /**
  * Keep the stock `count` widget in step with a sweep: while a sweep sets the
  * frame count (`frames` not null) the widget shows it and is locked, since
  * typing a count there would do nothing. Returns true when the widget changed.
+ *
+ * Nodes 2.0 draws a disabled number with its value, so it is disabled there.
+ * The legacy canvas draws a disabled number blank, so there (`legacy`) it
+ * stays enabled with its min and max pinned to the frame count instead: the
+ * value shows, the arrows grey out and a typed number snaps back.
  */
 export function syncCountToSweep(
-  w: { value?: unknown; disabled?: boolean },
+  w: { value?: unknown; disabled?: boolean; options?: { min?: number; max?: number } },
   frames: number | null,
+  legacy = false,
 ): boolean {
   const locked = frames != null;
-  const changed = !!w.disabled !== locked || (locked && w.value !== frames);
-  w.disabled = locked;
+  const opts = w.options;
+  const pinned = countBounds.has(w);
+  let changed = locked && w.value !== frames;
+  if (legacy && opts) {
+    if (w.disabled) { w.disabled = false; changed = true; }
+    if (locked && !pinned) {
+      countBounds.set(w, { min: opts.min, max: opts.max });
+      changed = true;
+    }
+    if (locked) { opts.min = frames; opts.max = frames; }
+    if (!locked && pinned) {
+      const b = countBounds.get(w);
+      countBounds.delete(w);
+      if (b?.min === undefined) delete opts.min; else opts.min = b.min;
+      if (b?.max === undefined) delete opts.max; else opts.max = b.max;
+      changed = true;
+    }
+  } else {
+    changed ||= !!w.disabled !== locked;
+    w.disabled = locked;
+  }
   if (locked) w.value = frames;
   return changed;
 }

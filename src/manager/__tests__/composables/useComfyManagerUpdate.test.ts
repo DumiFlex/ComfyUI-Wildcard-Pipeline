@@ -231,4 +231,35 @@ describe("useComfyManagerUpdate", () => {
     expect(reload).not.toHaveBeenCalled();
     expect(u.errorKind.value).toBe("failed");
   });
+
+  it("sends every Manager POST as JSON, which Manager 4.5+ requires", async () => {
+    vi.useFakeTimers();
+    stubReload();
+    const fetchMock = mockManager({ flavor: "v4" });
+    vi.stubGlobal("fetch", fetchMock);
+    const u = useComfyManagerUpdate();
+    await u.probe();
+    await u.runUpdate("2.10.0");
+    const p = u.reboot();
+    await vi.advanceTimersByTimeAsync(5000);
+    await p;
+    const posts = fetchMock.mock.calls.filter((c) => c[1]?.method === "POST");
+    expect(posts.map((c) => c[0])).toEqual([
+      "/v2/manager/queue/task", "/v2/manager/queue/start", "/v2/manager/reboot",
+    ]);
+    for (const [, init] of posts) {
+      expect(new Headers(init?.headers).get("Content-Type")).toBe("application/json");
+    }
+  });
+
+  it("reboot reports a refusal at once", async () => {
+    const reload = stubReload();
+    vi.stubGlobal("fetch", mockManager({ reboot: () => Promise.resolve(res({ ok: false, status: 403 })) }));
+    const u = useComfyManagerUpdate();
+    await u.probe();
+    await u.reboot();
+    expect(reload).not.toHaveBeenCalled();
+    expect(u.phase.value).toBe("error");
+    expect(u.errorMessage.value).toContain("security level");
+  });
 });

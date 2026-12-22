@@ -25,7 +25,7 @@
  * nodes, reads the last run and writes the values back.
  */
 import type { ContextWidgetValue, ModuleEntry } from "../widgets/_shared";
-import { LOCK_KEYS, hasPick, lockStateAt, lockStateOf, valueLock, withBaseLock, withFrameLock, type LockedRefs, type LockPick, type LockWant } from "../components/context/lock-cycle";
+import { LOCK_KEYS, REFS_LOCK_KINDS, canLockValue, cleanRefs, hasPick, lockStateAt, lockStateOf, refsLock, valueLock, withBaseLock, withFrameLock, type LockedRefs, type LockPick, type LockWant } from "../components/context/lock-cycle";
 import { SEED_LOCKABLE_KINDS } from "../components/context/module-state";
 import { frameKeys } from "./frame-values";
 import { effectiveToggles, toggleRows, togglesAtFrame, type LockTarget, type ToggleLock, type TogglesConfig } from "./toggles";
@@ -53,6 +53,8 @@ export interface LastRun {
   framePicks: ReadonlyMap<number, Record<string, LockPick>>;
   /** Frame → the seed the node ran that frame with. */
   frameSeeds: ReadonlyMap<number, number>;
+  /** Frame → row → its own seed, for rows No repeats rolled again. */
+  frameRowSeeds?: ReadonlyMap<number, Record<string, number>>;
   /** Row → the picks inside its picked option(s) (`module_refs`). */
   refs: Record<string, LockedRefs>;
   /** Frame → row → those picks, one entry per frame run. */
@@ -101,6 +103,15 @@ function ownFrames(inst: Instance | undefined): number[] | null {
   return typeof ui?.locked_frame === "number" ? [ui.locked_frame] : null;
 }
 
+/** The value lock a row takes from one run's pick (`pick`) and the picks
+ *  inside it (`refs`): a wildcard's option, or a combine's / derivation's
+ *  `@{}` picks alone. Null when that run left nothing to hold. */
+export function valueWant(m: ModuleEntry, pick: LockPick | null | undefined, refs: LockedRefs | null | undefined): LockWant | null {
+  if (m.type === "wildcard") return hasPick(pick) ? valueLock(pick, refs ?? null) : null;
+  if (REFS_LOCK_KINDS.has(m.type) && cleanRefs(refs)) return refsLock(refs ?? null);
+  return null;
+}
+
 /** The base's own lock fields. */
 function baseLock(inst: Instance | undefined): LockWant {
   const out: Record<string, unknown> = {};
@@ -122,13 +133,16 @@ export function withFrameRolls(m: ModuleEntry, state: "off" | "seed" | "value", 
     if (Number.isInteger(frame)) next = withFrameLock(next, frame, baseLock(next.instance));
   }
   const key = rowKey(m);
-  if (state === "value" && run.framePicks.size > 1) {
-    for (const [frame, picks] of run.framePicks) {
-      const p = picks[key];
-      if (hasPick(p)) next = withFrameLock(next, frame, valueLock(p, run.frameRefs.get(frame)?.[key] ?? null));
+  const frames = new Set([...run.framePicks.keys(), ...run.frameRefs.keys()]);
+  if (state === "value" && frames.size > 1) {
+    for (const frame of frames) {
+      const want = valueWant(m, run.framePicks.get(frame)?.[key], run.frameRefs.get(frame)?.[key]);
+      if (want) next = withFrameLock(next, frame, want);
     }
   } else if (state === "seed" && run.frameSeeds.size > 1) {
-    for (const [frame, seed] of run.frameSeeds) next = withFrameLock(next, frame, { locked_seed: seed });
+    for (const [frame, seed] of run.frameSeeds) {
+      next = withFrameLock(next, frame, { locked_seed: run.frameRowSeeds?.get(frame)?.[key] ?? seed });
+    }
   }
   if (next.iteration_overrides && !Object.keys(next.iteration_overrides).length) {
     const { iteration_overrides: _drop, ...rest } = next;
@@ -177,11 +191,10 @@ export function sameLayout(a: LockLayout, b: LockLayout): boolean {
  *  frame has no run yet. */
 function frameWant(m: ModuleEntry, mode: ToggleLock, run: LastRun, frame: number): LockWant | null {
   const key = rowKey(m);
-  const got = mode === "value" && m.type === "wildcard" ? run.framePicks.get(frame)?.[key] : undefined;
-  const pick = hasPick(got) ? got : null;
-  const seed = run.frameSeeds.get(frame) ?? null;
-  if (!pick && seed == null) return null;
-  return pick ? valueLock(pick, run.frameRefs.get(frame)?.[key] ?? null) : { locked_seed: seed ?? 0 };
+  const value = mode === "value" ? valueWant(m, run.framePicks.get(frame)?.[key], run.frameRefs.get(frame)?.[key]) : null;
+  const seed = run.frameRowSeeds?.get(frame)?.[key] ?? run.frameSeeds.get(frame) ?? null;
+  if (!value && seed == null) return null;
+  return value ?? { locked_seed: seed ?? 0 };
 }
 
 /** A row locked on the frames `frames` only (each from that frame of
@@ -203,15 +216,13 @@ function lockedOnFrames(m: ModuleEntry, mode: ToggleLock, owner: string, run: La
 function locked(m: ModuleEntry, mode: ToggleLock, owner: string, run: LastRun, layout: LockLayout = EVERY_FRAME): ModuleEntry | null {
   if (!layout.base) return lockedOnFrames(m, mode, owner, run, layout.on);
   const key = rowKey(m);
-  const canPick = m.type === "wildcard";
-  const got = mode === "value" && canPick ? run.picks[key] : undefined;
-  const pick = hasPick(got) ? got : null;
+  const value = mode === "value" ? valueWant(m, run.picks[key], run.refs[key]) : null;
   const lastSeed = m.instance?._ui?.last_locked_seed;
   const seed = run.seeds[key] ?? run.chainSeed ?? (typeof lastSeed === "number" ? lastSeed : null);
-  if (!pick && seed == null) return null;
-  const base = pick ? valueLock(pick, run.refs[key] ?? null) : { locked_seed: seed ?? 0 };
+  if (!value && seed == null) return null;
+  const base = value ?? { locked_seed: seed ?? 0 };
   // Several frames ran: each frame keeps what it had.
-  let next = withFrameRolls({ ...m, instance: withOwner(withBaseLock(m.instance ?? {}, base), owner) }, pick ? "value" : "seed", run);
+  let next = withFrameRolls({ ...m, instance: withOwner(withBaseLock(m.instance ?? {}, base), owner) }, value ? "value" : "seed", run);
   // Frames switched off while Base locks: unlocked on their own.
   for (const k of layout.off) next = withFrameLock(next, k, {});
   return next;
@@ -351,14 +362,18 @@ export interface LockChoice extends LockTarget {
   label: string;
   /** The row is a wildcard (it can lock its value). */
   wildcard: boolean;
+  /** A combine or derivation whose text holds an `@{}` ref: its value lock
+   *  holds those picks. Absent = no. */
+  refs?: boolean | undefined;
   /** The row's module kind (`wildcard`, `derivation` …), for its icon. */
   kind: string;
 }
 
 /** Whether a row can take `mode`: any seeded kind locks its seed (a
- *  constraint has none), only a wildcard locks its value. */
-export function canLock(c: Pick<LockChoice, "kind">, mode: ToggleLock): boolean {
-  return mode === "value" ? c.kind === "wildcard" : SEED_LOCKABLE_KINDS.has(c.kind);
+ *  constraint has none); a wildcard locks its value, and so does a combine
+ *  or derivation with an `@{}` ref (its picks). */
+export function canLock(c: Pick<LockChoice, "kind" | "refs">, mode: ToggleLock): boolean {
+  return mode === "value" ? c.kind === "wildcard" || !!c.refs : SEED_LOCKABLE_KINDS.has(c.kind);
 }
 
 /** Targets `mode` can't lock (a derivation picked for Lock value, a row
@@ -417,6 +432,7 @@ export function contextChoices(codename: string, title: string, value: ContextWi
     uid: rowKey(m),
     label: `${codename} · ${title} · ${m.meta?.name || m.id}`,
     wildcard: m.type === "wildcard",
+    ...(m.type !== "wildcard" && canLockValue(m) ? { refs: true } : {}),
     kind: m.type,
   }));
 }

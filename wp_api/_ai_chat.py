@@ -18,6 +18,7 @@ See `_ai_client.py` for the threat model; every request goes through its
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import secrets
@@ -25,7 +26,7 @@ import time
 import urllib.parse
 from typing import Any
 
-from engine.ai import budget, chatlog, safety
+from engine.ai import budget, chatlog, safety, text_loop
 from engine.ai.config import THINKING_LEVELS
 from engine.ai.tools import registry
 from engine.ai.tools import tools as registry_tools
@@ -896,6 +897,22 @@ def partial_field(text: str, name: str = "message") -> str:
     return ""
 
 
+#: Characters a reply may still write after a line that ends it.
+OVER_MARGIN = 200
+#: Set by the turn once its cards or a test are there: from then on an
+#: answer that only keeps talking is stopped (`text_loop.idle`).
+SETTLED: contextvars.ContextVar[bool] = contextvars.ContextVar("wp_ai_settled", default=False)
+
+
+class _Repeating(Exception):
+    """Raised from the stream: the model writes the same passage over and
+    over (`engine/ai/text_loop.py`). `channel` says where."""
+
+    def __init__(self, channel: str) -> None:
+        super().__init__(channel)
+        self.channel = channel
+
+
 class _Live:
     """Sends the visible part of the text written so far (reasoning left
     out), at most every TEXT_EVERY seconds, plus one "thinking" signal.
@@ -919,10 +936,33 @@ class _Live:
         #: When the first text or reasoning came (`time.monotonic`), for
         #: the answer's time to first token.
         self.first: float | None = None
+        #: Everything the call wrote, watched for a passage on repeat.
+        self.watch = text_loop.Watch()
+        #: Characters of text when `reworded` last looked at it.
+        self.checked = 0
+
+    def heard(self, channel: str, delta: Any) -> None:
+        """Watch `delta` for a loop, whether or not anyone sees it live."""
+        if isinstance(delta, str) and delta and self.watch.feed(channel, delta):
+            raise _Repeating(channel)
 
     async def add(self, delta: str) -> None:
         if delta and self.first is None:
             self.first = time.monotonic()
+        try:
+            self.heard("text", delta)
+        except _Repeating:
+            # "(Done.) (OK.) (Final.)" on repeat after a whole answer.
+            if text_loop.over(_visible(self.watch.text("text"), self.field)) >= 0:
+                raise _Repeating("reworded") from None
+            raise
+        if self.watch.size("text") - self.checked >= text_loop.NEAR_EVERY:
+            self.checked = self.watch.size("text")
+            said = _visible(self.watch.text("text"), self.field)
+            end = text_loop.over(said)
+            if 0 <= end < len(said) - OVER_MARGIN or text_loop.reworded(said) \
+                    or SETTLED.get() and text_loop.idle(said) >= 0:
+                raise _Repeating("reworded")
         if not delta or self.emit is None:
             return
         self.text += delta
@@ -945,9 +985,7 @@ class _Live:
             if inner.strip():
                 self.reasoning = inner
                 await self._send_thinking()
-        visible = strip_thinking(self.text)
-        if self.field:
-            visible = partial_field(visible, self.field).strip()
+        visible = _visible(self.text, self.field)
         if visible != self.sent:
             self.sent = visible
             self.last = now if now is not None else time.monotonic()
@@ -958,6 +996,7 @@ class _Live:
         MAX_THINKING characters) as it grows, as often as the text."""
         if self.first is None:
             self.first = time.monotonic()
+        self.heard("thinking", delta)
         if self.emit is None:
             return
         if not self.thought:
@@ -1024,11 +1063,11 @@ def _openai_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
                 msg["refusal"] = d["refusal"]
             think = d.get("reasoning_content") or d.get("reasoning")
             if think:
-                await live.thinking(think)
                 if isinstance(think, str):
                     # Kept for one thing only: a call written in the
                     # reasoning when the answer came back empty.
                     msg["reasoning_content"] = (msg.get("reasoning_content") or "") + think
+                await live.thinking(think)
             text = d.get("content")
             if isinstance(text, str) and text:
                 msg["content"] += text
@@ -1061,6 +1100,7 @@ def _openai_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
                     cur["function"]["arguments"] = args
                 elif isinstance(args, str) and isinstance(cur["function"]["arguments"], str):
                     cur["function"]["arguments"] += args
+                    live.heard(f"args{cur['_i']}", args)
 
     return data, on
 
@@ -1081,6 +1121,8 @@ def _responses_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
                 await live.add(obj["delta"])
         elif kind in ("response.reasoning_summary_text.delta", "response.reasoning_text.delta"):
             await live.thinking(obj.get("delta"))
+        elif kind == "response.function_call_arguments.delta":
+            live.heard(f"args{obj.get('output_index')}", obj.get("delta"))
         elif kind == "response.output_item.done":
             if isinstance(obj.get("item"), dict) and isinstance(obj.get("output_index"), int):
                 done[obj["output_index"]] = obj["item"]
@@ -1101,10 +1143,10 @@ def _ollama_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
             raise client._upstream_error(500, obj)
         m = _got if isinstance(_got := obj.get("message"), dict) else {}
         if m.get("thinking"):
-            await live.thinking(m["thinking"])
             if isinstance(m["thinking"], str):
                 got = data["message"].get("thinking") or ""
                 data["message"]["thinking"] = got + m["thinking"]
+            await live.thinking(m["thinking"])
         text = m.get("content")
         if isinstance(text, str) and text:
             data["message"]["content"] += text
@@ -1134,7 +1176,7 @@ def _anthropic_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
         elif kind == "content_block_start" and isinstance(obj.get("content_block"), dict):
             block = dict(obj["content_block"])
             if block.get("type") == "tool_use":
-                block["input"] = {}
+                block["input"], block["_open"] = {}, True
             data["content"].append(block)
             partial[len(data["content"]) - 1] = ""
         elif kind == "content_block_delta" and isinstance(obj.get("delta"), dict):
@@ -1151,10 +1193,12 @@ def _anthropic_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
                 partial[i] = partial.get(i, "") + d["partial_json"]
                 if live.field and block.get("name") == client._TOOL_NAME:
                     await live.add(d["partial_json"])  # JSON mode: the step is a tool's input
+                else:
+                    live.heard(f"args{i}", d["partial_json"])
             elif d.get("type") == "thinking_delta":
-                await live.thinking(d.get("thinking"))
                 if isinstance(d.get("thinking"), str):
                     block["thinking"] = str(block.get("thinking") or "") + d["thinking"]
+                await live.thinking(d.get("thinking"))
         elif kind == "content_block_stop":
             i = _got if isinstance(_got := obj.get("index"), int) else -1
             if 0 <= i < len(data["content"]) and partial.get(i):
@@ -1162,6 +1206,8 @@ def _anthropic_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
                     data["content"][i]["input"] = json.loads(partial[i])
                 except ValueError:
                     data["content"][i]["input"] = {}
+            if 0 <= i < len(data["content"]):
+                data["content"][i].pop("_open", None)
         elif kind == "message_delta":
             d = _got if isinstance(_got := obj.get("delta"), dict) else {}
             if d.get("stop_reason"):
@@ -1171,10 +1217,98 @@ def _anthropic_collect(live: _Live, show: bool) -> tuple[dict[str, Any], Any]:
     return data, on
 
 
+def _cut_loop(data: dict[str, Any], kind: str, channel: str, live: _Live) -> tuple[str, str]:
+    """Make a stream stopped for repeating itself an answer cut at its
+    limit: one copy of the passage kept, a call still being written
+    dropped. Returns what looped ("text", "thinking" or "args") and the
+    reply kept."""
+    text = live.watch.text("text")
+    kept = text_loop.trimmed(text)
+    where = channel if channel in ("text", "thinking") else "args"
+    if where == "text" and _still_thinking(text):
+        where = "thinking"
+    if kind == "openai":
+        choice = data["choices"][0]
+        choice["message"]["content"] = kept
+        choice["message"]["tool_calls"] = []
+        choice["finish_reason"] = "length"
+    elif kind == "ollama":
+        data["message"].update(content=kept, tool_calls=[])
+        data.update(done_reason="length", _done=True)
+    elif kind == "responses":
+        done = [it for it in data.get("output") or [] if it.get("type") == "reasoning"]
+        data.update(status="incomplete", output=[*done, *([{
+            "type": "message", "role": "assistant",
+            "content": [{"type": "output_text", "text": kept}]}] if kept else [])])
+    else:
+        blocks = []
+        for b in data["content"]:
+            if b.get("type") == "text":
+                b = {**b, "text": text_loop.trimmed(str(b.get("text") or ""))}
+            elif b.get("type") == "tool_use":
+                if not (b.pop("_open", False) and b.get("name") == client._TOOL_NAME):
+                    continue
+                # A JSON step: its message so far is in the text.
+                try:
+                    got = client.repair_json(kept)
+                except ValueError:
+                    continue
+                b["input"] = got if isinstance(got, dict) else {}
+            blocks.append(b)
+        data.update(content=blocks, stop_reason="max_tokens")
+    return where, kept
+
+
+def _visible(text: str, field: str | None) -> str:
+    """What the user sees of the text so far: no thinking, and of a JSON
+    step only its message."""
+    text = strip_thinking(text)
+    return partial_field(text, field).strip() if field else text
+
+
+def _keep_first(data: dict[str, Any], kind: str, live: _Live) -> str:
+    """Make a stream stopped because the reply started over in other words,
+    or went on after its own end, a finished answer: its first version,
+    returned as the stream's text. Nothing is asked again, since that version is whole."""
+    said = text_loop.restated(_visible(live.watch.text("text"), live.field),
+                              SETTLED.get())
+    step = {"plan": "", "message": said, "calls": []}
+    text = chatlog.dumps(step) if live.field else said
+    if kind == "openai":
+        choice = data["choices"][0]
+        choice["message"].update(content=text, tool_calls=[])
+        choice["finish_reason"] = "stop"
+    elif kind == "ollama":
+        data["message"].update(content=text, tool_calls=[])
+        data.update(done_reason="stop", _done=True)
+    elif kind == "responses":
+        done = [it for it in data.get("output") or [] if it.get("type") == "reasoning"]
+        data.update(status="completed", output=[*done, {
+            "type": "message", "role": "assistant",
+            "content": [{"type": "output_text", "text": text}]}])
+    else:
+        kept = [b for b in data["content"] if b.get("type") not in ("text", "tool_use")]
+        tool = next((b for b in data["content"] if b.get("type") == "tool_use"), None)
+        if live.field and tool is not None:
+            kept.append({**tool, "input": step})
+        else:
+            kept.append({"type": "text", "text": text})
+        data.update(content=kept, stop_reason="end_turn")
+    return text
+
+
+def _still_thinking(text: str) -> bool:
+    low = text.lower()
+    return "<think>" in low and "</think>" not in low
+
+
 async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: str,
                 emit: Any, show: bool, meter: Any = None) -> Any:
     """The model's answer as the non-streaming JSON, streamed when the
-    server allows it (see above). `meter` goes to `_Live`."""
+    server allows it (see above). `meter` goes to `_Live`. A stream that
+    repeats itself is stopped and comes back as a cut answer, with
+    `client.looped()` saying what looped."""
+    client._LOOPED.set(("", ""))
     key = (str(cfg.get("base_url")), str(cfg.get("model")))
     began = time.monotonic()
     if key in _NO_STREAM:
@@ -1196,6 +1330,12 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
     started = time.monotonic()
     try:
         plain = await client.stream_request(cfg, path, body=streamed, on_obj=on)
+    except _Repeating as r:
+        plain = None
+        if r.channel == "reworded":
+            live.text = _keep_first(data, kind, live)
+        else:
+            client._LOOPED.set(_cut_loop(data, kind, r.channel, live))
     except AIError as e:
         _ai_debug.record_call(cfg, path, body=streamed, started=started, error=e,
                               response=e.body, streamed=True)
@@ -1212,8 +1352,12 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
     if plain is not None:
         _ai_debug.record_call(cfg, path, body=streamed, started=started, response=plain)
         return _stamp_timing(plain, began)  # the server ignored `stream`
-    await live.flush()
-    await live.flush_thinking()
+    if not client.looped():
+        await live.flush()
+        await live.flush_thinking()
+    if kind == "anthropic":
+        for b in data["content"]:
+            b.pop("_open", None)
     if kind == "openai":
         for c in data["choices"][0]["message"]["tool_calls"]:
             c.pop("_i", None)
@@ -1341,9 +1485,7 @@ async def step(
     client._require_model(cfg)
     cfg = await _ai_thinking.fitted(cfg)
     allowed = set(names)
-    if client._semaphore.locked():
-        raise AIError("the assistant is already busy with two requests", status=429)
-    async def ask(c: dict[str, Any]) -> dict[str, Any]:
+    async def ask(c: dict[str, Any], log: list[dict[str, Any]] = log) -> dict[str, Any]:
         if c["api"] == "anthropic":
             return await _step_anthropic(c, system, log, fmt, tools, schema, temperature,
                                          max_tokens, allowed, emit)
@@ -1356,12 +1498,18 @@ async def step(
         return await _step_openai(c, system, log, fmt, tools, schema, temperature,
                                   max_tokens, cache_key, allowed, emit, tool_choice)
 
-    async with client._semaphore:
+    with client.call_slot(cfg):
         try:
             try:
                 st = await ask(cfg)
             except ThoughtOut:
                 st = None
+            except (AIError, ValueError):
+                if not client.looped():
+                    raise
+                st = None  # a JSON step cut in the middle of its loop
+            if client.looped():
+                return await _after_loop(cfg, st, log, fmt, emit, ask)
             if (st is None or _thought_out(st)) and cfg.get("thinking") != "off":
                 # Thinking took the whole reply (Qwen 3.8 27B under LM Studio
                 # with thinking on, 2026-10-22): ask once more with it off,
@@ -1377,6 +1525,57 @@ async def step(
             if fmt == "native" and native_broken(cfg, e):
                 raise ToolsUnsupported(e.message, status=e.status, fallback=True) from e
             raise
+
+
+async def _after_loop(cfg: dict[str, Any], first: dict[str, Any] | None,
+                      log: list[dict[str, Any]], fmt: str, emit: Any,
+                      ask: Any) -> dict[str, Any]:
+    """A step stopped for repeating itself, asked once more: told so, and
+    with thinking off when it was the thinking that looped (this once; the
+    setting stays). `usage` says how it went: `loop_retry`, and `looped`
+    when the second try repeated itself too, which leaves only the words
+    before the loop and runs no call."""
+    said = [_before_loop(first, fmt)]
+    if emit:
+        await emit({"type": "again", "v": "The model was repeating itself: asking again"})
+    if client.looped() == "thinking" and cfg.get("thinking") != "off":
+        cfg = await _ai_thinking.fitted(_ai_thinking.unfitted(cfg, "off"))
+    again: dict[str, Any] | None = None
+    try:
+        again = await ask(cfg, _with_note(log, client.LOOP_NOTE))
+    except (AIError, ValueError):
+        if not client.looped():
+            raise
+    if not client.looped() and again is not None:
+        again["usage"]["loop_retry"] = True
+        return again
+    said.append(_before_loop(again, fmt))
+    kept = max(said, key=len)
+    answer = {"plan": "", "message": kept, "calls": []} if fmt == "json" else None
+    usage = {**((again or first or {}).get("usage") or {}),
+             "loop_retry": True, "looped": client.looped()}
+    return {"text": chatlog.dumps(answer) if answer else kept, "calls": [], "answer": answer,
+            "usage": usage, "message": kept, "plan": "", "salvaged": False,
+            "thinking": str((again or first or {}).get("thinking") or "")}
+
+
+def _before_loop(st: dict[str, Any] | None, fmt: str) -> str:
+    """The words a stopped step wrote for the user, up to its loop."""
+    if fmt == "json":
+        # Its message is usually cut in the middle of the string.
+        return partial_field(strip_thinking(client.before_loop()), "message").strip()
+    return str((st or {}).get("message") or "")
+
+
+def _with_note(log: list[dict[str, Any]], note: str) -> list[dict[str, Any]]:
+    """The rendered log with `note` at its very end, without a second user
+    message in a row (some chat templates refuse that)."""
+    last = log[-1] if log else {}
+    if last.get("role") == "user":
+        return [*log[:-1], {**last, "content": f"{last['content']}\n\n{note}"}]
+    if last.get("role") == "tool":
+        return [*log[:-1], {**last, "tail": f"{last.get('tail') or ''}\n\n{note}"}]
+    return [*log, {"role": "user", "content": note}]
 
 
 #: (base_url, model) pairs whose server refused a `tool_choice` other than

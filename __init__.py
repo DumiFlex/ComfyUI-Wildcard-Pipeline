@@ -90,6 +90,7 @@ from wp_nodes.assembler_node import WPPromptAssembler
 from wp_nodes.context_loop import WPContextLoop
 from wp_nodes.context_node import WPContext
 from wp_nodes.debug_node import WPDebug
+from wp_nodes.file_name_node import WPFileName
 from wp_nodes.image_filter_node import WPImageFilter
 from wp_nodes.injector_node import WPContextInjector
 from wp_nodes.label_grid_node import WPLabelGrid
@@ -122,6 +123,7 @@ class WildcardPipelineExtension(ComfyExtension):
             WPSlider,
             WPSlider2D,
             WPSlider3D,
+            WPFileName,
             WPImageFilter,
             WPLabelGrid,
             WPPromptCleaner,

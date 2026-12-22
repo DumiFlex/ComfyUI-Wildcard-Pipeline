@@ -31,6 +31,12 @@ def run_text(
                 lines.append(f"  + {fr['positive']}")
                 if fr.get("negative"):
                     lines.append(f"  - {fr['negative']}")
+        for saved in res.file_names:
+            for i, name in enumerate(saved["names"]):
+                tag = saved["node"]
+                if len(saved["names"]) > 1:
+                    tag += f" · frame {i + 1}/{len(saved['names'])}"
+                lines.append(f"[{tag}] file name: {name}")
         if show_vars:
             for ctx in res.contexts:
                 for fr in ctx["frames"]:

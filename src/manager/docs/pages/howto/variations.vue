@@ -45,6 +45,26 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="The next option on every Generate">
+      <p>
+        To work through a list from the first option to the last, right-click the wildcard's row →
+        <b>Roll in order</b>, and set the WP Context's <b>control after generate</b> to
+        <b>increment</b>. Every press of Generate then takes the next option, and after the last one
+        it starts over. Set ComfyUI's batch count to the number of options to get them all in one
+        go. See <DocRef id="seeds-and-loops" />.
+      </p>
+    </DocSection>
+
+    <DocSection title="A different pick in every image">
+      <p>
+        Frames roll on their own, so two of them can land on the same option. Switch on
+        <b>No repeats</b> on a wildcard and no frame takes an option another frame took, until all
+        of them have been used. Right-click the row → <b>No repeats across frames</b>, or use the
+        switch in its editor. The row then shows a <b>no repeats</b> badge. See
+        <DocRef id="seeds-and-loops" />.
+      </p>
+    </DocSection>
+
     <DocSection title="Keep one thing the same across the batch">
       <p>
         Switch on <b>Hold across run</b> on a row, such as the character, and every frame keeps
@@ -59,6 +79,14 @@ import VarToken from "../../../components/docs/VarToken.vue";
         <VarToken>$iteration_total</VarToken> the count. They're hidden from the prompt until you
         click their globe and Σ buttons on the loop. A derivation can also test
         <VarToken>$iteration</VarToken> to tell a story over the frames.
+      </p>
+    </DocSection>
+
+    <DocSection title="Tell the files apart">
+      <p>
+        <DocRef id="wp-file-name" /> names each frame's file after its picks:
+        <code>$outfit/%frame%_$light</code> puts every outfit in its own folder. Wire its
+        <code>name</code> into Save Image's <code>filename_prefix</code>.
       </p>
     </DocSection>
 

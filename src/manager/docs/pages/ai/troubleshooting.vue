@@ -18,6 +18,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       <DocKeyList
         :items="[
           { term: 'It can\'t connect', desc: 'Press Test connection in Settings › AI assistant. Check the server is running and the address and port are right. A saved key is only sent to the address it was saved for, so paste it again after changing the address.' },
+          { term: 'This server isn\'t on your allowed list', desc: 'The assistant only calls servers you approved. Copy the line Settings › AI assistant shows into ai-allowed-servers.txt (the path is shown too), save the file and press Check again. An address you used before this check was added needs it once.' },
           { term: 'Refused when using a domain', desc: 'Requests that don\'t come from a local address are refused. If you reach ComfyUI through your own domain name, add it to WP_AI_ALLOWED_HOSTS and restart ComfyUI.' },
           { term: 'Tool calls show as text', desc: 'In Ollama, Qwen 3.5 / 3.6 models pulled from Hugging Face miss the tool-call reader. Make a Modelfile copy as described on Set up a model.' },
           { term: 'It forgets or ignores instructions', desc: 'The model probably has too little context. Load it with at least 16k, or 32k for chats that take several steps (LM Studio: Context Length in the load settings). Ollama gets the Most context to use setting. Test connection warns when it is too small.' },
@@ -27,6 +28,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Answers are poor or it gets stuck', desc: 'Use a builder model for chat, rules and packs. Check Model size matches your model. Try Choose the tool first under Advanced. If you also have a cloud provider set up, the chat says once when switching would likely help.' },
           { term: 'The image button is off', desc: 'Your server says the model can\'t see images. Pick a vision model.' },
           { term: 'A card says it\'s out of date', desc: 'The item changed after you asked. Ask again for a fresh card.' },
+          { term: 'The answer stopped because the model was repeating itself', desc: 'It wrote the same passage over and over twice in a row. Try again, ask for one part at a time, or pick another model. If it happens often, look at the sampling set on your server or under Settings › AI assistant › Advanced: a very low temperature makes models repeat themselves. Drafts and the Pack builder are watched the same way. A server that can\'t stream its answers can\'t be watched; there the output limit ends it.' },
           { term: 'Try again is unavailable', desc: 'Undo the changes you applied from that answer first.' },
           { term: 'Tracing a wrong answer', desc: 'Turn on Debug log in Settings › AI assistant › Advanced and ask again. The Debug button in the top bar then lists the request with every model call it made; Copy debug gives the prompt as sent, the reply, thinking and tool calls to paste into a bug report.' },
           { term: 'Explicit content is refused', desc: 'Claude and OpenAI don\'t allow explicit writing. Run an uncensored model yourself or use an unmoderated OpenRouter model.' },
@@ -76,7 +78,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
             offers only the tools that can add it. If the answer still talks about it, the reply
             says no card has it yet. A tool
             the model repeats twice in one answer is taken away for the rest of that answer, so it
-            moves on instead of making the same card again.</li>
+            moves on instead of making the same card again. A search that only rewords an earlier one,
+            or finds the same again, counts as a repeat.</li>
           <li><b>A progress note.</b> Each later step gets one line saying what the answer has done so
             far.</li>
           <li><b>Shorter memory.</b> The chat is summarised sooner (at half the window for a small

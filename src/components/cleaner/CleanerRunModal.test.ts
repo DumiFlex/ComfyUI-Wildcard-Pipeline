@@ -64,4 +64,18 @@ describe("CleanerRunModal", () => {
     expect(document.body.textContent).toContain("Run the workflow to see what the cleaner changed.");
     w.unmount();
   });
+
+  it("lays a JSON prompt out and copies it as the node wrote it", () => {
+    const w = open({
+      trace: {
+        input: '{"desc":"red, red","type":"obj"}', output: '{"desc":"red","type":"obj"}', mode: "tags", json: true,
+        steps: [{ rule: "dedupe_exact", text: '{"desc":"red","type":"obj"}' }],
+      },
+      report: { dedupe_exact: { dropped: ["red"], matched: ["red"] } },
+    });
+    expect(document.querySelector("[data-test=cleaner-run-json]")).not.toBeNull();
+    expect(document.querySelector(".wp-diff")?.textContent).toContain('\n  "type": "obj"');
+    expect(w.findComponent({ name: "CopyButton" }).props("text")).toBe('{"desc":"red","type":"obj"}');
+    w.unmount();
+  });
 });

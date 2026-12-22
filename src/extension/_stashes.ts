@@ -121,6 +121,9 @@ export const nodeLoopSeeds: WeakMap<object, number[]> = new WeakMap();
 /** WP_Context: the seed each frame ran with last run (frame index → seed),
  *  from its `frame_seeds` UI output, whatever its Seed from source. */
 export const nodeFrameSeeds: WeakMap<object, Map<number, number>> = new WeakMap();
+/** WP_Context: per frame, the rows that rolled on a seed of their own (`_uid`
+ *  → seed): No repeats rolled them again. */
+export const nodeFrameRowSeeds: WeakMap<object, Map<number, Record<string, number>>> = new WeakMap();
 /** WP_Context: the option each wildcard use picked last run, by `_uid`
  *  (`module_picks`), and per frame (`frame_picks`), for the row's lock value. */
 export const nodeLastPicks: WeakMap<object, { all: Record<string, LastPick>; frames: Map<number, Record<string, LastPick>> }> = new WeakMap();

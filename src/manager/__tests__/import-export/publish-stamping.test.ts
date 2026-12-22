@@ -17,6 +17,7 @@ import {
   MATH_SCHEMA_VERSION,
   KEEP_SCHEMA_VERSION,
   REQUIRES_SCHEMA_VERSION,
+  COMBINE_REFS_SCHEMA_VERSION,
   FILTER_VARIABLES_SCHEMA_VERSION,
   NEGATED_TESTS_SCHEMA_VERSION,
   NEGATIVES_SCHEMA_VERSION,
@@ -683,6 +684,24 @@ describe("schemaVersionForPayload: keep across frames (v15)", () => {
     expect(schemaVersionForPayload({
       rules: [{ branches: [{ action: { target_var: "n", value: "1", keep: false } }] }],
     })).toBe(CURRENT_SCHEMA_VERSION);
+  });
+});
+
+describe("schemaVersionForPayload: nested refs in combines (v17)", () => {
+  const combine = (extra: Record<string, unknown>) => ({ output_var: "line", input_vars: [], ...extra });
+  it("stamps COMBINE_REFS (17) for a combine template, override or negative with a ref", () => {
+    expect(schemaVersionForPayload(combine({ template: "a @{a1b2c3d4} hat" }))).toBe(COMBINE_REFS_SCHEMA_VERSION);
+    expect(schemaVersionForPayload(combine({ template: "plain", negative: "no @{a1b2c3d4}" })))
+      .toBe(COMBINE_REFS_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ children: [{ id: "c1", type: "combine", payload: combine({ template: "x" }),
+      instance: { template_override: "{2$$@{a1b2c3d4}}" } }] })).toBe(COMBINE_REFS_SCHEMA_VERSION);
+  });
+
+  it("leaves escapes, wildcards and look-alikes below it", () => {
+    expect(schemaVersionForPayload(combine({ template: "mail @@{a1b2c3d4}" }))).toBe(CURRENT_SCHEMA_VERSION);
+    expect(schemaVersionForPayload(combine({ template: "@{zzzzzzzz}" }))).toBe(CURRENT_SCHEMA_VERSION);
+    expect(schemaVersionForPayload({ var_binding: "w", options: [{ id: "o", value: "@{a1b2c3d4}" }] }))
+      .toBe(CURRENT_SCHEMA_VERSION);
   });
 });
 

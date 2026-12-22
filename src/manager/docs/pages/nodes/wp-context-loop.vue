@@ -123,7 +123,9 @@ import VarToken from "../../../components/docs/VarToken.vue";
     <DocSection title="Good to know">
       <ul>
         <li>A module on <b>Lock pick</b> / <b>Lock seed</b> keeps its pick on every frame.
-          <b>Hold across run</b> keeps it for one Generate. See <DocRef id="seeds-and-loops" />.</li>
+          <b>Hold across run</b> keeps it for one Generate. <b>No repeats</b> on a wildcard does the
+          opposite: no frame reuses an option until all are used. <b>Roll in order</b> gives each
+          frame the next option in the list. See <DocRef id="seeds-and-loops" />.</li>
         <li>Per-frame changes stay on the canvas: bundles don't save them and the Test Runner
           doesn't run them.</li>
         <li>Each frame starts fresh. To carry a value from one frame into the next (a counter,

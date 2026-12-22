@@ -55,7 +55,7 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </ol>
       <p>
         Drag a row by its handle to reorder it or move it to another Context. Untick a row to switch
-        it off. Right-click a row for Edit, Duplicate, Hold across run, Save to library and more.
+        it off. Right-click a row for Edit, Duplicate, Hold across run, No repeats across frames, Roll in order, Save to library and more.
       </p>
     </DocSection>
 

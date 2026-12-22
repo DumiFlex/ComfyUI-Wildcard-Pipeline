@@ -13,6 +13,7 @@ const {
   tmplMod,
   injMod,
   cleanerMod,
+  fileNameMod,
   modelInfoMod,
   togglesMod,
   slidersMod,
@@ -168,6 +169,7 @@ function prepareBadge(node: unknown): void {
 type ContextCreateNode = Parameters<typeof ctxMod.create>[0];
 type DebugCreateNode = Parameters<typeof dbgMod.create>[0];
 type InjectorCreateNode = Parameters<typeof injMod.create>[0];
+type FileNameCreateNode = Parameters<typeof fileNameMod.create>[0];
 type CleanerCreateNode = Parameters<typeof cleanerMod.create>[0];
 type ModelInfoCreateNode = Parameters<typeof modelInfoMod.create>[0];
 type TogglesCreateNode = Parameters<typeof togglesMod.create>[0];
@@ -400,6 +402,8 @@ app.registerExtension({
         showMod.offerPanel(node, inputName, () => injMod.create(node, inputName)),
       WP_CLEANER: (node: CleanerCreateNode, inputName: string) =>
         showMod.offerPanel(node, inputName, () => cleanerMod.create(node, inputName)),
+      WP_FILE_NAME: (node: FileNameCreateNode, inputName: string) =>
+        showMod.offerPanel(node, inputName, () => fileNameMod.create(node, inputName)),
       WP_VAR_PICKER: (node: VarPickerCreateNode, inputName: string) =>
         showMod.offerPanel(node, inputName, () => varPickerMod.create(node, inputName)),
       // Loop's DOM widget uses `WP_CONTEXT_LOOP_WIDGET` — a widget-only

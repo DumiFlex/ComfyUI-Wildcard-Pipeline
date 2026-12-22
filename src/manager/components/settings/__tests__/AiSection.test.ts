@@ -1,17 +1,19 @@
 import { createPinia, setActivePinia } from "pinia";
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import AiSection from "../sections/AiSection.vue";
 import Select from "@/kit/Select.vue";
 import { SUGGESTED_LOCAL_MODELS, SUGGESTED_MODELS, suggestionsFor } from "../ai-models";
-import { api } from "../../../api/client";
+import { api, ApiError } from "../../../api/client";
 import { _resetAiConfigForTests } from "../../../composables/useAiConfig";
 import type { AiConfig, AiConfigPatch, AiIndexStatus, AiSampling } from "../../../api/types";
 
 vi.mock("../../../api/client", () => ({
   api: { ai: { config: vi.fn(), saveConfig: vi.fn(), models: vi.fn(), test: vi.fn(), index: vi.fn(), rebuildIndex: vi.fn(), context: vi.fn() } },
-  ApiError: class ApiError extends Error {},
+  ApiError: class ApiError extends Error {
+    constructor(public status: number, message: string, public blockedServer?: string) { super(message); }
+  },
 }));
 
 const PRESETS: AiConfig["presets"] = {
@@ -43,6 +45,9 @@ function cfg(over: Omit<Partial<AiConfig>, "sampling"> & { sampling?: AiConfigPa
 const INDEX: AiIndexStatus = { available: true, items: 120, embed_model: null, vectors: 0, filling: false };
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div/>" } }] });
+
+// Sections left mounted keep reacting to the shared settings, so each test ran slower than the last.
+enableAutoUnmount(afterEach);
 
 // Each test mounts the whole AI section; the longest ones take ~2.5 s locally
 // and passed 5 s on a busy CI runner, so this file gets more room.
@@ -552,6 +557,24 @@ describe("Settings › AI assistant", { timeout: 20_000 }, () => {
     expect(w.get('[data-test="ai-key-elsewhere"]').text()).toBe("Saved for api.anthropic.com");
     expect(w.get('[data-test="ai-key-elsewhere-note"]').text()).toContain("isn't sent to this address");
     expect(w.find('[data-test="ai-key-set"]').exists()).toBe(false);
+    vi.mocked(api.ai.saveConfig).mockResolvedValueOnce(cfg({ provider: "anthropic" }));
+    await w.get('[data-test="ai-key-remove"]').trigger("click");
+    await flushPromises();
+    expect(api.ai.saveConfig).toHaveBeenLastCalledWith({ api_key: "" });
+    expect(w.find('[data-test="ai-key-elsewhere"]').exists()).toBe(false);
+    expect(w.find('[data-test="ai-key-remove"]').exists()).toBe(false);
+  });
+
+  it("offers to remove an embedding or reader key saved for another address", async () => {
+    vi.mocked(api.ai.config).mockResolvedValue(cfg({
+      enabled: true, embed_key_for_host: "embed.example", reader_engine: "firecrawl", reader_key_for_host: "crawl.example",
+    }));
+    const w = mount(AiSection, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.get('[data-test="ai-embed-key-elsewhere"]').text()).toBe("Saved for embed.example");
+    expect(w.find('[data-test="ai-embed-key-remove"]').exists()).toBe(true);
+    expect(w.get('[data-test="ai-reader-key-elsewhere"]').text()).toBe("Saved for crawl.example");
+    expect(w.find('[data-test="ai-reader-key-remove"]').exists()).toBe(true);
   });
 });
 
@@ -620,5 +643,41 @@ describe("Settings › AI assistant suggested models per provider", () => {
     const all = Object.values(SUGGESTED_MODELS).flatMap((gs) => gs.flatMap((g) => g.models));
     expect(all.filter((m) => m.tested).map((m) => m.name)).toEqual(["Qwen4 35B A3B", "Qwen3.8 27B", "Qwen3.5 9B"]);
     for (const m of all) expect(`${m.goodFor}`).not.toMatch(/\u2014/);
+  });
+
+  it("keeps an address that isn't on the allowed list, shows the line and saves it on Check again", async () => {
+    const file = "C:\\ComfyUI\\user\\wildcard-pipeline\\ai-allowed-servers.txt";
+    vi.mocked(api.ai.config).mockResolvedValue(cfg({ enabled: true, allowed_servers_file: file, blocked_servers: [] }));
+    vi.mocked(api.ai.saveConfig).mockRejectedValueOnce(
+      new ApiError(400, "http://127.0.0.1:18080 isn't on your list", "http://127.0.0.1:18080"));
+    const w = mount(AiSection, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.find("[data-test=ai-blocked-servers]").exists()).toBe(false);
+    const box = w.find<HTMLInputElement>("input#ai-address");
+    await box.setValue("http://127.0.0.1:18080/v1");
+    await box.trigger("blur");
+    await flushPromises();
+    const note = w.find("[data-test=ai-blocked-servers]");
+    expect(note.text()).toContain("http://127.0.0.1:18080");
+    expect(note.text()).toContain(file);
+    expect(w.find("[data-test=ai-save-error]").exists()).toBe(false);
+    expect(box.element.value).toBe("http://127.0.0.1:18080/v1");
+
+    vi.mocked(api.ai.saveConfig).mockResolvedValueOnce(cfg({ enabled: true, base_url: "http://127.0.0.1:18080/v1", blocked_servers: [] }));
+    await w.find("[data-test=ai-blocked-recheck]").trigger("click");
+    await flushPromises();
+    expect(vi.mocked(api.ai.saveConfig)).toHaveBeenLastCalledWith({ base_url: "http://127.0.0.1:18080/v1" });
+    expect(w.find("[data-test=ai-blocked-servers]").exists()).toBe(false);
+  });
+
+  it("shows servers saved before the allowed list, and reads the list again", async () => {
+    vi.mocked(api.ai.config).mockResolvedValueOnce(cfg({ enabled: true, blocked_servers: ["http://nas:11434", "http://nas:8888"] }));
+    const w = mount(AiSection, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.find("[data-test=ai-blocked-servers]").text()).toContain("http://nas:8888");
+    vi.mocked(api.ai.config).mockResolvedValueOnce(cfg({ enabled: true, blocked_servers: [] }));
+    await w.find("[data-test=ai-blocked-recheck]").trigger("click");
+    await flushPromises();
+    expect(w.find("[data-test=ai-blocked-servers]").exists()).toBe(false);
   });
 });

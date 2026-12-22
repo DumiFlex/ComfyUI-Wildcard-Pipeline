@@ -33,6 +33,7 @@ from engine.ai.pack.layout import (
     render,
 )
 from engine.ai.pack.plan import item_io
+from engine.ai.pack.scene import quoted_reads
 from engine.ai.pack.text_fixes import _combine_inputs
 
 
@@ -96,8 +97,11 @@ def check_pack(
         # there can't be rebuilt away, so Fix with AI looped on it (Sonnet
         # walkthrough, 2026-10-21).
         if i["kind"] == "derivation" and i["key"] in built and i["var"] not in code_vars:
+            quoted = quoted_reads((plan.get("graph") or {}).get("template") or {})
             for said in ai_lint.derivation_shape(i["name"], built[i["key"]]["payload"]):
-                if "value by value" in said:
+                # Written words are one text per pick by nature ("CAIRO" on
+                # Cairo): split up, the poster lost its title.
+                if "value by value" in said and i["var"] not in quoted:
                     problems.setdefault(i["key"], []).append(said)
     seed_list = list(range(1, max(1, seeds) + 1))
     frames = loop_frames(plan)
@@ -489,6 +493,11 @@ def _unseen(plan: dict[str, Any], built: dict[str, Any], runs: list[dict[str, An
     return out
 
 
+#: Longest option part whose last word is taken for what it is ("black
+#: leather ankle boots").
+_HEAD_WORDS = 4
+
+
 def _overlaps(plan: dict[str, Any], built: dict[str, Any], text: str) -> dict[str, str]:
     """A wildcard whose options already name what another one the prompt
     shows picks (an outfit "…, chinos, loafers" next to a shoes pick):
@@ -500,7 +509,9 @@ def _overlaps(plan: dict[str, Any], built: dict[str, Any], text: str) -> dict[st
     out: dict[str, str] = {}
     for a, a_opts in wild:
         a_chunks = {c for o in a_opts for c in _chunks(o)}
-        a_heads = {c.split()[-1] for c in a_chunks}
+        # In a phrase of a sentence the last word is no head noun ("a wide
+        # shot with both faces in frame"): only short ones have one.
+        a_heads = {c.split()[-1] for c in a_chunks if len(c.split()) <= _HEAD_WORDS}
         # The head noun most of A's options end in ("eyes" for an Eyes
         # pick) is A's own subject: B's "gentle eyes" borrows it, A's
         # "blue eyes" doesn't, so no hit on it counts against A (Sonnet 5.5,
@@ -519,7 +530,7 @@ def _overlaps(plan: dict[str, Any], built: dict[str, Any], text: str) -> dict[st
                            if h not in a_subject
                            and (c in a_chunks
                                 or (heads.count(h) * 2 <= len(heads) and h in a_heads
-                                    and len(h) >= 4))})
+                                    and len(h) >= 4 and len(c.split()) <= _HEAD_WORDS))})
             if len(hits) >= 2:
                 out[a["key"]] = (
                     f"its options already name what ${b['var']} ({b['name']}) picks: "

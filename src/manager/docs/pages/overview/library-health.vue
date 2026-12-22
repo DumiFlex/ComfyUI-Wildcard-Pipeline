@@ -78,6 +78,18 @@ import VarToken from "../../../components/docs/VarToken.vue";
       />
     </DocSection>
 
+    <DocSection title="Fix with AI">
+      <p>
+        With an AI assistant set up, findings that take some judgement have a <b>Fix</b> button, and a
+        group with several has <b>Fix all with AI</b> (up to 12 at a time). It sends what was found to
+        the assistant's chat, which looks at the items and proposes each fix as a card: a new
+        reference for the one that's gone, a constraint rule for the renamed option, a name for the
+        item without one. Nothing changes until you apply a card, and each has Undo. Findings with
+        one right answer keep their own button instead, like Delete or Update, and the ones you
+        ignored are left alone.
+      </p>
+    </DocSection>
+
     <DocSection title="Open your canvas first">
       <p>
         A WP Context keeps its own copy of what you insert, so the library can't tell what sits on a

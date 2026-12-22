@@ -76,7 +76,7 @@ watch(() => [props.live.value, liveText.value, liveThought.value], () => emit("g
       :thought="liveThought"
       :typing="typing"
     />
-    <AiMessage v-if="liveText" :text="liveText" live />
+    <AiMessage v-if="liveText" :text="liveText" live answer />
     <AiWorking class="wp-ai-chat__status" :text="liveStatus" :phase="livePhase" :exact="!!(running.value || live.value.doing)" :size="22" data-test="ai-chat-loading" />
   </div>
 </template>

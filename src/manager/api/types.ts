@@ -1015,6 +1015,8 @@ export interface AiConfig {
   embed_key_set: boolean;
   /** A key is saved for the embedding server itself. */
   embed_key_own: boolean;
+  /** One is saved for another embedding address: its host. */
+  embed_key_for_host?: string | null;
   /** The chat model runs on this machine or the home network (a local
    *  preset pointed at an internet address is a cloud service). */
   local: boolean;
@@ -1023,6 +1025,11 @@ export interface AiConfig {
   /** A key is saved (or set in the environment) for another address, so it
    *  isn't sent to this one: the host it belongs to. */
   key_for_host: string | null;
+  /** Server addresses in use that aren't on the owner's list, so the
+   *  assistant won't call them. Each is the line to add. */
+  blocked_servers?: string[];
+  /** The list of allowed servers, a file only the machine's owner edits. */
+  allowed_servers_file?: string;
   /** The addresses ComfyUI listens on when any isn't loopback, else "". */
   listen_exposed?: string;
   /** Providers that already have a key (saved or from the environment).
@@ -1041,6 +1048,8 @@ export interface AiConfig {
   /** The Crawl4AI / Firecrawl address ("" = Firecrawl's hosted API). */
   reader_url: string;
   reader_keys_saved: AiReaderId[];
+  /** The reader's key is saved for another address: its host. */
+  reader_key_for_host?: string | null;
   reader_engines: Record<AiReaderId, {
     label: string; needs_key: boolean; needs_url: boolean; base_url: string;
   }>;
@@ -1059,6 +1068,8 @@ export interface AiConfig {
   choose_first?: boolean;
   /** Advanced: small models get one line per tool, its docs when first offered. */
   lean_prompt?: boolean;
+  /** Pack builder items written at once (1–8); 0 is Automatic. */
+  parallel?: number;
   /** Advanced: a local model of a family with published sampling gets it on
    *  JSON calls (on when absent). */
   /** Advanced: samplers sent to a local or OpenAI-compatible server for the
@@ -1152,6 +1163,8 @@ export interface AiConfigPatch {
   library_note?: string;
   choose_first?: boolean;
   lean_prompt?: boolean;
+  /** Pack builder items written at once (1–8); 0 is Automatic. */
+  parallel?: number;
   /** A partial update: `null` puts one sampler back to the server's setting. */
   sampling?: Partial<Record<AiSamplerId, number | null>>;
   allow_delete?: boolean;
@@ -1657,6 +1670,8 @@ export interface AiChatStep {
   at?: number;
   /** The library item a read step read, so the drawer can link it. */
   item?: { id: string; type: string; name: string };
+  /** The docs page (and section) a step read, linked under the answer. */
+  doc?: { page: string; title: string; section: string };
   card?: AiTestCard;
 }
 
@@ -1671,7 +1686,8 @@ export interface AiTestCard {
   /** The saved items of the run, for "Open in Test Runner". */
   stack: Array<{ module: string } | { bundle: string }>;
   pins?: Record<string, string>;
-  vars: Array<{ name: string; distinct: number; internal?: boolean;
+  /** `set`: how many runs set it, when not all did (shares are of those). */
+  vars: Array<{ name: string; distinct: number; internal?: boolean; set?: number;
     tops: Array<{ v: string; pct: number; was?: number }> }>;
   never: Array<{ name: string; values: string[]; more: number }>;
   warnings: Array<{ text: string; count: number }>;
@@ -1760,6 +1776,9 @@ export type AiChatOp =
       /** `members`: each item that has `from`, with its tags before. */
       rename: Array<{ from: string; to: string; merge: boolean; members: AiTagMember[] }>;
     }
+  /** A line for the "About my library" note (`remember`), or, with no
+   *  `line`, the whole note rewritten. */
+  | { op: "note"; kind: "note"; line: string; before: string; after: string }
   /** Needs Settings › AI assistant › "Let the assistant delete items" and
    *  a confirm on the card. Undo creates the items again at their ids. */
   | {
@@ -1823,6 +1842,30 @@ export interface AiChatProposal {
   fixes?: AiCardFix[];
 }
 
+/** A proposed change as the before/after run takes it: what Apply would
+ *  write (`body`), and the open editor's unsaved version (`was`) when the
+ *  card was built on that. */
+export interface AiCompareChange {
+  kind: "module" | "bundle" | "template";
+  id: string;
+  type?: string;
+  body: Record<string, unknown>;
+  was?: Record<string, unknown>;
+}
+
+/** One prompt on one seed, without and with the changes. `now` is null when
+ *  everything that ran is new; `same`: none of `tried` seeds shows them. */
+export interface AiCompareResult {
+  seed: number;
+  now: { prompt: string; negative: string } | null;
+  with: { prompt: string; negative: string };
+  same: boolean;
+  tried: number;
+  /** The library template it was read through ("" = the values, joined). */
+  template: string;
+  items: string[];
+}
+
 export interface AiCardFix {
   /** The warning (one of `warnings`) this fixes. */
   warning: string;
@@ -1860,6 +1903,9 @@ export interface AiChatResult {
   context?: AiChatContext;
   /** An emoji on the user's message (the model's `react`, or a thanks). */
   reaction?: string;
+  /** Why the answer was cut short: the model kept writing the same passage.
+   *  `message` is what it wrote before that (it may be empty). */
+  stopped?: "repeating";
   /** The message was only thanks: it got `reaction` and no answer. */
   aside?: boolean;
 }
@@ -1878,12 +1924,24 @@ export interface AiChatContext {
   compactions: number;
 }
 
+/** A message kept under a short name, picked with "/" in the AI boxes. */
+export interface AiSavedRequest {
+  id: string;
+  name: string;
+  /** May hold blanks to fill in: "Restyle [item]". */
+  text: string;
+  updated_at?: string;
+}
+
 /** A stored chat in the list. Times are ISO strings. */
 export interface AiChatSummary {
   id: string;
   title: string;
   pinned: boolean;
   turns: number;
+  /** Its change cards that still wait for an answer, and those applied. */
+  waiting?: number;
+  applied?: number;
   created_at: string;
   updated_at: string;
 }
@@ -1894,7 +1952,7 @@ export type AiChatTurn =
   | {
       role: "assistant";
       view: Omit<AiChatResult, "chat_id">;
-      status: Record<string, "applied" | "editor" | "dismissed" | "failed">;
+      status: Record<string, "applied" | "editor" | "dismissed" | "failed" | "opened" | "replaced">;
       created: Record<string, string>;
     };
 
@@ -1940,11 +1998,14 @@ export type AiChatStreamEvent =
   /** Without `v`: it started thinking; with it, the reasoning so far. */
   | { type: "thinking"; v?: string }
   | { type: "text"; v: string }
+  /** The step was stopped for repeating itself and is asked again: what it
+   *  wrote so far goes. */
+  | { type: "again"; v: string }
   | { type: "tool"; step: AiChatStep }
   /** A call about to run, said from its own args ("Reading Hair Color"). */
   | { type: "doing"; tool: string; v: string }
   /** An emoji on the user's message, sent as soon as it is decided. */
-  | { type: "reaction"; emoji: string }
+  | { type: "reaction"; emoji: string; /** Only while the request is worked on. */ working?: boolean }
   | { type: "done"; result: AiChatResult }
   | { type: "error"; status: number; message: string };
 
@@ -2123,6 +2184,12 @@ export interface AiPackGraphTemplate {
   /** Variables in reading order. */
   order: string[];
   tail: string;
+  /** The prompt as sentences around the picks (`$variables` in place), for
+   *  models that read natural language; "" joins the picks by commas. */
+  text?: string;
+  /** What is heard, and the score laid over the clip (video with sound). */
+  sound?: string;
+  music?: string;
   negative: string;
 }
 
@@ -2264,7 +2331,7 @@ export interface AiPackLocks {
   slots: string[];
   relations: string[];
   removed_relations: string[];
-  template: Array<"lead" | "order" | "tail" | "negative">;
+  template: Array<"lead" | "order" | "tail" | "text" | "sound" | "music" | "negative">;
 }
 
 /** A variable an open ComfyUI canvas sets at run time, as the canvas tab
@@ -2411,6 +2478,8 @@ export interface AiPackItemResult {
    *  a rebuilt slot gets one more round for it. */
   fill?: boolean;
   model: string;
+  /** The model's own answer, with `keep_answer`. */
+  answer?: unknown;
   /** What the model thought while building it, when its server sends it. */
   thinking?: string;
   /** The code writes this item from the plan (a graph plan's rules, presets
@@ -2461,6 +2530,82 @@ export interface AiPackInstallResult {
   tag: string;
   /** How to wire the pack on the canvas. */
   notes: string[];
+}
+
+/** An item of a bundle a version can change (`POST /ai/version/plan`). */
+export interface AiVersionItem {
+  /** Names the item in every later request. */
+  key: string;
+  kind: ModuleType | "template";
+  name: string;
+  /** The variables it sets. */
+  vars: string[];
+  /** The sub-bundle it sits in ("" = the bundle itself). */
+  section: string;
+  /** A wildcard the bundle only reaches by `@{…}`. */
+  nested: boolean;
+  texts: number;
+  /** Requests it takes to write (a long wildcard is written in parts). */
+  calls: number;
+  change: boolean;
+  how: string;
+}
+
+export interface AiVersionPlan {
+  label: string;
+  guide: string;
+  items: AiVersionItem[];
+  /** Constraints of the bundle, by name: they follow by themselves. */
+  rules: string[];
+  notes: string[];
+  model: string;
+}
+
+/** One text of an item, old and new. `text` goes back to the server. */
+export interface AiVersionRow {
+  slot: string;
+  label: string;
+  negative: boolean;
+  before: string;
+  after: string;
+  text: string;
+}
+
+export interface AiVersionWritten {
+  rows: AiVersionRow[];
+  /** Texts that keep their wording, and why. */
+  kept: Array<{ before: string; why: string }>;
+  model: string;
+}
+
+/** The accepted texts: item key → slot → text. */
+export type AiVersionTexts = Record<string, Record<string, string>>;
+
+export interface AiVersionCheck {
+  refused: string[];
+  rules: {
+    changes: Array<{ key: string; name: string; kind: string; where: string; before: string; after: string }>;
+    warnings: Array<{ key: string; name: string; text: string }>;
+  };
+  /** Old and new on the same seeds; `same` counts the seeds on which they
+   *  took the same options and fired the same rules. `anew`: seeds left out
+   *  because a reference rolled anew beside its new words. */
+  test: { runs: number; same: number; failed: number; anew: number; problems: Array<{ name: string; text: string }> };
+  copies: number;
+  shared: number;
+  /** Items whose library version is newer than the bundle's. */
+  blocked: string[];
+  /** Constraints outside the bundle that name an old option. */
+  outside: string[];
+  /** Other bundles that hold an item that changes. */
+  also_in: string[];
+}
+
+export interface AiVersionSaved {
+  bundle_id: string;
+  template_id: string;
+  copied: number;
+  undo_entry_id: string;
 }
 
 /** One sub-bundle the AI suggests: children `start`..`end` (inclusive,

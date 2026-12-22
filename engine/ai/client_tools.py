@@ -35,7 +35,7 @@ PANELS: dict[str, tuple[str, ...]] = {
     "template": ("describe", "draft"),
     "derivation": ("describe", "draft"),
     "constraint": ("describe", "draft"),
-    "bundle": ("describe",),
+    "bundle": ("describe", "version"),
 }
 MAX_PIN_VALUE = 300
 
@@ -342,7 +342,8 @@ def _use_panel(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
     if len(request) < 3:
         raise ValueError("say what to ask the panel")
     name = row.get("name") or row["id"]
-    what = {"describe": "Describe", "draft": "Draft with AI"}.get(panel, panel.capitalize())
+    what = {"describe": "Describe", "draft": "Draft with AI",
+            "version": "Make a version"}.get(panel, panel.capitalize())
     return ({"id": row["id"], "type": kind, "panel": panel, "request": request},
             f"Asked {what} in {name}")
 

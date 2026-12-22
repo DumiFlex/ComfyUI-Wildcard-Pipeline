@@ -158,6 +158,46 @@ class CleanerWidgetInput:
             )
 
 
+@comfytype(io_type="WP_FILE_NAME")
+class FileNameWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_FILE_NAME"]``.
+
+    The widget payload is a JSON string holding the name's settings:
+    ``{template, separator, max_length}`` (``engine/file_name.py``).
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,
+                None,
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
 @comfytype(io_type="WP_INJECTOR_ROWS")
 class InjectorRowsInput:
     """Widget-only custom type — frontend binds ``getCustomWidgets["WP_INJECTOR_ROWS"]``."""
@@ -726,7 +766,10 @@ _CROSS_NODE_INTERNAL_KEYS = (
     #   - __wp_loop_index__   : per-iteration index (drives the XOR shift)
     #   - __wp_seed_override__: derived base seed when override_seed=true
     #   - __wp_loop_seeds__   : the full derived series (debug display)
+    #   - __wp_loop_count__   : frames in the run (No repeats looks ahead at
+    #                           the picks later frames have locked)
     "__wp_loop_index__",
+    "__wp_loop_count__",
     "__wp_seed_override__",
     "__wp_loop_seeds__",
     # The Loop's per-frame seed whether or not it overrides (`Seed from:

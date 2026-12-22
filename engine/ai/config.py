@@ -53,7 +53,8 @@ import urllib.parse
 from pathlib import Path
 from typing import Any
 
-from engine.ai import adult, budget, note
+from engine.ai import addresses, adult, budget, note
+from engine.ai.addresses import origin
 from engine.ai.lang import LANGUAGES
 
 CONFIG_FILENAME = "ai.json"
@@ -190,6 +191,10 @@ DEFAULTS: dict[str, Any] = {
     # line, and a tool's arguments and example come with the step that
     # first offers it (Settings › AI assistant › Advanced; off by default).
     "lean_prompt": False,
+    # Pack builder: how many items the model writes at once. 0 = Automatic,
+    # as many as the server says it answers side by side
+    # (`_ai_client.parallel_limit`).
+    "parallel": 0,
 }
 #: Optional samplers sent with every request to a local or
 #: OpenAI-compatible server (Settings › AI assistant › Advanced): name →
@@ -211,7 +216,8 @@ TOOL_FORMATS = ("auto", "native", "json")
 #: saved (levels set by hand belong to the model they were set for).
 MODEL_FIELDS = ("thinking", "thinking_levels", "thinking_template", "model_size", "context_max",
                 "context_auto",
-                "tool_format", "sampling", "choose_first", "lean_prompt")
+                "tool_format", "sampling", "choose_first", "lean_prompt", "parallel")
+PARALLEL_MAX = 8
 RESET_ON_NEW_MODEL = ("thinking", "thinking_levels", "thinking_template", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
@@ -324,6 +330,15 @@ class ConfigError(ValueError):
     """A value the user tried to save was refused. Message is user-facing."""
 
 
+class BlockedAddress(ConfigError):
+    """A server address the machine's owner hasn't approved. `line` is what
+    to add to their list ("" when listing it wouldn't help)."""
+
+    def __init__(self, message: str, line: str) -> None:
+        super().__init__(message)
+        self.line = line
+
+
 def config_path() -> Path:
     override = os.environ.get("WP_AI_CONFIG_PATH")
     if override:
@@ -359,18 +374,14 @@ def check_base_url(url: str) -> str:
     return url
 
 
-def origin(url: str) -> str:
-    """`scheme://host:port` of an address, lowercased, default ports filled
-    in; "" for no address. Keys are bound to this."""
-    parts = urllib.parse.urlsplit(url.strip())
-    scheme = parts.scheme.lower()
-    if scheme not in ("http", "https") or not parts.hostname:
-        return ""
-    try:
-        port = parts.port or (443 if scheme == "https" else 80)
-    except ValueError:
-        return ""
-    return f"{scheme}://{parts.hostname.lower()}:{port}"
+def _new_address(url: str) -> str:
+    """An address someone wants to save: well formed, and one the machine's
+    owner approved (`engine/ai/addresses.py`)."""
+    url = check_base_url(url)
+    why = addresses.refusal(url) if url else None
+    if why:
+        raise BlockedAddress(why, addresses.line_for(url) if addresses.can_approve(url) else "")
+    return url
 
 
 def _host(org: str) -> str:
@@ -433,6 +444,8 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
         "sampling": sampling,
         "choose_first": flag("choose_first"),
         "lean_prompt": flag("lean_prompt"),
+        "parallel": _clamp_int(src.get("parallel", fallback.get("parallel")),
+                               0, PARALLEL_MAX, 0),
     }
 
 
@@ -623,6 +636,7 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "library_note": cfg["library_note"],
         "choose_first": slot["choose_first"],
         "lean_prompt": slot["lean_prompt"],
+        "parallel": slot["parallel"],
         "embed_model": slot["embed_model"],
         "embed_base_url": slot["embed_base_url"],
         "embed_api": slot["embed_api"],
@@ -811,6 +825,10 @@ def public_view() -> dict[str, Any]:
     view["embed_key_set"] = bool(_embed_key_for(cfg, embed_base))
     view["embed_key_own"] = bool(cfg["embed_api_key"]) \
         and cfg["embed_key_origin"] == origin(embed_base)
+    # A saved key always shows, also one for another address, or it couldn't
+    # be removed.
+    view["embed_key_for_host"] = _host(cfg["embed_key_origin"]) \
+        if cfg["embed_api_key"] and not view["embed_key_own"] else None
     # A key that is saved (or in the environment) but for another address:
     # Settings says where, and that it isn't sent here.
     elsewhere = cfg["key_origin"] if cfg["api_key"] else ""
@@ -842,9 +860,21 @@ def public_view() -> dict[str, Any]:
     view["reader_keys_saved"] = sorted(
         eid for eid, k in reader["keys"].items()
         if k.get("key_origin") and k["key_origin"] == origin(_reader_url(reader, eid)))
+    rkey = reader["keys"].get(reader["engine"]) or {}
+    view["reader_key_for_host"] = _host(rkey["key_origin"]) \
+        if rkey.get("key_origin") and reader["engine"] not in view["reader_keys_saved"] else None
     view["reader_engines"] = {eid: {"label": e["label"], "needs_key": e["needs_key"],
                                     "needs_url": e["needs_url"], "base_url": e["base_url"]}
                               for eid, e in READERS.items()}
+    # Addresses saved before the owner's list existed (or since taken off
+    # it): the assistant won't call them until they are added.
+    used = [base, cfg["embed_base_url"] if cfg["embed_model"] else "",
+            _search_url(search, search["engine"]) if search["engine"] != "off" else "",
+            _reader_url(reader, reader["engine"])]
+    view["blocked_servers"] = list(dict.fromkeys(
+        addresses.line_for(u) for u in used
+        if u and addresses.can_approve(u) and addresses.refusal(u)))
+    view["allowed_servers_file"] = str(addresses.allow_file())
     view["presets"] = {
         pid: {k: p[k] for k in ("label", "api", "local", "needs_key", "base_url", "embeds",
                                 "embed_model", "embed_note")}
@@ -891,7 +921,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
         if "base_url" in patch:
             if not isinstance(patch["base_url"], str):
                 raise ConfigError("base_url must be a string")
-            slot["base_url"] = check_base_url(patch["base_url"])
+            slot["base_url"] = _new_address(patch["base_url"])
         if "model" in patch:
             if not isinstance(patch["model"], str):
                 raise ConfigError("model must be a string")
@@ -910,7 +940,7 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
         if "embed_base_url" in patch:
             if not isinstance(patch["embed_base_url"], str):
                 raise ConfigError("embed_base_url must be a string")
-            slot["embed_base_url"] = check_base_url(patch["embed_base_url"])
+            slot["embed_base_url"] = _new_address(patch["embed_base_url"])
         if "embed_api" in patch:
             if patch["embed_api"] not in EMBED_APIS:
                 raise ConfigError(f"embed_api must be one of {', '.join(EMBED_APIS)}")
@@ -952,6 +982,8 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             slot["context_max"] = _clamp_int(
                 patch["context_max"], CONTEXT_MIN, CONTEXT_MAX, slot["context_max"],
             )
+        if "parallel" in patch:
+            slot["parallel"] = _clamp_int(patch["parallel"], 0, PARALLEL_MAX, slot["parallel"])
         if "tool_format" in patch:
             if patch["tool_format"] not in TOOL_FORMATS:
                 raise ConfigError("tool_format must be auto, native or json")
@@ -1030,7 +1062,7 @@ def _update_search(search: dict[str, Any], patch: dict[str, Any]) -> None:
     if "search_url" in patch:
         if not isinstance(patch["search_url"], str):
             raise ConfigError("search_url must be a string")
-        search["base_url"] = check_base_url(patch["search_url"])
+        search["base_url"] = _new_address(patch["search_url"])
     if "search_key" in patch:
         engine = search["engine"]
         if engine == "off" or not SEARCH_ENGINES[engine]["needs_key"]:
@@ -1060,7 +1092,7 @@ def _update_reader(reader: dict[str, Any], patch: dict[str, Any]) -> None:
     if "reader_url" in patch:
         if not isinstance(patch["reader_url"], str):
             raise ConfigError("reader_url must be a string")
-        reader["base_url"] = check_base_url(patch["reader_url"])
+        reader["base_url"] = _new_address(patch["reader_url"])
     if "reader_key" in patch:
         engine = reader["engine"]
         if engine not in ("crawl4ai", "firecrawl"):

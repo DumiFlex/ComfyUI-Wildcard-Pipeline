@@ -34,8 +34,9 @@ from typing import Any
 from engine import frames as frames_mod
 from engine import negatives as neg
 from engine.context import strip_engine_internals
+from engine.modules._in_order import ORDER_KEY
 from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
-from engine.seed_derive import resolve_context_seed
+from engine.seed_derive import resolve_context_seed, resolve_order_positions
 from engine.syntax.types import ListVar
 
 MAX_SEEDS = 10_000
@@ -326,10 +327,14 @@ def _frame_runs(
                 ctx = {}
                 for p, (part, nodes) in enumerate(parts):
                     p_int = payload.get("internals") or {}
-                    chain_seed, hold_seed, _source = resolve_context_seed(
+                    chain_seed, hold_seed, source = resolve_context_seed(
                         widget_seed=seed, seed_from=seed_from, internals=p_int,
                     )
                     ctx = _input_ctx(payload, catalog, pins if p == 0 else {})
+                    ctx[ORDER_KEY] = resolve_order_positions(
+                        widget_seed=seed, seed_source=source, internals=p_int,
+                        chain_seed=chain_seed, hold_seed=hold_seed,
+                    )
                     if p == 0:
                         frame0 = p_int.get(FRAME0_KEY)
                     else:
@@ -337,7 +342,13 @@ def _frame_runs(
                         if index == 0:
                             part_frame0[p] = payload
                     if index != 0 and isinstance(frame0, dict):
-                        ctx[FRAME0_CTX_KEY] = _input_ctx(frame0, catalog, pins if p == 0 else {})
+                        ctx0 = _input_ctx(frame0, catalog, pins if p == 0 else {})
+                        ctx0[ORDER_KEY] = resolve_order_positions(
+                            widget_seed=seed, seed_source=source,
+                            internals=frame0.get("internals") or {},
+                            chain_seed=hold_seed, hold_seed=hold_seed,
+                        )
+                        ctx[FRAME0_CTX_KEY] = ctx0
                     if internals.get(frames_mod.LOOP_RUN_KEY):
                         ctx[frames_mod.LOOP_RUN_KEY] = run_token
                         frames_mod.start_frame(ctx, memory.last(f"stack{p}", run_token, index))
@@ -522,6 +533,8 @@ def run_scenario(
         variables[name] = {
             "counts": dict(kept),
             "distinct": len(ranked),
+            # Runs that set it: a rule's variable is missing where it didn't hold.
+            "set": sum(counts.values()),
             "other": sum(n for _, n in ranked[value_limit:]),
             "internal": name in internal_vars,
         }

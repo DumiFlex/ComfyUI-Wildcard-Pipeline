@@ -14,8 +14,10 @@ const props = defineProps<{
   stepsByKey: Map<string, TraceStep>;
   uuidToName: Map<string, string>;
   uuidToKind: Map<string, string>;
+  /** Offer the assistant on each warning. */
+  canAsk?: boolean | undefined;
 }>();
-const emit = defineEmits<{ (e: "goto-step", key: string): void }>();
+const emit = defineEmits<{ (e: "goto-step", key: string): void; (e: "ask", w: WarningRow): void }>();
 
 const RANK = { error: 0, warning: 1, info: 2 } as const;
 const sorted = computed(() =>
@@ -60,6 +62,16 @@ function ownerLabel(key: string | null): string {
             />
             {{ ownerLabel(w.stepKey) }}
           </Button>
+          <Button
+            v-if="canAsk"
+            variant="link"
+            size="sm"
+            icon="pi-sparkles"
+            class="wp-dbg-warn__owner wp-dbg-warn__ask"
+            hint="Ask the assistant why, with this run attached"
+            data-test="dbg-warning-ask"
+            @click="emit('ask', w)"
+          >Ask</Button>
         </div>
         <div v-if="w.message" class="wp-dbg-warn__msg">
           <RichTextPreview
@@ -109,6 +121,7 @@ function ownerLabel(key: string | null): string {
   margin-left: auto; gap: 5px; height: auto; min-height: 0; padding: 0;
   font: 500 10.5px/1.4 var(--wp-font-sans); color: var(--wp-text-dim);
 }
+.wp-dbg-warn__owner + .wp-dbg-warn__ask.wp-btn { margin-left: 0; }
 .wp-dbg-warn__owner.wp-btn:hover { color: var(--wp-text); }
 .wp-dbg-warn__msg { font-size: 11px; color: var(--wp-text-muted); word-break: break-word; }
 .wp-dbg-warn__kind { font-size: 9px; flex: none; }

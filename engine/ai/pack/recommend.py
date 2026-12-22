@@ -17,10 +17,11 @@ from engine.ai.pack.settings import SETTINGS
 #: Families that read Danbooru tags, and those that read phrases
 #: (`guide.FORMATS`); Anima mixes both, so it says nothing either way.
 TAG_FAMILIES = frozenset({"pony", "illustrious", "noobai", "animagine", "sd15"})
-PHRASE_FAMILIES = frozenset({"flux", "sd3", "chroma", "qwen_image", "hidream", "lumina2",
-                             "wan", "sdxl"})
-#: Families that ignore the negative prompt (`guide.FORMATS`).
-NO_NEGATIVE_FAMILIES = frozenset({"flux", "qwen_image", "hidream", "lumina2", "wan"})
+PHRASE_FAMILIES = ai_guide.PROSE_FAMILIES | {"sdxl"}
+#: Families that ignore the negative prompt, or only read one in a setup
+#: few people run (`guide.FORMATS`).
+NO_NEGATIVE_FAMILIES = ai_guide.NO_NEGATIVE_FAMILIES | {"qwen_image", "qwen_image_2", "hidream",
+                                                        "lumina2", "wan", "ltxv"}
 
 #: What the chat may suggest: the request-content settings. Planner and
 #: drafts follow the assistant's own model, which the chat model can't

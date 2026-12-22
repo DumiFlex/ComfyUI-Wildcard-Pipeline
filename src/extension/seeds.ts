@@ -14,7 +14,7 @@
  * pinned row drives `seed_<out>`. `normalizeOuts` / `planOutputs` keep `out`
  * in 1..N the way WP Toggles does.
  */
-import { hashSeed, maskSeed } from "../components/shared/seed-derive";
+import { hashSeed, maskSeed, orderPosition } from "../components/shared/seed-derive";
 import { hexColor, iconName, labelColorIndex } from "./looks";
 
 export const MAX_OUTPUTS = 16;
@@ -152,6 +152,15 @@ export function rowSeed(row: SeedRow, base: number, index: number): number {
   if (locked !== undefined) return locked;
   const start = baseSeed(row, base);
   return row.per_frame === "same" ? start : frameSeed(start, index);
+}
+
+/** Where frame `index` of `count` stands for a wildcard row in order
+ *  (engine/seeds.py `row_order`). */
+export function rowOrder(row: SeedRow, base: number, index: number, count = 1): number {
+  const lock = lockOf(row, index);
+  if (lock !== undefined) return lock;
+  const start = maskSeedValue(row.mode === "follow" ? base : row.value);
+  return row.per_frame === "same" ? start : orderPosition(start, count, index);
 }
 
 /** The mode after `mode` in the row's cycle button: Follow → Random → Fixed. */

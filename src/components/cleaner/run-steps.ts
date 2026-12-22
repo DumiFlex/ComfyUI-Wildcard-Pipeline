@@ -6,6 +6,7 @@
  * that cause sits in the text (marked in the diff).
  */
 import type { DiffMark } from "@/kit/diff";
+import { layoutJson } from "../../extension/json-prompt";
 import type { CleanerTrace, NegativeRunReport, RunReport, StepRule } from "./types";
 
 export const RULE_LABELS: Record<StepRule, string> = {
@@ -68,10 +69,11 @@ function summarize(rule: StepRule, stats: Record<string, unknown>): string {
   }
 }
 
-/** Each comma-separated tag's trimmed span in `text`. */
-export function tagSpans(text: string): { start: number; end: number; tag: string }[] {
+/** Each comma-separated tag's trimmed span in `text`; in a JSON prompt the
+ *  quotes around a value end a tag too. */
+export function tagSpans(text: string, json = false): { start: number; end: number; tag: string }[] {
   const out: { start: number; end: number; tag: string }[] = [];
-  for (const m of text.matchAll(/[^,]+/g)) {
+  for (const m of text.matchAll(json ? /[^,"\n]+/g : /[^,]+/g)) {
     const raw = m[0];
     const tag = raw.trim();
     if (!tag) continue;
@@ -102,7 +104,7 @@ export function entryHit(
   return null;
 }
 
-function explain(rule: StepRule, stats: Record<string, unknown>, before: string): Pick<RuleStep, "reasons" | "marks"> {
+function explain(rule: StepRule, stats: Record<string, unknown>, before: string, json: boolean): Pick<RuleStep, "reasons" | "marks"> {
   const reasons: RuleReason[] = [];
   const marks: DiffMark[] = [];
   if (rule === "prompt_overlap") {
@@ -116,7 +118,7 @@ function explain(rule: StepRule, stats: Record<string, unknown>, before: string)
   // Fuzzy dedupe says why each drop went: "form" (same words once
   // singular, `knight` / `knights`) or "close" (the similarity score).
   const kinds = strings(stats.kinds);
-  const spans = tagSpans(before);
+  const spans = tagSpans(before, json);
   const usedDrops = new Set<number>();
   dropped.forEach((item, i) => {
     const cause = matched[i];
@@ -145,6 +147,18 @@ function explain(rule: StepRule, stats: Record<string, unknown>, before: string)
   return { reasons, marks };
 }
 
+/** A JSON prompt's trace with every text laid out over several lines, so the
+ *  window shows it the way it is read. */
+export function readableTrace(trace: CleanerTrace): CleanerTrace {
+  if (!trace.json) return trace;
+  return {
+    ...trace,
+    input: layoutJson(trace.input),
+    output: layoutJson(trace.output),
+    steps: trace.steps.map((s) => (s.text === undefined ? s : { ...s, text: layoutJson(s.text) })),
+  };
+}
+
 /** One row per trace step, in run order. */
 export function ruleSteps(trace: CleanerTrace, report: RunReport | NegativeRunReport | null): RuleStep[] {
   const out: RuleStep[] = [];
@@ -161,7 +175,7 @@ export function ruleSteps(trace: CleanerTrace, report: RunReport | NegativeRunRe
       summary: changed ? summarize(s.rule, stats) : "no change",
       items: strings(stats.dropped),
       errors: strings(stats.errors),
-      ...(changed ? explain(s.rule, stats, text) : { reasons: [], marks: [] }),
+      ...(changed ? explain(s.rule, stats, text, trace.json === true) : { reasons: [], marks: [] }),
     });
     text = after;
   }

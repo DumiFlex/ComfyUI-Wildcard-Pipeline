@@ -65,7 +65,8 @@ const LOCK: Master = {
   // A value-locked row counts as locked, so master ON leaves it alone.
   has: (inst) => typeof inst.locked_seed === "number"
     || (typeof inst.locked_option_id === "string" && inst.locked_option_id !== "")
-    || (Array.isArray(inst.locked_option_ids) && inst.locked_option_ids.length > 0),
+    || (Array.isArray(inst.locked_option_ids) && inst.locked_option_ids.length > 0)
+    || (!!inst.locked_refs && typeof inst.locked_refs === "object"),
   field: "locked_seed",
   flag: "master_lock",
   claim: "master_lock_by",
@@ -89,7 +90,7 @@ export function createBundleMasterToggles(
   state: WidgetState,
   props: {
     readonly lastUsedSeedReader?: (moduleId?: string) => number | null;
-    readonly frameSeedReader?: (frame: number) => number | null;
+    readonly frameSeedReader?: (frame: number, uid?: string) => number | null;
     readonly lastRunReader?: () => LastRun;
   },
 ) {
@@ -187,7 +188,7 @@ export function createBundleMasterToggles(
         const lockedHere = lockStateAt(m, k) !== "off";
         if (targetOn === lockedHere) return m;
         if (!targetOn) return withFrameLock(m, k, {});
-        const frameSeed = props.frameSeedReader?.(k);
+        const frameSeed = props.frameSeedReader?.(k, m._uid ?? m.id);
         const lastUsed = props.lastUsedSeedReader?.(m._uid ?? m.id);
         const stored = m.instance?._ui?.last_locked_seed;
         const seed = typeof frameSeed === "number" ? frameSeed

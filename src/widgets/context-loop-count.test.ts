@@ -15,6 +15,29 @@ describe("count widget follows the sweep", () => {
     expect(w).toEqual({ value: 9, disabled: false });
     expect(syncCountToSweep(w, null)).toBe(false);
   });
+
+  it("legacy pins min and max instead of disabling, so the value still shows", () => {
+    const w: { value?: unknown; disabled?: boolean; options: { min?: number; max?: number } } = {
+      value: 4,
+      options: { min: 1, max: 1000 },
+    };
+    expect(syncCountToSweep(w, 9, true)).toBe(true);
+    expect(w).toEqual({ value: 9, options: { min: 9, max: 9 } });
+    expect(syncCountToSweep(w, 9, true)).toBe(false);
+    expect(syncCountToSweep(w, 6, true)).toBe(true);
+    expect(w.options).toEqual({ min: 6, max: 6 });
+    expect(syncCountToSweep(w, null, true)).toBe(true);
+    expect(w).toEqual({ value: 6, options: { min: 1, max: 1000 } });
+    expect(syncCountToSweep(w, null, true)).toBe(false);
+  });
+
+  it("legacy clears a disabled flag left from Nodes 2.0", () => {
+    const w = { value: 9, disabled: true, options: {} as { min?: number; max?: number } };
+    expect(syncCountToSweep(w, 9, true)).toBe(true);
+    expect(w.disabled).toBe(false);
+    syncCountToSweep(w, null, true);
+    expect(w.options).toEqual({});
+  });
 });
 
 describe("editing the count", () => {

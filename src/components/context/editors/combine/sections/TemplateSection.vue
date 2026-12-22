@@ -5,10 +5,10 @@
  * preview using shared preview-tokens, "stored as $name" line, and
  * per-section reset button when override active.
  *
- * Token rendering is surface-aware ("combine"): VAR + alt + repeat +
- * escape resolve as valid; REF (`@{uuid}`) flagged with error class
- * because combine doesn't recurse into nested wildcards (refs only
- * resolve from wildcard surface — RefOutOfSurfaceError at engine).
+ * Token rendering is surface-aware ("combine"): VAR + REF + alt + repeat +
+ * escape resolve as valid. A `@{uuid}` ref picks from that wildcard at run
+ * time like a wildcard option's ref (schema v17), so the template and the
+ * negative both get the `@` autocomplete, chips and sub-category picker.
  */
 import { computed, defineAsyncComponent } from "vue";
 import type { ModuleEntry } from "../../../../../widgets/_shared";
@@ -21,7 +21,14 @@ import { applyVarAccessor, type ResolvedValue } from "../../../../../widgets/ric
 // asset and only pulled in when the combine instance modal opens. Bundle
 // budget is tight — eager import pushes total over.
 import type { VarProducerLike } from "../../../../../manager/components/RefChip.vue";
+import type { RefPickerData } from "../../../../../extension/context-pools";
 import Button from "@/kit/Button.vue";
+/** `@Name` for a ref in the static preview (no rng here: the run picks). */
+function refLabel(uuid: string | undefined, raw: string): string {
+  const name = uuid ? props.refData?.uuidToName?.get(uuid) : undefined;
+  return name ? `@${name}` : raw;
+}
+
 const RichTextInput = defineAsyncComponent(
   () => import("../../../../../manager/components/RichTextInput.vue"),
 );
@@ -46,8 +53,15 @@ const props = withDefaults(
     upstreamResolved?: Record<string, ResolvedValue>;
     /** Vars produced by other modules in the SAME Context node. */
     siblingVars?: string[];
+    /** Library wildcard uuids for the `@` autocomplete. */
+    refSuggestions?: string[];
+    /** Per-wildcard maps for the ref chips + step-2 sub-category picker. */
+    refData?: RefPickerData | undefined;
   }>(),
-  { upstreamVars: () => [], upstreamResolved: () => ({}), siblingVars: () => [] },
+  {
+    upstreamVars: () => [], upstreamResolved: () => ({}), siblingVars: () => [],
+    refSuggestions: () => [], refData: undefined,
+  },
 );
 const emit = defineEmits<{ "update": [patch: Partial<ModuleEntry>] }>();
 
@@ -150,8 +164,10 @@ function resolveInlineTok(tok: PreviewToken, map: Record<string, ResolvedValue>)
       const n = Math.max(0, Math.min(tok.count ?? 0, b.length));
       return b.slice(0, n).map((br) => resolveInlineText(br, map)).join(tok.separator ?? "");
     }
+    case "ref":
+      return refLabel(tok.refUuid, tok.raw);
     default:
-      return tok.raw; // text, ref (literal on combine)
+      return tok.raw; // text
   }
 }
 
@@ -215,8 +231,8 @@ const resolvedTokens = computed<ResolvedToken[]>(() => {
         tokens.push({ text: tok.literal ?? "", kind: "literal" });
         break;
       case "ref":
-        // Combine never recurses into nested wildcards — ref stays literal.
-        tokens.push({ text: tok.raw, kind: "literal" });
+        // The run picks an option; the static preview names the wildcard.
+        tokens.push({ text: refLabel(tok.refUuid, tok.raw), kind: "literal" });
         break;
       case "alt":
       case "repeat":
@@ -300,7 +316,7 @@ function onResetNegative(): void {
   <section class="tpl">
     <div class="wp-tpl__head">
       <span class="wp-tpl__label">Template</span>
-      <span class="wp-tpl__hint">$name refs · $$ for literal $ · {a|b|c} inline choice</span>
+      <span class="wp-tpl__hint">$name variables · @ picks from a wildcard · $$ for literal $ · {a|b|c} inline choice</span>
       <div class="wp-tpl__head-actions">
         <Button
           v-if="templateOverridden"
@@ -323,6 +339,14 @@ function onResetNegative(): void {
       :multiline="true"
       :rows="3"
       surface="combine"
+      allow-nested-refs
+      :ref-suggestions="refSuggestions"
+      :uuid-to-name="refData?.uuidToName"
+      :uuid-to-sub-categories="refData?.uuidToSubCategories"
+      :uuid-to-has-null="refData?.uuidToHasNull"
+      :uuid-to-options-count="refData?.uuidToOptionsCount"
+      :uuid-to-option-tag-sets="refData?.uuidToOptionTagSets"
+      :uuid-to-tag-groups="refData?.uuidToTagGroups"
       :placeholder="libraryTemplate || '$first_name, a $age-year-old with $hair_color hair'"
       aria-label="Template"
       data-test="tpl-textarea"
@@ -363,7 +387,8 @@ function onResetNegative(): void {
         <span
           v-else-if="tok.kind === 'ref' && !tok.invalid"
           class="tpl-tok--ref"
-        >{{ tok.raw }}</span>
+          :title="tok.raw"
+        >{{ refLabel(tok.refUuid, tok.raw) }}</span>
         <span
           v-else-if="tok.kind === 'ref' && tok.invalid"
           class="tpl-tok--ref-error"
@@ -417,6 +442,14 @@ function onResetNegative(): void {
       :var-producers="varProducerMap"
       graph-aware
       surface="combine"
+      allow-nested-refs
+      :ref-suggestions="refSuggestions"
+      :uuid-to-name="refData?.uuidToName"
+      :uuid-to-sub-categories="refData?.uuidToSubCategories"
+      :uuid-to-has-null="refData?.uuidToHasNull"
+      :uuid-to-options-count="refData?.uuidToOptionsCount"
+      :uuid-to-option-tag-sets="refData?.uuidToOptionTagSets"
+      :uuid-to-tag-groups="refData?.uuidToTagGroups"
       label="combine"
       always-open
       test-id="tpl-negative"

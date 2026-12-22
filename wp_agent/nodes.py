@@ -18,7 +18,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 
 NODE_MODULES = (
-    "assembler_node", "context_loop", "context_node", "debug_node",
+    "assembler_node", "context_loop", "context_node", "debug_node", "file_name_node",
     "image_filter_node", "injector_node", "label_grid_node", "model_info_node",
     "prompt_cleaner", "seed_list", "seeds_node", "slider2d_node",
     "slider3d_node", "slider_node", "toggles_node", "var_to_bool",
@@ -69,6 +69,9 @@ class NodeSpec:
     widgets: tuple[str, ...]  # `widgets_values` order, incl. control_after_generate
     is_input_list: bool
     hidden: tuple[str, ...]
+    #: Takes wired inputs it doesn't declare (the Context Injector's
+    #: `input_N` slots, added on the canvas).
+    accept_all: bool = False
 
 
 def _type_of(slot: Any) -> str:
@@ -120,6 +123,7 @@ def _spec(cls: Any) -> NodeSpec:
         node_id=schema.node_id, cls=cls, inputs=tuple(inputs), outputs=outputs,
         widgets=tuple(widgets), is_input_list=bool(getattr(schema, "is_input_list", False)),
         hidden=tuple(str(h) for h in (schema.hidden or [])),
+        accept_all=bool(getattr(schema, "accept_all_inputs", False)),
     )
 
 

@@ -137,6 +137,14 @@ describe("AiTestCard", () => {
     expect(w.emitted("open")).toHaveLength(1);
   });
 
+  it("says when only some runs set a variable", () => {
+    const cloak = { name: "cloak", distinct: 1, set: 11, tops: [{ v: "fur cloak", pct: 100 }] };
+    const w = mount(AiTestCard, { props: { card: { ...CARD, vars: [...CARD.vars.slice(0, 1), cloak] } } });
+    const [season, rule] = w.findAll('[data-test="ai-test-var"]').map((v) => v.text());
+    expect(season).not.toContain("runs");
+    expect(rule).toContain("1 different, set in 11 of 40 runs");
+  });
+
   it("can't open a run of cards only", () => {
     const w = mount(AiTestCard, { props: { card: { ...CARD, stack: [] } } });
     expect(w.get('[data-test="ai-test-open"]').attributes("disabled")).toBeDefined();

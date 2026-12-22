@@ -170,6 +170,28 @@ export const SCENES = [
   },
 ];
 
+SCENES.push({
+  image: "wp-file-name",
+  node: "WP_FileName",
+  from: "grids",
+  run: true,
+  height: 860,
+  build: async (S) => {
+    S.only([3, 5, 6, 8]);
+    const img = S.w(S.add("DocsDemoLandscape", { title: "Your images (stand-in for the sampler)", widgets: { width: 384, height: 384 } }), 300);
+    S.link(8, "prompt", img, "text");
+    const f = S.w(S.add("WP_FileName"), 440);
+    S.link(6, "context", f, "context");
+    S.set(f, "wp_file_name", JSON.stringify({ template: "$place/%frame%_$time_$shot", separator: "-", max_length: 40 }));
+    const save = S.w(S.add("SaveImage"), 400);
+    S.link(img, "IMAGE", save, "images");
+    S.link(f, "name", save, "filename_prefix");
+    S.fold(3, 5, 6, 8);
+    await S.columns([[3, 5, 6, 8, { gap: 20 }, img], [f], [save]], { gapY: 18 });
+    return f.id;
+  },
+});
+
 /** Var → Int / Float / Choice: the example's Render Context, its model family
  *  given by a text into WP Model Info (no checkpoint needed), then the node. */
 for (const [image, node, id, into, port, height] of [

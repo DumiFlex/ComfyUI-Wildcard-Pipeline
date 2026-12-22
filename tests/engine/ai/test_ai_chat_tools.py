@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from engine.ai import chat, guide
+from engine.modules.snapshot import payload_hash
 
 
 def _lib():
@@ -119,8 +120,9 @@ def test_combine_create_and_edit():
     pay = p["op"]["body"]["payload"]
     assert pay["output_var"] == "scene" and pay["input_vars"] == ["look", "nope"]
     assert any("$nope" in w for w in p["warnings"])
-    with pytest.raises(ValueError, match="@"):
-        lib.run("create_combine", {"name": "S", "var": "s", "template": "@{Colors}"})
+    # Schema v17: a combine may draw from a wildcard; an unknown name is refused.
+    with pytest.raises(ValueError, match="Nowhere"):
+        lib.run("create_combine", {"name": "S", "var": "s", "template": "@{Nowhere}"})
     # A read of its own variable is taken out, the rest kept (bench K3).
     own = lib.run("create_combine", {"name": "S", "var": "s", "template": "$s and $look"})
     assert own["op"]["body"]["payload"]["template"] == "$look"
@@ -591,3 +593,18 @@ def test_run_test_after_a_change_card_runs_with_it():
     lib.run("run_test", {"stack": ["Season"], "seeds": 40})
     assert lib.last_card is not None
     assert "monsoon" in str(lib.last_card)
+
+
+def test_a_new_item_changed_later_is_new_in_its_bundle_card_too():
+    lib = _lib()
+    lib.run("create_wildcard", {"name": "Pirate Ship", "var": "pirate_ship",
+                                "options": [{"text": "galleon"}, {"text": "sloop"}]})
+    card = lib.run("create_bundle", {"name": "Pirates", "items": ["Pirate Ship"]})
+    again = lib.run("create_wildcard", {"name": "Pirate Ship", "var": "ship",
+                                        "options": [{"text": "galleon"}, {"text": "brig"}]})
+    assert "Its bundle card has this change too: Pirates" in again["notes"]
+    for bundle in (card["op"]["body"], lib.bundles[card["op"]["body"]["id"]]):
+        kid = bundle["children"][0]
+        assert kid["payload"]["var_binding"] == "ship"
+        assert [o["value"] for o in kid["payload"]["options"]][:2] == ["galleon", "brig"]
+        assert kid["payload_hash"] == payload_hash(kid["payload"])

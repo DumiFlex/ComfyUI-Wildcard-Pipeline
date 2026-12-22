@@ -13,6 +13,7 @@ import pytest
 
 from wp_agent.__main__ import main
 from wp_agent.nodes import node_specs
+from wp_agent.report import run_text
 from wp_agent.runner import run_workflow
 from wp_agent.workflow import WorkflowError, load_workflow
 
@@ -152,6 +153,34 @@ def test_unreadable_foreign_value_names_the_override():
     assert _prompts(res)
 
 
+def test_injector_row_from_a_node_that_cant_run_headless_is_named():
+    wf, nodes = _chain()
+    rows = json.dumps({"version": 1, "rows": [{
+        "_uid": "r1", "kind": "socket", "slot_name": "input_0", "binding": "lora_words",
+        "enabled": True,
+    }]})
+    inj = wf.add("WP_ContextInjector", (500, 0), widgets={"wp_rows": rows})
+    lora = {"id": 97, "type": "TriggerWord Toggle (LoraManager)", "mode": 0, "inputs": [],
+            "outputs": [{"name": "trigger_words", "type": "STRING", "links": []}],
+            "widgets_values": [{"text": "x"}]}
+    wf.nodes.append(lora)
+    # Rewire ctx → injector → assembler, the injector's row fed by the LoRA node.
+    wf.links = [lk for lk in wf.links if lk[3] != nodes["asm"]["id"]]
+    for i in nodes["asm"]["inputs"]:
+        i["link"] = None
+    wf.link(nodes["ctx"], "context", inj, "upstream")
+    wf.link(lora, "trigger_words", inj, "input_0")
+    wf.link(inj, "context", nodes["asm"], "context")
+    nodes["asm"]["widgets_values"][0] = "$who $lora_words"
+    res = run_workflow(load_workflow(_data(wf)))
+    [need] = res.needs
+    assert need["input"] == "input_0" and need["used"] == ""
+    assert "can't run headless" in need["how"] and f"{inj['id']}.input_0" in need["how"]
+    assert _prompts(res) == ["a cat"]
+    res = run_workflow(load_workflow(_data(wf)), overrides={f"{inj['id']}.input_0": "glowing eyes"})
+    assert _prompts(res) == ["a cat glowing eyes"]
+
+
 def test_reroute_is_followed():
     wf, nodes = _chain()
     wf.links.clear()
@@ -289,3 +318,19 @@ def test_input_spec_reads_comfyuis_own_slots():
     assert _input_spec(_Context("upstream", optional=True))[1] == []
     assert _input_spec(_Int("count", force_input=True))[1] == []
     assert _type_of(_Context("x")) == "PIPELINE_CONTEXT"
+
+
+def test_file_names_are_reported_per_frame():
+    wf, nodes = _chain(loop=True)
+    name = wf.add("WP_PromptAssembler", (700, 500))
+    value = json.dumps({"template": "$who/%frame%"})
+    name.update({
+        "type": "WP_FileName", "title": "WP File Name", "widgets_values": [value],
+        "inputs": [{"name": "context", "type": "PIPELINE_CONTEXT", "link": None}],
+        "outputs": [{"name": "name", "type": "STRING", "links": []}],
+    })
+    name.pop("widgets_values_named", None)
+    wf.link(nodes["ctx"], "context", name, "context")
+    res = run_workflow(load_workflow(_data(wf)))
+    assert res.file_names[0]["names"] == ["a-cat/1", "a-cat/2", "a-cat/3"]
+    assert "file name: a-cat/2" in run_text([res])

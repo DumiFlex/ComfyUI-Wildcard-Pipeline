@@ -124,7 +124,15 @@ _REF = r"@\{{(?:[0-9a-f]{{8}}#)?{}"
 
 
 def _cards(tool: str, n: int) -> Callable[[dict[str, Any]], bool]:
-    return lambda out: sum(1 for p in out.get("proposals") or [] if p.get("tool") == tool) >= n
+    """At least `n` cards that create this kind. By what the card does: a
+    card touched up later carries the tool of the last change."""
+    kind = tool.removeprefix("create_")
+
+    def made(p: dict[str, Any]) -> bool:
+        op = p.get("op") or {}
+        return p.get("tool") == tool or (
+            op.get("op") == "create" and (op.get("body") or {}).get("type") == kind)
+    return lambda out: sum(1 for p in out.get("proposals") or [] if made(p)) >= n
 
 
 #: Small-model smoke set: one ask per feature. ``check`` per turn: a test of
@@ -533,6 +541,7 @@ def main() -> int:
                     help="fixed sampling seed, so two builds see the same draws")
     args = ap.parse_args()
 
+    from engine.ai import addresses
     from engine.ai import config as ai_config
     from engine.db.connection import resolve_db_path
 
@@ -558,11 +567,17 @@ def main() -> int:
         shutil.copy2(src_db, work / "library.db")
     if src_cfg.exists():
         shutil.copy2(src_cfg, work / "ai.json")
+    # The servers this machine's owner approved go with the settings.
+    if addresses.allow_file().exists():
+        shutil.copy2(addresses.allow_file(), work / addresses.ALLOW_FILENAME)
     os.environ["WP_DB_PATH"] = str(work / "library.db")
     os.environ["WP_AI_CONFIG_PATH"] = str(work / "ai.json")
     os.environ["WP_SETTINGS_PATH"] = str(work / "wp-settings.json")
     cfg = ai_config.load_effective()
     if args.base_url:
+        # Named on the command line, so approved for this run.
+        os.environ[addresses.ALLOW_ENV] = \
+            f"{os.environ.get(addresses.ALLOW_ENV, '')} {args.base_url}"
         # The copy's provider becomes the server; the user's own config
         # file is never touched (it was copied above).
         ai_config.update({"enabled": True, "provider": "llamacpp", "base_url": args.base_url,

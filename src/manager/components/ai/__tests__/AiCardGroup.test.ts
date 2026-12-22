@@ -6,7 +6,7 @@ import type { ChatAssistantEntry } from "../../../composables/useAiChat";
 import { cardGroups } from "../../../utils/card-groups";
 
 const chat = vi.hoisted(() => ({
-  apply: vi.fn(), applyAll: vi.fn(), undo: vi.fn(), dismiss: vi.fn(), fixAll: vi.fn(), setAllOptions: vi.fn(),
+  apply: vi.fn(), applyAll: vi.fn(), applyMany: vi.fn(), undo: vi.fn(), dismiss: vi.fn(), fixAll: vi.fn(), setAllOptions: vi.fn(),
   blockedReason: vi.fn(() => ""), chainOf: vi.fn(() => [] as unknown[]),
 }));
 vi.mock("../../../composables/useAiChat", () => ({ useAiChat: () => chat }));
@@ -95,17 +95,14 @@ describe("AiCardGroup", () => {
     expect(chat.setAllOptions).toHaveBeenCalledWith(e, e.result.proposals[0], true);
   });
 
-  it("applies only the ticked rows, in order, and a waiting one through its chain", async () => {
+  it("applies only the ticked rows, in order", async () => {
     const e = entry([card("a"), card("b"), card("c")]);
-    chat.blockedReason.mockImplementation(((_e: ChatAssistantEntry, p: AiChatProposal) => (p.pid === "c" ? "Apply a first" : "")) as never);
-    chat.chainOf.mockImplementation(((_e: ChatAssistantEntry, p: AiChatProposal) => (p.pid === "c" ? [{}] : [])) as never);
     const w = mountIt(e);
     await w.findAll('[data-test="ai-group-tick"]')[1].trigger("click");
     expect(w.get('[data-test="ai-group-apply"]').text()).toBe("Apply 2");
     await w.get('[data-test="ai-group-apply"]').trigger("click");
     await flushPromises();
-    expect(chat.apply.mock.calls.map((c) => (c[1] as AiChatProposal).pid)).toEqual(["a"]);
-    expect(chat.applyAll.mock.calls.map((c) => (c[1] as AiChatProposal).pid)).toEqual(["c"]);
+    expect((chat.applyMany.mock.calls[0]?.[1] as AiChatProposal[]).map((p) => p.pid)).toEqual(["a", "c"]);
   });
 
   it("dismisses the unticked rows, opens a row in place and undoes newest first", async () => {

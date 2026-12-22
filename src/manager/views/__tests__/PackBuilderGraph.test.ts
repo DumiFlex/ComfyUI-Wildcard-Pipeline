@@ -102,6 +102,22 @@ describe("PackBuilder on a graph plan", () => {
     return { w, pb };
   }
 
+  it("shows the plan as a map, whose boxes and lines open the item's editor", async () => {
+    localStorage.removeItem("wp-pack-plan-view");
+    const { w } = await start();
+    await w.get("[data-test='pack-view-map']").trigger("click");
+    expect(w.find("[data-test='pack-plan-list']").exists()).toBe(false);
+    expect(w.findAll("[data-test='pack-plan-map'] [data-node]").map((n) => n.attributes("data-node"))).toEqual(["i1", "i2", "i4"]);
+    await w.get("[data-edge='i1>i2']").trigger("click");
+    expect(w.get("[data-test='pack-map-edit']").text()).toContain("Race → Weapon");
+    await w.get("[data-node='i2']").trigger("click");
+    expect((w.get("[data-test='pack-edit-var']").element as HTMLInputElement).value).toBe("weapon");
+    expect(w.get("[data-test='pack-map-outline']").text()).toContain("elf race");
+    expect(localStorage.getItem("wp-pack-plan-view")).toBe("map");
+    await w.get("[data-test='pack-view-list']").trigger("click");
+    expect(w.find("[data-test='pack-plan-list']").exists()).toBe(true);
+  });
+
   it("edits the graph behind an item and leaves items out through the graph", async () => {
     const { w, pb } = await start();
     expect(pb.draft.value?.graph?.slots.length).toBe(2);
@@ -205,6 +221,26 @@ describe("PackBuilder on a graph plan", () => {
     await w.get("[data-test='pack-slot-sweep']").trigger("click");
     expect(pb.draft.value?.graph?.slots[1].sweep).toBe(true);
     expect(pb.draft.value?.graph?.slots[1].hold).toBe(false);
+  });
+
+  it("edits a prompt written as sentences, and a renamed variable follows into it", async () => {
+    const written = { ...GRAPH, style: "sentences" as const, model: "MiniMax H3",
+      template: { ...GRAPH.template, lead: "", text: "[Shot 1] $race holds $weapon, $weapon_2.", sound: "Steel rings.", music: "N/A" } };
+    vi.mocked(api.ai.packPlan).mockImplementation(async () => {
+      const got = plan();
+      return { ...got, plan: { ...got.plan, graph: written } };
+    });
+    const { w, pb } = await start();
+    const rows = w.findAll("[data-test='pack-item-open']");
+    await rows[rows.length - 1].trigger("click");
+    expect(w.find("[data-test='pack-template-lead']").exists()).toBe(false);
+    expect((w.get("textarea[data-test='pack-template-text'], [data-test='pack-template-text'] textarea").element as HTMLTextAreaElement).value).toContain("$race holds");
+    expect(w.find("[data-test='pack-template-sound']").exists()).toBe(true);
+    pb.editTemplate({ sound: "Wind." });
+    expect(pb.draft.value?.locks?.template).toEqual(["sound"]);
+    pb.editSlot("weapon", { var: "arm" });
+    expect(pb.draft.value?.graph?.template.text).toBe("[Shot 1] $race holds $arm, $weapon_2.");
+    expect(pb.draft.value?.graph?.template.sound).toBe("Wind.");
   });
 
   it("adds a slot and a rule through the graph", async () => {

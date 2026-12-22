@@ -11,6 +11,7 @@ import ToastHost from "@/kit/ToastHost.vue";
 import TweaksPanel from "../components/TweaksPanel.vue";
 import { useUiStore } from "../stores/uiStore";
 import { useAiConfig } from "../composables/useAiConfig";
+import { useSavedRequests } from "../composables/useSavedRequests";
 import { useAiChatShell } from "../composables/aiChatShell";
 import { useAskHandoff } from "../composables/useAskHandoff";
 import { useCommandIndex } from "../composables/useCommandIndex";
@@ -35,6 +36,10 @@ import {
 
 const ui = useUiStore();
 const aiChat = useAiChatShell();
+const savedRequests = useSavedRequests();
+function onNavClick(ev: MouseEvent): void {
+  if (ev.target instanceof Element && ev.target.closest("a")) aiChat.full.value = false;
+}
 const aiConfig = useAiConfig();
 // Loaded the first time the assistant opens, so the manager doesn't pay for
 // it when the assistant is off.
@@ -66,6 +71,7 @@ const feedbackOpen = ref(false);
 // mounted after, so closing still animates): none is needed to boot.
 const CommandPalette = defineAsyncComponent(() => import("../components/CommandPalette.vue"));
 const ShortcutsHelp = defineAsyncComponent(() => import("../components/ShortcutsHelp.vue"));
+const SavedRequests = defineAsyncComponent(() => import("../components/ai/SavedRequests.vue"));
 const FeedbackModal = defineAsyncComponent(() => import("../components/FeedbackModal.vue"));
 const paletteUsed = ref(false);
 const shortcutsUsed = ref(false);
@@ -375,8 +381,9 @@ onBeforeUnmount(() => {
       :data-collapsed="ui.sidebarCollapsed || undefined"
       :data-ai-chat="aiChat.open.value || undefined"
     >
-      <AppSidebar @action="onNavAction" />
-      <main id="wp-main" ref="pageEl" class="wp-content" tabindex="-1">
+      <!-- A link to the page already open changes no route: the full-page chat steps aside here. -->
+      <AppSidebar @action="onNavAction" @click.capture="onNavClick" />
+      <main id="wp-main" ref="pageEl" class="wp-content" tabindex="-1" :inert="aiChat.open.value && aiChat.full.value ? true : undefined">
         <ErrorBoundary>
           <RouterView v-slot="{ Component, route }">
             <Transition name="route-fade" mode="out-in">
@@ -399,6 +406,7 @@ onBeforeUnmount(() => {
     <TweaksPanel />
     <CommandPalette v-if="paletteUsed" v-model:open="paletteOpen" :items="commandIndex" :recent-ids="recent.recentIds" />
     <ShortcutsHelp v-if="shortcutsUsed" v-model:open="shortcutsOpen" />
+    <SavedRequests v-if="savedRequests.editing.value" :text="savedRequests.editing.value.text" @close="savedRequests.editing.value = null" />
     <FeedbackModal v-if="feedbackUsed" v-model:open="feedbackOpen" />
     <!-- Single host for the guided-publish gate (B3). Both publish entry
          points (CommunityRowActions, ExportTab) route through the

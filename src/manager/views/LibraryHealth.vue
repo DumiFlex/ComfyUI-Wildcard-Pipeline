@@ -31,6 +31,9 @@ import type {
 } from "../api/types";
 import { useToast } from "@/kit/useToast";
 import { registerPageNote } from "../composables/useOpenEditor";
+import { useAiChat } from "../composables/useAiChat";
+import { useAiConfig } from "../composables/useAiConfig";
+import { AI_FIXABLE, fixAsk } from "../utils/chat-start";
 import { useHealthStore } from "../stores/healthStore";
 import { useModuleStore } from "../stores/moduleStore";
 import { useBundleStore } from "../stores/bundleStore";
@@ -39,6 +42,8 @@ import { useCommunityUpdateStore, type UpdateEntry } from "../stores/communityUp
 import { kindIcon } from "../../components/shared/kind-icons";
 
 const router = useRouter();
+const ai = useAiConfig();
+const chat = useAiChat();
 const toast = useToast();
 const health = useHealthStore();
 const moduleStore = useModuleStore();
@@ -146,7 +151,7 @@ function showMore(g: Group): void {
 const COLUMNS: DataColumn<HealthFinding>[] = [
   { key: "item", label: "Item", width: "240px" },
   { key: "detail", label: "What's wrong" },
-  { key: "actions", label: "Actions", hideLabel: true, align: "right", width: "220px" },
+  { key: "actions", label: "Actions", hideLabel: true, align: "right", width: "270px" },
 ];
 
 // ── Opening ───────────────────────────────────────────────────────────────
@@ -186,6 +191,19 @@ function openLabel(f: HealthFinding): string {
 const updateEntry = ref<UpdateEntry | null>(null);
 function openUpdate(f: HealthFinding): void {
   updateEntry.value = communityUpdates.entryFor(f.item.id);
+}
+
+// ── Fix with AI ───────────────────────────────────────────────────────────
+function canFix(f: HealthFinding): boolean {
+  return ai.ready.value && AI_FIXABLE.has(f.check) && !health.ignored.has(f.key);
+}
+/** The rows of a group its button would hand over. */
+function fixable(g: Group): HealthFinding[] {
+  return g.rows.filter(canFix);
+}
+function fix(rows: HealthFinding[], check: string): void {
+  const title = health.checks.find((c) => c.id === check)?.title ?? "";
+  chat.ask(fixAsk(rows, title));
 }
 
 // ── Ignore ────────────────────────────────────────────────────────────────
@@ -408,7 +426,16 @@ registerPageNote(() => {
           <Chip :tone="SEVERITY_TONE[g.check.severity]">{{ SEVERITY_LABEL[g.check.severity] }}</Chip>
           <span class="wp-health__group-title">{{ g.check.title }}</span>
         </template>
-        <template v-if="g.check.id === 'unused' && g.rows.some((f) => canDelete(f) && !health.ignored.has(f.key))" #actions>
+        <template v-if="fixable(g).length > 1" #actions>
+          <Button
+            variant="ghost" size="sm" icon="pi-sparkles"
+            :disabled="chat.loading.value"
+            hint="The assistant proposes each fix as a card; nothing changes until you apply it"
+            :data-test="`health-fix-all-${g.check.id}`"
+            @click="fix(fixable(g), g.check.id)"
+          >Fix all with AI</Button>
+        </template>
+        <template v-else-if="g.check.id === 'unused' && g.rows.some((f) => canDelete(f) && !health.ignored.has(f.key))" #actions>
           <Button variant="ghost" size="sm" icon="pi-trash" data-test="health-delete-all" @click="askDeleteAll(g)">
             Delete all
           </Button>
@@ -455,6 +482,15 @@ registerPageNote(() => {
                 @click="openUpdate(f)"
               >Update</Button>
               <Button v-else variant="ghost" size="sm" @click="open(f.item)">{{ openLabel(f) }}</Button>
+              <Button
+                v-if="canFix(f)"
+                variant="ghost" size="sm" icon="pi-sparkles"
+                :disabled="chat.loading.value"
+                :aria-label="`Fix ${f.item.name} with AI`"
+                hint="Fix with AI"
+                :data-test="`health-fix-${f.key}`"
+                @click="fix([f], f.check)"
+              >Fix</Button>
               <Button
                 v-if="canDelete(f)"
                 variant="ghost" size="sm" icon="pi-trash"

@@ -8,6 +8,7 @@
  */
 import { modelState } from "../../../utils/ai-models";
 import Banner from "@/kit/Banner.vue";
+import CopyButton from "@/kit/CopyButton.vue";
 import WpNumber from "@/kit/WpNumber.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { aiDebugEnabled, setAiDebug } from "../../../api/ai-debug";
@@ -22,7 +23,7 @@ import type { SelectOption } from "@/kit/select-types";
 import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
 import LibraryNoteGroup from "../LibraryNoteGroup.vue";
-import { api } from "../../../api/client";
+import { api, ApiError } from "../../../api/client";
 import type { AiConfigPatch, AiEmbedApi, AiThinkingHandLevel, AiThinkingTemplate, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
 import { useAiConfig } from "../../../composables/useAiConfig";
 import { SUGGESTIONS_SOURCE_NOTE, suggestionsFor } from "../ai-models";
@@ -48,7 +49,7 @@ const FIRECRAWL_PLACEHOLDER = "https://api.firecrawl.dev";
 const CRAWL4AI_HINT = "Your Crawl4AI server, e.g. http://127.0.0.1:11235.";
 const EMBED_SERVER_HINT =
   "Where the embedding model runs. Leave empty to use the chat server above. For another server, type its address: an Ollama address (http://host:11434), or an OpenAI-style one ending in /v1, like llama.cpp started with --embeddings, https://api.openai.com/v1 or https://openrouter.ai/api/v1.";
-const { config, error, save } = useAiConfig();
+const { config, error, save, reload } = useAiConfig();
 
 const PROVIDER_ORDER: AiProviderId[] = ["anthropic", "openai", "openrouter", "ollama", "lmstudio", "llamacpp", "custom"];
 
@@ -77,12 +78,36 @@ const isLocal = computed(() => config.value?.local ?? preset.value?.local ?? tru
 const suggestions = computed(() => (config.value ? suggestionsFor(config.value.provider, isLocal.value) : null));
 
 const saveError = ref("");
+/* ── Allowed servers ────────────────────────────────────────────────────
+ * The assistant only calls servers the machine's owner approved, in a file
+ * no request can change (`engine/ai/addresses.py`). An address that isn't
+ * there stays in its box, with the line to add. */
+const refused = ref<{ patch: AiConfigPatch; line: string } | null>(null);
+const blockedServers = computed(() =>
+  [...new Set([...(refused.value ? [refused.value.line] : []), ...(config.value?.blocked_servers ?? [])])]);
+const checkingServers = ref(false);
+async function recheckServers(): Promise<void> {
+  checkingServers.value = true;
+  try {
+    if (refused.value) await patch(refused.value.patch);
+    else await reload();
+    if (!blockedServers.value.length) void refreshModels();
+  } finally {
+    checkingServers.value = false;
+  }
+}
 async function patch(p: Parameters<typeof save>[0]): Promise<boolean> {
   saveError.value = "";
+  refused.value = null;
   try {
     await save(p);
     return true;
   } catch (err) {
+    if (err instanceof ApiError && err.blockedServer) {
+      refused.value = { patch: p, line: err.blockedServer };
+      error.value = null;
+      return false;
+    }
     saveError.value = err instanceof Error ? err.message : "Could not save";
     return false;
   }
@@ -105,7 +130,7 @@ const perModelNote = computed(() => {
  * and the Danbooru lookup (its recommendation depends on the image model). */
 const RECOMMENDED = {
   model_size: "auto", thinking: "auto", unload_after_s: 60, context_auto: true,
-  tool_format: "auto", choose_first: false, lean_prompt: false,
+  tool_format: "auto", choose_first: false, lean_prompt: false, parallel: 0,
   allow_delete: false,
   auto_apply: false, request_language: "auto",
   web_always_allow: false,
@@ -125,7 +150,7 @@ const DETAIL_OPTIONS: SelectOption[] = [
 const RESET_LABELS: Record<string, string> = {
   model_size: "Model size", context_auto: "Most context to use", thinking: "Thinking",
   unload_after_s: "Unload the model after", tool_format: "Tool format",
-  choose_first: "Choose the tool first", lean_prompt: "Short tool list",
+  choose_first: "Choose the tool first", lean_prompt: "Short tool list", parallel: "Requests at once",
   allow_delete: "Let the assistant delete items",
   auto_apply: "Apply small changes automatically", web_always_allow: "Don't ask before web calls",
   request_language: "Language you write in",
@@ -171,8 +196,9 @@ const addressDraft = ref("");
 watch(() => config.value?.base_url, (v) => { addressDraft.value = v ?? ""; }, { immediate: true });
 async function commitAddress(): Promise<void> {
   if (!config.value || addressDraft.value.trim() === config.value.base_url) return;
-  if (!(await patch({ base_url: addressDraft.value }))) addressDraft.value = config.value.base_url;
-  else {
+  if (!(await patch({ base_url: addressDraft.value }))) {
+    if (!refused.value) addressDraft.value = config.value.base_url;
+  } else {
     void refreshModels();
     if (!config.value.embed_base_url) void refreshEmbedModels();
   }
@@ -332,6 +358,24 @@ async function commitContext(): Promise<void> {
   }
 }
 
+/* ── Requests at once ─────────────────────────────────────────────────
+ * Pack items written side by side. 0 asks the server (`GET /ai/parallel`),
+ * read again when the server or model changes. */
+const parallelAuto = ref<number | null>(null);
+watch(() => [config.value?.enabled, config.value?.provider, config.value?.base_url, config.value?.model] as const,
+  async ([on]) => {
+    parallelAuto.value = null;
+    if (!on) return;
+    try { parallelAuto.value = (await api.ai.parallel()).auto; } catch { parallelAuto.value = null; }
+  }, { immediate: true });
+const parallelOptions = computed<SelectOption[]>(() => [
+  {
+    value: 0,
+    label: `Automatic${parallelAuto.value ? ` · ${parallelAuto.value} for this model` : ""} (recommended)`,
+  },
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: n, label: n === 1 ? "1 · one after the other" : String(n) })),
+]);
+
 /* ── Sampling ─────────────────────────────────────────────────────────
  * Optional samplers sent with each request to a local or OpenAI-compatible
  * server. Empty means the server's own setting for the model. Claude and
@@ -490,7 +534,7 @@ watch(() => config.value?.embed_base_url, (v) => { embedAddressDraft.value = v ?
 async function commitEmbedAddress(): Promise<void> {
   if (!config.value || embedAddressDraft.value.trim() === config.value.embed_base_url) return;
   if (!(await patch({ embed_base_url: embedAddressDraft.value.trim() }))) {
-    embedAddressDraft.value = config.value.embed_base_url;
+    if (!refused.value) embedAddressDraft.value = config.value.embed_base_url;
   } else {
     test.value = null;
     void refreshEmbedModels();
@@ -550,7 +594,7 @@ watch(() => config.value?.search_url, (v) => { searchUrlDraft.value = v ?? ""; }
 async function commitSearchUrl(): Promise<void> {
   if (!config.value || searchUrlDraft.value.trim() === config.value.search_url) return;
   if (!(await patch({ search_url: searchUrlDraft.value.trim() }))) {
-    searchUrlDraft.value = config.value.search_url;
+    if (!refused.value) searchUrlDraft.value = config.value.search_url;
   }
 }
 const searchKeyDraft = ref("");
@@ -586,7 +630,7 @@ watch(() => config.value?.reader_url, (v) => { readerUrlDraft.value = v ?? ""; }
 async function commitReaderUrl(): Promise<void> {
   if (!config.value || readerUrlDraft.value.trim() === config.value.reader_url) return;
   if (!(await patch({ reader_url: readerUrlDraft.value.trim() }))) {
-    readerUrlDraft.value = config.value.reader_url;
+    if (!refused.value) readerUrlDraft.value = config.value.reader_url;
   }
 }
 const readerKeyDraft = ref("");
@@ -761,6 +805,29 @@ const off = computed(() => !config.value?.enabled);
 <template>
   <Banner v-if="error" tone="danger" size="sm" class="wp-set-error">{{ error }}</Banner>
   <Banner v-if="saveError" tone="danger" size="sm" class="wp-set-error" data-test="ai-save-error">{{ saveError }}</Banner>
+  <Banner
+    v-if="blockedServers.length"
+    tone="warn"
+    class="wp-set-error"
+    :title="blockedServers.length === 1 ? 'This server isn\'t on your allowed list' : 'These servers aren\'t on your allowed list'"
+    data-test="ai-blocked-servers"
+  >
+    <p class="wp-ai-set__allow">
+      The assistant only calls servers you approved, so nobody on your network can point it somewhere
+      else. Add {{ blockedServers.length === 1 ? "this line" : "these lines" }} to the file below
+      (create it if it isn't there), save it, then press Check again. No restart needed.
+    </p>
+    <p v-for="line in blockedServers" :key="line" class="wp-ai-set__allow">
+      <code>{{ line }}</code> <CopyButton :text="line" :label="`Copy ${line}`" size="sm" />
+    </p>
+    <p v-if="config?.allowed_servers_file" class="wp-ai-set__allow">
+      File: <code>{{ config.allowed_servers_file }}</code>
+      <CopyButton :text="config.allowed_servers_file" label="Copy the file's path" size="sm" />
+    </p>
+    <template #actions>
+      <Button size="sm" :loading="checkingServers" data-test="ai-blocked-recheck" @click="recheckServers">Check again</Button>
+    </template>
+  </Banner>
 
   <div v-if="config" class="wp-ai-set-wrap">
     <div class="wp-ai-set">
@@ -825,7 +892,7 @@ const off = computed(() => !config.value?.enabled);
           <SettingRow
             form
             label="Server address"
-            :hint="`Leave empty for the usual address: ${preset?.base_url || 'none for this provider, so type one'}. Looked up from the machine running ComfyUI.`"
+            :hint="`Leave empty for the usual address: ${preset?.base_url || 'none for this provider, so type one'}. Looked up from the machine running ComfyUI. Another port or machine has to be on your allowed list.`"
             setting-key="ai-address"
             for="ai-address"
           >
@@ -902,7 +969,7 @@ const off = computed(() => !config.value?.enabled);
                 @keydown.enter="commitKey"
               />
               <Button size="sm" :disabled="!keyDraft.trim()" data-test="ai-key-save" @click="commitKey">Save</Button>
-              <Button v-if="config.key_set" size="sm" variant="ghost" data-test="ai-key-remove" @click="removeKey">Remove</Button>
+              <Button v-if="config.key_set || config.key_for_host" size="sm" variant="ghost" data-test="ai-key-remove" @click="removeKey">Remove</Button>
             </template>
             <span v-if="keySaved" class="wp-set-pill" data-tone="ok">Saved</span>
             <span v-else-if="config.key_set" class="wp-set-pill" data-tone="ok" data-test="ai-key-set">{{ config.key_from_env ? "From environment" : "Key saved" }}</span>
@@ -910,8 +977,8 @@ const off = computed(() => !config.value?.enabled);
           </SettingRow>
           <Banner v-if="config.key_for_host && !config.key_set" tone="warn" size="sm" class="wp-ai-set__ctx" data-test="ai-key-elsewhere-note">
             The key was saved for {{ config.key_for_host }}, so it isn't sent to this address. A key
-            only ever goes to the address it was given for; paste it again to use it here, or set
-            the address back.
+            only ever goes to the address it was given for; {{ preset?.needs_key ? "paste it again to use it here, set the address back" : "paste it again if this server asks for one, set the address back" }}, or
+            remove it.
           </Banner>
 
           <SettingRow form label="Test connection" hint="Lists the server's models, asks the chosen one for a tiny JSON answer, and says how much of the model's context a new chat's instructions, tools and library summary take before you type anything." setting-key="ai-test">
@@ -1089,7 +1156,7 @@ const off = computed(() => !config.value?.enabled);
           </SettingRow>
 
           <SettingRow
-            v-if="embedSeparate"
+            v-if="embedSeparate || config.embed_key_for_host"
             form
             label="Embedding server key"
             hint="Only needed if the embedding server asks for one. Saved on the ComfyUI machine, never shown again, and only sent to this embedding address."
@@ -1107,9 +1174,10 @@ const off = computed(() => !config.value?.enabled);
               @keydown.enter="commitEmbedKey"
             />
             <Button size="sm" :disabled="!embedKeyDraft.trim()" data-test="ai-embed-key-save" @click="commitEmbedKey">Save</Button>
-            <Button v-if="config.embed_key_own" size="sm" variant="ghost" data-test="ai-embed-key-remove" @click="removeEmbedKey">Remove</Button>
+            <Button v-if="config.embed_key_own || config.embed_key_for_host" size="sm" variant="ghost" data-test="ai-embed-key-remove" @click="removeEmbedKey">Remove</Button>
             <span v-if="embedKeySaved" class="wp-set-pill" data-tone="ok">Saved</span>
             <span v-else-if="config.embed_key_own" class="wp-set-pill" data-tone="ok" data-test="ai-embed-key-set">Key saved</span>
+            <span v-else-if="config.embed_key_for_host" class="wp-set-pill" data-tone="warn" data-test="ai-embed-key-elsewhere">Saved for {{ config.embed_key_for_host }}</span>
           </SettingRow>
 
           <SettingRow
@@ -1441,8 +1509,9 @@ const off = computed(() => !config.value?.enabled);
               @keydown.enter="commitReaderKey"
             />
             <Button size="sm" :disabled="!readerKeyDraft.trim()" data-test="ai-reader-key-save" @click="commitReaderKey">Save</Button>
-            <Button v-if="readerKeySet" size="sm" variant="ghost" data-test="ai-reader-key-remove" @click="removeReaderKey">Remove</Button>
+            <Button v-if="readerKeySet || config.reader_key_for_host" size="sm" variant="ghost" data-test="ai-reader-key-remove" @click="removeReaderKey">Remove</Button>
             <span v-if="readerKeySet" class="wp-set-pill" data-tone="ok">Key saved</span>
+            <span v-else-if="config.reader_key_for_host" class="wp-set-pill" data-tone="warn" data-test="ai-reader-key-elsewhere">Saved for {{ config.reader_key_for_host }}</span>
           </SettingRow>
 
           <SettingRow
@@ -1492,7 +1561,7 @@ const off = computed(() => !config.value?.enabled);
           </p>
         </SettingGroup>
 
-        <SettingGroup title="Advanced" note="Tool format, Sampling, Choose the tool first and Short tool list are kept for each model too, like the settings under How the model runs.">
+        <SettingGroup title="Advanced" note="Tool format, Sampling, Choose the tool first, Short tool list and Requests at once are kept for each model too, like the settings under How the model runs.">
           <SettingRow
             form
             label="Tool format"
@@ -1572,6 +1641,20 @@ const off = computed(() => !config.value?.enabled);
               aria-label="Short tool list"
               data-test="ai-lean-prompt"
               @update:model-value="(v: boolean) => patch({ lean_prompt: v })"
+            />
+          </SettingRow>
+          <SettingRow
+            label="Requests at once"
+            recommended="Automatic"
+            hint="How many items the Pack builder has the model write at the same time. Automatic asks the server: Basalt, llama.cpp and LM Studio say how many requests they answer side by side, cloud models get 3, and Ollama doesn't say, so it gets 1. A number above what the server allows only makes requests wait there."
+            setting-key="ai-parallel"
+          >
+            <Select
+              :model-value="config.parallel ?? 0"
+              :options="parallelOptions"
+              aria-label="Requests at once"
+              data-test="ai-parallel"
+              @update:model-value="(v) => patch({ parallel: Number(v) })"
             />
           </SettingRow>
           <SettingRow
@@ -1689,6 +1772,8 @@ const off = computed(() => !config.value?.enabled);
 }
 .wp-ai-set__result[data-tone="warn"] { color: var(--wp-warn); }
 .wp-ai-set__result i { font-size: 12px; flex: none; }
+.wp-ai-set__allow { margin: 0 0 var(--wp-space-2); overflow-wrap: anywhere; }
+.wp-ai-set__allow code { font-family: var(--wp-font-mono); font-size: 12px; }
 .wp-ai-set__ctx code { font-family: var(--wp-font-mono); font-size: 12px; }
 /* What the chosen model takes for Thinking: under the hint, like
  * SettingRow's "Recommended" line. */

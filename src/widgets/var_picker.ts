@@ -27,6 +27,7 @@ import {
   type LiteNodeLike,
 } from "../extension/graph";
 import { reactiveFromGraph } from "../extension/reactive";
+import { isVueNodes } from "../extension/renderer";
 import { describeChoiceTargets, fallbackChoices, findChoiceTargets } from "../extension/choice-targets";
 import { pushToast } from "../components/shared/toast-store";
 import { runErrorOf } from "../extension/run-errors";
@@ -208,9 +209,14 @@ function build(node: VarPickerNode, inputName: string, scope: EffectScope): DomW
       // surfaces in the trigger immediately (same reason as onUpdate).
       currentVar.value = v;
     },
-    minHeight: isChoice ? 106 : 92,
+    // Var → Choice sits at its content (name, last execute, into: ~74 px).
+    // The legacy canvas insets the box 10 px top and bottom, so it needs 20
+    // more there; Nodes 2.0 gives the box its full height.
+    minHeight: isChoice ? (isVueNodes() ? 80 : 100) : 92,
     ownRunError: isChoice,
-    sizing: { width: { min: 260, content: true }, height: "grow", container: true },
+    // Var → Choice keeps its combo rows under the box; a growing box left a
+    // dead band between "into" and those rows, so it stays at its content.
+    sizing: { width: { min: 260, content: true }, height: isChoice ? "fit" : "grow", container: true },
   });
 
   // Subscribe to ComfyUI's "executed" event so the widget's `last

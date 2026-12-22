@@ -64,6 +64,20 @@ def _chat_step(schema: dict, chat_steps: list) -> object:
     return nxt
 
 
+async def _write_stream(request, objs: list) -> web.StreamResponse:
+    """`objs` as server-sent events. A client that hangs up ends it."""
+    resp = web.StreamResponse(headers={"Content-Type": "text/event-stream"})
+    await resp.prepare(request)
+    try:
+        for o in objs:
+            await resp.write(f"data: {json.dumps(o)}\n\n".encode())
+        await resp.write(b"data: [DONE]\n\n")
+        await resp.write_eof()
+    except ConnectionError:
+        pass
+    return resp
+
+
 def _id_enum(node) -> bool:
     """Whether a JSON schema limits some "id" field to an enum."""
     if isinstance(node, dict):
@@ -80,6 +94,10 @@ def _id_enum(node) -> bool:
 @pytest.fixture(autouse=True)
 def _isolated_ai(tmp_path, monkeypatch):
     monkeypatch.setenv("WP_AI_CONFIG_PATH", str(tmp_path / "ai.json"))
+    # The fake servers answer on random ports. The owner's list has its own
+    # tests, which put the real check back (test_ai_allowed_servers.py).
+    from engine.ai import addresses
+    monkeypatch.setattr(addresses, "refusal", lambda url: None)
     from wp_api import _ai_thinking
     _ai_thinking._cache.clear()
     _ai_thinking._refused.clear()
@@ -102,6 +120,9 @@ async def fake_llm(aiohttp_server):
     async def openai_chat(request):
         body = await request.json()
         seen.append({"path": request.path, "headers": dict(request.headers), "body": body})
+        if overrides.get("_stream") and body.get("stream"):
+            # Raw server-sent events, one scripted stream per request.
+            return await _write_stream(request, overrides["_stream"].pop(0))
         if overrides.get("_overflow"):
             # LM Studio refusing a prompt longer than the loaded window.
             overrides["_overflow"] -= 1

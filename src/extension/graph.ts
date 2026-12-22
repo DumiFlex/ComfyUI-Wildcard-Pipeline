@@ -25,8 +25,8 @@ import { SLIDER_NODE, isSliderNode, SLIDER_NUMS_KEY, nodeSlidersConfig, resolveS
 import { TOGGLES_NODE, TOGGLE_BOOLS_KEY, nodeTogglesConfig, resolveToggles, staticToggleInternals, toggleBools, staticToggleNegatives, staticToggleValues, togglesPreviewModules, type TogglesConfig } from "./toggles";
 import { MODEL_INFO_NODE, MODEL_VARS, internalModelVars, modelInfoPreviewModules, staticModelValues } from "./model-info";
 import { clauseActions, derivationTargets, evalConditionTree, isNegativeMode, keptTargets } from "./derivation-conditions";
-import { applySeedLocks, deriveLoopSeeds, effectiveChainSeed, maskSeed, type SeedStrategy } from "../components/shared/seed-derive";
-import { SEED_FROM_LOOP, SEED_FROM_OWN, nameKey, parseSeedsConfig, rowSeed, seedFromRow, seedRows } from "./seeds";
+import { applySeedLocks, deriveLoopSeeds, effectiveChainSeed, maskSeed, orderPosition, type SeedStrategy } from "../components/shared/seed-derive";
+import { SEED_FROM_LOOP, SEED_FROM_OWN, nameKey, parseSeedsConfig, rowOrder, rowSeed, seedFromRow, seedRows } from "./seeds";
 import { effectiveEnabled, withFrameInstance } from "../components/context/frame-overrides";
 import { inputLinkId, outputLinkIds } from "./slot-links";
 import { frameTextsJoined } from "./assembler-frames";
@@ -259,6 +259,10 @@ function contextSeed(node: LiteNodeLike, graph: LiteGraphLike): number {
   return widgetNumber(node, "seed");
 }
 
+export interface ContextRunSeeds { seed: number; hold: number; order: OrderSeeds }
+/** Where a step's rows in order stand: this frame, held, frame 0. */
+export type OrderSeeds = [here: number, held: number, first: number];
+
 /** The seeds a Context runs with on loop frame `frame` (0-based; 0 with no
  *  Loop): `seed`, its chain seed, and `hold`, frame 0's seed of the same
  *  source (what a held row rolls on). TS mirror of
@@ -266,17 +270,20 @@ function contextSeed(node: LiteNodeLike, graph: LiteGraphLike): number {
  *  WP Seeds row, the Loop's seed or its own; auto is the Loop's seed while
  *  the Loop overrides Context seeds, else its own seed shifted per frame.
  *  A source that isn't upstream falls back to auto, as the run does. Null
- *  when the Context's own seed can't be read and nothing else picks it. */
+ *  when the Context's own seed can't be read and nothing else picks it.
+ *  `order` is where its rows in order stand: `[this frame, held, frame 0]`
+ *  (`resolve_order_positions`). */
 export function contextRunSeeds(
   rootGraph: LiteGraphLike,
   node: LiteNodeLike,
   frame: number,
-): { seed: number; hold: number } | null {
+): ContextRunSeeds | null {
   const k = Math.max(0, Math.trunc(frame));
   const v = parseNodeWidget<{ seed_from?: unknown }>(node, "wp_modules", {});
   const from = typeof v.seed_from === "string" ? v.seed_from.trim() : "";
   const chain = upstreamChain(rootGraph, node).filter((n) => !isSkippedMode(n));
   const row = seedFromRow(from);
+  const count = chainLoopCount(chain) ?? 1;
   if (row !== null) {
     const key = nameKey(row);
     for (const n of chain) {
@@ -287,7 +294,10 @@ export function contextRunSeeds(
       const loopBase = cfg.base_from_loop ? upstreamLoopSeed(rootGraph, n) : null;
       const own = widgetNumber(n, "base_seed");
       const base = loopBase ?? (Number.isFinite(own) ? own : 0);
-      return { seed: rowSeed(r, base, k), hold: rowSeed(r, base, 0) };
+      return {
+        seed: rowSeed(r, base, k), hold: rowSeed(r, base, 0),
+        order: [rowOrder(r, base, k, count), rowOrder(r, base, 0), rowOrder(r, base, 0, count)],
+      };
     }
   }
   const loop = resolveUpstreamLoopSeed(rootGraph, node);
@@ -295,19 +305,84 @@ export function contextRunSeeds(
     ? applySeedLocks(deriveLoopSeeds(loop.baseSeed, loop.count, loop.strategy), loop.seedLocks)
     : null;
   const at = (i: number): number | undefined => series?.[Math.min(i, series.length - 1)];
+  const loopOrder = (): OrderSeeds => {
+    const base = loop?.baseSeed ?? 0;
+    const locks = loop?.seedLocks ?? {};
+    const spot = (i: number): number =>
+      (Object.hasOwn(locks, String(i)) ? at(i) : undefined) ?? orderPosition(base, count, i);
+    return [spot(k), Object.hasOwn(locks, "0") ? spot(0) : maskSeed(base), spot(0)];
+  };
   if (from === SEED_FROM_LOOP && series) {
     const s = at(k);
     const h = at(0);
-    if (s !== undefined && h !== undefined) return { seed: s, hold: h };
+    if (s !== undefined && h !== undefined) return { seed: s, hold: h, order: loopOrder() };
   }
   const own = contextSeed(node, graphOf(node, rootGraph));
   if (from !== SEED_FROM_OWN && loop?.overrideSeed && series) {
     const s = at(k);
     const h = at(0);
-    if (s !== undefined && h !== undefined) return { seed: s, hold: h };
+    if (s !== undefined && h !== undefined) return { seed: s, hold: h, order: loopOrder() };
   }
   if (!Number.isSafeInteger(own)) return null;
-  return { seed: effectiveChainSeed(own, null, k), hold: maskSeed(own) };
+  return {
+    seed: effectiveChainSeed(own, null, k), hold: maskSeed(own),
+    order: [orderPosition(own, count, k), maskSeed(own), orderPosition(own, count, 0)],
+  };
+}
+
+type ControlWidget = { name: string; value?: unknown; callback?: (v: unknown) => void };
+
+/** The *control after generate* widget of the seed a Context runs on: its
+ *  own, the node wired into it, the Loop's or the WP Seeds node's
+ *  (`contextRunSeeds`). Null when that seed has none; `"random"` for a Seeds
+ *  row that rolls its own. */
+function seedControlWidget(rootGraph: LiteGraphLike, node: LiteNodeLike): ControlWidget | "random" | null {
+  const controlOf = (n: LiteNodeLike | null | undefined): ControlWidget | null =>
+    (n?.widgets?.find((w) => w.name === "control_after_generate") as ControlWidget | undefined) ?? null;
+  const v = parseNodeWidget<{ seed_from?: unknown }>(node, "wp_modules", {});
+  const from = typeof v.seed_from === "string" ? v.seed_from.trim() : "";
+  const loopUp = (n: LiteNodeLike): LiteNodeLike | undefined =>
+    upstreamChain(rootGraph, n).find((x) => x.type === "WP_ContextLoop" && !isSkippedMode(x));
+  const row = seedFromRow(from);
+  if (row !== null) {
+    for (const n of upstreamChain(rootGraph, node)) {
+      if (n.type !== "WP_Seeds" || isSkippedMode(n)) continue;
+      const cfg = parseSeedsConfig(widgetValue(n, "wp_seeds"));
+      const r = seedRows(cfg).find((x) => nameKey(x.name) === nameKey(row));
+      if (!r) continue;
+      if (r.mode !== "follow") return r.mode === "random" ? "random" : null;
+      const loop = cfg.base_from_loop ? loopUp(n) : undefined;
+      return controlOf(loop ?? n);
+    }
+  }
+  const loop = loopUp(node);
+  if (loop && (from === SEED_FROM_LOOP
+    || (from !== SEED_FROM_OWN && resolveUpstreamLoopSeed(rootGraph, node)?.overrideSeed))) {
+    return controlOf(loop);
+  }
+  const linkId = inputLinkId(node.inputs?.find((x) => x.name === "seed"));
+  if (linkId == null) return controlOf(node);
+  const graph = graphOf(node, rootGraph);
+  const link = graph.links[linkId];
+  return controlOf(link ? graph.getNodeById(link.origin_id) : null);
+}
+
+/** Whether the seed a Context runs on is random after each run, which makes
+ *  its rows in order jump about: `"control"` when {@link incrementSeed} can
+ *  settle it, `"row"` for a WP Seeds row on Random. */
+export function randomSeedSource(rootGraph: LiteGraphLike, node: LiteNodeLike): "control" | "row" | null {
+  const w = seedControlWidget(rootGraph, node);
+  if (w === "random") return "row";
+  return w?.value === "randomize" ? "control" : null;
+}
+
+/** Set that seed to go up by one after each run. */
+export function incrementSeed(rootGraph: LiteGraphLike, node: LiteNodeLike): boolean {
+  const w = seedControlWidget(rootGraph, node);
+  if (!w || w === "random") return false;
+  w.value = "increment";
+  w.callback?.("increment");
+  return true;
 }
 
 function isSubgraphNode(n: LiteNodeLike): boolean {
@@ -993,8 +1068,12 @@ export function collectUpstreamChain(
    *  that Context on `frame` (its "Seed from" source, `contextRunSeeds`; null
    *  for a model / toggles step, or a seed it can't read), so the preview
    *  rolls each step on the seed the run will use; `holds` likewise with
-   *  frame 0's seed, what its held rows roll on. */
-  opts: { modelSteps?: boolean; seeds?: (number | null)[]; holds?: (number | null)[]; frame?: number | null } = {},
+   *  frame 0's seed, what its held rows roll on, and `orders` with where its
+   *  rows in order stand. */
+  opts: {
+    modelSteps?: boolean; seeds?: (number | null)[]; holds?: (number | null)[];
+    orders?: (OrderSeeds | null)[]; frame?: number | null;
+  } = {},
 ): unknown[][] {
   const chain = upstreamChain(rootGraph, node);
   // chain[] is downstream-first (first hop = closest upstream).
@@ -1010,18 +1089,21 @@ export function collectUpstreamChain(
       out.push(modelInfoPreviewModules(n));
       opts.seeds?.push(null);
       opts.holds?.push(null);
+      opts.orders?.push(null);
       continue;
     }
     if (opts.modelSteps && n.type === TOGGLES_NODE && !isSkippedMode(n)) {
       out.push(togglesPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
       opts.holds?.push(null);
+      opts.orders?.push(null);
       continue;
     }
     if (opts.modelSteps && isSliderNode(n.type) && !isSkippedMode(n)) {
       out.push(slidersPreviewModules(n, loopFrame(opts.frame)));
       opts.seeds?.push(null);
       opts.holds?.push(null);
+      opts.orders?.push(null);
       continue;
     }
     if (n.type !== "WP_Context") continue;
@@ -1029,10 +1111,11 @@ export function collectUpstreamChain(
     const v = parseNodeWidget<ContextWidgetValue>(n, "wp_modules", { version: 1, modules: [] });
     // The seed the run gives this step on the frame shown (its "Seed from"
     // source, shifted per frame), and frame 0's seed for its held rows.
-    if (opts.seeds || opts.holds) {
+    if (opts.seeds || opts.holds || opts.orders) {
       const run = contextRunSeeds(rootGraph, n, opts.frame ?? 0);
       opts.seeds?.push(run ? run.seed : null);
       opts.holds?.push(run ? run.hold : null);
+      opts.orders?.push(run ? run.order : null);
     }
     // Apply the bundle gate before posting to `/wp/api/preview/resolve`.
     // The server runs each step as a flat module list — it doesn't see
@@ -2067,13 +2150,13 @@ export function upstreamLoopSweep(rootGraph: LiteGraphLike, node: LiteNodeLike):
 }
 
 /** Whether a preview of later frames must replay the earlier ones: some
- *  step keeps a variable across frames, or a step or `texts` reads
+ *  step keeps a variable across frames or has a No repeats row, or a step or `texts` reads
  *  `$name.prev` (engine/frames.py `uses_frames`). */
 export function chainUsesFrames(chain: readonly unknown[], texts: readonly string[] = []): boolean {
   const PREV = /(?<!\$)\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])/;
   if (texts.some((t) => PREV.test(t))) return true;
   const json = JSON.stringify(chain);
-  return json.includes('"keep":true') || PREV.test(json);
+  return json.includes('"keep":true') || json.includes('"no_repeat":true') || PREV.test(json);
 }
 
 /**
@@ -2764,6 +2847,13 @@ export function collectDownstreamNestedReachUuids(
           }
           scanValue(r?.else?.action?.value);
         }
+      } else if (m.type === "combine") {
+        // A combine's template (the use's override first) hosts @{uuid}
+        // refs since schema v17.
+        const override = (m.instance as { template_override?: unknown } | undefined)?.template_override;
+        scanValue(typeof override === "string" && override !== ""
+          ? override
+          : (m.payload as { template?: unknown } | undefined)?.template);
       }
     }
   }
@@ -3157,8 +3247,8 @@ const VAR_READ_RE = /\$([A-Za-z_][A-Za-z0-9_]*)/g;
  * What the library's health page can't see from the library alone: which
  * library items sit on this canvas (each WP_Context's module ids, its
  * bundles' library ids and every `@{uuid}` inside its copies) and which
- * variables the canvas's WP_PromptAssembler templates read. Bypassed and
- * muted nodes count too: they are still on the canvas, just switched off.
+ * variables the canvas's WP_PromptAssembler templates and WP_FileName names
+ * read. Bypassed and muted nodes count too: they are still on the canvas, just switched off.
  * Ids and names only, never values.
  */
 export function collectCanvasLibraryUse(rootGraph: LiteGraphLike): CanvasLibraryUse {
@@ -3182,6 +3272,11 @@ export function collectCanvasLibraryUse(rootGraph: LiteGraphLike): CanvasLibrary
       ].join(" ");
       for (const match of text.matchAll(VAR_READ_RE)) reads.add(match[1]);
       for (const match of text.matchAll(LIBRARY_REF_RE)) ids.add(match[1]);
+    } else if (n.type === "WP_FileName") {
+      // `$outfit_` in a name reads `outfit`: count every reading.
+      for (const match of widgetValue(n, "wp_file_name").matchAll(VAR_READ_RE)) {
+        for (let name = match[1]; name; name = name.slice(0, Math.max(0, name.lastIndexOf("_")))) reads.add(name);
+      }
     }
   }
   return { ids: [...ids], reads: [...reads] };

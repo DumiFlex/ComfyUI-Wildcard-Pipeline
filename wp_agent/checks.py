@@ -26,6 +26,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from engine import assembler_frames, json_prompt
 from wp_agent.nodes import node_specs
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
 
@@ -54,6 +55,10 @@ CANVAS_FIX: dict[str, str] = {
     "keep_set_later": (
         "A later node keeps this variable across frames; each node runs every frame before the "
         "next node, so this read never sees it. Move the keep up or the read down."
+    ),
+    "in_order_random_seed": (
+        "A row rolls in order but the seed counting its place is random after each run. Set "
+        "that seed's control_after_generate to increment."
     ),
     "held_rewritten": (
         "A derivation rewrites a held row's variable in the same node, so the change sticks to "
@@ -343,6 +348,31 @@ def _check_glued(node: Node, out: list[Finding]) -> None:
             ))
 
 
+def _check_json(node: Node, out: list[Finding]) -> None:
+    """Format: JSON with a template (Base's or a frame's own) that isn't JSON."""
+    values = widget_values(node)
+    raw = values.get("wp_frames")
+    if not assembler_frames.is_json(raw):
+        return
+    idx = node.input_index("template")
+    wired = idx is not None and node.inputs[idx].get("link") is not None
+    texts = [] if wired else [("The template", str(values.get("template") or ""))]
+    texts += [(f"Frame {k + 1}'s own template", own["template"])
+              for k, own in sorted(assembler_frames.parse(raw).items()) if "template" in own]
+    for name, text in texts:
+        if not text.strip():
+            continue
+        try:
+            json_prompt.parse(text)
+        except json_prompt.JsonPromptError as err:
+            out.append(Finding(
+                "error", node.id, node.label, "json_template",
+                f"{name} is set to Format JSON but isn't valid JSON (line {err.line}: "
+                f"{err.message}), so the run stops there.",
+                "Fix that line, or take \"format\" out of wp_frames for a text prompt.",
+            ))
+
+
 def structure_findings(graph: Graph) -> list[Finding]:
     out: list[Finding] = []
     for node in graph.nodes.values():
@@ -352,11 +382,12 @@ def structure_findings(graph: Graph) -> list[Finding]:
                 out.append(Finding(
                     "warning", node.id, node.label, "no_assembler",
                     "Nothing reads what this Context sets: its context output reaches no "
-                    "Assembler or Var to … node.",
+                    "Assembler, File Name or Var to … node.",
                     "Wire its context output on through the chain to an Assembler.",
                 ))
         elif node.type == "WP_PromptAssembler" and node.mode != MUTE:
             _check_glued(node, out)
+            _check_json(node, out)
             idx = node.input_index("context")
             if idx is None or graph.link_into(node.id, idx) is None:
                 out.append(Finding(

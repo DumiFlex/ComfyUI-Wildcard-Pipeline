@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { askAssistant, useAssistantReady } from "../../extension/ask-assistant";
 import type { ModuleEntry } from "../../widgets/_shared";
 import type {
   ContextMenuEntry,
@@ -9,7 +10,7 @@ import { kindIcon } from "../shared/kind-icons";
 import { KIND_TITLE } from "./editors/_shell";
 import { currentFrame } from "../context-loop/frame-cursor";
 import { bundleSnapshotModified } from "./bundles/bundle-fingerprint";
-import { isHeld, isHoldable, isModified, kindChipModifier } from "./module-state";
+import { isHeld, isHoldable, isInOrder, isModified, isNoRepeat, kindChipModifier } from "./module-state";
 import {
   isBundleLibraryDrifted,
   isBundleMissingFromLibrary,
@@ -23,6 +24,11 @@ import type { WidgetState } from "./widget-state";
 export interface ContextMenuActions {
   openEditModal(idx: number): void;
   toggleHold(idx: number): void;
+  toggleNoRepeat(idx: number): void;
+  toggleInOrder(idx: number): void;
+  /** Sets the seed the node runs on to increment, or null when it already
+   *  isn't random (or can't be set from here). */
+  readonly incrementSeed: { readonly value: (() => void) | null };
   refreshOne(idx: number): Promise<void>;
   openPushToLibrary(idx: number): void;
   resetChildToBundleSnapshot(idx: number): Promise<void>;
@@ -40,6 +46,9 @@ export interface ContextMenuActions {
   duplicateBundle(uid: string): Promise<void>;
   detachBundle(uid: string): void;
   removeBundle(uid: string): void;
+  conflictTooltip(id: string): string;
+  /** The row, its warning and what is around it, for the assistant. */
+  warningReport(m: ModuleEntry, warning: string): string;
 }
 
 /**
@@ -50,8 +59,9 @@ export interface ContextMenuActions {
  */
 export function useContextMenus(state: WidgetState, actions: ContextMenuActions) {
   const { value } = state;
+  const assistantReady = useAssistantReady();
   const {
-    openEditModal, toggleHold, refreshOne, openPushToLibrary,
+    openEditModal, toggleHold, toggleInOrder, toggleNoRepeat, refreshOne, openPushToLibrary,
     resetChildToBundleSnapshot, toggleEnabled, toggleCollapsed, duplicateModule,
     wrapIntoNewBundle, moveToEdge, removeModule,
     openBundleEditModal, toggleBundleCollapsed, toggleBundleEnabled,
@@ -190,6 +200,19 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
     const items: ContextMenuItem[] = [
       { label: "Edit", icon: "pi-pencil", onSelect: () => openEditModal(idx) },
     ];
+    const warning = actions.conflictTooltip(m._uid ?? m.id);
+    if (warning && assistantReady.value) {
+      items.push({
+        label: "Ask about this warning",
+        icon: "pi-sparkles",
+        subtitle: "Opens the assistant with this row attached",
+        onSelect: () => askAssistant({
+          name: `the warning on ${m.meta?.name || "a row"}`,
+          text: actions.warningReport(m, warning),
+          message: "Why does this row show a warning, and how do I fix it?",
+        }),
+      });
+    }
     // Quick Hold toggle — kept at the top so it's a 2-click reach
     // (right-click → Hold) instead of opening the editor and digging into
     // Runtime. Only for kinds that honor seed_scope. Hold is base-level;
@@ -209,6 +232,41 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
             : "Freeze this value for the whole batch",
         onSelect: () => toggleHold(idx),
       });
+      if (m.type === "wildcard") {
+        const on = isNoRepeat(m);
+        items.push({
+          label: on ? "Allow repeats across frames" : "No repeats across frames",
+          icon: "pi-objects-column",
+          disabled: frameActive,
+          subtitle: frameActive
+            ? "Applies to every frame — switch to base to change"
+            : on
+              ? undefined
+              : "Each loop frame takes an option the others haven't",
+          onSelect: () => toggleNoRepeat(idx),
+        });
+        const ordered = isInOrder(m);
+        items.push({
+          label: ordered ? "Roll at random" : "Roll in order",
+          icon: "pi-sort-amount-down-alt",
+          disabled: frameActive,
+          subtitle: frameActive
+            ? "Applies to every frame — switch to base to change"
+            : ordered
+              ? undefined
+              : "Each run takes the next option",
+          onSelect: () => toggleInOrder(idx),
+        });
+        const fixSeed = actions.incrementSeed.value;
+        if (ordered && fixSeed) {
+          items.push({
+            label: "Set the seed to increment",
+            icon: "pi-angle-double-up",
+            subtitle: "On randomize, the order jumps about",
+            onSelect: fixSeed,
+          });
+        }
+      }
     }
     // Refresh + Save are mutually exclusive in normal use (a module is
     // either drifted OR missing OR clean), so hiding the inactive entry

@@ -20,6 +20,7 @@ from __future__ import annotations
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
 from engine import seed_derive, seeds
+from engine.modules._no_repeat import LOOP_COUNT_KEY
 from engine.seed_derive import MAX_SAFE_SEED
 from wp_nodes.types import PipelineContext, SeedsWidgetInput, carry_frame0
 
@@ -105,7 +106,9 @@ class WPSeeds(io.ComfyNode):
         base = seeds.node_base(cfg, base_seed, upstream_internals)
         base_is_loop = isinstance(upstream_internals.get(seed_derive.LOOP_SEED_KEY), dict)
 
-        table = seeds.resolve(cfg, base, index)
+        total = upstream_internals.get(LOOP_COUNT_KEY)
+        count = total if isinstance(total, int) and total > 0 else 1
+        table = seeds.resolve(cfg, base, index, count)
         out_internals = dict(upstream_internals)
         out_internals[seeds.ROWS_KEY] = {
             **(upstream_internals.get(seeds.ROWS_KEY) or {}),

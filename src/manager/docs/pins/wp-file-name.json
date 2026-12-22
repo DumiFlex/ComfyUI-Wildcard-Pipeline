@@ -1,0 +1,66 @@
+{
+  "node": "WP_FileName",
+  "image": "images/docs/wp-file-name.png",
+  "pins": [
+    {
+      "group": "controls",
+      "term": "context (in)",
+      "x": 0.3249,
+      "y": 0.2497
+    },
+    {
+      "group": "controls",
+      "term": "text (in)",
+      "x": 0.3249,
+      "y": 0.2771
+    },
+    {
+      "group": "controls",
+      "term": "Name",
+      "x": 0.3358,
+      "y": 0.366
+    },
+    {
+      "group": "controls",
+      "term": "Variable",
+      "x": 0.4959,
+      "y": 0.3181
+    },
+    {
+      "group": "controls",
+      "term": "Date, seed",
+      "x": 0.5552,
+      "y": 0.3181
+    },
+    {
+      "group": "controls",
+      "term": "Words",
+      "x": 0.4897,
+      "y": 0.4207
+    },
+    {
+      "group": "controls",
+      "term": "Longest value",
+      "x": 0.5444,
+      "y": 0.4672
+    },
+    {
+      "group": "controls",
+      "term": "Preview",
+      "x": 0.3358,
+      "y": 0.5497
+    },
+    {
+      "group": "controls",
+      "term": "Last run",
+      "x": 0.3358,
+      "y": 0.6842
+    },
+    {
+      "group": "controls",
+      "term": "name (out)",
+      "x": 0.6614,
+      "y": 0.2497
+    }
+  ]
+}

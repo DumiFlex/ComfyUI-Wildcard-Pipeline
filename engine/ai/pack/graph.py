@@ -55,6 +55,7 @@ from typing import Any
 
 from engine.ai import derivation as ai_derivation
 from engine.ai.pack import guess
+from engine.ai.pack import scene as prose
 from engine.ai.pack._common import (
     _STR,
     _STRS,
@@ -76,8 +77,10 @@ from engine.ai.pack._common import (
     _tag,
     _var,
 )
+from engine.ai.pack.motion import action_lines, ensure_motion
 from engine.ai.pack.neg_tidy import dedupe, fit_ratings, tidy_negative
 from engine.ai.pack.plan import _NEGATIVEISH, MAX_TAGS, _row_var, _slug_var
+from engine.ai.pack.prose_rules import adult_lines, child_look, fit_sentences, name_adults
 from engine.ai.pack.settings import MAX_SWEEP_OPTIONS, parse_run, parse_settings
 from engine.modules.derivation_handler import _ctx_get
 from engine.negatives import with_slot
@@ -150,7 +153,12 @@ RELATION_SCHEMA: dict[str, Any] = _obj({
     "words": _SS,
 })
 TEMPLATE_SCHEMA: dict[str, Any] = _obj({
-    "lead": _S, "order": _SS, "tail": _S, "negative": _S,
+    "lead": _S, "order": _SS, "tail": _S,
+    # The prompt as sentences (`scene.py`), for models that read prose.
+    "text": {"type": "string", "maxLength": prose.MAX_SCENE},
+    "sound": {"type": "string", "maxLength": prose.MAX_SOUND},
+    "music": {"type": "string", "maxLength": prose.MAX_SOUND},
+    "negative": _S,
 })
 GRAPH_SCHEMA: dict[str, Any] = _obj({
     "title": _S,
@@ -765,6 +773,12 @@ def _template(raw: Any, slots: list[dict[str, Any]], fixed: list[dict[str, Any]]
     raw = raw if isinstance(raw, dict) else {}
     by_name: dict[str, str] = {}
     for s in slots:
+        if s["show"] == "internal" and prose.shows(raw, s["name"], s["var"]):
+            # The sentence was written around it: "The camera $camera_move as
+            # the barista …", a title in quotes (Qwen 4, 2026-12-22: taken
+            # out, twelve posters had an empty title).
+            s["show"] = "prompt"
+            warnings.append(f"{s['name']} shows in the prompt: its text reads it")
         if s["show"] == "prompt":
             by_name[s["name"].lower()] = s["var"]
             by_name[s["var"].lower()] = s["var"]
@@ -791,6 +805,10 @@ def _template(raw: Any, slots: list[dict[str, Any]], fixed: list[dict[str, Any]]
             elif p:
                 warnings.append(f"The template names {p}, which nothing sets")
             continue
+        if var not in order:
+            order.append(var)
+    written = _prose(raw, by_name, internal, warnings)
+    for var in prose.reads(" ".join(written.values())):
         if var not in order:
             order.append(var)
     lead = _placeholders(_clean(raw.get("lead"), MAX_TEXT), by_name, warnings)
@@ -853,8 +871,34 @@ def _template(raw: Any, slots: list[dict[str, Any]], fixed: list[dict[str, Any]]
             negative = ", ".join(kept)
     lead, tail, negative = _defects_to_negative(lead, tail, negative, warnings)
     lead, tail = _fixed_repeats(lead, tail, fixed, order, read, warnings)
-    return {"lead": lead, "order": order[:MAX_TEMPLATE_PARTS], "tail": tail,
+    return {"lead": lead, "order": order[:MAX_TEMPLATE_PARTS], "tail": tail, **written,
             "negative": negative}
+
+
+def _prose(raw: dict[str, Any], by_name: dict[str, str], internal: set[str],
+           warnings: list[str]) -> dict[str, str]:
+    """The template's sentences with every read a variable the prompt shows:
+    a slot's name becomes its variable, and a read of an internal slot or of
+    something nothing sets goes with the words that led to it."""
+    out: dict[str, str] = {}
+    gone: list[str] = []
+    for field, text in prose.parse(raw).items():
+        text = prose.names_to_vars(_placeholders(text, by_name, warnings), by_name)
+        for var in prose.reads(text):
+            if var not in by_name.values():
+                text = prose.without(text, var)
+                gone.append(var)
+        out[field] = text
+    named: dict[str, str] = {}
+    for name, var in by_name.items():
+        # A slot is in there by its name and its variable; the name reads better.
+        if name.lower() != var.lower() or var not in named:
+            named[var] = name
+    out = prose.once(out, named)
+    for var in dict.fromkeys(gone):
+        warnings.append(f"Took ${var} out of the prompt text: "
+                        + ("it's internal" if var.lower() in internal else "nothing sets it"))
+    return out
 
 
 #: One-word lead or tail parts that name a part of the prompt, not words
@@ -1415,6 +1459,10 @@ def request_families(request: str) -> list[str]:
 #: slot rolling one picks nothing real.
 _MODEL_SLOT_VARS = frozenset({"model_family", "model_variant", "model_name", "model",
                               "checkpoint", "base_model", "model_type", "family"})
+#: What a "Model" slot says when it is a person.
+_MODEL_PERSON = re.compile(r"\b(?:fashion|persons?|people|wom[ae]n|m[ae]n|adults?|faces?|hair|"
+                           r"body|age|ethnicit(?:y|ies)|skin|wear(?:s|ing)?|poses?|posing)\b",
+                           re.I)
 #: Tags only Pony reads (score, source and rating tags).
 PONY_ONLY = re.compile(r"(?<![\w-])(?:score_\d(?:_up)?|source_(?:anime|cartoon|furry|pony|"
                        r"realistic)|rating_(?:safe|questionable|explicit))(?![\w-])", re.I)
@@ -1446,6 +1494,10 @@ def drop_model_slots(graph: dict[str, Any]) -> list[str]:
     for s in graph["slots"]:
         named = ai_guide.families_in(" ".join([s["name"], s["what"],
                                                *(v for a in s["axes"] for v in a["values"])]))
+        if not named and _MODEL_PERSON.search(s["what"]):
+            # "Model" in a fashion pack is who wears the clothes; taken out,
+            # no prompt named a person (Krea 2 pack on Qwen 4, 2026-12-22).
+            continue
         if s["var"] in _MODEL_SLOT_VARS or _slug_var(s["name"]) in _MODEL_SLOT_VARS \
                 or (len(named) >= 2 and all(ai_guide.family(v) for a in s["axes"]
                                             for v in a["values"]) and s["axes"]):
@@ -1658,9 +1710,17 @@ def trim_model(graph: dict[str, Any], request: str) -> list[str]:
     on a request naming no model; 9B, 2026-10-21, 9 packs): two families
     would add the per-family quality rule, and with no WP Model Info the
     template then read a $quality no run set. Returns the lines saying so."""
+    named = request_families(request)
+    if len(named) == 1 and model_families(graph) != named and len(model_families(graph)) <= 1:
+        # Qwen 4 left it empty on both MiniMax H3 requests (2026-12-22), and
+        # the pack then missed that model's whole layout; or it wrote "flux"
+        # for FLUX 3, whose rules differ.
+        from engine.ai import guide as ai_guide
+        graph["model"] = ai_guide.FAMILY_LABEL.get(named[0], named[0])
+        return [f"Model: {graph['model']}, from the request"]
     if not (request or "").strip() or len(model_families(graph)) < 2:
         return []
-    asked = set(request_families(request))
+    asked = set(named)
     if len(asked & set(model_families(graph))) >= 2:
         return []
     from engine.ai import guide as ai_guide
@@ -2154,13 +2214,16 @@ def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, A
     if kind == "template":
         t = graph["template"]
         order = template_order(graph, plan.get("settings"))
-        body = ", ".join(x for x in [t["lead"], *(f"${v}" for v in order), t["tail"]] if x)
+        body = scene_text(graph, order, _whole_picks(plan, built))
+        sentences = bool(body)
+        if not sentences:
+            body = ", ".join(x for x in [t["lead"], *(f"${v}" for v in order), t["tail"]] if x)
         # Negatives "none": the planner was told to leave it empty; a 9B
         # writes one anyway.
         negative = "" if parse_settings(plan.get("settings"))["negatives"] == "none" \
             else t["negative"] or ""
         twarn: list[str] = []
-        body, n_rated = fit_ratings(body, graph.get("rating") or "")
+        body, n_rated = (body, 0) if sentences else fit_ratings(body, graph.get("rating") or "")
         if n_rated:
             twarn.append(f"Set {n_rated} rating tag(s) to the pack's rating and spelling")
         negative = dedupe(negative)
@@ -2182,6 +2245,82 @@ def _wired(plan: dict[str, Any], key: str, built: dict[str, Any]) -> dict[str, A
                                          "negative_template": negative},
                 "preview": [body], "warnings": twarn}
     raise PlanError(f"{item['name']} isn't wired by the graph")
+
+
+def _whole_picks(plan: dict[str, Any], built: dict[str, Any]) -> set[str]:
+    """The picks that can come out empty and whose built options carry
+    their whole sentence (`scene.fit_option`)."""
+    graph = plan["graph"]
+    out: set[str] = set()
+    for s in graph["slots"]:
+        said = prose.alone(graph["template"], s["var"]) if s.get("sometimes_none") else ""
+        if not said:
+            continue
+        head = said.partition(f"${s['var']}")[0].strip()
+        rows = [str(o.get("value") or "") for i in plan["items"]
+                if i.get("var") == s["var"] and i["key"] in built
+                for o in built[i["key"]]["payload"].get("options") or []
+                if isinstance(o, dict) and not o.get("is_null")]
+        if head and rows and all(r.startswith(head) for r in rows):
+            out.add(s["var"])
+    return out
+
+
+def scene_text(graph: dict[str, Any], order: list[str],
+               whole: set[str] | None = None) -> str:
+    """The template string of a pack written as sentences, or "" when its
+    picks are joined by commas (tags, or the planner wrote no sentences)."""
+    if graph.get("style") == "tags":
+        return ""
+    loose = {s["var"] for s in graph["slots"] if s.get("sometimes_none")}
+    return prose.body(graph["template"], order, model_families(graph), loose, whole)
+
+
+def fit_model(graph: dict[str, Any], settings: Any, request: str) -> list[str]:
+    """The way the pack is written follows the image model it is for, unless
+    the user set it: sentences when every model named reads prose, no
+    standing negative when each of them ignores one (and the request asks
+    for none). Returns the lines saying so."""
+    from engine.ai import guide as ai_guide
+    fams = set(model_families(graph))
+    cfg = parse_settings(settings)
+    lines: list[str] = []
+    if not fams & set(request_families(request)):
+        # The planner's own guess at a model decides nothing.
+        return lines
+    if cfg["style"] == "auto" and graph["style"] == "tags" and fams <= ai_guide.PROSE_FAMILIES:
+        graph["style"] = "sentences"
+        lines.append(f"Written as sentences: {graph['model']} reads natural language, not tags")
+    if no_negatives(graph, settings, request):
+        had = [f for f in graph["fixed"] if f["negative"]]
+        if graph["template"]["negative"] or had:
+            lines.append(f"No negative prompt: {graph['model']} ignores it")
+        graph["template"]["negative"] = ""
+        for f in had:
+            f["negative"] = ""
+    return lines
+
+
+def write_out_axes(graph: dict[str, Any]) -> None:
+    """A slot that is its own axis gets its options written when a sentence
+    reads it: the bare values ("theater, outdoor, studio") make no phrase
+    ("on outdoor", the Wan dancers on Qwen 4, 2026-12-22)."""
+    if graph.get("style") == "tags":
+        return
+    for s in graph["slots"]:
+        if s.get("self_axis") and s["show"] == "prompt" \
+                and prose.usage(graph["template"], s["var"]):
+            s["self_axis"], s["folded"] = "", True
+
+
+def no_negatives(graph: dict[str, Any], settings: Any, request: str = "") -> bool:
+    """Whether negatives do nothing for this pack: every image model it
+    names ignores them, and neither the settings nor the request want one."""
+    from engine.ai import guide as ai_guide
+    fams = set(model_families(graph))
+    return bool(fams) and fams <= ai_guide.NO_NEGATIVE_FAMILIES \
+        and parse_settings(settings)["negatives"] == "auto" \
+        and "negative" not in (request or "").lower()
 
 
 def axis_payload(graph: dict[str, Any], slot: dict[str, Any]) -> dict[str, Any]:
@@ -2258,6 +2397,27 @@ def _finish_rows(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
     return payload, warnings
 
 
+def _own_words(rel: dict[str, Any]) -> list[str]:
+    """The words of a relation that are about its target. Ones naming the
+    source's own value aren't, and with two of those the whole list is the
+    source's ("rainy, rain, downpour, drizzle" on "rain is never indoors"
+    put five weathers into Place; Qwen 4, 2026-12-22)."""
+    from engine.ai import guide as ai_guide
+    # Never the model's name ("wan" became an outfit) or a word about the
+    # pack ("tagged").
+    words = [w for w in rel.get("words") or []
+             if not ai_guide.family(w) and w.lower() not in _REQUEST_STOP]
+
+    def stems(end: dict[str, Any], *fields: str) -> set[str]:
+        said = " ".join(str(end.get(f) or "") for f in fields).lower()
+        return {w[:4] for w in re.findall(r"[a-z]{4,}", said)}
+
+    src = stems(rel.get("from") or {}, "slot", "axis", "value")
+    dst = stems(rel.get("to") or {}, "slot", "axis", "value")
+    theirs = [w for w in words if stems({"w": w}, "w") & (src - dst)]
+    return [] if len(theirs) >= 2 else [w for w in words if w not in theirs]
+
+
 def rule_words(graph: dict[str, Any], slot: dict[str, Any]) -> list[tuple[str, str, str]]:
     """``(value, axis, word)`` for every word a relation on this slot is
     about: an option saying that word must carry that value."""
@@ -2265,7 +2425,7 @@ def rule_words(graph: dict[str, Any], slot: dict[str, Any]) -> list[tuple[str, s
     for r in inbound(graph, slot):
         if r["kind"] not in ("exclude", "only", "boost", "reduce"):
             continue
-        for w in r.get("words") or []:
+        for w in _own_words(r):
             t = (r["to"]["value"], r["to"]["axis"], w)
             if t not in out:
                 out.append(t)
@@ -2609,6 +2769,9 @@ def compile_slot(
             warnings.append(f"Left out \"{_clean(o.get('text'), 40)}\": no {', '.join(missing)}"
                             " value")
             continue
+        if child_look(graph, str(o.get("text") or "")):
+            dropped_banned.append(_clean(o.get("text"), 40))
+            continue
         if banned and any(_has_word(str(o.get("text") or "").lower(), w) for w in banned):
             dropped_banned.append(_clean(o.get("text"), 40))
             continue
@@ -2680,8 +2843,15 @@ def compile_slot(
     if not rows and not kept:
         raise ValueError("every option names what another slot picks: " + "; ".join(scoped[:3]))
     warnings += _draw_prefix(graph, slot, rows, refs or {})
+    in_text = graph.get("style", "tags") != "tags" \
+        and bool(prose.usage(graph["template"], slot["var"]))
+    if in_text:
+        for r in rows:
+            r["value"] = prose.fit_option(r["value"], graph["template"], slot["var"],
+                                          loose=bool(slot["sometimes_none"]))
     rows = [*kept, *rows]
-    if adding:
+    if adding and not in_text:
+        # A bare rule word is no phrase: "wearing sneaker".
         warnings += _word_rows(graph, slot, rows, taken)
     payload, more = _finish_rows(graph, slot, rows, taken)
     warnings += more
@@ -2791,14 +2961,38 @@ def _draw_by_tag(graph: dict[str, Any], slot: dict[str, Any], rows: list[dict[st
     return []
 
 
+def _option_style(graph: dict[str, Any], slot: dict[str, Any]) -> str:
+    if graph["style"] == "tags":
+        return "short comma tags"
+    if prose.usage(graph["template"], slot["var"]):
+        return "plain descriptive phrases, about 3 to 14 words, with concrete visible detail"
+    return "short sentences"
+
+
+def _sentence_lines(graph: dict[str, Any], slot: dict[str, Any]) -> list[str]:
+    """The sentence of the prompt a slot's pick lands in, so its options
+    read well there."""
+    said = prose.usage(graph["template"], slot["var"]) if graph["style"] != "tags" else ""
+    if not said:
+        return []
+    whole = " ".join(x for x in (graph["template"].get(k) or "" for k in ("text", "sound")) if x)
+    return [f"The whole prompt: \"{whole}\"",
+            f"Your option replaces ${slot['var']} in: \"{said}\" There every option is "
+            f"{prose.gap(graph['template'], slot['var'])}. All options have that same form, and "
+            "the sentence must read as correct English with any of them put in as it stands: "
+            "no word the sentence already has beside the gap (never \"soft light\" before "
+            "\"light\"), nothing another $variable or the rest of the prompt says, never the "
+            "image model's name, no full stop at the end."]
+
+
 def slot_prompt(graph: dict[str, Any], slot: dict[str, Any], *, note: str = "") -> str:
     """The user prompt of one slot's content call."""
     others = [s["name"] for s in graph["slots"] if s is not slot]
     lines = [f"Write {slot['count']} options for the wildcard \"{slot['name']}\" of the pack "
              f"\"{graph['title']}\" ({graph['summary'] or 'no summary'}).",
              f"What it holds: {slot['what'] or slot['name']}.",
-             f"Style: {'short comma tags' if graph['style'] == 'tags' else 'short sentences'}; "
-             f"rating: {graph['rating']}."]
+             f"Style: {_option_style(graph, slot)}; rating: {graph['rating']}."]
+    lines += _sentence_lines(graph, slot) + action_lines(graph, slot) + adult_lines(graph)
     grouped = group_axis(graph, slot)
     for a in slot["axes"]:
         if a["name"] == grouped:
@@ -3143,6 +3337,13 @@ Hat, Mittens (Colours is the list, not a pick of its own).
 and Flux": model "pony, flux"; fixed [{name: Anime preset, var: preset, \
 text: "anime screencap, clean lineart, flat colors", negative: "photo, \
 realistic, 3d render"}]; order starts with preset.
+8. "LTX clips of a street dancer; spins only on smooth floors": model "ltx", \
+style "sentences"; slots Dancer, Move (axis kind: spin, step), Floor (axis \
+surface: smooth, rough), Light, Camera; relation only Move.kind=spin → \
+Floor.surface=smooth; text "A full-body handheld shot, natural colours. \
+On $floor, under $light, $dancer $move, clothes swinging with the turn and \
+settling as the feet land. The camera $camera, keeping the whole body in \
+frame to the end."; sound "Shoes scuff and tap on the ground over distant traffic."
 """
 
 GRAPH_SYSTEM = """\
@@ -3151,8 +3352,8 @@ image-generation prompts from modules that run in order on a WP Context node \
 and set $variables; a WP Prompt Assembler renders a template from them. You \
 write the pack as a graph; the code wires it. Decide WHAT: which slots, what \
 they vary on, what depends on what, the prompt order. Never write option \
-text, tags on options, rule syntax or the template string: the code and a \
-later call per slot do that.
+text, tags on options or rule syntax: the code and a later call per slot do \
+that.
 
 Answer with:
 - title (short pack name), summary (one sentence), design (2-4 sentences on \
@@ -3160,8 +3361,9 @@ how the pack fits together: which pick decides which, and why each relation \
 is there).
 - rating: "nsfw" if sexual or explicit, else "safe". style: "tags" \
 (comma-separated Danbooru-style tags: Pony, Illustrious, NoobAI) or \
-"sentences" (short natural phrases: Flux, SD3, Qwen-Image); follow the \
-settings, else the request, else "tags". model: the image model family or \
+"sentences" (natural language: Flux, Krea, Z-Image, SD3, Qwen-Image, and the \
+video models Wan, LTX, MiniMax H3); follow the settings, else the model, else \
+the request, else "tags". model: the image model family or \
 families the request names ("pony", "pony, flux"; two families get a \
 per-family quality rule from the code) or "". anchor: the slot variable the \
 others follow (setting, class, season), or "".
@@ -3198,7 +3400,11 @@ time); axes: the ways its options are sorted that a relation or another \
 slot needs, each {name (a lowercase word), values (2-12 lowercase words)}. \
 An axis exists only for a relation: no relation, no axis. Two slots that \
 must agree share an axis NAME and VALUES (Season.season and Outfit.season: \
-winter, summer). Values are tags, so keep them single words. A slot whose \
+winter, summer). Things that belong together one to one (a city and its \
+landmark, a class and its weapon) share an axis whose values are the first \
+one's own names (City.city and Landmark.city: paris, cairo, tokyo), never a \
+looser one like climate, which pairs Cairo with the wrong landmark. Values \
+are tags, so keep them single words. A slot whose \
 only axis is itself (a Season slot with axis season) gets its options from \
 the axis values by the code, no option call: its options ARE winter, spring, \
 summer, autumn, never outfits.
@@ -3241,10 +3447,52 @@ count the request implies, "1girl, solo" for one woman, "1boy, 1girl" for a \
 couple, "solo" only with one person; or ""), order (slot names, fixed names, \
 derived variables and inputs in the order the image model should read them: \
 subject and quality first, then character, outfit, pose, setting, lighting, \
-style; internal slots never), tail (always-last words or ""), negative (the \
+style; internal slots never), tail (always-last words or ""), text, sound and \
+music (below; "" for style "tags"), negative (the \
 standing negative prompt in the pack's style: usual defects only, which never \
 go in the lead or tail; "" for none). A rule ("no sandals in winter") is \
 never a negative: it is a relation.
+
+- template text, for style "sentences" only: the whole prompt as you would \
+write it for one picture or clip, with $variable where a pick goes ("A \
+candid street photo of $person in $outfit, walking past $place. $weather; \
+$light falls across the wet pavement and the shop windows behind."). Lead and \
+tail are then "". It reads every prompt slot, fixed value and derived \
+variable once, never an internal slot, and never a rule. Write the fixed part \
+of the scene richly around the picks (framing, how the light falls, \
+materials, depth, the mood as things one can see), 3 to 7 sentences, true for \
+every combination of picks, so it names nothing a slot decides. Give a pick a \
+gap of its own kind ("wearing $outfit", "under $light"), no a / an before it \
+(options bring their own), and end a sentence on ", $var" for one that can \
+come out empty, a sentence that is complete without it. Read each pick once: \
+later in the text say "the dancer", "the stage" in plain words. Never open a \
+sentence with a pick, never repeat a slot's own word beside it (not "$light \
+light"), and never say what the text is for ("a text-to-video clip", the \
+model's name) or how many lines, people or words a rule allows. Call people \
+"the dancer", "they", never she or he unless the request says which. How a \
+thing is used differs with the thing (a harmonica is blown, a cello bowed), so \
+leave that to its options and write nothing that fits only some of them. Words \
+to be spoken or written need a prompt slot of their own whose options are \
+those very words ("$city_title" with "CAIRO", "$line" with "Oat milk, like \
+always?"), never a description of them; a title that names the city shares the \
+city's axis and an agree relation. Follow how the image model reads a prompt when that is given.
+- For a video model text describes one clip in the present tense: shot size \
+and style, subject and place, the action from start to end, then the camera's \
+movement. Something must happen in every clip, said with verbs: an action, or \
+in a quiet one what still moves (breathing, hair in the wind, cloth swaying, \
+rain running down glass). A look, a pose or a camera move alone is a photo. \
+Plan a slot for the action and one for the camera move unless the request \
+fixes them: the action right after its subject ("$dancer $move, …"), the \
+camera as "The camera $camera_move". The subject's own options then say who it \
+is, never what it does. When not every subject can do every action (a fish, a \
+bird), give both slots the same axis and an agree relation on it. sound: what \
+is heard, 1-3 sentences, only for models with sound (LTX-2 and later, MiniMax \
+H3), with a $variable only for a slot that is a sound; music: score laid \
+over the clip, or "N/A" for none, MiniMax H3 only. Both "" for every other \
+model. For MiniMax H3 write text as shots ("[Shot 1] \
+… [Shot 2] At 00:03.000, the camera cuts to …"; one shot unless the request \
+asks for more) and spoken words as the speaker (S1) says: <d>[English] \
+$line</d>; the code adds its field labels.
 
 Plan what the request needs. Don't add commentary; the output is data.
 
@@ -3341,7 +3589,9 @@ def slot_request(plan: dict[str, Any], key: str, note: str = "",
         if drawn:
             user += (f"\nWhat goes in front: {r['from']['slot']} options like "
                      + ", ".join(f'"{d[:30]}"' for d in drawn) + ".")
-    if parse_settings(plan.get("settings"))["negatives"] != "auto":
+    if no_negatives(graph, plan.get("settings")):
+        user += "\nLeave every negative \"\": this image model has no negative prompt."
+    elif parse_settings(plan.get("settings"))["negatives"] != "auto":
         user += "\nLeave every negative \"\": the pack keeps one standing negative."
     fmt = ai_guide.format_line(plan.get("model") or "")
     if fmt:
@@ -3364,8 +3614,8 @@ def fill_prompt(graph: dict[str, Any], slot: dict[str, Any], payload: dict[str, 
     lines = [f"Add {count} options to the wildcard \"{slot['name']}\" of the pack "
              f"\"{graph['title']}\" ({graph['summary'] or 'no summary'}).",
              f"What it holds: {slot['what'] or slot['name']}.",
-             f"Style: {'short comma tags' if graph['style'] == 'tags' else 'short sentences'}; "
-             f"rating: {graph['rating']}."]
+             f"Style: {_option_style(graph, slot)}; rating: {graph['rating']}."]
+    lines += _sentence_lines(graph, slot) + action_lines(graph, slot)
     bare = [v for v, ws in want.items() if not ws]
     if bare:
         lines.append(f"No option is {', '.join(bare)} on {axis} yet: every new option must be "
@@ -3423,7 +3673,10 @@ def request_picks(request: str) -> list[tuple[int, int, str]]:
     ("2 to 3 accessories" → (2, 3, "accessories")), at least 2 of
     something, up to 20."""
     out: list[tuple[int, int, str]] = []
-    for m in _COUNTED.finditer(request or ""):
+    # A model's version is no count: "LTX-2.5 video pack" picked 5 actions
+    # and "FLUX 3 Klein" 3 presets (Qwen 4, 2026-12-22).
+    from engine.ai import guide as ai_guide
+    for m in _COUNTED.finditer(ai_guide.without_models(request or "")):
         lo, hi, noun = _count(m.group(1)), _count(m.group(2) or m.group(1)), m.group(3).lower()
         if hi < lo:
             lo, hi = hi, lo
@@ -3629,6 +3882,7 @@ structure structured section sections held vary varies varying varied each
 add adds added adding drop drops dropped dropping remove removes removed removing replace
 replaces replaced swap swaps swapped change changes changed changing instead rid lose
 bad good better worse happen happens happened happening shot shots
+video videos clip clips text-to-video image-to-video klein turbo
 """.split())
 
 
@@ -3672,6 +3926,8 @@ def request_gaps(graph: dict[str, Any], request: str) -> list[str]:
     (words, text, variable), fixed text, the template's lead or tail or
     an input. "no sandals in winter" with no "sandals" anywhere is a design
     gap the build can't repair; the planner gets the list back."""
+    from engine.ai import guide as ai_guide
+    request = ai_guide.without_models(request)
     if not request.strip():
         return []
     said: list[str] = []
@@ -3683,7 +3939,8 @@ def request_gaps(graph: dict[str, Any], request: str) -> list[str]:
         said += [*(r.get("words") or []), r.get("text") or "", r.get("var") or ""]
     for f in graph["fixed"]:
         said += [f["name"], f["var"], f["text"]]
-    said += [graph["template"]["lead"], graph["template"]["tail"]]
+    said += [graph["template"].get(k) or ""
+             for k in ("lead", "tail", "text", "sound", "music")]
     for i in graph["inputs"]:
         said += [i["var"], i["about"], i["example"]]
     have: set[str] = set()
@@ -3701,7 +3958,7 @@ MAX_GAPS = 8
 #: What a hand edit may lock: slots by variable, relations by signature,
 #: relations the user took out, and template fields.
 LOCK_KEYS = ("slots", "relations", "removed_relations", "template")
-TEMPLATE_FIELDS = ("lead", "order", "tail", "negative")
+TEMPLATE_FIELDS = ("lead", "order", "tail", "text", "sound", "music", "negative")
 
 
 def parse_locks(raw: Any) -> dict[str, list[str]]:
@@ -4001,6 +4258,15 @@ def compile_graph_plan(raw: Any, **kw: Any) -> dict[str, Any]:
         applied += said("Slots tidied", drop_writing_slots(graph, locks["slots"]))
     if guess.on("request"):
         applied += said("Image model", trim_model(graph, asked))
+    applied += said("Image model", fit_model(graph, kw.get("settings"), asked))
+    write_out_axes(graph)
+    applied += said("Rules", fit_sentences(graph))
+    if not sent_back:
+        applied += said("Matched to your request", name_adults(
+            graph, asked, no_negatives(graph, kw.get("settings"), asked)))
+    if not sent_back:
+        # Never on a plan sent back: an action the user took out stays out.
+        applied += said("Image model", ensure_motion(graph, asked))
     if model_quality(graph, kw.get("settings")):
         own = [f["name"] for f in graph["fixed"] if f["var"] == QUALITY_VAR]
         if own:

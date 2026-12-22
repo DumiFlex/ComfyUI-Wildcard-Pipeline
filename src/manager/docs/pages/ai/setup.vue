@@ -54,7 +54,7 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
         :items="[
           { term: 'Enable', desc: 'Turns the assistant on. While it is off, the AI buttons are hidden and nothing is sent anywhere.' },
           { term: 'Provider', desc: 'Each provider remembers its own address, model and key, so you can switch back and forth. A key icon means a key is saved. The settings that depend on the model are kept for each model too (see below).' },
-          { term: 'Server address', desc: 'Change it if your server runs on another port or machine.' },
+          { term: 'Server address', desc: 'Change it if your server runs on another port or machine. An address other than the usual ones has to be on your list of allowed servers: Settings shows the line to add and the file it goes in, ai-allowed-servers.txt. The same goes for the embedding server, SearXNG and the page reader.' },
           { term: 'API key', desc: 'Stored on the ComfyUI side and never shown again; Remove deletes it. A key is only sent to the address it was saved for.' },
           { term: 'Model', desc: 'Picked from your server\'s list (refresh after downloading a new one), or typed in.' },
           { term: 'Unload after', desc: 'For local servers: how long an idle model stays loaded, so ComfyUI gets the GPU memory back. From right after each answer up to 1 hour, or Custom.' },
@@ -70,8 +70,8 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
       </p>
       <p>
         <b>Kept for each model.</b> Thinking, Model size, Most context to use, Tool format, Sampling,
-        Choose the tool first and Short tool list are saved for the provider and model you set them
-        on, and Unload after for the provider. Switch from Claude at Medium thinking to a Qwen in LM
+        Choose the tool first, Short tool list and Requests at once are saved for the provider and
+        model you set them on, and Unload after for the provider. Switch from Claude at Medium thinking to a Qwen in LM
         Studio and you get the Qwen's own settings back, not Claude's. A model you haven't used yet
         keeps the provider's values but starts Thinking and Model size at automatic, since another
         model's level or size may not fit it. Permissions, web search, the About my library note
@@ -85,11 +85,12 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
             { term: 'Tool format', desc: 'How the chat calls its tools. Native tool calls are what most models are trained for; JSON steps work with any model. Automatic uses JSON steps for small and medium local models (a 9B on LM Studio did twice as well that way) and for any server that refuses or garbles native calls. A chat keeps the format it started with.' },
             { term: 'Choose the tool first', desc: 'Off by default. A small or medium model names the tool it will call, then writes only that tool\'s arguments. Some models pick better this way; each step is a little slower.' },
             { term: 'Short tool list', desc: 'Off by default. A small model in JSON steps gets one line per tool in its instructions, and a tool\'s full description (its arguments and an example) the first time a step offers it. About 2,000 fewer tokens per step, which helps when the context is tight. Applies to new chats.' },
+            { term: 'Requests at once', desc: 'How many items the Pack builder has the model write at the same time. Automatic (the default) asks the server: Basalt, llama.cpp and LM Studio say how many requests they answer side by side, and up to 4 are used. A llama.cpp or LM Studio server gets no more than leave each request 8k of context. Cloud models get 3. Ollama doesn\'t say, so it gets 1: raise it here if you set OLLAMA_NUM_PARALLEL. A chat still works while a pack builds.' },
             { term: 'Debug log', desc: 'Off by default. Records every AI request you make in this browser: each model call with the prompt as sent, the reply, thinking, tool calls and tokens. A Debug button in the top bar lists them with View (the readable copy in a window, to read without pasting it anywhere) and Copy debug, the same copy to paste into a bug report. Images are left out (only their size is noted) and keys are hidden. Copies are also saved in the ai-debug folder of the Wildcard Pipeline data folder; the last 300 are kept.' },
             { term: 'Sampling', desc: 'Optional temperature, top K, top P, min P, repeat penalty and presence penalty, sent with every request (chat, Pack builder, Draft with AI) to a local or OpenAI-compatible server. Empty uses the server\'s own setting for the model (llama.cpp\'s, LM Studio\'s, Ollama\'s), which usually follows the model card for thinking and non-thinking. The assistant never sends a temperature or sampler of its own. Claude and OpenAI\'s own API get none.' },
             { term: 'Embedding model', desc: 'Under Search. Turns on meaning search, so “warm colors” finds a wildcard of amber and crimson. Pick a small embedding model such as nomic-embed-text or embeddinggemma (Ollama) or text-embedding-3-small (OpenAI). Off by default; word search already covers most questions. Claude has no embeddings.' },
             { term: 'Embedding server', desc: 'Leave empty to use the server above. A llama.cpp server only serves embeddings when started with --embeddings, so run a second one and put its address here.' },
-            { term: 'Library index', desc: 'How many items the chat\'s search index holds. It lives next to your library database (wildcard-pipeline.ai-index.db) and keeps itself up to date; Rebuild builds it again. When the embedding server stops answering (LM Studio closed, say), it says meaning search is paused and why, prints that once in the ComfyUI console, and tries again on its own after 30 seconds, then waiting longer each time up to 10 minutes. Word search keeps working meanwhile; Rebuild or a working Test connection tries at once.' },
+            { term: 'Library index', desc: 'How many items the chat\'s search index holds. It lives next to your library database (wildcard-pipeline.ai-index.db) and keeps itself up to date; Rebuild builds it again. When the embedding server stops answering (LM Studio closed, say), it says meaning search is paused and why, prints that once in the ComfyUI console, and tries again on its own after 30 seconds, then waiting longer each time up to 10 minutes. Word search keeps working meanwhile; Rebuild or a working Test connection tries at once. A chat message waits up to 3 seconds for its own search; past that it goes on with word search.' },
           ]"
         />
         <p>

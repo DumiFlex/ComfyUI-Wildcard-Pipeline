@@ -18,7 +18,7 @@ import Banner from "@/kit/Banner.vue";
 import Textarea from "@/kit/Textarea.vue";
 import Input from "@/kit/Input.vue";
 import WpNumber from "@/kit/WpNumber.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import Button from "@/kit/Button.vue";
 import Card from "@/kit/Card.vue";
@@ -36,6 +36,8 @@ import ChatCompletions from "../components/ai/ChatCompletions.vue";
 import ChatInputMarks from "../components/ai/ChatInputMarks.vue";
 import PackFindings from "../components/pack/PackFindings.vue";
 import PackPlanList from "../components/pack/PackPlanList.vue";
+import PackPlanMap from "../components/pack/PackPlanMap.vue";
+import WpSegmented from "@/kit/WpSegmented.vue";
 import PackQuestions from "../components/pack/PackQuestions.vue";
 import PackRecommended from "../components/pack/PackRecommended.vue";
 import PackSettings from "../components/pack/PackSettings.vue";
@@ -53,6 +55,8 @@ import type { AiPackItem, AiPackRun, AiPackSpecKind } from "../api/types";
 import LoadingMark from "@/kit/LoadingMark.vue";
 
 const pb = usePackBuilder();
+/** The one item being written, or "": with several, each row has its own Skip. */
+const onlyRunning = computed(() => (pb.running.value.size === 1 ? [...pb.running.value.keys()][0] : ""));
 
 // Tell the AI chat which pack is being built, so it can help with the plan.
 registerPageNote(() => {
@@ -354,6 +358,29 @@ const shape = computed(() => {
   ].filter(Boolean);
 });
 const showSample = ref(!!pb.sample.value);
+// Filled in from the chat while this page is open.
+watch(() => pb.sample.value, (v) => { if (v) showSample.value = true; });
+
+/** The plan as a list or a map, kept for this browser. */
+type PlanView = "list" | "map";
+const PLAN_VIEWS: Array<{ value: PlanView; label: string; icon: string; hint: string }> = [
+  { value: "list", label: "List", icon: "pi-list", hint: "Every item by section" },
+  { value: "map", label: "Map", icon: "pi-sitemap", hint: "The rules between the items" },
+];
+const PLAN_VIEW_KEY = "wp-pack-plan-view";
+const planView = ref<PlanView>(readPlanView());
+function readPlanView(): PlanView {
+  try {
+    return localStorage.getItem(PLAN_VIEW_KEY) === "map" ? "map" : "list";
+  } catch {
+    return "list";
+  }
+}
+watch(planView, (v) => {
+  try {
+    localStorage.setItem(PLAN_VIEW_KEY, v);
+  } catch { /* storage is off: the choice lasts until the page closes */ }
+});
 
 // How the pack runs is read from the request (or asked); this lets the
 // user correct it by hand.
@@ -572,7 +599,7 @@ function stopExtending(): void {
     </div>
 
     <!-- ── Plan ─────────────────────────────────────────────────────── -->
-    <div v-else-if="pb.phase.value === 'plan'" class="wp-pack__grid">
+    <div v-else-if="pb.phase.value === 'plan'" class="wp-pack__grid" :data-map="planView === 'map' || undefined">
       <div class="wp-pack__col">
         <Card title="Your request">
           <ol class="wp-pack__asks">
@@ -811,7 +838,17 @@ function stopExtending(): void {
           <i class="pi pi-cog" aria-hidden="true" />
           <span>Wired by the code: {{ draft.applied.join("; ") }}.</span>
         </p>
-        <PackPlanList />
+        <WpSegmented
+          v-if="draft"
+          v-model="planView"
+          class="wp-pack__plan-view"
+          size="sm"
+          :options="PLAN_VIEWS"
+          aria-label="Show the plan as"
+          test-prefix="pack-view"
+        />
+        <PackPlanMap v-if="planView === 'map'" />
+        <PackPlanList v-else />
         <div v-if="draft?.inputs?.length" class="wp-pack__inputs" data-test="pack-inputs">
           <p class="wp-pack__dim">Set from outside (a WP Context Injector row each):</p>
           <ul>
@@ -880,14 +917,14 @@ function stopExtending(): void {
               </ListRow>
               <span class="wp-pack__item-meta">{{ builtMeta(i) }}</span>
               <Button
-                v-if="pb.current.value === i.key"
+                v-if="pb.running.value.has(i.key)"
                 variant="ghost"
                 size="sm"
                 icon="pi-forward"
                 :aria-label="`Skip ${i.name}`"
                 hint="Skip this item"
                 data-test="pack-skip-current"
-                @click="pb.skipCurrent"
+                @click="pb.skipRunning(i.key)"
               />
               <template v-else-if="!pb.working.value && pb.phase.value === 'build' && i.kind !== 'library'">
                 <Button
@@ -967,7 +1004,7 @@ function stopExtending(): void {
         </ul>
         <p v-if="pb.working.value" class="wp-pack__status" role="status" data-test="pack-stage">
           <AiWorking :label="pb.stage.value" />
-          <Button v-if="pb.current.value" size="sm" variant="ghost" icon="pi-forward" data-test="pack-skip-stage" @click="pb.skipCurrent">Skip this item</Button>
+          <Button v-if="onlyRunning" size="sm" variant="ghost" icon="pi-forward" data-test="pack-skip-stage" @click="pb.skipRunning(onlyRunning)">Skip this item</Button>
           <Button size="sm" variant="ghost" icon="pi-stop" @click="pb.stop">Stop</Button>
         </p>
         <p v-else-if="pb.phase.value === 'build'" class="wp-pack__summary" data-test="pack-summary">
@@ -1093,6 +1130,8 @@ function stopExtending(): void {
 .wp-pack__describe { max-width: 760px; }
 .wp-pack__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 /* Page area narrower than 800px (usePageWidth; the chat can take the rest). */
+.wp-pack__grid[data-map] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.wp-pack__plan-view { margin-top: 2px; }
 .wp-content[data-lt~="800"] .wp-pack__grid { grid-template-columns: minmax(0, 1fr); }
 .wp-pack__col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .wp-pack__hint { margin: 0 0 10px; color: var(--wp-text-muted); font-size: 13px; }
@@ -1210,7 +1249,7 @@ function stopExtending(): void {
   margin: 4px 0 10px; padding: 10px 12px; border-radius: min(10px, var(--wp-radius-cap, 999px));
   border: 1px solid var(--wp-accent-400); background: var(--wp-accent-glow);
 }
-.wp-pack__plan-working ~ :deep(.wp-pack-list) { opacity: 0.55; transition: opacity 0.2s; }
+.wp-pack__plan-working ~ :deep(.wp-pack-list), .wp-pack__plan-working ~ :deep(.wp-pack-map) { opacity: 0.55; transition: opacity 0.2s; }
 /* Chips holding a whole answer: they wrap, so the page's class (with the
  * list's) lifts the Chip's one-line height. */
 .wp-pack__chips .wp-pack__chip {

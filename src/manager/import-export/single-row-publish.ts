@@ -34,6 +34,7 @@ import {
   MATH_SCHEMA_VERSION,
   KEEP_SCHEMA_VERSION,
   REQUIRES_SCHEMA_VERSION,
+  COMBINE_REFS_SCHEMA_VERSION,
   CONSTRAINT_ONLY_SCHEMA_VERSION,
   CURRENT_SCHEMA_VERSION,
   DERIVATION_CONDITIONS_SCHEMA_VERSION,
@@ -373,6 +374,31 @@ export function usesRequires(node: unknown): boolean {
   return Object.values(node).some((value) => usesRequires(value));
 }
 
+/** A nested `@{uuid}` ref (`@@` is an escaped `@`). Mirror of
+ *  `engine/migrations/stamping.py:_COMBINE_REF_RE`. */
+const COMBINE_REF_RE = /(?<!@)@\{[0-9a-f]{8}/;
+
+function combineHasRef(node: Record<string, unknown>): boolean {
+  let keys: readonly string[];
+  if (typeof node.template === "string" && typeof node.output_var === "string") keys = ["template", "negative"];
+  else if (typeof node.template_override === "string") keys = ["template_override", "negative_override"];
+  else return false;
+  return keys.some((k) => {
+    const v = node[k];
+    return typeof v === "string" && COMBINE_REF_RE.test(v);
+  });
+}
+
+/** True when a combine (or a combine use's overrides) holds a nested
+ *  `@{uuid}` ref in its template or negative, at any depth. Mirror of
+ *  `engine/migrations/stamping.py:uses_combine_refs`. */
+export function usesCombineRefs(node: unknown): boolean {
+  if (Array.isArray(node)) return node.some((child) => usesCombineRefs(child));
+  if (!isPlainObject(node)) return false;
+  if (combineHasRef(node)) return true;
+  return Object.values(node).some((value) => usesCombineRefs(value));
+}
+
 /** True when ANY text holds a `{= … }` math block, at any depth. Mirror of
  *  `engine/migrations/stamping.py:uses_math`. */
 export function usesMath(node: unknown): boolean {
@@ -385,6 +411,8 @@ export function usesMath(node: unknown): boolean {
 /**
  * Choose the community catalog `schema_version` to stamp for a payload — the
  * MAX version any feature in the payload requires:
+ *   - `COMBINE_REFS_SCHEMA_VERSION` (17) when a combine's template or
+ *     negative holds a nested `@{uuid}` ref (`usesCombineRefs`).
  *   - `REQUIRES_SCHEMA_VERSION` (16) when a bundle lists its run-time needs
  *     (`usesRequires`).
  *   - `KEEP_SCHEMA_VERSION` (15) when ANY derivation action keeps its
@@ -428,6 +456,7 @@ export function usesMath(node: unknown): boolean {
  * doesn't actually use a newer feature.
  */
 export function schemaVersionForPayload(payload: Record<string, unknown>): number {
+  if (usesCombineRefs(payload)) return COMBINE_REFS_SCHEMA_VERSION;
   if (usesRequires(payload)) return REQUIRES_SCHEMA_VERSION;
   if (usesKeep(payload)) return KEEP_SCHEMA_VERSION;
   if (usesMath(payload)) return MATH_SCHEMA_VERSION;

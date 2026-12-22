@@ -2,6 +2,7 @@
 import { computed, inject } from "vue";
 import type { ModuleEntry } from "../../widgets/_shared";
 import { ModuleRowCtxKey } from "./module-row-ctx";
+import { canLockValue } from "./lock-cycle";
 import PairBadge from "./PairBadge.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import WpIconButton from "@/kit/WpIconButton.vue";
@@ -39,19 +40,25 @@ const {
 function lockLabel(m: ModuleEntry): string {
   const st = lockState(m);
   if (st === "value") return "Unlock value";
-  if (st === "seed") return m.type === "wildcard" ? "Lock value" : "Unlock seed";
+  if (st === "seed") return canLockValue(m) ? "Lock value" : "Unlock seed";
   return "Lock seed";
 }
 function lockHint(m: ModuleEntry): string {
   const st = lockState(m);
-  if (st === "value") return `Locked value: “${lockedValueText(m)}”. Click to unlock.`;
+  const refsOnly = m.type !== "wildcard";
+  if (st === "value") {
+    return refsOnly
+      ? `Locked value: its references keep their picks (${lockedValueText(m)}); $variables still read live. Click to unlock.`
+      : `Locked value: “${lockedValueText(m)}”. Click to unlock.`;
+  }
   if (st === "seed") {
     const seed = `Locked seed: ${ctx?.effectiveLockedSeed(m)}.`;
-    return m.type === "wildcard"
-      ? `${seed} Click to lock the value it picked last run (unlocks when it hasn't run yet).`
-      : `${seed} Click to unlock.`;
+    if (!canLockValue(m)) return `${seed} Click to unlock.`;
+    return refsOnly
+      ? `${seed} Click to lock what its references picked last run (unlocks when it hasn't run yet).`
+      : `${seed} Click to lock the value it picked last run (unlocks when it hasn't run yet).`;
   }
-  return m.type === "wildcard" ? "Lock seed (click again to lock the value)" : "Lock seed";
+  return canLockValue(m) ? "Lock seed (click again to lock the value)" : "Lock seed";
 }
 </script>
 
@@ -174,8 +181,10 @@ function lockHint(m: ModuleEntry): string {
           :class="`wp-conflict-badge--${severityFor(module._uid ?? module.id)}`"
           :title="conflictTooltip(module._uid ?? module.id)">{{ conflictBadgeText(module._uid ?? module.id) }}</span>
         <span v-if="lockState(module) === 'value'" class="wp-mod-badge wp-mod-badge--locked" data-test="mod-locked-value"
-          :title="`Always “${lockedValueText(module)}”`">= {{ lockedValueText(module) }}</span>
+          :title="module.type === 'wildcard' ? `Always “${lockedValueText(module)}”` : `Value locked: ${lockedValueText(module)}`">{{ module.type === 'wildcard' ? '= ' : '' }}{{ lockedValueText(module) }}</span>
         <span v-if="ctx?.isHeld(module)" class="wp-mod-badge wp-mod-badge--clash" data-test="mod-held" title="Held across the run">held</span>
+        <span v-if="ctx?.isNoRepeat(module)" class="wp-mod-badge wp-mod-badge--clash" data-test="mod-no-repeat" title="No repeats: in a Context Loop, no frame takes an option another frame took until all have been used">no repeats</span>
+        <span v-if="ctx?.isInOrder(module)" class="wp-mod-badge wp-mod-badge--clash" data-test="mod-in-order" title="Rolls in order: each run takes the next option in the list, counted by the seed">in order</span>
         <span v-if="ctx?.isOverriddenOnFrame(module)" class="wp-conflict-badge wp-conflict-badge--warning" data-test="mod-override" title="Overridden on this frame">override #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>
         <span v-if="ctx?.frameEnableOverride(module) === 'off'" class="wp-mod-badge wp-mod-badge--missing" data-test="mod-frame-disabled" title="Disabled on this frame">off #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>
         <span v-else-if="ctx?.frameEnableOverride(module) === 'on'" class="wp-mod-badge wp-mod-badge--on" data-test="mod-frame-enabled" title="Enabled on this frame">on #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>

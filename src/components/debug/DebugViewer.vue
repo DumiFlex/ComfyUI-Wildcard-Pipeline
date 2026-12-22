@@ -17,6 +17,8 @@ import Button from "@/kit/Button.vue";
 import CopyButton from "@/kit/CopyButton.vue";
 import { copyText } from "@/kit/clipboard";
 import { vTooltip } from "@/kit/tooltip";
+import { askAssistant, useAssistantReady } from "../../extension/ask-assistant";
+import { runReport } from "./debug-report";
 import DebugVariables from "./DebugVariables.vue";
 import DebugTrace from "./DebugTrace.vue";
 import DebugWarnings from "./DebugWarnings.vue";
@@ -266,6 +268,19 @@ watch(model, (m) => {
   window.setTimeout(() => { flashedVars.value = new Set(); }, 700);
 });
 
+// ── Ask the assistant ───────────────────────────────────────────────────
+const canAsk = useAssistantReady();
+function askRun(focus?: WarningRow): void {
+  const m = model.value;
+  if (!m) return;
+  const frame = props.iterationCount > 1 ? frameLabel.value : undefined;
+  askAssistant({
+    name: focus ? `"${focus.label}" in this run` : `the last run${frame ? `, ${frame}` : ""}`,
+    text: runReport(m, { focus, frame }),
+    message: focus ? "Why does this warning show, and how do I fix it?" : "",
+  });
+}
+
 // ── Toolbar ─────────────────────────────────────────────────────────────
 const tabText = computed(() => {
   const r = raw.value;
@@ -474,6 +489,15 @@ function openStepMenu(ev: MouseEvent, s: TraceStep): void {
         </Button>
         <span v-else class="wp-dbg-head__ok" data-test="dbg-head-ok"><i class="pi pi-check-circle" aria-hidden="true" /> clean run</span>
         <div class="wp-dbg-head__actions">
+          <Button
+            v-if="canAsk"
+            size="sm"
+            variant="ghost"
+            icon="pi-sparkles"
+            hint="Ask the assistant about this run. It opens in the manager with the run attached; nothing is sent until you press Send."
+            data-test="dbg-ask"
+            @click="askRun()"
+          >Ask</Button>
           <CopyButton :text="() => tabText" label="Copy this tab as JSON" size="sm" data-test="dbg-copy" />
           <Button
             size="sm"
@@ -582,7 +606,9 @@ function openStepMenu(ev: MouseEvent, s: TraceStep): void {
             :steps-by-key="stepsByKey"
             :uuid-to-name="uuidToName"
             :uuid-to-kind="uuidToKind"
+            :can-ask="!!canAsk"
             @goto-step="gotoStep"
+            @ask="askRun"
           />
           <div v-else class="wp-dbg-empty">
             <i class="pi pi-check-circle wp-dbg-empty__icon wp-dbg-empty__icon--ok" aria-hidden="true" />
@@ -708,6 +734,8 @@ function openStepMenu(ev: MouseEvent, s: TraceStep): void {
   min-height: 0;
   overflow: auto;
   padding-top: 4px;
+  /* The trace rows shorten themselves by the body's width. */
+  container: wp-dbg-body / inline-size;
 }
 .wp-dbg-note {
   margin: 2px 0 6px;

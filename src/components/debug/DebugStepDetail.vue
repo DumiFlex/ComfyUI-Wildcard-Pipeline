@@ -223,6 +223,12 @@ function modeGlyph(mode: string | undefined): string {
         <span v-if="typeof d.pool === 'number'" class="wp-dbg-fact">
           {{ d.pool }} option{{ d.pool === 1 ? "" : "s" }}<template v-if="typeof d.live === 'number' && d.live !== d.pool">, {{ d.live }} drawable</template>
         </span>
+        <span v-if="d.in_order" class="wp-dbg-fact" data-test="dbg-in-order">
+          in order: {{ d.in_order.at }} of {{ d.in_order.of }}
+        </span>
+        <span v-if="d.no_repeat" class="wp-dbg-fact" data-test="dbg-no-repeat">
+          no repeats: {{ d.no_repeat.left }} of {{ d.no_repeat.of }} left<template v-if="d.no_repeat.rerolled">, rolled again</template>
+        </span>
         <span v-if="d.option_ids" class="wp-dbg-fact">
           {{ d.option_ids.length }} pick{{ d.option_ids.length === 1 ? "" : "s" }}<template v-if="d.range"> (asked {{ d.range[0] === d.range[1] ? d.range[0] : `${d.range[0]}–${d.range[1]}` }})</template>{{ d.independent ? ", repeats allowed" : ", no repeats" }}
         </span>
@@ -410,6 +416,14 @@ function modeGlyph(mode: string | undefined): string {
         {{ d.template ? (d.template_source === "override" ? "Template (this node's)" : "Template") : "Value as written" }}
       </div>
       <RichTextPreview :value="d.template || d.raw || ''" :uuid-to-name="uuidToName" :uuid-to-kind="uuidToKind" surface="wildcard" />
+    </div>
+    <div
+      v-if="(step.kind === 'combine' || step.kind === 'derivation') && (d?.locked_value || d?.locked_seed)"
+      class="wp-dbg-detail__facts"
+      data-test="dbg-lock-facts"
+    >
+      <span v-if="d.locked_value" class="wp-dbg-fact wp-dbg-fact--accent"><i class="pi pi-lock" /> locked value: @{} picks held</span>
+      <span v-else class="wp-dbg-fact"><i class="pi pi-lock" /> locked seed</span>
     </div>
     <div v-if="readRows.length" class="wp-dbg-detail__block" data-test="dbg-reads">
       <div class="wp-dbg-detail__label">Read</div>

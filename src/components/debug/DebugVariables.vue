@@ -566,6 +566,13 @@ const nameWidth = computed(() => {
 }
 .wp-dbg-var-row__src.wp-btn:hover .wp-dbg-var-row__src-name { color: var(--wp-text); text-decoration: underline; }
 .wp-dbg-var-row__src-name { overflow: hidden; text-overflow: ellipsis; }
+/* A wide node has room for the whole name. */
+@container wp-dbg-body (min-width: 480px) {
+  .wp-dbg-var-row__src, .wp-dbg-var-row__src.wp-btn { max-width: 200px; }
+}
+@container wp-dbg-body (min-width: 640px) {
+  .wp-dbg-var-row__src, .wp-dbg-var-row__src.wp-btn { max-width: 320px; }
+}
 
 /* Rows from other nodes: the same row, with how that node works. */
 .wp-dbg-var-row__value.is-model { font: 600 11.5px/1.5 var(--wp-font-mono); color: var(--wp-dbg-kind); }

@@ -25,7 +25,7 @@ import {
   FOREIGN_POOL_LOOKUP_KEY,
   buildContextPools,
 } from "../../extension/context-pools";
-import { LockSeedKey } from "./lock-seed-ctx";
+import { IncrementSeedKey, LockSeedKey } from "./lock-seed-ctx";
 import { reconcileBundleRanges } from "./bundles/drag";
 import { bundleSnapshotModified, ensureBundleFingerprints } from "./bundles/bundle-fingerprint";
 import { createBundleOps } from "./bundles/bundle-ops";
@@ -52,6 +52,7 @@ import { createModuleOps } from "./module-ops";
 import type { LockedRefs, LockPick } from "./lock-cycle";
 import { OptionFocusKey, pendingOptionFocus } from "./option-focus";
 import { useContextMenus } from "./context-menus";
+import { warningReport } from "./warning-report";
 import { useContextConflicts } from "./context-conflicts";
 import { siblingInfo, summaryFor, summaryTokens } from "./module-summary";
 import {
@@ -60,6 +61,8 @@ import {
   frameEnableOverride,
   isCollapsed,
   isHeld,
+  isInOrder,
+  isNoRepeat,
   isInternal,
   isLocked,
   isModified,
@@ -157,6 +160,12 @@ const props = withDefaults(defineProps<{
   /** Variables a downstream Context keeps across loop frames
    *  (`collectDownstreamKeptVars`), for the `keep_set_later` warning. */
   downstreamKeptVars?: string[];
+  /** The seed this node runs on is random after each run: by its control
+   *  setting (`"control"`, `onIncrementSeed` settles it) or a WP Seeds row on
+   *  Random (`"row"`). Rows in order warn about it. */
+  randomSeed?: "control" | "row" | null;
+  /** Set that seed to increment. */
+  onIncrementSeed?: () => void;
   /** Cross-node pairing badge map. Computed at the mount layer
    *  (`widgets/context.ts`) by walking upstream + own + downstream
    *  WP_Context modules into a flat chain. Keys are
@@ -182,7 +191,7 @@ const props = withDefaults(defineProps<{
   /** Per-frame seed reader — the seed THIS node rolls at iteration frame #k,
    *  computed from the upstream Loop without a run. Drives the per-frame seed
    *  lock so it pins the seed the module actually uses on that frame. */
-  frameSeedReader?: (frame: number) => number | null;
+  frameSeedReader?: (frame: number, uid?: string) => number | null;
   /** Frames the upstream Context Loop runs (1 without one): over 1 the node
    *  shows a frame bar. */
   frameCount?: number;
@@ -630,6 +639,10 @@ watch(value, (v) => {
   props.onChange(serializeWidgetJson(v));
 }, { deep: true });
 
+// Twin option ids repaired on read go back to the widget, so a save or a run
+// uses them without an edit first.
+if (initialParse.repaired) props.onChange(serializeWidgetJson(value.value));
+
 // Rows and bundles from an example workflow lose their `example` flag once
 // the library holds them (saved via Push to library).
 watch([libraryHashes, bundleHashes, value], () => {
@@ -644,6 +657,7 @@ watch(() => props.initialJson, (raw) => {
   ensureRowUids(next.value.modules);
   parseError.value = next.error;
   parseRaw.value = next.raw;
+  if (next.repaired) props.onChange(serializeWidgetJson(next.value));
   if (serializeWidgetJson(next.value) === serializeWidgetJson(value.value)) return;
   suppressWatch = true;
   value.value = next.value;
@@ -801,8 +815,15 @@ const {
   onPickerAdd, collapseAll, expandAll, toggleAllEnabled,
   saveEditedModule, revertEditingFrame, rowCtx: opsRowCtx,
 } = moduleOps;
+// Rows in order count by the seed: offered on them while it is random.
+const incrementSeed = computed(() =>
+  props.randomSeed === "control" && props.onIncrementSeed ? props.onIncrementSeed : null);
+provide(IncrementSeedKey, incrementSeed);
 const { ctxMenu, openContextMenu, openBundleContextMenu } = useContextMenus(widgetState, {
   ...moduleOps, ...librarySync, ...bundleOps, ...bundleEdit,
+  incrementSeed,
+  conflictTooltip: conflictRowCtx.conflictTooltip,
+  warningReport: (m, warning) => warningReport(m, warning, value.value.modules, props.upstreamVars, props.chainModules),
 });
 
 const topLevelItems = computed(() =>
@@ -826,6 +847,8 @@ const moduleRowCtx: ModuleRowCtx = {
   openContextMenu,
   currentFrame: viewFrame,
   isHeld,
+  isInOrder,
+  isNoRepeat,
   isOverriddenOnFrame: (m: ModuleEntry) => isOverriddenOnFrame(m, viewFrame.value),
   effectiveLockedSeed: (m: ModuleEntry) => effectiveLockedSeed(m, viewFrame.value),
   effectiveEnabled: (m: ModuleEntry) => effectiveEnabled(m, viewFrame.value),
@@ -861,7 +884,7 @@ provide(FOREIGN_POOL_LOOKUP_KEY, (uuid: string): string[] =>
 // last-run seed) so locking pins what the user saw, not a random number.
 provide(LockSeedKey, (m: ModuleEntry): number | null => {
   const k = viewFrame.value;
-  if (k != null) return props.frameSeedReader?.(k) ?? null;
+  if (k != null) return props.frameSeedReader?.(k, m._uid ?? m.id) ?? null;
   return props.lastUsedSeedReader?.(m._uid ?? m.id) ?? null;
 });
 

@@ -1,3 +1,16 @@
+## 🎉 Wildcard Pipeline 2.25.1
+
+📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)
+
+- **Pack fixes after the release check.** A full plan now has twice the room before it counts as cut off (a typed-in subject pack and the Pony + Flux pack ran out of room). A pick named only in text that never prints (a rule whose own variable the template doesn't read) now goes into the template, so prompts show it. A checklist line asking that a narrowed pick never comes out empty is no longer flagged: every narrowed wildcard has a fallback.
+- **Agent tools: renaming nodes, short fixed values, glued variables.** For an MCP agent: a new `set_title` operation renames a node (`set_widget` with `title` does the same); fixed values sent the short way (`"mood=calm"`, `{"mood": "calm"}`) become values instead of being refused; and `wp_workflow_check` warns when a template writes two `$variables` with nothing between them (`$tail$weather`), whose words would run together.
+- **Fixed:** WP Note and WP Bookmark showed the node card again on ComfyUI frontend 1.61.19 (its colour, the source badge above it, and a margin around the panel). Their panels now cast the node shadow, following the panel outline.
+
+
+---
+
+**Full changelog:** [v2.25.0…v2.25.1](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/compare/v2.25.0...v2.25.1)
+
 ## 🎉 Wildcard Pipeline 2.25.0
 
 📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)

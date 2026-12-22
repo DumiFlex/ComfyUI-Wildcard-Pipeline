@@ -61,6 +61,8 @@ def test_freeze_snapshot_includes_required_fields():
         "pick_max": None,
         "pick_separator": None,
         "pick_independent": None,
+        "in_order": None,
+        "no_repeat": None,
         "mode": None,
         "pinned_option_id": None,
         "locked_seed": None,

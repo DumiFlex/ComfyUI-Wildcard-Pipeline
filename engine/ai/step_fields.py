@@ -26,10 +26,20 @@ _FIELD = re.compile(
 #: A value that says nothing: empty, an empty list or object, null, "".
 _EMPTY = re.compile(r"^" + _WRAP + r"[ \t]*(?:\[[ \t]*\]|\{[ \t]*\}|null|none|nil|n/a|)?[ \t]*"
                     + _WRAP + r"[ \t]*,?$", re.I)
-#: The JSON tail of a step glued to the last words: `…", "calls": []}`.
+#: The step written again after the words, as JSON: glued on (`…", "calls":
+#: []}`), whole (`{"calls": [], "plan": "Report it."}`) or cut off. A
+#: "message" with words in it is never taken for one.
+_STR = r"\"(?:[^\"\\]|\\.)*(?:\"|$)"
+_NONE = r"\[\s*\]|\{\s*\}|null|\"\"|$"
+_JSON_FIELD = (r"\"(?:(?:plan|say)\"\s*:\s*(?:" + _STR + "|" + _NONE
+               + r")|(?:calls|tool_calls|message)\"\s*:\s*(?:" + _NONE + r"|\"$))")
 _JSON_TAIL = re.compile(
-    r"[\"\s,]*\"(?:calls|tool_calls|plan|say)\"\s*:\s*(?:\[\s*\]|\{\s*\}|null|\"\")\s*\}?\s*$",
+    r"(?:[\"\s,]*|\s*\{\s*)" + _JSON_FIELD + r"(?:\s*,\s*" + _JSON_FIELD + r")*\s*,?\s*\}?\s*$",
     re.I)
+#: A step or call started again as a last line of its own: cut right there
+#: ("{"), empty ("{}") or whole (`{"id": "Hair", "var": "hair_color"}`).
+_OPEN_TAIL = re.compile(
+    r"\n[ \t]*(?:[{\[]|\{[ \t]*\}|\{[ \t]*\"(?:id|tool|args|calls|plan)\"[^\n]*)[ \t]*$")
 _CALL_KEYS = {"calls", "tool_calls", "function_calls"}
 
 
@@ -68,6 +78,29 @@ def _drop_tail(lines: list[str]) -> bool:
     return False
 
 
+def _drop_fields(lines: list[str]) -> bool:
+    """Drop a step written as lines at the end (`**plan**: … / **calls**: []
+    / **message**: (see above)`), or a last `plan: …` line. "Plan: …" with a
+    capital can be the answer's own line, so alone it stays."""
+    keys: list[str] = []
+    top = len(lines)
+    for i in range(len(lines) - 1, 0, -1):
+        if not lines[i].strip():
+            continue
+        m = _FIELD.match(lines[i])
+        if not m:
+            break
+        keys.append(m.group(1))
+        top = i
+    known = {k.lower() for k in keys}
+    if len(known) < 2 or not known & {"message", *_CALL_KEYS}:
+        if not keys or keys[0] != "plan":
+            return False
+        top = len(lines) - 1  # the last line only
+    del lines[top:]
+    return True
+
+
 def strip_step_fields(text: str) -> str:
     """`text` without the step fields written around its words."""
     if not isinstance(text, str) or not text.strip():
@@ -75,11 +108,13 @@ def strip_step_fields(text: str) -> str:
     out = text.rstrip()
     while True:
         cut = _JSON_TAIL.sub("", out).rstrip()
+        if cut.count("```") % 2 == 0:
+            cut = _OPEN_TAIL.sub("", cut).rstrip()
         if cut == out:
             break
         out = cut
     lines = out.split("\n")
-    while lines and _drop_tail(lines):
+    while lines and (_drop_fields(lines) or _drop_tail(lines)):
         while lines and not lines[-1].strip():
             lines.pop()
     while lines:

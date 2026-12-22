@@ -186,12 +186,16 @@ export function spliceWord(text: string, caret: number, wordStart: number, word:
  *  The trailing space is not cosmetic: inserting `$mood` before the word
  *  `portrait` would otherwise yield `$moodportrait`, which re-parses as a
  *  variable named `moodportrait`. The caret sits after the token, before the
- *  trailing space, so the user can keep typing the token. */
-export function spliceSpaced(current: string, caret: number, insert: string): Splice {
+ *  trailing space, so the user can keep typing the token.
+ *
+ *  `gap` "_" is for a file name, where a slash, dash, dot or underscore
+ *  already separates. */
+export function spliceSpaced(current: string, caret: number, insert: string, gap: " " | "_" = " "): Splice {
   const before = current.slice(0, caret);
   const after = current.slice(caret);
-  const lead = before && !/\s$/.test(before) ? " " : "";
-  const trail = after && !/^\s/.test(after) ? " " : "";
+  const [endsApart, startsApart] = gap === " " ? [/\s$/, /^\s/] : [/[\s/\\._-]$/, /^[\s/\\._-]/];
+  const lead = before && !endsApart.test(before) ? gap : "";
+  const trail = after && !startsApart.test(after) ? gap : "";
   return {
     text: before + `${lead}${insert}${trail}` + after,
     caret: before.length + lead.length + insert.length,

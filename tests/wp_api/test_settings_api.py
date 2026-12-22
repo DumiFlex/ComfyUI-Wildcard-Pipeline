@@ -42,6 +42,26 @@ async def test_put_settings_rejects_non_object(wp_client):
     assert resp.status == 400
 
 
+async def test_manager_probe_without_a_manager(wp_client):
+    resp = await wp_client.get("/wp/api/system/manager")
+    assert resp.status == 200
+    assert await resp.json() == {"v3": False, "v4": False}
+
+
+def test_manager_routes_reads_the_router():
+    from aiohttp import web
+
+    from wp_api.settings import manager_routes
+
+    async def ok(_request):
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_get("/v2/manager/queue/status", ok)
+    app.router.add_get("/v2/manager/{rest}", ok)
+    assert manager_routes(app) == {"v3": False, "v4": True}
+
+
 # ── backups ──────────────────────────────────────────────────────────
 
 async def test_list_backups_empty(wp_client):

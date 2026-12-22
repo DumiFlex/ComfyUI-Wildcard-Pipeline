@@ -29,10 +29,18 @@ import type {
   AiChatContext,
   AiChatRating,
   AiChatDetail,
+  AiCompareChange,
+  AiCompareResult,
   AiChatEvent,
   AiChatStreamEvent,
   AiChatSummary,
+  AiSavedRequest,
   AiBundleSplitGroup,
+  AiVersionCheck,
+  AiVersionPlan,
+  AiVersionSaved,
+  AiVersionTexts,
+  AiVersionWritten,
   AiPackBuilt,
   AiPackChangeResult,
   AiPackCheck,
@@ -62,7 +70,9 @@ import type {
 } from "./types";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `blockedServer`: the line that approves the server address this request
+   *  tried to save ("" when nothing would). */
+  constructor(public status: number, message: string, public blockedServer?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -128,7 +138,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!resp.ok) {
     const message = (body as { error?: string } | null)?.error
       ?? `request failed (${resp.status})`;
-    throw new ApiError(resp.status, message);
+    throw new ApiError(resp.status, message,
+      (body as { blocked_server?: string } | null)?.blocked_server);
   }
   return body as T;
 }
@@ -643,6 +654,12 @@ export const api = {
       return request<{ detected: number | null; used: number; model: string }>(
         "/wp/api/ai/context", { method: "GET" });
     },
+    /** How many pack items the model writes at once: the user's number, or
+     *  what the server says it answers side by side. */
+    parallel() {
+      return request<{ limit: number; auto: number; model: string }>(
+        "/wp/api/ai/parallel", { method: "GET" });
+    },
     chats(q = "") {
       return request<{ chats: AiChatSummary[] }>(`/wp/api/ai/chats${qs({ q })}`, { method: "GET" });
     },
@@ -656,6 +673,10 @@ export const api = {
         `/wp/api/ai/chats/${encodeURIComponent(id)}`,
         { method: "PATCH", body: JSON.stringify(body) },
       );
+    },
+    /** One prompt before and after proposed changes; no model call. */
+    compare(body: { changes: AiCompareChange[]; seed?: number; focus?: string }) {
+      return request<AiCompareResult>("/wp/api/ai/compare", { method: "POST", body: JSON.stringify(body) });
     },
     deleteChat(id: string) {
       return request<{ deleted: true }>(`/wp/api/ai/chats/${encodeURIComponent(id)}`, {
@@ -674,6 +695,24 @@ export const api = {
         { method: "DELETE" },
       );
     },
+    /** A new chat that starts as this one was after the answer at `at`. */
+    branchChat(id: string, at: string) {
+      return request<{ id: string; title: string }>(
+        `/wp/api/ai/chats/${encodeURIComponent(id)}/branch`, { method: "POST", body: JSON.stringify({ at }) },
+      );
+    },
+    requests() {
+      return request<{ requests: AiSavedRequest[] }>("/wp/api/ai/requests", { method: "GET" });
+    },
+    addRequest(body: { name: string; text: string }) {
+      return request<AiSavedRequest>("/wp/api/ai/requests", { method: "POST", body: JSON.stringify(body) });
+    },
+    putRequest(id: string, body: { name: string; text: string }) {
+      return request<AiSavedRequest>(`/wp/api/ai/requests/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) });
+    },
+    deleteRequest(id: string) {
+      return request<{ deleted: true }>(`/wp/api/ai/requests/${encodeURIComponent(id)}`, { method: "DELETE" });
+    },
     compactChat(id: string) {
       return request<{ compacted: true; context: AiChatContext }>(
         `/wp/api/ai/chats/${encodeURIComponent(id)}/compact`, { method: "POST" },
@@ -688,7 +727,13 @@ export const api = {
       });
     },
     async packItem(
-      body: { plan: AiPackPlan; built: AiPackBuilt; key: string; note?: string },
+      body: {
+        plan: AiPackPlan; built: AiPackBuilt; key: string; note?: string;
+        /** Send the model's answer back with the item … */
+        keep_answer?: boolean;
+        /** … to read it again against items built since, with no model call. */
+        answer?: unknown;
+      },
       signal?: AbortSignal,
     ) {
       return request<AiPackItemResult>("/wp/api/ai/pack/item", {
@@ -703,6 +748,33 @@ export const api = {
       return request<{ groups: AiBundleSplitGroup[]; model: string }>("/wp/api/ai/bundle/split", {
         method: "POST", body: JSON.stringify(body), signal,
       });
+    },
+    /** A version of a whole bundle: what changes, and the shared guide. */
+    versionPlan(body: { id: string; instruction: string }, signal?: AbortSignal) {
+      return request<AiVersionPlan>("/wp/api/ai/version/plan", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** One request's worth of an item's texts (`at` counts from 0). */
+    versionItem(
+      body: { id: string; key: string; at: number; instruction: string; guide: string; how?: string; note?: string },
+      signal?: AbortSignal,
+    ) {
+      return request<AiVersionWritten>("/wp/api/ai/version/item", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** The rules moved along and both versions run; no model call. */
+    versionCheck(body: { id: string; texts: AiVersionTexts }, signal?: AbortSignal) {
+      return request<AiVersionCheck>("/wp/api/ai/version/check", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    versionPrompt(body: { id: string; texts: AiVersionTexts; seed?: number }) {
+      return request<AiCompareResult>("/wp/api/ai/version/prompt", { method: "POST", body: JSON.stringify(body) });
+    },
+    versionSave(body: { id: string; texts: AiVersionTexts; mode: "copy" | "replace"; label: string; name: string }) {
+      return request<AiVersionSaved>("/wp/api/ai/version/save", { method: "POST", body: JSON.stringify(body) });
     },
     async packChange(
       body: { plan: AiPackPlan; key?: string; instruction: string; request?: string },

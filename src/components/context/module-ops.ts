@@ -13,7 +13,7 @@ import {
   toggleFrameEnabled,
 } from "./frame-overrides";
 import { withFrameRolls, type LastRun } from "../../extension/toggle-lock";
-import { lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
+import { REFS_LOCK_KINDS, lockFields, lockStateAt, lockStateOf, nextLockState, withBaseLock, withFrameLock, withoutLockOwner, type LockedRefs, type LockPick } from "./lock-cycle";
 import {
   animateEnterBatch,
   captureFlipSnapshot,
@@ -21,14 +21,14 @@ import {
   withEnterAnimation,
   withLeaveAnimation,
 } from "./bundles/flip";
-import { collectInContextBindings, extractPrimaryBinding, isHoldable } from "./module-state";
+import { collectInContextBindings, extractPrimaryBinding, isHoldable, isInOrder, isNoRepeat, withInOrder, withNoRepeat, withSeedScope } from "./module-state";
 import type { WidgetState } from "./widget-state";
 import type { ModuleRowCtx } from "./module-row-ctx";
 
 /** Props the row operations read (seed readers for the lock fallback). */
 export interface ModuleOpsProps {
   readonly lastUsedSeedReader?: (moduleId?: string) => number | null;
-  readonly frameSeedReader?: (frame: number) => number | null;
+  readonly frameSeedReader?: (frame: number, uid?: string) => number | null;
   /** The option this use (by `_uid`) picked last run, at frame `k` when one
    *  is active; null when unknown or a multi-pick. */
   readonly lastPickReader?: (uid: string, frame: number | null) => LockPick | null;
@@ -70,7 +70,10 @@ export function createModuleOps(
     const key = m._uid ?? m.id;
     const pick = m.type === "wildcard" ? (props.lastPickReader?.(key, k) ?? null) : null;
     // The picks inside it (nested refs), so the value lock holds those too.
-    const refs = pick ? (props.lastRefsReader?.(key, k) ?? null) : null;
+    // A combine's or derivation's value lock is those picks alone.
+    const refsOnly = REFS_LOCK_KINDS.has(m.type);
+    const refs = pick || refsOnly ? (props.lastRefsReader?.(key, k) ?? null) : null;
+    const lockRefs = refsOnly ? refs : null;
     const lastUsed = props.lastUsedSeedReader?.(key);
     const stored = typeof m.instance?._ui?.last_locked_seed === "number" ? m.instance._ui.last_locked_seed : 0;
     const list = [...value.value.modules];
@@ -78,16 +81,16 @@ export function createModuleOps(
       // Prefer the seed THIS module actually rolls at frame #k, so the lock
       // pins the frame's real seed, not the one representative seed a run
       // surfaced.
-      const frameSeed = props.frameSeedReader?.(k);
+      const frameSeed = props.frameSeedReader?.(k, key);
       const seed = typeof frameSeed === "number" ? frameSeed : typeof lastUsed === "number" ? lastUsed : stored;
-      const next = nextLockState(lockStateAt(m, k), pick);
+      const next = nextLockState(lockStateAt(m, k), pick, lockRefs);
       list[idx] = withFrameLock(m, k, lockFields(next, seed, pick, refs));
       commitModules(list);
       return;
     }
     const inst = m.instance ?? {};
     const seed = typeof lastUsed === "number" ? lastUsed : stored;
-    const next = nextLockState(lockStateOf(inst), pick);
+    const next = nextLockState(lockStateOf(inst), pick, lockRefs);
     // A hand click makes the row the user's: a WP Toggles toggle that locked
     // it no longer unlocks it when it goes off.
     let nextInst = withoutLockOwner(withBaseLock(inst, lockFields(next, seed, pick, refs)));
@@ -583,10 +586,29 @@ export function createModuleOps(
     const next: "vary" | "hold" = held ? "vary" : "hold";
     const list = value.value.modules.map((m, i) =>
       i === idx
-        ? { ...m, instance: { ...(m.instance ?? {}), seed_scope: next } }
+        ? { ...m, instance: withSeedScope(m.instance ?? {}, next) }
         : m,
     );
     commitModules(list);
+  }
+
+  /** Quick "No repeats" toggle from the row context menu (wildcards). Applies
+   *  to every frame, like Hold, and replaces it. */
+  function toggleNoRepeat(idx: number): void {
+    if (viewFrame() != null) return;
+    const target = value.value.modules[idx];
+    if (target?.type !== "wildcard") return;
+    const next = withNoRepeat(target.instance ?? {}, !isNoRepeat(target));
+    commitModules(value.value.modules.map((m, i) => (i === idx ? { ...m, instance: next } : m)));
+  }
+
+  /** Quick "Roll in order" toggle from the row context menu (wildcards). */
+  function toggleInOrder(idx: number): void {
+    if (viewFrame() != null) return;
+    const target = value.value.modules[idx];
+    if (target?.type !== "wildcard") return;
+    const next = withInOrder(target.instance ?? {}, !isInOrder(target));
+    commitModules(value.value.modules.map((m, i) => (i === idx ? { ...m, instance: next } : m)));
   }
 
   /** Bulk collapse/expand. Used by the section-header chevron — one
@@ -799,7 +821,7 @@ export function createModuleOps(
     moveToEdge,
     toggleEnabled,
     toggleCollapsed,
-    toggleHold,
+    toggleHold, toggleInOrder, toggleNoRepeat,
     collapseAll,
     expandAll,
     toggleAllEnabled,

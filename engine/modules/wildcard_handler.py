@@ -21,6 +21,8 @@ import re
 from typing import Any, cast
 
 from engine import negatives
+from engine.modules import _in_order as in_order
+from engine.modules import _no_repeat as no_repeat
 from engine.modules import build_resolve_ctx
 from engine.modules._detail import module_detail
 from engine.modules._seed import derive_module_rng as _derive_module_rng
@@ -182,6 +184,31 @@ def _pick_weighted(options: list[dict[str, Any]], rng) -> dict[str, Any] | None:
         if r <= acc:
             return opt
     return options[-1]
+
+
+def _draw_multi(
+    pool: list[dict[str, Any]], lo: int, hi: int, independent: bool, rng,
+    tiers: list[list[dict[str, Any]]] | None = None,
+) -> list[dict[str, Any]]:
+    """A multi-pick row's draw: a count in ``lo..hi``, then that many
+    options of ``pool`` (all live). ``tiers`` (No repeats) takes them from the
+    first group, moving on to the next only when one runs out."""
+    if independent:
+        # SP2c: independent multi-pick draws WITH replacement (repeats
+        # allowed), mirroring the inline `~` flag — so the count is the
+        # requested range and is NOT clamped to the pool size.
+        count = lo if lo == hi else lo + int(rng.random() * (hi - lo + 1))
+        source = tiers[0] if tiers else pool
+        return [
+            p for p in (_pick_weighted(source, rng) for _ in range(count))
+            if p is not None
+        ]
+    lo_c, hi_c = min(lo, len(pool)), min(hi, len(pool))
+    count = lo_c if lo_c == hi_c else lo_c + int(rng.random() * (hi_c - lo_c + 1))
+    picks: list[dict[str, Any]] = []
+    for group in tiers or [pool]:
+        picks += pick_k_unique(group, [_weight(o) for o in group], count - len(picks), rng)
+    return picks
 
 
 def _apply_constraint_to_options(
@@ -1283,6 +1310,8 @@ class WildcardHandler(ModuleHandler):
             if pin_mode in ("pinned", "locked"):
                 _warn_locked_conflict(ctx, pinned, payload)
             note_option_pick(ctx, pinned.get("id"))
+            if no_repeat.wants(instance):
+                no_repeat.note(ctx, instance_key(ctx, binding), [pinned])
             detail = module_detail(ctx)
             if detail is not None:
                 detail.update({"mode": pin_mode, "option_id": pinned.get("id")})
@@ -1529,7 +1558,6 @@ class WildcardHandler(ModuleHandler):
         # The warnings write above already needs a dict here.
         ctx = cast("dict[str, Any]", ctx)
         ikey = instance_key(ctx, binding)
-        rng = _derive_module_rng(effective_seed, ikey)
 
         # SP2a multi-select: a count range other than (1, 1) picks N options
         # without replacement and binds a ListVar. The null option is never in
@@ -1540,7 +1568,82 @@ class WildcardHandler(ModuleHandler):
         raw_max = _coerce_pick_int(instance.get("pick_max"), raw_min)
         lo = max(0, min(raw_min, raw_max))
         hi = max(lo, raw_max)
-        if not (lo == 1 and hi == 1):
+        multi = not (lo == 1 and hi == 1)
+        independent = bool(instance.get("pick_independent", False))
+
+        # In order: the seed is a position in the list, not a roll
+        # (engine/modules/_in_order.py). It stands in for this row's seed, so
+        # a seed lock keeps the option and the text inside it.
+        ordered = (
+            in_order.wants(instance) and not use_fallback
+            and not (multi and locked_option_ids(instance))
+        )
+        if ordered and locked_seed is None:
+            effective_seed = in_order.position(ctx, instance.get("seed_scope") == "hold")
+            if effective_seed != int(ctx.get("__wp_node_seed__", 0) or 0):
+                ctx[no_repeat.ROLLED_SEED_KEY] = effective_seed
+
+        # No repeats: roll again, on a seed derived from this frame's, until
+        # the pick is one the earlier frames left (engine/modules/_no_repeat.py).
+        # Off, outside a Loop run, or held / seed-locked: untouched.
+        spaced = (
+            no_repeat.wants(instance) and not ordered
+            and instance.get("seed_scope") != "hold"
+        )
+        unused: list[list[dict[str, Any]]] | None = None
+        # Each option's share, for WP Debug: the options no earlier frame took
+        # share what the empty option (which keeps its odds) leaves.
+        spaced_share: tuple[float, float] | None = None
+        if (
+            spaced and locked_seed is None and not use_fallback
+            and isinstance(ctx.get(no_repeat.USED_KEY), dict)
+            and not (multi and locked_option_ids(instance))
+        ):
+            live = [o for o in options if not o.get("is_null") and _weight(o) > 0]
+            used = no_repeat.Round(ctx, ikey)
+
+            def draw(trial: int) -> list[dict[str, Any]]:
+                trial_rng = _derive_module_rng(trial, ikey)
+                if multi:
+                    return _draw_multi(live, lo, hi, independent, trial_rng)
+                got = _pick_weighted(options, trial_rng)
+                return [got] if got is not None and not got.get("is_null") else []
+
+            first_seed = effective_seed
+            effective_seed, landed = no_repeat.reroll(
+                effective_seed, ikey, draw, live, used, independent and multi,
+            )
+            tiers = used.tiers(live)
+            if effective_seed != first_seed:
+                ctx[no_repeat.ROLLED_SEED_KEY] = effective_seed
+            if not landed:
+                unused = tiers
+            if detail is not None and live:
+                everything = sum(_weight(o) for o in options)
+                spaced_share = (
+                    sum(_weight(o) for o in live) / everything,
+                    sum(_weight(o) for o in tiers[0]),
+                )
+                detail["no_repeat"] = {
+                    "left": len(tiers[0]), "of": len(live),
+                    "rerolled": effective_seed != first_seed,
+                }
+        rng = _derive_module_rng(effective_seed, ikey)
+        next_up: list[dict[str, Any]] | None = None
+        if ordered:
+            live = [
+                o for o in options
+                if _weight(o) > 0 and not (multi and o.get("is_null"))
+            ]
+            if live:
+                count = lo if lo == hi else lo + int(rng.random() * (hi - lo + 1))
+                next_up = in_order.take(live, effective_seed, count, hi)
+                if detail is not None:
+                    detail["in_order"] = {
+                        "at": effective_seed * max(1, hi) % len(live) + 1, "of": len(live),
+                    }
+
+        if multi:
             # Only live options (weight > 0 after overrides + constraints) can
             # be drawn, so the count is capped at those: a weight-0 option is
             # disabled or shut out and never fills a slot. The null option is
@@ -1548,9 +1651,6 @@ class WildcardHandler(ModuleHandler):
             # here and takes the fallback even when the null is still live.
             pool = [o for o in options
                     if not o.get("is_null") and _weight(o) > 0]
-            weights = [_weight(o) for o in pool]
-            pool_n = len(pool)
-            independent = bool(instance.get("pick_independent", False))
             if not pool and fallback is not None and not use_fallback:
                 use_fallback = True
                 ctx["__wp_warnings__"].append(fallback_warning(
@@ -1581,19 +1681,12 @@ class WildcardHandler(ModuleHandler):
                 # One fallback, never repeated: it stands in for the whole
                 # pick, so a `2-3` range doesn't render "hair, hair".
                 picks = [fallback] if hi > 0 and fallback is not None else []
-            elif independent:
-                # SP2c: independent multi-pick draws WITH replacement (repeats
-                # allowed), mirroring the inline `~` flag — so the count is the
-                # requested range and is NOT clamped to the pool size.
-                count = lo if lo == hi else lo + int(rng.random() * (hi - lo + 1))
-                picks = [
-                    p for p in (_pick_weighted(pool, rng) for _ in range(count))
-                    if p is not None
-                ]
+            elif next_up is not None:
+                picks = next_up
             else:
-                lo_c, hi_c = min(lo, pool_n), min(hi, pool_n)
-                count = lo_c if lo_c == hi_c else lo_c + int(rng.random() * (hi_c - lo_c + 1))
-                picks = pick_k_unique(pool, weights, count, rng)
+                picks = _draw_multi(pool, lo, hi, independent, rng, unused)
+            if spaced:
+                no_repeat.note(ctx, ikey, picks)
             sep = instance.get("pick_separator")
             if not isinstance(sep, str):
                 sep = ", "
@@ -1661,19 +1754,27 @@ class WildcardHandler(ModuleHandler):
 
         # The fallback is taken without a draw, so no rng is consumed where
         # the pre-v9 path returned empty.
-        chosen = fallback if use_fallback else _pick_weighted(options, rng)
+        chosen = (
+            fallback if use_fallback
+            else next_up[0] if next_up
+            else _pick_weighted(unused[0] if unused else options, rng)
+        )
         if chosen is None:
             return {binding: ""}
         note_option_pick(ctx, chosen.get("id"))
+        if spaced:
+            no_repeat.note(ctx, ikey, [chosen])
         if detail is not None:
             total = sum(_weight(o) for o in options)
             detail["option_id"] = chosen.get("id")
-            # No draw happened for a fallback, so there is no chance to show
+            # No draw happened for a fallback (or a row in order), so there is no chance to show
             # (Debug reads `fallback` instead).
             detail["chance"] = (
-                None if use_fallback
+                None if use_fallback or next_up
                 else _weight(chosen) / total if total > 0 else None
             )
+            if spaced_share is not None and not chosen.get("is_null"):
+                detail["chance"] = spaced_share[0] * _weight(chosen) / spaced_share[1]
 
         # Roll the accepts axes AFTER the option draw (same rng, so a locked
         # seed still reproduces the option) but BEFORE recording the pick, so

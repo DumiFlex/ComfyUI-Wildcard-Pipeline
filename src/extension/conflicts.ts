@@ -155,6 +155,9 @@ export type ConflictType =
   // same node writes: the loop's base pass copies the held value after the
   // rewrite, so the change sticks to every frame. Write a copy instead.
   | "held_rewritten"
+  // A row rolls in order, but the seed that counts its place is random after
+  // each run (`randomSeedSource`), so it jumps about instead.
+  | "in_order_random_seed"
   | "constraint_source_missing"
   | "constraint_target_missing"
   | "constraint_orphan_source"   // no source instance upstream
@@ -174,10 +177,11 @@ export type ConflictType =
   // resolves NOWHERE the scanner can see — local, upstream, downstream,
   // or via a nested-reach carrier. Shares the constraint-target-missing
   // reachability predicate (`isUuidResolvable`) so the row badge agrees
-  // with the editor's red `?` chip. Combine templates are intentionally
-  // excluded — they treat `@{}` as literal text, never resolved.
+  // with the editor's red `?` chip. Combine templates resolve their `@{}`
+  // since schema v17, so they are scanned too.
   | "wildcard_broken_nested_ref"      // dead @{} in a wildcard option value
   | "derivation_broken_nested_ref"    // dead @{} in a derivation action/else value
+  | "combine_broken_nested_ref"       // dead @{} in a combine template / negative
   | "constraint_broken_exception_ref";// dead @{} in a constraint exception value
 export type Severity = "info" | "warning" | "error";
 export interface Conflict {
@@ -207,6 +211,7 @@ export function labelFor(type: ConflictType): string {
   if (type === "variable_set_later") return "set only by a later row — move that row above this one";
   if (type === "keep_set_later") return "kept only by a later node, which runs after this one on every frame — keep it here or above";
   if (type === "held_rewritten") return "rewrites a held pick: the change sticks to every loop frame — write a copy to another variable instead";
+  if (type === "in_order_random_seed") return "rolls in order, but the seed is random after each run — set the seed's control after generate to increment";
   if (type === "constraint_source_missing") return "source missing";
   if (type === "constraint_target_missing") return "target missing";
   if (type === "constraint_orphan_source") return "source missing — no upstream instance";
@@ -215,6 +220,7 @@ export function labelFor(type: ConflictType): string {
   if (type === "injector_binding_missing") return "no binding";
   if (type === "wildcard_broken_nested_ref") return "broken ref";
   if (type === "derivation_broken_nested_ref") return "broken ref";
+  if (type === "combine_broken_nested_ref") return "broken ref";
   if (type === "constraint_broken_exception_ref") return "broken exception ref";
   return type;
 }
@@ -232,6 +238,7 @@ export function shortConflictLabel(type: ConflictType): string {
     case "variable_set_later":          return "set later";
     case "keep_set_later":              return "kept later";
     case "held_rewritten":              return "held rewrite";
+    case "in_order_random_seed":        return "seed is random";
     case "constraint_source_missing":   return "src missing";
     case "constraint_target_missing":   return "tgt missing";
     case "constraint_orphan_source":    return "no src upstream";
@@ -240,6 +247,7 @@ export function shortConflictLabel(type: ConflictType): string {
     case "injector_binding_missing":    return "no binding";
     case "wildcard_broken_nested_ref":  return "broken ref";
     case "derivation_broken_nested_ref": return "broken ref";
+    case "combine_broken_nested_ref":   return "broken ref";
     case "constraint_broken_exception_ref": return "broken exception ref";
     default:                            return "conflict";
   }
@@ -468,11 +476,16 @@ function wildcardVarReads(m: ModuleEntry): string[] {
  *  stateful AND trips the security pre-tool hook). */
 export const REF_TOKEN_RE = /@\{([0-9a-f]{8})(?:#[^#:}@{]*)?(?::[^}]*)?\}/g;
 
-/** Extract every nested `@{uuid}` ref a wildcard module would walk at
- *  runtime — currently only the option `value` strings. Used by the
- *  reach-set walker so the scanner knows constraint targets reached
- *  via nested refs from later-in-chain wildcards are NOT missing. */
+/** Extract every nested `@{uuid}` ref a module would walk at runtime — a
+ *  wildcard's option `value` strings and a combine's template (schema v17).
+ *  Used by the reach-set walker so the scanner knows constraint targets
+ *  reached via nested refs from later-in-chain modules are NOT missing. */
 function nestedRefsOf(m: ModuleEntry): string[] {
+  if (m.type === "combine") {
+    const out: string[] = [];
+    for (const s of templatesOf(m)) for (const match of s.matchAll(REF_TOKEN_RE)) out.push(match[1]);
+    return out;
+  }
   if (m.type !== "wildcard") return [];
   const payload = (m.payload ?? {}) as { options?: Array<{ value?: unknown }> };
   const out: string[] = [];
@@ -555,6 +568,9 @@ export function scanConflicts(
   // Variables a DOWNSTREAM Context keeps across frames
   // (`collectDownstreamKeptVars`). Feeds `keep_set_later`.
   downstreamKeptVars: readonly string[] = [],
+  // The seed this node runs on is random after each run
+  // (`randomSeedSource`). Feeds `in_order_random_seed`.
+  randomSeed = false,
 ): Conflict[] {
   const upstream = new Set(upstreamVars);
   const downstreamKept = new Set(downstreamKeptVars);
@@ -778,6 +794,13 @@ export function scanConflicts(
     const m = value.modules[i];
     if (!isModuleEffectivelyEnabled(m, bundleEnabled)) continue;
 
+    if (randomSeed && m.type === "wildcard" && m.instance?.in_order === true) {
+      out.push({
+        moduleId: m._uid ?? m.id, variable: bindingNameOf(m),
+        type: "in_order_random_seed", severity: "warning",
+      });
+    }
+
     // 1. Var references — bare reads (`derivation.condition.var`) and
     //    `$var` tokens inside templates (`combine.template`,
     //    `derivation.action.value`) must already exist either upstream
@@ -997,8 +1020,8 @@ export function scanConflicts(
     //    its dead refs surfaced at the row via the same `severityFor`
     //    badge. "Dead" = NOT `isUuidResolvable` at this position — so a
     //    ref to any reachable wildcard (local / upstream / downstream /
-    //    nested carrier) never false-positives. Combine templates are
-    //    intentionally NOT scanned (their `@{}` is literal text). Dedup
+    //    nested carrier) never false-positives. Combine templates and
+    //    negatives are scanned since schema v17. Dedup
     //    per-module per-uuid so a uuid repeated across option values /
     //    exceptions surfaces once.
     const brokenRefSources: Array<{ strings: Iterable<string>; type: ConflictType }> = [];
@@ -1025,6 +1048,17 @@ export function scanConflicts(
       brokenRefSources.push({
         strings: [...templatesOf(m), ...overrideStrings],
         type: "derivation_broken_nested_ref",
+      });
+    } else if (m.type === "combine") {
+      // The template the run uses (override first) plus the negative the
+      // run uses (`negative_override` when it is a string).
+      const inst = (m.instance ?? {}) as { negative_override?: unknown };
+      const neg = typeof inst.negative_override === "string"
+        ? inst.negative_override
+        : (m.payload as { negative?: unknown } | undefined)?.negative;
+      brokenRefSources.push({
+        strings: [...templatesOf(m), ...(typeof neg === "string" ? [neg] : [])],
+        type: "combine_broken_nested_ref",
       });
     } else if (m.type === "constraint") {
       const payload = (m.payload ?? {}) as {

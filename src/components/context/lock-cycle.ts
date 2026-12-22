@@ -3,6 +3,9 @@ import { setFrameOverride, clearFrameOverride, withFrameInstance } from "./frame
 
 type Instance = NonNullable<ModuleEntry["instance"]>;
 
+/** Module kinds whose value lock holds only their `@{}` picks. */
+export const REFS_LOCK_KINDS: ReadonlySet<string> = new Set(["combine", "derivation"]);
+
 /** The row lock's three states: roll freely, lock the seed (same roll while
  *  nothing else changes), lock the value (always the option the last run
  *  picked, whatever the seed or the rules above it do). */
@@ -43,6 +46,10 @@ export function lockedOptionIds(inst: Instance | undefined): string[] {
 /** `inst`'s value lock as text against `m`'s options (an id when its option
  *  is gone), a multi-pick row's joined by ", ". */
 export function lockedText(m: ModuleEntry, inst: Instance | undefined): string {
+  if (REFS_LOCK_KINDS.has(m.type)) {
+    const n = heldRefCount(inst);
+    return n === 1 ? "1 pick held" : `${n} picks held`;
+  }
   const options = (m.payload as { options?: unknown } | undefined)?.options;
   return lockedOptionIds(inst).map((id) => {
     const hit = Array.isArray(options)
@@ -52,22 +59,46 @@ export function lockedText(m: ModuleEntry, inst: Instance | undefined): string {
   }).join(", ");
 }
 
+/** Whether `m`'s lock has a value step: a wildcard always; a combine or a
+ *  derivation only when its text holds an `@{}` ref (its value lock holds
+ *  those picks; without one there is nothing beyond the seed to hold). */
+export function canLockValue(m: ModuleEntry): boolean {
+  if (m.type === "wildcard") return true;
+  if (!REFS_LOCK_KINDS.has(m.type)) return false;
+  const inst = (m.instance ?? {}) as Record<string, unknown>;
+  const payload = (m.payload ?? {}) as Record<string, unknown>;
+  if (m.type === "combine") {
+    const t = typeof inst.template_override === "string" ? inst.template_override : payload.template;
+    return typeof t === "string" && t.includes("@{");
+  }
+  return JSON.stringify(payload.rules ?? []).includes("@{")
+    || JSON.stringify(inst.action_value_overrides ?? {}).includes("@{");
+}
+
+/** How many `@{}` picks a combine's or derivation's value lock holds. */
+export function heldRefCount(inst: Instance | undefined): number {
+  return Object.keys(cleanRefs(inst?.locked_refs)?.picks ?? {}).length;
+}
+
 /** A last-run pick worth locking: a non-empty id or list of ids. */
 export function hasPick(pick: LockPick | null | undefined): pick is LockPick {
   return typeof pick === "string" ? !!pick : Array.isArray(pick) && pick.length > 0;
 }
 
 export function lockStateOf(inst: Instance | undefined): LockState {
-  if (lockedOptionIds(inst).length) return "value";
+  // A combine's or derivation's value lock is its held picks alone.
+  if (lockedOptionIds(inst).length || cleanRefs(inst?.locked_refs)) return "value";
   if (typeof inst?.locked_seed === "number") return "seed";
   return "off";
 }
 
 /** Next state for one click: off → seed → value → off. The value step is
- *  skipped (seed → off) when there is no single last-run pick to lock. */
-export function nextLockState(cur: LockState, pick: LockPick | null): LockState {
+ *  skipped (seed → off) when there is no last-run pick to lock: a wildcard
+ *  needs its option, a combine or derivation the picks of its `@{}` refs
+ *  (`refsOnly`, the run's `locked_refs`). */
+export function nextLockState(cur: LockState, pick: LockPick | null, refsOnly: LockedRefs | null = null): LockState {
   if (cur === "off") return "seed";
-  if (cur === "seed" && hasPick(pick)) return "value";
+  if (cur === "seed" && (hasPick(pick) || cleanRefs(refsOnly))) return "value";
   return "off";
 }
 
@@ -76,7 +107,15 @@ export function nextLockState(cur: LockState, pick: LockPick | null): LockState 
 export function lockFields(state: LockState, seed: number, pick: LockPick | null, refs: LockedRefs | null = null): LockWant {
   if (state === "seed") return { locked_seed: seed };
   if (state === "value" && hasPick(pick)) return valueLock(pick, refs);
+  if (state === "value") return refsLock(refs);
   return {};
+}
+
+/** A combine's or derivation's value lock: only `locked_refs` (the seed its
+ *  text rolled on and its refs' picks), or nothing when the run left none. */
+export function refsLock(refs: LockedRefs | null): LockWant {
+  const held = cleanRefs(refs);
+  return held ? { locked_refs: held } : {};
 }
 
 /** The lock fields a value lock on `pick` writes: `locked_option_id` for one

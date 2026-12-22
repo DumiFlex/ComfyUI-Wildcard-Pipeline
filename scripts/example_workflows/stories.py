@@ -117,5 +117,5 @@ def beats() -> Module:
 
 STORY_PROMPT = (
     "$head $shot, $subject, $build, $skin, $hair, $facial_hair, $eyes, $makeup, "
-    "wearing $outfit $shoes_line, $beat, $expression, $place, $light, $focus, $palette$tail"
+    "wearing $outfit $shoes_line, $beat, $expression, $place, $light, $focus, $palette"
 )

@@ -30,10 +30,10 @@ def test_migrate_records_version(tmp_path):
     conn = get_connection(tmp_path / "v2.db")
     migrate(conn)
     # Keep this assertion in sync with the highest-numbered migration in
-    # ``engine/db/migrations_sql``. (024_bundle_requires.py is current
+    # ``engine/db/migrations_sql``. (025_ai_requests.sql is current
     # head.)
-    assert current_version(conn) == 24
-    assert head_version() == 24
+    assert current_version(conn) == 25
+    assert head_version() == 25
     conn.close()
 
 

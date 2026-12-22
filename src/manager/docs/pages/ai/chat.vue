@@ -34,8 +34,11 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         as it is now, unsaved changes included, so "this wildcard" means what you see.
       </p>
       <p>
-        A new chat offers a few starter questions that fit the page you're on. <b>What can you
-        do?</b> lists the rest.
+        An empty chat starts with four subjects: <b>Write something new</b>, <b>Build a pack</b>,
+        <b>Find out why</b> and <b>Tidy up</b>. Each offers a few ready requests; picking one puts
+        it in the box, where you can change it before you send it. Below them are questions about
+        the page you're on, chats to pick up again (those with changes still waiting come first,
+        with <b>Review</b>), and the most serious thing Library health found, with <b>Ask</b>.
       </p>
     </DocSection>
 
@@ -52,6 +55,20 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         Pick a wildcard and ask for a "reference" or a "nested" pick of it, and the assistant puts
         <code>@{Name}</code> in the new options; if it leaves that out, it is told and fixes it
         before it answers.
+      </p>
+    </DocSection>
+
+    <DocSection title="Save requests you repeat">
+      <p>
+        Type <b>/</b> at the start of an empty box to pick a request you saved. It works in the chat,
+        every Draft with AI box and the Pack builder. To save one, hover over a message you sent and
+        click the bookmark, or type <b>/</b> and choose <b>Manage saved requests</b>, where you can
+        also change and delete them.
+      </p>
+      <p>
+        Put what changes each time in square brackets: "Rewrite the options of <code>[item]</code> in
+        the style of <code>[style]</code>". When you pick it, the first blank is selected, so you
+        type over it (or use <b>@</b>), and <b>Tab</b> goes to the next one.
       </p>
     </DocSection>
 
@@ -74,9 +91,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Apply', desc: 'Makes the change. A change to the item open in your editor goes into the editor; keep it with Save there. Other changes save to the library.' },
           { term: 'Undo', desc: 'Puts back what the card replaced, or deletes what it created.' },
           { term: 'Dismiss', desc: 'Tells the assistant you said no.' },
-          { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
+          { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save. On a change to a wildcard: opens its page with the change shown there.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
-          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply.' },
+          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply. In a plan card it opens the review window at that change.' },
           { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
@@ -107,6 +124,30 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         own tick ticks or unticks all its changes. <b>Apply all</b> (or <b>Apply N</b>) applies
         what is ticked in order, <b>Dismiss the other N</b> drops the rest, and <b>Undo all</b>
         takes them all back. A bulk or Categories card on its own has the same ticks.
+      </p>
+      <p>
+        <b>Review</b> on a plan card opens its changes in a window, one at a time. The list on the
+        left says what you decided about each; the right side shows the selected change, either
+        <b>Changes only</b> or the <b>Whole item</b>. Below it, <b>What it does to a prompt</b> runs
+        your items on one seed as they are now and with the change (plus the ones you accepted),
+        and marks the words that differ. It picks a seed where the change shows, and
+        <b>Another seed</b> finds the next one. It reads the prompt through the template that uses
+        these items, saves nothing and doesn't ask the model.
+      </p>
+      <p>
+        Accepting and skipping only mark a change. <b>Apply N accepted</b> applies the accepted ones
+        in order and dismisses the skipped ones; anything you didn't decide on keeps waiting, and
+        closing the window keeps your marks. Accepting a change also accepts what it needs. Keys:
+        <b>J</b> / <b>K</b> move, <b>Space</b> accepts, <b>X</b> skips, <b>Enter</b> applies.
+      </p>
+      <p>
+        While you have a wildcard open, a change to it also shows on its page. New options stand at
+        the end of the option list, tinted, and you can edit them there first. A changed or removed
+        option says so in its own row. The bar above the list names everything proposed, the
+        description and tags included. The tick keeps a change, the cross skips it, and
+        <b>Keep all</b> / <b>Skip all</b> answer the rest. Nothing is in the item until you keep it,
+        and a kept change only writes the part it is about, so your own unsaved edits stay. Press
+        <b>Save</b> to store what you kept. The card in the chat follows along.
       </p>
       <p>
         Every card is checked before you see it, and warns about things like a wildcard that mixes
@@ -169,7 +210,27 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       <p>
         Images are shrunk to at most 1568 pixels on the long side and saved again as JPEG, which
         drops camera details and location. The model sees the newest 8 images of a chat. If your
-        server says the model can't see images, the image button is off.
+        server says the model can't see images, they aren't attached.
+      </p>
+    </DocSection>
+
+    <DocSection title="Drop an image to read its prompt, or a list">
+      <p>
+        Many tools save the prompt inside the PNG (ComfyUI, A1111, Forge, SwarmUI, InvokeAI,
+        NovelAI). Attach one and the chat shows that prompt above the box: <b>Make a pack from this
+        prompt</b> opens the <DocRef id="ai-pack-builder" /> with it filled in, and <b>Split it into
+        wildcards</b> asks in the chat. This also works with a model that can't see images. The file
+        is read in your browser.
+      </p>
+      <p>
+        In a ComfyUI image the prompt is found when it was typed into the text box that feeds the
+        sampler. A prompt a node put together while it ran, as WP Prompt Assembler does, isn't
+        stored in the image, only the workflow is.
+      </p>
+      <p>
+        A <b>.txt</b> file is read as a list, one option per line; empty lines and lines that start
+        with <code>#</code> are left out. For more than about 5,000 characters, or a folder of
+        wildcard files, use <DocRef id="wildcard-import" />.
       </p>
     </DocSection>
 
@@ -194,6 +255,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <b>Save</b>, so edit it first; <b>Put back</b> returns to the saved note. A chat keeps the
         note it started with, so start a new chat to use a new one.
       </p>
+      <p>
+        You can also say it in the chat: "remember that I never use artist names". The assistant
+        answers with a card that shows the line it would add. Apply puts it at the end of the note,
+        Undo takes that line out again, and nothing is written without your click. When the note is
+        full, the card rewrites it shorter and shows what changed. This is the only setting the
+        assistant can propose a change to.
+      </p>
     </DocSection>
 
     <DocSection title="Writing in another language">
@@ -213,15 +281,30 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </p>
     </DocSection>
 
-    <DocSection title="Ask about a test run or the docs">
+    <DocSection title="Ask about a run, a warning or the docs">
+      <p>
+        On the canvas, <b>Ask</b> in <b>WP Debug</b>'s header hands the run you are looking at to the
+        assistant: its warnings, what every variable ended up as and why each step came out so. A
+        warning in its Warnings tab has its own <b>Ask</b>, and so does a row with a warning in a WP
+        Context (right-click, <b>Ask about this warning</b>), before any run. The manager opens in a
+        tab with the report above the message box; nothing is sent until you press Send. The
+        assistant can fix library items with cards. It can't change the canvas, so for those it says
+        what to click. The buttons show once an assistant model is set.
+      </p>
+      <p>
+        In <b>Library health</b>, <b>Fix</b> on a row and <b>Fix all with AI</b> on a group send the
+        finding to the chat, which proposes each fix as a card. You can also just ask "what is wrong
+        in my library?": it runs the same checks.
+      </p>
       <p>
         After a run in the <b>Test Runner</b>, the bar above the results offers <b>Explain this
         run</b>, <b>Fix the warnings</b> and <b>Why do I never get…</b>. The assistant runs the
         scenario again itself to check its answer and offers fixes as cards.
       </p>
       <p>
-        It answers questions about Wildcard Pipeline from these docs and names the page it used. It
-        doesn't guess: if the docs don't cover something, it says so. On any docs page, <b>Ask about
+        It answers questions about Wildcard Pipeline from these docs. The pages it used show as chips,
+        in its words or in a <b>From the docs</b> line under them, and a click opens the page at the
+        section it read. It doesn't guess: if the docs don't cover something, it says so. On any docs page, <b>Ask about
         this page</b> (top right, it stays there as you scroll) puts a question naming the page in
         the chat box, so it still asks about that page if you move on before sending. In the help
         window over the canvas (the <b>?</b> on a selected node) it opens the manager in a new tab
@@ -240,13 +323,16 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         :items="[
           { term: 'Stop', desc: 'Ends the answer.' },
           { term: 'Try again', desc: 'The circular arrow under the last answer asks the same message again; the new answer replaces the old one. It waits until you undo changes you applied from that answer.' },
+          { term: 'Stopped: the model was repeating itself', desc: 'A model, mostly a small local one, can get stuck writing the same passage over and over. The chat notices, stops it and asks once more. If it gets stuck again, you keep what it wrote before that, with Try again beside the notice.' },
           { term: 'Edit', desc: 'The pencil on your last message puts it back in the box to change and send again (Esc cancels).' },
           { term: 'Copy', desc: 'Copies an answer as Markdown.' },
           { term: 'Time', desc: 'At the right under an answer (clock), how long it took. Time spent waiting on you (a question, a web search to allow) is left out.' },
           { term: 'Thumbs up / down', desc: 'Rates an answer; the same thumb again takes it back. The rating is kept with the chat on this computer only and is never sent anywhere.' },
+          { term: 'Start a new chat from here', desc: 'The signpost under an answer starts a new chat that knows everything up to that answer, so you can try another direction. The old chat stays in Chats, and changes you applied stay applied.' },
           { term: 'Delete this turn', desc: 'The bin under an answer removes it and the message it answered, for you and for the model from the next message on. A summary written before keeps what it said. Not while an answer is being written.' },
           { term: 'Usage and time', desc: 'Under each answer: how long it took, the tokens it used and when it finished. Click the tokens for the usage card: how full the context was and what filled it (instructions, tools, library summary, messages), what the answer read (and how much came from the cache), wrote (and how much of that was thinking) and its model calls, and its time split into the model and the tools, with the time to the first token and the speed.' },
-          { term: 'Chats', desc: 'Your saved chats, newest first, with search. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
+          { term: 'Full page', desc: 'The button beside the × gives the assistant the whole page: your chats on the left, the conversation in the middle and every change of this chat on the right. Untick what you don\'t want, Test first runs one prompt with and without the ticked changes, and Apply writes them in order; what is done moves below with Undo. Esc, or opening any page, puts the chat back at the side. Narrower windows leave out the chats, then the changes.' },
+          { term: 'Chats', desc: 'Your saved chats, newest first, with search. Each says how many of its changes still wait for you, or how many you applied. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
           { term: 'New chat', desc: 'Starts over with an empty box.' },
           { term: 'Model and thinking', desc: 'The chip under the message box, next to Send, shows the model and how hard it thinks (its mark is a tiny neural net that wires up more links from Min to Max). Click it for both: pick a model from the list (a search box shows past six), and a thinking level from the strip under it, which has only the levels this model takes (Auto, Off and On for an on/off model, up to Min to Max for a model with eight), with a line on what the chosen level means. Both are the same settings as Settings › AI assistant. When a model shows only On and Off but takes levels, Edit levels next to Thinking opens Settings › AI assistant › Thinking levels to set them by hand (OpenAI-style servers: llama.cpp, LM Studio, OpenRouter, custom).' },
           { term: 'Switching models', desc: 'A new model answers from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while. A launcher that says its backend is down counts as nothing loaded. When the server says nothing, no dot shows.' },
@@ -298,7 +384,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <code>localhost</code>, <code>127.0.0.1</code> or an https address.
       </p>
       <p>
-        A thanks or a 👍 gets an emoji reaction straight away, without asking the model. If you
+        A thanks or a 👍 gets an emoji reaction straight away, without asking the model. A
+        joke, good news or something you love gets one too, next to its answer. A bigger request
+        (several items, a pack, a long brief) wears 👀 while it is worked on. If you
         delete an item the answer mentioned, its chip is struck through.
       </p>
       <Banner tone="info" note>
@@ -316,10 +404,12 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           and a variable the run sets (<code>$iteration</code>, <code>$model_family</code> and the
           other WP Model Info ones) underlined dotted, since rules can read it but nothing writes it.
           Every item it mentions is a chip you can click, also when the model wrote the name in
-          backticks, and a list of three or more items shows as an item list with each item's
-          category. Lines starting "Tip:" or "Warning:" (or a GitHub-style
-          <code>[!NOTE]</code> alert) stand out. Links show as text and are never opened. Code blocks
-          over 20 lines are folded.
+          backticks, and a list of three or more items shows as a compact item list. Lines
+          starting "Tip:" or "Warning:" (or a GitHub-style <code>[!NOTE]</code> alert) stand out.
+          Links to other sites show as text and are never opened. Code blocks over 20 lines are folded, and one
+          that holds prompt text is headed "Prompt". The copy, rating and time row closes the
+          answer, below its cards. Text you put in backticks shows as code in your own message
+          too.
         </p>
         <p>
           <b>Finding the right item.</b> Before the model answers, the chat searches your library

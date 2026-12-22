@@ -255,9 +255,9 @@ class MoreTools:
                 lines.append(line)
             return lines
         if kind == "combine":
-            lines = [f"Sets ${p.get('output_var', '')} = {p.get('template', '')}"]
+            lines = [f"Sets ${p.get('output_var', '')} = {self._show(p.get('template', ''))}"]
             if p.get("negative"):
-                lines.append(f"Negative: {p['negative']}")
+                lines.append(f"Negative: {self._show(p['negative'])}")
             return lines
         if kind == "derivation":
             rules = [x for x in p.get("rules") or [] if isinstance(x, dict)]
@@ -407,7 +407,7 @@ class MoreTools:
         if not name or not var:
             raise ValueError("give the combine a name and the variable it sets")
         cat = dict(self.catalog)  # type: ignore[attr-defined]
-        out = text_items.compile_combine(args, out_var=var, catalog=cat)
+        out = text_items.compile_combine(args, out_var=var, catalog=cat, refs=self.refs)
         meta = self._meta(args)  # type: ignore[attr-defined]
         warnings = list(out["warnings"])
         if var in cat:
@@ -431,7 +431,7 @@ class MoreTools:
         var = _short(args.get("var"), 64).lstrip("$") or was
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var):
             raise ValueError(f"${var} isn't a variable name (letters, digits, _)")
-        out = text_items.compile_combine(raw, out_var=var,
+        out = text_items.compile_combine(raw, out_var=var, refs=self.refs,
                                          catalog=self.catalog, existing=old)  # type: ignore
         if out["payload"] == old:
             raise ValueError("that changes nothing")
@@ -1313,6 +1313,7 @@ class MoreTools:
             if kind != "template":
                 stack.append({"bundle": row["id"]} if kind == "bundle" else {"module": row["id"]})
         runs = report["runs"]
+        worked = runs - report["failed"]
 
         def pct(var: dict[str, Any] | None, value: str) -> int | None:
             if not var:
@@ -1339,6 +1340,7 @@ class MoreTools:
                     top["was"] = share
                 tops.append(top)
             variables.append({"name": name, "distinct": v["distinct"], "tops": tops,
+                              **({"set": v["set"]} if v.get("set", worked) < worked else {}),
                               **({"internal": True} if v.get("internal") else {})})
         never = []
         for m in modules:
@@ -1378,6 +1380,14 @@ class MoreTools:
             total = sum(var["counts"].values()) + var["other"]
             return f"{round(100 * var['counts'].get(value, 0) / total) if total else 0}%"
 
+        def unset(var: dict[str, Any]) -> str:
+            # The shares are of the runs that set it: say so, or a rule that
+            # holds a quarter of the time reads as "100%".
+            worked = runs - report["failed"]
+            n = var.get("set", worked)
+            return (f", set in only {n} of {worked} runs; the shares are of those"
+                    if n < worked else "")
+
         for name, v in report["variables"].items():
             total = sum(v["counts"].values()) + v["other"]
             tops = "; ".join(
@@ -1386,7 +1396,7 @@ class MoreTools:
                    else "") + f"{round(100 * n / total) if total else 0}%"
                 for k, n in list(v["counts"].items())[:TOP_VALUES])
             tag = " (internal)" if v.get("internal") else ""
-            lines.append(f"${name}{tag}: {tops} ({v['distinct']} different)")
+            lines.append(f"${name}{tag}: {tops} ({v['distinct']} different{unset(v)})")
         for m in modules:
             if m.get("type") != "wildcard":
                 continue
@@ -1415,7 +1425,8 @@ class MoreTools:
 
 
 _USE_KEYS = {"pick_min", "pick_max", "pick_separator", "pick_independent", "category_filter",
-             "exclude_null", "match_variable", "seed_scope", "internal", "variable_binding",
+             "exclude_null", "match_variable", "seed_scope", "no_repeat", "in_order",
+             "internal", "variable_binding",
              *(k for k in ai_use.WRITES if k != "target_select")}
 
 

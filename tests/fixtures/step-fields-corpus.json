@@ -115,6 +115,96 @@
       "empty text",
       "",
       ""
+    ],
+    [
+      "a whole empty step after the words",
+      "Done.\n\n{\"calls\": []\n}",
+      "Done."
+    ],
+    [
+      "the same with spaces, and a plan",
+      "Done.\n\n{ \"plan\": \"\", \"calls\": [] }",
+      "Done."
+    ],
+    [
+      "a pick's braces stay, a lone last one goes",
+      "Use {a|b} here.\n\n{",
+      "Use {a|b} here."
+    ],
+    [
+      "the step again, with a plan",
+      "Done.\n\n{\"calls\": [], \"plan\": \"Report the result.\"}",
+      "Done."
+    ],
+    [
+      "the step again, all fields empty",
+      "Done.\n\n{\"calls\": [], \"plan\": \"\", \"message\": \"\"}",
+      "Done."
+    ],
+    [
+      "a quoted plan with words",
+      "Done.\n\n\"plan\": \"Report the result; no further calls.\"}",
+      "Done."
+    ],
+    [
+      "a quoted plan cut off",
+      "Done.\n\n\"plan\": \"Report the 100-seed run result; no further calls.",
+      "Done."
+    ],
+    [
+      "the step again, cut off at its message",
+      "Done.\n\n{\"plan\": \"\", \"message\":",
+      "Done."
+    ],
+    [
+      "the step as bold lines",
+      "Done.\n\n**plan**: Report it.\n**calls**: []\n**message**: (see above)",
+      "Done."
+    ],
+    [
+      "a last plan line",
+      "Done.\n\nplan: report the result",
+      "Done."
+    ],
+    [
+      "the answer's own Plan line stays",
+      "Three steps.\n\nPlan: write the options first.",
+      "Three steps.\n\nPlan: write the options first."
+    ],
+    [
+      "a quoted key inside the words stays",
+      "Set \"plan\": \"basic\" in the file, then save.",
+      "Set \"plan\": \"basic\" in the file, then save."
+    ],
+    [
+      "a message with words in it stays",
+      "{\"message\": \"Hello there.\"}",
+      "{\"message\": \"Hello there.\"}"
+    ],
+    [
+      "a step cut at its first bracket",
+      "The fallback ensures it is never empty.\n\n{",
+      "The fallback ensures it is never empty."
+    ],
+    [
+      "a bracket in an open code block stays",
+      "Like this:\n\n```json\n{",
+      "Like this:\n\n```json\n{"
+    ],
+    [
+      "a call's arguments as the last line",
+      "Renamed to `$hair_color`.\n\n{\"id\": \"Hair\", \"var\": \"hair_color\"}",
+      "Renamed to `$hair_color`."
+    ],
+    [
+      "an empty step as the last line",
+      "Renamed to `$hair_color`.\n\n{}",
+      "Renamed to `$hair_color`."
+    ],
+    [
+      "a JSON prompt as the last line stays",
+      "Your template:\n\n{\"subject\": \"$subject\"}",
+      "Your template:\n\n{\"subject\": \"$subject\"}"
     ]
   ]
 }

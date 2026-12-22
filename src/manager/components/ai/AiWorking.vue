@@ -186,7 +186,7 @@ const real = computed(() => {
     case "reading": return "Reading the prompt";
     case "thinking": return p && p.tokens > 0 ? `Thinking · ${p.tokens.toLocaleString()} tokens` : "Thinking";
     case "writing": return p && p.tokens > 0 ? `Writing · ${p.tokens.toLocaleString()} tokens` : "Writing";
-    default: return props.label || "Waiting for the model";
+    default: return props.label?.replace(/(…|\.+)\s*$/, "").trim() || "Waiting for the model";
   }
 });
 

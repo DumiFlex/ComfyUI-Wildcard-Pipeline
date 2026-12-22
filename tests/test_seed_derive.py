@@ -1,7 +1,12 @@
 import json
 import pathlib
 
-from engine.seed_derive import MAX_SAFE_SEED, apply_seed_locks, derive_loop_seeds
+from engine.seed_derive import (
+    MAX_SAFE_SEED,
+    apply_seed_locks,
+    derive_loop_seeds,
+    order_position,
+)
 
 
 def test_apply_seed_locks_overrides_only_locked_indices():
@@ -31,3 +36,5 @@ def test_corpus_matches_engine():
     corpus = json.loads(pathlib.Path("tests/fixtures/seed-derive-corpus.json").read_text())
     for c in corpus["derive"]:
         assert derive_loop_seeds(c["base"], c["count"], c["strategy"]) == c["derived"]
+    for c in corpus["order"]:
+        assert order_position(c["base"], c["count"], c["index"]) == c["position"]

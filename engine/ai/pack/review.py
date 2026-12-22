@@ -379,6 +379,14 @@ def review_plan(plan: dict[str, Any],
                 + ("each" if len(gaps) > 1 else "it") + " a slot of its own, a value on an "
                 "axis, or put it in the words of the rule it is part of",
                 type="request_gap", refs=tuple(gaps))
+        unread = [] if graph.get("style") == "tags" else \
+            pack_graph.prose.missing(graph["template"], graph["template"]["order"])
+        if unread:
+            named = ", ".join(f"${v}" for v in unread)
+            add(None, "fix", f"The prompt text never reads {named}: write the template text "
+                "again so that a sentence uses each where it belongs (an instrument where the "
+                "musician plays it), and take out fixed words that say what it decides",
+                type="text_unread", refs=tuple(unread))
         for n in request_needs(graph, request):
             add(None, "fix", n["text"], type=n["type"], refs=tuple(n["refs"]))
         for n in list_reads(graph):

@@ -38,6 +38,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Values, combines, templates', desc: 'The item and the variables your library sets.' },
           { term: 'Describe / Organize', desc: 'What each item holds and the tags your library uses; Organize adds your category names.' },
           { term: 'Chat', desc: 'A list of your items (names, types, variables), the conversation so far, the items and docs it reads, results of stacks it runs (they run on your PC), and a short note of what your page shows.' },
+          { term: 'Make a version', desc: 'Your request, the bundle\'s names, variables and texts, those of the wildcards it points at, and the template that prints it.' },
           { term: 'Pack builder', desc: 'Your description, settings and answers, a sample prompt if given, a summary of your library\'s style, the bundle\'s modules when extending, and what the pack has built so far.' },
           { term: 'Sub-bundle suggestions', desc: 'The children\'s names, types and variables.' },
           { term: 'Images', desc: 'Go to the model with their message, shrunk and re-saved first, which drops camera details and location.' },
@@ -102,6 +103,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Started with <code>--listen</code>, ComfyUI is open to your network, and anyone who can
           reach it can use the assistant and its keys. Settings › AI shows a warning when that is
           the case.
+        </p>
+        <p>
+          The assistant only calls servers you allowed. The built-in services and Ollama, LM Studio
+          and llama.cpp on their default ports on this PC work right away. Any other address (another
+          port, a second PC, SearXNG, Crawl4AI) goes on its own line in
+          <code>ai-allowed-servers.txt</code>, in the <code>wildcard-pipeline</code> folder of
+          ComfyUI's user directory, or in the <code>WP_AI_ALLOWED_URLS</code> environment variable
+          (comma-separated). No request can change that list, so nobody on your network can point
+          ComfyUI at another machine. Settings shows the exact line when an address is missing.
         </p>
         <p>
           API keys are only sent to the address they were saved for. Each answer stops after its time

@@ -1,5 +1,6 @@
 import { createApp, defineAsyncComponent, defineComponent, effectScope, h, type App, type Component, type EffectScope } from "vue";
 
+import { repairDuplicateOptionIds } from "./repair-option-ids";
 import { nodeCollapseAnimating, nodeWidgetHosts } from "../extension/_stashes";
 import { isVueNodes } from "../extension/renderer";
 import { installClipboardShield } from "./clipboard-shield";
@@ -751,11 +752,24 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
     ? null
     : new ResizeObserver((entries) => {
         for (const e of entries) {
-          const h = Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height);
+          // The host entry only says "the node moved in or resized"; the
+          // content's height is still the inner box's.
+          const h = e.target === host
+            ? inner.offsetHeight
+            : Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? e.contentRect.height);
           if (h > 0) pushSize(h);
         }
       });
-  if (resizeObserver) queueMicrotask(() => resizeObserver.observe(inner));
+  if (resizeObserver) {
+    queueMicrotask(() => {
+      resizeObserver.observe(inner);
+      // Nodes 2.0 mounts the node's DOM after the content first measures
+      // (a lazy pad loads before it), so the one early pass saw no drawn
+      // node and stored a size far under what is drawn. Watching the host
+      // runs the pass again once the node is on the page.
+      if (sizing.height === "content" && isVueNodes()) resizeObserver.observe(host);
+    });
+  }
 
   // The node's width into the content: `--wp-node-w` (layout px, never the
   // zoomed screen size) and `data-wp-width` narrow / normal / wide.
@@ -936,6 +950,7 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
    *  past its content (or plus what the content overflows). The widget's
    *  `minHeight` is a floor for the canvas renderer, not here: one WP
    *  Toggles row is shorter. Null: use computeSize. */
+  let vueRetries = 0;
   function vueContentHeight(cur: number): number | null {
     if (sizing.height !== "content" || !isVueNodes() || !host.isConnected) return null;
     const widgets = (mount as { widgets?: unknown[] }).widgets;
@@ -946,8 +961,31 @@ export function createDomWidgetHost<P extends Record<string, unknown>>(
     const cs = getComputedStyle(host);
     const px = (v: string): number => Number.parseFloat(v) || 0;
     const chrome = px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
-    const need = innerH + chrome;
-    return Math.ceil((cur - (hostH - need)) / NODE_SIZE_GRID) * NODE_SIZE_GRID;
+    // Nodes 2.0 never lets the box drop under the widget's `minHeight`, so
+    // only stretch past that (and past the content) is ours to take back.
+    const need = Math.max(innerH + chrome, minHeight);
+    // Measure from the body as DRAWN, not `cur`: Nodes 2.0 treats the node's
+    // size as a floor and grows past it for its content, so a node built
+    // small (WP Slider 2D: 140 stored, 498 drawn) kept the small size, and
+    // a saved workflow or a group fit read the wrong height.
+    const nodeEl = host.closest<HTMLElement>("[data-node-id]");
+    if (!nodeEl) {
+      // Not inside its node's DOM yet (Nodes 2.0 moves it in a moment
+      // later): keep the size and look again shortly.
+      if (vueRetries++ < 40) setTimeout(() => { if (!unmounted) pushSize(inner.offsetHeight); }, 50);
+      return cur;
+    }
+    const titleH = (globalThis as { LiteGraph?: { NODE_TITLE_HEIGHT?: number } }).LiteGraph?.NODE_TITLE_HEIGHT ?? 30;
+    // Nodes 2.0 grows the node to its content a frame later; until then the
+    // content overflows the node's body. Look again once it has grown.
+    const body = nodeEl.lastElementChild instanceof HTMLElement ? nodeEl.lastElementChild : null;
+    if (body && body.scrollHeight > body.clientHeight + 1 && vueRetries++ < 40) {
+      setTimeout(() => { if (!unmounted) pushSize(inner.offsetHeight); }, 50);
+    } else if (body && body.scrollHeight <= body.clientHeight + 1) {
+      vueRetries = 0;
+    }
+    const drawn = nodeEl.offsetHeight > 0 ? Math.max(cur, nodeEl.offsetHeight - titleH) : cur;
+    return Math.ceil((drawn - Math.max(0, hostH - need)) / NODE_SIZE_GRID) * NODE_SIZE_GRID;
   }
   function requestRelayout(): void {
     if (relayouting || options.ownSize) return;
@@ -1372,6 +1410,14 @@ export interface ModuleEntry {
     /** SP2c: multi-pick draws WITH replacement (repeats allowed) when true,
      *  unique (without replacement) when false/absent. Mirrors inline `~`. */
     pick_independent?: boolean;
+    /** No repeats: in a Context Loop run, a frame skips the options earlier
+     *  frames took until every allowed one has been used
+     *  (engine/modules/_no_repeat.py). Stored only as `true`. */
+    no_repeat?: boolean;
+    /** Roll in order: take the option at the seed's position in the list
+     *  instead of rolling, so each run takes the next one
+     *  (engine/modules/_in_order.py). Stored only as `true`. */
+    in_order?: boolean;
     /**
      * Pick mode for this instance:
      *   - `random` / unset — weighted RNG (library default).
@@ -1628,6 +1674,9 @@ export interface ParseRecovery<T> {
   error: string | null;
   /** Original raw input — preserved so a "View raw" UI can show the bad data. */
   raw: string;
+  /** Set when twin option ids were repaired: the caller writes the value back,
+   *  so the saved workflow and the run hold the same ids as the editors. */
+  repaired?: true;
 }
 
 /**
@@ -1664,6 +1713,8 @@ export function parseWidgetJsonWithRecovery<T>(raw: string, fallback: T): ParseR
       // Migrate legacy instance.last_locked_seed to instance._ui.last_locked_seed
       const parsedRecord = parsed as Record<string, unknown>;
       migrateLegacyLastLockedSeed(parsedRecord.modules);
+      // Twin option ids (an old example-pack build) fail save and publish.
+      const repaired = repairDuplicateOptionIds(parsedRecord.modules) > 0;
       // Backfill `bundles: []` so older workflows (saved before the
       // bundle system shipped) match the new ContextWidgetValue
       // shape. ContextWidget code consumes `value.bundles` directly;
@@ -1671,7 +1722,7 @@ export function parseWidgetJsonWithRecovery<T>(raw: string, fallback: T): ParseR
       if (parsedRecord.bundles === undefined) {
         parsedRecord.bundles = [];
       }
-      return { value: parsed as T, error: null, raw };
+      return { value: parsed as T, error: null, raw, ...(repaired ? { repaired: true as const } : {}) };
     }
     return { value: fallback, error: `Expected an object, got ${typeof parsed}.`, raw };
   } catch (e) {

@@ -45,17 +45,27 @@ import Chip from "@/kit/Chip.vue";
 import Drawer from "@/kit/Drawer.vue";
 import ListRow from "@/kit/ListRow.vue";
 import AiMessage from "./AiMessage.vue";
+import Disclosure from "@/kit/Disclosure.vue";
 import AiModelPicker from "./AiModelPicker.vue";
 import AiUsage from "./AiUsage.vue";
 import AiAsk from "./AiAsk.vue";
 import { copyText } from "@/kit/clipboard";
+import { docsSources } from "../../utils/docs-links";
 import { plainText } from "../../utils/chat-markdown";
 import AiCardView from "./AiCardView.vue";
 import AiSyntax from "./AiSyntax.vue";
 import AiCardGroup from "./AiCardGroup.vue";
-import { cardGroups, groupOf, type CardGroup } from "../../utils/card-groups";
+import AiCardWarnings from "./AiCardWarnings.vue";
+import AiChanges from "./AiChanges.vue";
+import AiStart from "./AiStart.vue";
+import { useSavedRequests } from "../../composables/useSavedRequests";
+import { splitDropped, isTextFile, lineCount, type DroppedText } from "../../utils/dropped-text";
+import { chatFull } from "../../composables/aiChatShell";
+import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
+import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
+import AiReviewModal from "./AiReviewModal.vue";
 import AiPointer from "./AiPointer.vue";
 import AiChatList from "./AiChatList.vue";
 import AiActivity from "./AiActivity.vue";
@@ -68,11 +78,11 @@ import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
-import { clearPointer, EDIT_ROUTES } from "../../composables/useAiActions";
+import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActions";
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiCardFix, AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -84,6 +94,8 @@ import { isWebCall, webCallCard, type WebCall } from "../../utils/web-calls";
 
 const PREVIEW_LINES = 6;
 const chat = useAiChat();
+const saved = useSavedRequests();
+const ui = useUiStore();
 
 /** The run_test steps' cards, in order. */
 function testCards(steps: AiChatStep[]): TestCard[] {
@@ -105,6 +117,54 @@ const bundleStore = useBundleStore();
 /** Items picked with `@` show as chips in the user's own bubble. */
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
 const expanded = ref(new Set<string>());
+
+/* ── The review window: an answer's changes one by one, or the chat's ── */
+
+const reviewing = ref<{ i?: number; pid?: string } | null>(null);
+/** Every change this chat proposed. */
+const changes = computed(() => chatChanges(chat.entries.value));
+const reviewCards = computed(() => {
+  const r = reviewing.value;
+  if (!r) return [];
+  if (r.i === undefined) return changes.value.filter(isWaiting);
+  const entry = chat.entries.value[r.i];
+  return entry?.role === "assistant" ? answerChanges(entry) : [];
+});
+
+/* ── The full page: chats on the left, the chat's changes on the right ── */
+
+const full = chatFull;
+/** Room each side column needs beside the conversation. */
+const ROOM_CHATS = 1000;
+const ROOM_CHANGES = 860;
+const room = ref(0);
+function measure(): void {
+  const rail = ui.sidebarCollapsed ? 56 : 232;
+  room.value = window.innerWidth - rail;
+}
+const canFull = computed(() => room.value >= ROOM_CHANGES);
+const isFull = computed(() => full.value && canFull.value);
+const sideChanges = computed(() => isFull.value && changes.value.length > 0);
+const sideChats = computed(() => isFull.value && room.value >= (sideChanges.value ? ROOM_CHATS + 200 : ROOM_CHATS));
+const liveCounts = computed(() => ({
+  waiting: changes.value.filter(isWaiting).length,
+  applied: changes.value.filter((c) => ["applied", "editor"].includes(c.entry.status[c.p.pid] ?? "")).length,
+}));
+const panel = ref<InstanceType<typeof AiChanges> | null>(null);
+
+/** An answer's changes as one line, while the panel shows them in full. */
+function lineOf(entry: ChatAssistantEntry): { title: string; names: string; pid: string } | null {
+  const own = answerChanges(entry);
+  if (!own[0]) return null;
+  return { title: plural(own.length, "change"), names: own.map((c) => changeName(c.p)).join(", "), pid: own[0].p.pid };
+}
+const onSide = (p: AiChatProposal): boolean => sideChanges.value && groupKey(p) !== null;
+
+/** The magnifier: in a plan it opens the review at that change. */
+function openZoom(i: number, entry: ChatAssistantEntry, p: AiChatProposal): void {
+  if (groupFor(entry, p) && !entry.status[p.pid]) reviewing.value = { i, pid: p.pid };
+  else zoom.value = { i, pid: p.pid };
+}
 
 /* ── The magnifier: a card or test run shown whole in a modal ── */
 
@@ -173,13 +233,12 @@ function goneNames(entry: ChatAssistantEntry): string[] {
     .filter((r) => r.id && gone.has(r.id)).map((r) => r.name))];
 }
 
-/* ── What the chat shows (Settings › AI assistant › Chat) ── */
-
-const ui = useUiStore();
 
 /* ── Stored chats ── */
 
 const showList = ref(false);
+/** The list takes the conversation's place unless it has its own column. */
+const listOpen = computed(() => showList.value && !sideChats.value);
 
 async function pickChat(id: string): Promise<void> {
   showList.value = false;
@@ -190,6 +249,12 @@ async function pickChat(id: string): Promise<void> {
   } catch (err) {
     chat.error.value = `Couldn't open that chat: ${err instanceof Error ? err.message : String(err)}`;
   }
+}
+
+/** A chat from the start page; with `review`, its waiting changes open too. */
+async function pickUp(id: string, review: boolean): Promise<void> {
+  await pickChat(id);
+  if (review && !sideChanges.value && chat.chatId.value === id) reviewing.value = {};
 }
 
 function onDeleted(id: string): void {
@@ -212,8 +277,8 @@ const dropping = ref(false);
 /** The user-message image shown large, as "entry:index". */
 
 const attachTitle = computed(() => chat.vision.value === false
-  ? `${chat.visionModel.value || "This model"} can't see images. Pick a vision model to send one.`
-  : "Attach images (or paste or drop them here)");
+  ? `Attach a .txt list, or a PNG to read its prompt. ${chat.visionModel.value || "This model"} can't see images.`
+  : "Attach images or a .txt list (or paste or drop them here)");
 
 async function attach(files: Iterable<File> | null | undefined): Promise<void> {
   if (!files) return;
@@ -229,7 +294,7 @@ function onPick(ev: Event): void {
 }
 
 function onPaste(ev: ClipboardEvent): void {
-  const files = [...(ev.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
+  const files = [...(ev.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/") || isTextFile(f));
   if (!files.length) return;
   ev.preventDefault();
   void attach(files);
@@ -362,11 +427,13 @@ const starterLibrary = computed<StarterLibrary>(() => {
   };
 });
 
-const suggestions = computed(() => starterQuestions(
+/** Pages whose starters are about the page itself; on the others the start
+ *  page's own subjects say it better. */
+const suggestions = computed(() => (route.name === "dashboard" ? [] : starterQuestions(
   { name: String(route.name ?? ""), hasId: typeof route.params.id === "string" && !!route.params.id,
     docTitle: typeof route.params.page === "string" ? findPage(route.params.page)?.title : undefined },
   starterLibrary.value,
-));
+)));
 
 function page(): AiChatPage {
   const id = route.params.id;
@@ -399,7 +466,12 @@ chat.attach({
   },
 });
 onBeforeUnmount(() => chat.attach(null));
-watch(() => route.fullPath, () => clearPointer());
+watch(() => route.fullPath, () => { clearPointer(); full.value = false; });
+// The assistant points at something on the page: show the page.
+watch(pointers, (list) => { if (list.length) full.value = false; });
+watch(() => ui.sidebarCollapsed, measure);
+onMounted(() => { measure(); window.addEventListener("resize", measure); });
+onBeforeUnmount(() => { window.removeEventListener("resize", measure); full.value = false; });
 
 function searches(entry: ChatAssistantEntry): WebCall[] {
   return (entry.result.pending ?? []).filter(isWebCall);
@@ -430,7 +502,8 @@ function onKeydown(ev: KeyboardEvent): void {
   } else if (ev.key === "Escape" && chat.editing.value) {
     chat.cancelEdit();
   } else if (ev.key === "Escape") {
-    chat.open.value = false;
+    ev.stopPropagation();
+    leave();
   }
 }
 
@@ -580,19 +653,8 @@ function applyLabel(entry: ChatAssistantEntry, p: AiChatProposal): string {
   return kept === ticks.length ? "Apply" : `Apply ${kept}`;
 }
 
-/** Warnings a card shows before "N more warnings". */
-const WARNINGS_SHOWN = 3;
 /** Tags a card shows before "+N" (the magnifier shows them all). */
 const TAGS_SHOWN = 10;
-
-function shownWarnings(i: number, p: AiChatProposal): string[] {
-  return expanded.value.has(`${key(i, p)}:w`) ? p.warnings : p.warnings.slice(0, WARNINGS_SHOWN);
-}
-
-/** The card's own fix for a warning, when it has one (else the model fixes it). */
-function fixFor(p: AiChatProposal, w: string): AiCardFix | undefined {
-  return p.fixes?.find((f) => f.warning === w);
-}
 
 /** A card the user folded, or one that is done with (applied, dismissed,
  *  replaced) and not unfolded: only its title line and buttons show. */
@@ -607,6 +669,11 @@ function toggle(i: number, p: AiChatProposal, part = ""): void {
   if (next.has(k)) next.delete(k);
   else next.add(k);
   expanded.value = next;
+}
+
+/** The docs pages an answer was written from, unless its words link them. */
+function docsUsed(entry: ChatAssistantEntry): string {
+  return docsSources(entry.result.steps, entry.result.message);
 }
 
 /** Where a proposal's Open button goes: the item's editor (once there is
@@ -655,6 +722,48 @@ function openPack(description: string, settings?: Partial<AiPackSettings>): void
   void router.push({ name: "pack-builder" });
 }
 
+const DROPPED_ASKS = {
+  prompt: ["Split it into wildcards", "Which of my items cover it already?"],
+  run: ["Why did it come out this way?", "Fix what the warnings are about"],
+  list: ["Make a wildcard from this list", "Add these to one of my wildcards", "Which of these do I have already?"],
+} as const;
+
+const DROPPED_ICON = { prompt: "pi-align-left", list: "pi-list", run: "pi-play" } as const;
+function droppedTitle(d: DroppedText): string {
+  if (d.kind === "run") return d.name.charAt(0).toUpperCase() + d.name.slice(1);
+  return `${d.kind === "prompt" ? "Prompt" : plural(lineCount(d), "line")} from ${d.name}`;
+}
+
+/** The Pack builder's own "Start from a prompt you like", filled in. A plan
+ *  already there is kept: the prompt goes into its box as a change. */
+function packFromDropped(): void {
+  const d = chat.dropped.value;
+  if (!d) return;
+  const pb = usePackBuilder();
+  if (pb.phase.value === "plan" && !pb.plan.value && !pb.convo.loading.value) {
+    pb.sample.value = d.text;
+    if (!pb.convo.instruction.value.trim()) pb.convo.instruction.value = "A pack that makes more prompts like the one below.";
+  } else pb.convo.instruction.value = `Add what the pack needs to make prompts like this one:\n${d.text}`;
+  chat.dropped.value = null;
+  // Its picture came along only for the prompt.
+  chat.attachments.value = chat.attachments.value.filter((a) => a.name !== d.name);
+  void router.push({ name: "pack-builder" });
+}
+
+/** A new chat from answer `i` on; this one stays in Chats. */
+async function branch(i: number): Promise<void> {
+  const problem = await chat.branch(i);
+  if (problem) {
+    chat.error.value = `Couldn't start a new chat from here: ${problem}`;
+    return;
+  }
+  scrollDown(true);
+  // After the note's own reset, which runs when the entries change.
+  await nextTick();
+  modelNote.value = "This is a new chat that starts from that answer. The old one is still in Chats.";
+  box.value?.focus();
+}
+
 function openLabel(p: AiChatProposal): string {
   const op = p.op;
   if (op.op !== "open") return "Open";
@@ -665,6 +774,9 @@ function openLabel(p: AiChatProposal): string {
 function toEditor(p: AiChatProposal): boolean {
   return p.op.op === "update" && p.op.basis === "editor";
 }
+
+/** Your own message is drawn as text unless it names an item or holds `code`. */
+const USER_MARKUP = /\[\[|`[^`\n]+`|```/;
 
 /** Whether the view sits at the bottom: text typing out only follows it
  *  down from there, so scrolling up to read stays put. */
@@ -692,8 +804,13 @@ watch(() => chat.loading.value, () => scrollDown());
  *  before). Esc with the card preview open closes only the preview, and a
  *  chat that is still answering stays open. */
 function onDrawerOpen(open: boolean): void {
-  if (open || zoom.value || zoomTest.value) return;
-  if (chat.open.value && !chat.loading.value) chat.open.value = false;
+  if (open || zoom.value || zoomTest.value || reviewing.value) return;
+  if (chat.open.value && !chat.loading.value) leave();
+}
+/** Escape goes back a step: from the full page to the side, then closed. */
+function leave(): void {
+  if (isFull.value) full.value = false;
+  else chat.open.value = false;
 }
 /** The chat draws its own header, so the Drawer has no title to name its
  *  dialog from: name it here. */
@@ -720,16 +837,28 @@ onMounted(() => {
       class="wp-ai-chat"
       data-test="ai-chat"
       :data-resizing="size.dragging.value || undefined"
+      :data-full="isFull || undefined"
+      :data-rail="ui.sidebarCollapsed || undefined"
+      :data-side="[sideChats ? 'chats' : '', sideChanges ? 'changes' : ''].join(' ').trim() || undefined"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
     >
       <div v-if="dropping" class="wp-ai-chat__drop" data-test="ai-chat-drop">
         <i class="pi pi-image" aria-hidden="true" />
-        {{ chat.vision.value === false ? attachTitle : "Drop images to attach them" }}
+        {{ chat.vision.value === false ? "Drop a PNG to read its prompt, or a .txt list" : "Drop images or a .txt list to attach them" }}
       </div>
       <AiPointer />
+      <aside v-if="sideChats" class="wp-ai-chat__chats" aria-label="Chats" data-test="ai-chat-side-chats">
+        <div class="wp-ai-chat__chats-head">
+          <h3>Chats</h3>
+          <Button variant="secondary" size="sm" icon="pi-plus" :disabled="!chat.started.value" data-test="ai-chat-side-new" @click="newChat">New</Button>
+        </div>
+        <AiChatList :current="chat.chatId.value" :live="liveCounts" :stamp="`${chat.chatId.value}:${chat.entries.value.length}:${chat.loading.value}`" @pick="pickChat" @deleted="onDeleted" />
+      </aside>
+      <AiChanges v-if="sideChanges" ref="panel" class="wp-ai-chat__changes" :cards="changes" @review="(pid) => (reviewing = { pid })" />
       <div
+        v-if="!isFull"
         class="wp-ai-chat__grip"
         role="separator"
         tabindex="0"
@@ -749,6 +878,7 @@ onMounted(() => {
         <span class="wp-ai-chat__title"><i class="pi pi-microchip-ai" aria-hidden="true" /> Assistant</span>
         <span class="wp-ai-chat__spacer" />
         <Button
+          v-if="!sideChats"
           variant="ghost"
           size="sm"
           icon="pi-comments"
@@ -759,6 +889,7 @@ onMounted(() => {
           @click="showList = !showList"
         ><span class="wp-ai-chat__btn-label">Chats</span></Button>
         <Button
+          v-if="!sideChats"
           variant="ghost"
           size="sm"
           icon="pi-plus"
@@ -767,6 +898,16 @@ onMounted(() => {
           title="Start a new chat"
           @click="newChat"
         ><span class="wp-ai-chat__btn-label">New chat</span></Button>
+        <Button
+          v-if="canFull"
+          variant="ghost"
+          size="sm"
+          :icon="isFull ? 'pi-window-minimize' : 'pi-window-maximize'"
+          :aria-label="isFull ? 'Back to the side' : 'Full page'"
+          :hint="isFull ? 'Back to the side of the page' : 'Use the whole page: chats, conversation and changes side by side'"
+          data-test="ai-chat-full"
+          @click="full = !isFull"
+        />
         <Button
           variant="ghost" icon="times"
           class="wp-ai-chat__close"
@@ -777,59 +918,77 @@ onMounted(() => {
       </header>
       <Banner v-if="modelNote" tone="info" size="sm" class="wp-ai-chat__model-note" data-test="ai-chat-model-note">{{ modelNote }}</Banner>
 
-      <div v-if="showList" class="wp-ai-chat__body" data-test="ai-chat-list-view">
+      <div v-if="listOpen" class="wp-ai-chat__body" data-test="ai-chat-list-view">
         <AiChatList :current="chat.chatId.value" @pick="pickChat" @deleted="onDeleted" />
       </div>
-      <div v-show="!showList" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body" @scroll.passive="onScroll">
-        <div v-if="!chat.started.value" class="wp-ai-chat__empty" data-test="ai-chat-empty">
-          <p>Ask about your library, or ask for a change. The assistant reads what you have and proposes changes as cards; nothing is saved until you press Apply.</p>
-          <ListRow
-            v-for="s in suggestions"
-            :key="s"
-            class="wp-ai-chat__suggestion"
-            data-test="ai-chat-suggestion"
-            @click="suggest(s)"
-          >{{ s }}</ListRow>
-        </div>
+      <div v-show="!listOpen" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body" @scroll.passive="onScroll">
+        <AiStart
+          v-if="!chat.started.value"
+          :library="starterLibrary"
+          :starters="suggestions"
+          @suggest="suggest"
+          @ask="chat.ask"
+          @pick="pickUp"
+        />
 
         <template v-for="(entry, i) in chat.entries.value" :key="i">
-          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__user', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined">
-            <ImageGrid
-              v-if="entry.images?.length"
-              class="wp-ai-chat__pics"
-              :images="entry.images.map((src, j) => ({ id: `${i}:${j}`, src, alt: `Your image ${j + 1}` }))"
-              :min-size="96"
-              gap="sm"
-              :style="{ width: `${entry.images.length * 104}px` }"
-              aria-label="Your images"
-              data-test="ai-chat-user-image"
-            />
-            <AiMessage
-              v-if="entry.text && entry.text.includes('[[')"
-              class="wp-ai-chat__user-text"
-              :text="entry.text"
-              :refs="mentionRefs(entry.text, libraryItems)"
-            />
-            <template v-else-if="entry.text">{{ entry.text }}</template>
-            <Button
-              v-if="i === lastUserAt && !chat.loading.value && !chat.editBlocked()"
-              variant="ghost"
-              size="sm"
-              icon="pi-pencil"
-              class="wp-ai-chat__edit"
-              aria-label="Edit message"
-              hint="Edit and send again"
-              data-test="ai-chat-edit"
-              @click="chat.editLast(); box?.focus()"
-            />
-            <span
-              v-if="entry.reaction"
-              class="wp-ai-chat__reaction wp-enter-pop"
-              role="img"
-              :aria-label="`Reacted ${entry.reaction}`"
-              :title="entry.aside ? 'Reacted instead of answering' : 'Reacted to your message'"
-              data-test="ai-chat-reaction"
-            >{{ entry.reaction }}</span>
+          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__mine', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="chat.reactionAt(i) ? 'true' : undefined" :data-last="i === lastUserAt || undefined">
+            <div class="wp-ai-chat__user">
+              <ImageGrid
+                v-if="entry.images?.length"
+                class="wp-ai-chat__pics"
+                :images="entry.images.map((src, j) => ({ id: `${i}:${j}`, src, alt: `Your image ${j + 1}` }))"
+                :min-size="96"
+                gap="sm"
+                :style="{ width: `${entry.images.length * 104}px` }"
+                aria-label="Your images"
+                data-test="ai-chat-user-image"
+              />
+              <template v-for="(part, k) in [splitDropped(entry.text)]" :key="k">
+                <AiMessage
+                  v-if="part.message && USER_MARKUP.test(part.message)"
+                  class="wp-ai-chat__user-text"
+                  :text="part.message"
+                  :refs="mentionRefs(part.message, libraryItems)"
+                />
+                <template v-else-if="part.message">{{ part.message }}</template>
+                <Disclosure v-if="part.dropped" lazy size="sm" class="wp-ai-chat__went" :label="droppedTitle(part.dropped)" :trigger-attrs="{ 'data-test': 'ai-chat-went' }">
+                  <pre>{{ part.dropped.text }}</pre>
+                  <template v-if="part.dropped.negative"><b>Negative</b><pre>{{ part.dropped.negative }}</pre></template>
+                </Disclosure>
+              </template>
+              <span
+                v-if="chat.reactionAt(i)"
+                :key="chat.reactionAt(i)"
+                class="wp-ai-chat__reaction wp-enter-pop"
+                role="img"
+                :aria-label="entry.reaction ? `Reacted ${entry.reaction}` : 'Working on it'"
+                :title="entry.aside ? 'Reacted instead of answering' : entry.reaction ? 'Reacted to your message' : 'Working on it'"
+                data-test="ai-chat-reaction"
+              >{{ chat.reactionAt(i) }}</span>
+            </div>
+            <div class="wp-ai-chat__mine-tools">
+              <Button
+                v-if="i === lastUserAt && !chat.loading.value && !chat.editBlocked()"
+                variant="ghost"
+                size="sm"
+                icon="pi-pencil"
+                aria-label="Edit message"
+                hint="Edit and send again"
+                data-test="ai-chat-edit"
+                @click="chat.editLast(); box?.focus()"
+              />
+              <Button
+                v-if="entry.text"
+                variant="ghost"
+                size="sm"
+                icon="pi-bookmark"
+                aria-label="Save this request"
+                hint="Save it to use again with /"
+                data-test="ai-chat-save-request"
+                @click="saved.editing.value = { text: splitDropped(entry.text).message }"
+              />
+            </div>
           </div>
           <div v-else-if="!quiet(entry)" class="wp-ai-chat__reply" data-test="ai-chat-reply">
             <p v-if="byLine(i)" class="wp-ai-chat__by" data-test="ai-chat-by" :title="`Answered by ${byLine(i)}`">
@@ -860,7 +1019,24 @@ onMounted(() => {
               @zoom="zoomTest = card"
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
-            <AiMessage :text="entry.result.message" :refs="entry.result.refs" />
+            <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
+            <div v-if="docsUsed(entry)" class="wp-ai-chat__docs" data-test="ai-chat-docs">
+              <span>From the docs</span>
+              <AiMessage :text="docsUsed(entry)" />
+            </div>
+            <Banner v-if="entry.result.stopped" tone="warn" size="sm" class="wp-ai-chat__stopped" data-test="ai-chat-stopped">
+              Stopped: the model was repeating itself.
+              <template v-if="canRetry && i === chat.entries.value.length - 1" #actions>
+                <Button
+                  size="sm"
+                  icon="pi-refresh"
+                  :disabled="!!chat.retryBlocked()"
+                  :title="chat.retryBlocked() || undefined"
+                  data-test="ai-chat-stopped-retry"
+                  @click="retry"
+                >Try again</Button>
+              </template>
+            </Banner>
             <p v-if="goneNames(entry).length" class="wp-ai-chat__note" data-test="ai-chat-gone">
               <i class="pi pi-info-circle" aria-hidden="true" />
               {{ goneNames(entry).join(", ") }} {{ goneNames(entry).length === 1 ? "was" : "were" }} deleted after this answer, so what it says about {{ goneNames(entry).length === 1 ? "it" : "them" }} no longer holds. Your next message tells the assistant.
@@ -873,86 +1049,6 @@ onMounted(() => {
               :disabled="chat.loading.value"
               @answer="(a) => chat.answerAsk(c.id, a)"
             />
-            <div
-              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
-              class="wp-ai-chat__msg-tools"
-            >
-              <Button
-                v-if="entry.result.message.trim()"
-                variant="ghost"
-                size="sm"
-                :icon="copied === i ? 'pi-check' : 'pi-copy'"
-                :aria-label="copied === i ? 'Copied' : 'Copy this answer'"
-                data-test="ai-chat-copy"
-                @click="copyAnswer(i, entry.result.message, entry.result.refs)"
-              />
-              <Button
-                v-if="canRetry && i === chat.entries.value.length - 1"
-                variant="ghost"
-                size="sm"
-                icon="pi-refresh"
-                :disabled="!!chat.retryBlocked()"
-                aria-label="Try again"
-                :title="chat.retryBlocked() || undefined"
-                :hint="chat.retryBlocked() || 'Try again: ask the same message again for a new answer'"
-                data-test="ai-chat-retry"
-                @click="retry"
-              />
-              <template v-if="entry.result.at">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-thumbs-up"
-                  :pressed="entry.rating === 'up'"
-                  aria-label="Good answer"
-                  hint="Good answer (kept with this chat)"
-                  data-test="ai-chat-rate-up"
-                  @click="chat.rate(i, 'up')"
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-thumbs-down"
-                  :pressed="entry.rating === 'down'"
-                  aria-label="Bad answer"
-                  hint="Bad answer (kept with this chat)"
-                  data-test="ai-chat-rate-down"
-                  @click="chat.rate(i, 'down')"
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-trash"
-                  :disabled="!!chat.deleteBlocked(i)"
-                  aria-label="Delete this turn"
-                  :hint="chat.deleteBlocked(i) || 'Delete this turn'"
-                  data-test="ai-chat-delete-turn"
-                  @click="deleting = i"
-                />
-              </template>
-              <span class="wp-ai-chat__turn-meta">
-                <span
-                  v-if="tookLabel(entry.result.elapsed_ms)"
-                  class="wp-ai-chat__took"
-                  title="How long this answer took (time waiting on you left out)"
-                  data-test="ai-chat-took"
-                ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
-                <AiUsage
-                  v-if="spentLabel(entry.result.spent)"
-                  :spent="entry.result.spent"
-                  :elapsed-ms="entry.result.elapsed_ms"
-                  :context="entry.result.context"
-                />
-                <time
-                  v-if="entry.result.at"
-                  class="wp-ai-chat__took"
-                  :datetime="entry.result.at"
-                  :title="fullTime(entry.result.at)"
-                  data-test="ai-chat-at"
-                >{{ shortTime(entry.result.at) }}</time>
-              </span>
-            </div>
-
             <article
               v-for="c in searches(entry)"
               :key="c.id"
@@ -975,7 +1071,17 @@ onMounted(() => {
               </div>
             </article>
 
-            <template v-for="p in entry.result.proposals" :key="p.pid">
+            <ListRow
+              v-if="sideChanges && lineOf(entry)"
+              class="wp-ai-chat__line"
+              icon="pi-clone"
+              data-test="ai-chat-changes-line"
+              @click="panel?.reveal(lineOf(entry)?.pid ?? '')"
+            >
+              <strong>{{ lineOf(entry)?.title }}</strong> <span>{{ lineOf(entry)?.names }}</span>
+              <template #end><span class="wp-ai-chat__line-end">shown on the right <i class="pi pi-arrow-right" aria-hidden="true" /></span></template>
+            </ListRow>
+            <template v-for="p in entry.result.proposals.filter((x) => !onSide(x))" :key="p.pid">
             <AiCardGroup
               v-if="groupStart(entry, p)"
               :entry="entry"
@@ -986,6 +1092,7 @@ onMounted(() => {
               :skip="{ ...entry.skip }"
               :body-id="(pid) => bodyId(i, pid)"
               @toggle="(pid) => toggleIn(i, pid)"
+              @review="reviewing = { i }"
             />
             <Teleport defer :to="`#${bodyId(i, p.pid)}`" :disabled="!groupFor(entry, p)">
             <article
@@ -1009,7 +1116,7 @@ onMounted(() => {
                   class="wp-ai-chat__zoom"
                   aria-label="Show the whole card"
                   data-test="ai-chat-zoom"
-                  @click="zoom = { i, pid: p.pid }"
+                  @click="openZoom(i, entry, p)"
                 />
                 <Button
                   v-if="!groupFor(entry, p)"
@@ -1103,42 +1210,7 @@ onMounted(() => {
                 @click="toggle(i, p)"
               >{{ expanded.has(key(i, p)) ? "Show less" : `Show all ${p.preview.length}` }}</Button>
               <p v-if="p.replaces" class="wp-ai-chat__note" data-test="ai-chat-replaces"><i class="pi pi-info-circle" aria-hidden="true" /> Replaces the earlier card, which wasn't applied</p>
-              <ul v-if="p.warnings.length || chat.linkWarnings(entry, p).length" class="wp-ai-chat__warnings">
-                <li v-for="w in chat.linkWarnings(entry, p)" :key="w" data-test="ai-chat-link-warning"><i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ w }}</li>
-                <li v-for="(w, j) in shownWarnings(i, p)" :key="j" data-test="ai-chat-warning" :data-note="p.notes?.includes(w) ? 'true' : undefined">
-                  <i :class="['pi', p.notes?.includes(w) ? 'pi-info-circle' : 'pi-exclamation-triangle']" aria-hidden="true" />
-                  <span class="wp-ai-chat__warning-body"><AiMessage v-if="w.includes('[[')" class="wp-ai-chat__warning-text" :text="w" :refs="entry.result.refs" /><template v-else>{{ w }}</template></span>
-                  <template v-if="!entry.status[p.pid] && p.op.op !== 'delete' && !p.notes?.includes(w)">
-                    <Button
-                      v-if="fixFor(p, w)"
-                      variant="outline"
-                      size="sm"
-                      icon="pi-wrench"
-                      class="wp-ai-chat__fix"
-                      :hint="`Fix it on the card: ${fixFor(p, w)!.label}`"
-                      data-test="ai-chat-fix"
-                      @click="chat.fix(entry, p, fixFor(p, w)!.key)"
-                    >{{ fixFor(p, w)!.label }}</Button>
-                    <Button
-                      v-else
-                      variant="outline"
-                      size="sm"
-                      icon="pi-sparkles"
-                      class="wp-ai-chat__fix"
-                      :disabled="chat.loading.value"
-                      hint="Send this warning back to the assistant; its new card replaces this one"
-                      data-test="ai-chat-ask-fix"
-                      @click="chat.askFix(p, w)"
-                    >Ask to fix</Button>
-                  </template>
-                </li>
-                <li v-if="p.warnings.length > shownWarnings(i, p).length" class="wp-ai-chat__warn-more">
-                  <Button variant="link" size="sm" class="wp-ai-chat__link" data-test="ai-chat-more-warnings" @click="toggle(i, p, 'w')">{{ p.warnings.length - shownWarnings(i, p).length }} more warning{{ p.warnings.length - shownWarnings(i, p).length === 1 ? "" : "s" }}</Button>
-                </li>
-                <li v-if="!entry.status[p.pid] && (p.fixes?.length ?? 0) > 1" class="wp-ai-chat__warn-more">
-                  <Button variant="outline" size="sm" icon="pi-wrench" class="wp-ai-chat__fix" data-test="ai-chat-fix-all" @click="chat.fixAll(entry, p)">Fix all {{ p.fixes!.length }}</Button>
-                </li>
-              </ul>
+              <AiCardWarnings :entry="entry" :proposal="p" />
               </template>
               <Banner v-if="entry.errors[p.pid]" tone="danger" size="sm" class="wp-ai-chat__error">{{ entry.errors[p.pid] }}</Banner>
               <div class="wp-ai-chat__actions">
@@ -1217,6 +1289,97 @@ onMounted(() => {
             </article>
             </Teleport>
             </template>
+
+            <!-- Last, so an answer's cards are never cut off from it. -->
+            <div
+              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
+              class="wp-ai-chat__msg-tools"
+            >
+              <Button
+                v-if="entry.result.message.trim()"
+                variant="ghost"
+                size="sm"
+                :icon="copied === i ? 'pi-check' : 'pi-copy'"
+                :aria-label="copied === i ? 'Copied' : 'Copy this answer'"
+                data-test="ai-chat-copy"
+                @click="copyAnswer(i, entry.result.message, entry.result.refs)"
+              />
+              <Button
+                v-if="canRetry && i === chat.entries.value.length - 1"
+                variant="ghost"
+                size="sm"
+                icon="pi-refresh"
+                :disabled="!!chat.retryBlocked()"
+                aria-label="Try again"
+                :title="chat.retryBlocked() || undefined"
+                :hint="chat.retryBlocked() || 'Try again: ask the same message again for a new answer'"
+                data-test="ai-chat-retry"
+                @click="retry"
+              />
+              <template v-if="entry.result.at">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-up"
+                  :pressed="entry.rating === 'up'"
+                  aria-label="Good answer"
+                  hint="Good answer (kept with this chat)"
+                  data-test="ai-chat-rate-up"
+                  @click="chat.rate(i, 'up')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-down"
+                  :pressed="entry.rating === 'down'"
+                  aria-label="Bad answer"
+                  hint="Bad answer (kept with this chat)"
+                  data-test="ai-chat-rate-down"
+                  @click="chat.rate(i, 'down')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-directions"
+                  :disabled="chat.loading.value"
+                  aria-label="Start a new chat from here"
+                  hint="Start a new chat from here; this one stays as it is"
+                  data-test="ai-chat-branch"
+                  @click="branch(i)"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-trash"
+                  :disabled="!!chat.deleteBlocked(i)"
+                  aria-label="Delete this turn"
+                  :hint="chat.deleteBlocked(i) || 'Delete this turn'"
+                  data-test="ai-chat-delete-turn"
+                  @click="deleting = i"
+                />
+              </template>
+              <span class="wp-ai-chat__turn-meta">
+                <span
+                  v-if="tookLabel(entry.result.elapsed_ms)"
+                  class="wp-ai-chat__took"
+                  title="How long this answer took (time waiting on you left out)"
+                  data-test="ai-chat-took"
+                ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
+                <AiUsage
+                  v-if="spentLabel(entry.result.spent)"
+                  :spent="entry.result.spent"
+                  :elapsed-ms="entry.result.elapsed_ms"
+                  :context="entry.result.context"
+                />
+                <time
+                  v-if="entry.result.at"
+                  class="wp-ai-chat__took"
+                  :datetime="entry.result.at"
+                  :title="fullTime(entry.result.at)"
+                  data-test="ai-chat-at"
+                >{{ shortTime(entry.result.at) }}</time>
+              </span>
+            </div>
           </div>
         </template>
 
@@ -1239,7 +1402,20 @@ onMounted(() => {
           </span>
           <span v-if="chat.vision.value === null" class="wp-ai-chat__vision-note">Your server didn't say whether this model sees images.</span>
         </div>
-        <div v-if="chat.attachments.value.length && !chat.input.value.trim()" class="wp-ai-chat__image-ideas">
+        <div v-if="chat.dropped.value" class="wp-ai-chat__dropped" data-test="ai-chat-dropped">
+          <div class="wp-ai-chat__dropped-head">
+            <i :class="['pi', DROPPED_ICON[chat.dropped.value.kind]]" aria-hidden="true" />
+            <strong>{{ droppedTitle(chat.dropped.value) }}</strong>
+            <span>goes with your message</span>
+            <Button variant="ghost" size="sm" icon="times" :aria-label="`Remove ${chat.dropped.value.name}`" data-test="ai-chat-dropped-remove" @click="chat.dropped.value = null" />
+          </div>
+          <p class="wp-ai-chat__clamp">{{ chat.dropped.value.text }}</p>
+          <div class="wp-ai-chat__image-ideas">
+            <Chip v-if="chat.dropped.value.kind === 'prompt'" as="button" size="sm" icon="pi-box" data-test="ai-chat-dropped-pack" @click="packFromDropped">Make a pack from this prompt</Chip>
+            <Chip v-for="s in DROPPED_ASKS[chat.dropped.value.kind]" :key="s" as="button" size="sm" data-test="ai-chat-dropped-ask" @click="suggest(s)">{{ s }}</Chip>
+          </div>
+        </div>
+        <div v-if="chat.attachments.value.length && !chat.dropped.value && !chat.input.value.trim()" class="wp-ai-chat__image-ideas">
           <Chip
             v-for="s in IMAGE_SUGGESTIONS"
             :key="s"
@@ -1267,7 +1443,7 @@ onMounted(() => {
         />
         <ChatInputMarks :target="box" :text="chat.input.value" />
         <ChatCompletions :target="box" />
-        <input ref="picker" type="file" accept="image/*" multiple hidden aria-label="Attach images" data-test="ai-chat-file" @change="onPick" />
+        <input ref="picker" type="file" accept="image/*,.txt,text/plain" multiple hidden aria-label="Attach files" data-test="ai-chat-file" @change="onPick" />
         <div class="wp-ai-chat__controls">
           <AiModelPicker
             class="wp-ai-chat__model"
@@ -1290,7 +1466,7 @@ onMounted(() => {
             variant="ghost"
             icon="pi-image"
             class="wp-ai-chat__attach"
-            :disabled="chat.loading.value || chat.vision.value === false"
+            :disabled="chat.loading.value"
             :aria-label="attachTitle"
             data-test="ai-chat-attach"
             @click="picker?.click()"
@@ -1301,12 +1477,13 @@ onMounted(() => {
             variant="primary"
             size="sm"
             icon="pi-send"
-            :disabled="!chat.input.value.trim() && !chat.attachments.value.length"
+            :disabled="!chat.input.value.trim() && !chat.attachments.value.length && !chat.dropped.value"
             data-test="ai-chat-send"
             @click="send"
           >Send</Button>
         </div>
       </footer>
+      <AiReviewModal :cards="reviewCards" :start="reviewing?.pid" @close="reviewing = null" />
       <AiCardPreview
         :proposal="zoomed?.p ?? null"
         :test="zoomTest"
@@ -1364,6 +1541,23 @@ onMounted(() => {
 @media (max-width: 639px) {
   .wp-ai-chat__grip { display: none; }
 }
+/* The full page: up to three columns, the conversation in the middle one. */
+.wp-ai-chat[data-full] {
+  display: grid; background: var(--wp-bg-0, var(--wp-bg-1));
+  grid-template: "chats head changes" auto "chats note changes" auto "chats body changes" minmax(0, 1fr) "chats foot changes" auto / auto minmax(0, 1fr) auto;
+}
+.wp-ai-chat[data-full] > .wp-ai-chat__head { grid-area: head; }
+.wp-ai-chat[data-full] > .wp-ai-chat__model-note { grid-area: note; }
+.wp-ai-chat[data-full] > .wp-ai-chat__body { grid-area: body; }
+.wp-ai-chat[data-full] > .wp-ai-chat__foot { grid-area: foot; border-top: 0; padding-bottom: 16px; }
+.wp-ai-chat[data-full] > .wp-ai-chat__body, .wp-ai-chat[data-full] > .wp-ai-chat__foot { padding-inline: max(16px, calc((100% - 800px) / 2)); }
+.wp-ai-chat__chats { grid-area: chats; width: 280px; min-height: 0; overflow-y: auto; padding: 12px 14px; border-right: 1px solid var(--wp-border); background: var(--wp-bg-1); }
+.wp-ai-chat__chats-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wp-ai-chat__chats-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.wp-ai-chat__changes { grid-area: changes; width: clamp(340px, 27vw, 460px); border-left: 1px solid var(--wp-border); background: var(--wp-bg-1); }
+.wp-ai-chat__reply .wp-ai-chat__line { width: 100%; padding: 10px 12px; border: 1px solid var(--wp-border); border-radius: min(8px, var(--wp-radius-cap, 999px)); }
+.wp-ai-chat__line span { color: var(--wp-text-muted); margin-left: 6px; }
+.wp-ai-chat__line .wp-ai-chat__line-end { font-size: 12px; white-space: nowrap; }
 .wp-ai-chat__head {
   display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   padding: 10px 12px; border-bottom: 1px solid var(--wp-border);
@@ -1419,30 +1613,30 @@ onMounted(() => {
 }
 .wp-ai-chat__body {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
-  padding: 14px 12px; display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 12px; display: flex; flex-direction: column; gap: 20px;
 }
-.wp-ai-chat__empty { display: flex; flex-direction: column; gap: 8px; color: var(--wp-text-muted); font-size: 13px; }
-.wp-ai-chat__empty p { margin: 0 0 4px; }
-/* Starter questions: ListRows drawn as bordered cards, wrapping long text. */
-.wp-ai-chat__empty .wp-ai-chat__suggestion {
-  padding: 8px 10px; border-radius: min(8px, var(--wp-radius-cap, 999px)); font-size: 13px;
-  border: 1px solid var(--wp-border); background: var(--wp-bg-2); color: var(--wp-text);
-}
-.wp-ai-chat__empty .wp-ai-chat__suggestion:hover { border-color: var(--wp-accent-400); background: var(--wp-bg-2); }
-.wp-ai-chat__suggestion :deep(.wp-list-row__label) { white-space: normal; overflow-wrap: anywhere; }
+.wp-ai-chat__mine { align-self: flex-end; max-width: 85%; display: flex; flex-direction: column; align-items: flex-end; }
+/* A row under the message, like the one under an answer. It sits in the gap
+ * to the answer, so showing it on hover moves nothing. */
+.wp-ai-chat__mine-tools { display: flex; gap: 2px; margin: 2px -4px -16px 0; opacity: 0; transition: opacity 120ms ease; }
+.wp-ai-chat__mine[data-last] .wp-ai-chat__mine-tools { opacity: 0.6; }
+.wp-ai-chat__mine:hover .wp-ai-chat__mine-tools, .wp-ai-chat__mine:focus-within .wp-ai-chat__mine-tools { opacity: 1; }
+@media (hover: none) { .wp-ai-chat__mine-tools { opacity: 0.6; } }
 .wp-ai-chat__user {
-  align-self: flex-end; max-width: 85%; padding: 8px 11px; border-radius: min(10px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px)) min(2px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px));
+  max-width: 100%; padding: 8px 11px; border-radius: min(10px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px)) min(2px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px));
   background: color-mix(in oklab, var(--wp-accent-500) 18%, var(--wp-bg-2));
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; position: relative;
 }
-.wp-ai-chat__user[data-reacted] { margin-bottom: 10px; }
+.wp-ai-chat__went { margin-top: 6px; white-space: normal; font-size: 12px; }
+.wp-ai-chat__went pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.5 var(--wp-font-mono, monospace); color: var(--wp-text-muted); }
+.wp-ai-chat__mine[data-reacted] .wp-ai-chat__user { margin-bottom: 10px; }
 .wp-ai-chat__reaction {
   position: absolute; left: -8px; bottom: -12px; min-width: 24px; height: 22px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center; border-radius: min(11px, var(--wp-radius-cap, 999px));
   font-size: 13px; line-height: 1; background: var(--wp-bg-1);
   border: 1px solid var(--wp-border); box-shadow: var(--wp-shadow-sm);
 }
-.wp-ai-chat__reply { display: flex; flex-direction: column; gap: 8px; }
+.wp-ai-chat__reply { display: flex; flex-direction: column; gap: 10px; }
 .wp-ai-chat__card {
   border: 1px solid color-mix(in oklab, var(--wp-accent-500) 35%, var(--wp-border));
   border-radius: min(8px, var(--wp-radius-cap, 999px)); padding: 10px; display: flex; flex-direction: column; gap: 6px;
@@ -1461,10 +1655,8 @@ onMounted(() => {
 .wp-ai-chat__zoom { position: absolute; top: -2px; right: -4px; }
 .wp-ai-chat__fold { position: absolute; top: -2px; right: 22px; }
 .wp-ai-chat__card-head:has(.wp-ai-chat__fold) { padding-right: 52px; }
-.wp-ai-chat__edit { position: absolute; left: -28px; bottom: 2px; opacity: 0.5; }
-.wp-ai-chat__user:hover .wp-ai-chat__edit, .wp-ai-chat__edit:focus-visible { opacity: 1; }
 .wp-ai-chat__editing { margin: 0 0 4px; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 8px; }
-.wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: -4px; }
+.wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 0 -6px; }
 .wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); white-space: nowrap; }
 /* Actions on the left; how long, tokens and when at the right end. */
 .wp-ai-chat__turn-meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -1485,22 +1677,11 @@ onMounted(() => {
 }
 .wp-ai-chat .wp-ai-chat__more { align-self: flex-start; padding: 2px 0; margin: 2px 0 0; font-size: 12px; }
 .wp-ai-chat__opts .wp-ai-chat__more { margin: 0 8px 4px; }
-.wp-ai-chat__warning-text { display: inline; }
-.wp-ai-chat__warning-text :deep(p) { display: inline; margin: 0; }
+/* One line beside a taller button: keep the icon and text level with it. */
+.wp-ai-chat__stopped { align-items: center; }
+.wp-ai-chat__docs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; color: var(--wp-text-muted); }
+.wp-ai-chat__docs :deep(.wp-ai-msg) { font-size: inherit; min-width: 0; }
 .wp-ai-chat__note { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; align-items: baseline; gap: 6px; }
-.wp-ai-chat__warnings { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--wp-warn); display: flex; flex-direction: column; gap: 2px; }
-.wp-ai-chat__warnings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
-.wp-ai-chat__warning-body { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.wp-ai-chat__warnings li[data-note="true"] { color: var(--wp-text-muted); }
-.wp-ai-chat__warn-more { justify-content: flex-end; }
-/* Fix it: a small outlined action in the warning's tone, at the end of its line. */
-.wp-ai-chat__warnings .wp-ai-chat__fix {
-  flex: none; margin-left: auto; font-size: 11.5px;
-  border-color: color-mix(in srgb, var(--wp-warn) 45%, transparent);
-  background: color-mix(in srgb, var(--wp-warn) 10%, transparent);
-}
-.wp-ai-chat__warnings .wp-ai-chat__fix:hover:not(:disabled) { background: color-mix(in srgb, var(--wp-warn) 22%, transparent); }
-.wp-ai-chat__fix :deep(.pi) { font-size: 10px; color: var(--wp-warn); }
 .wp-ai-chat__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .wp-ai-chat__done { font-size: 12px; color: var(--wp-success); margin-right: auto; display: inline-flex; gap: 5px; align-items: center; }
 .wp-ai-chat__dismissed, .wp-ai-chat__blocked { font-size: 12px; color: var(--wp-text-muted); margin-right: auto; }
@@ -1531,6 +1712,11 @@ onMounted(() => {
 }
 .wp-ai-chat__unattach :deep(.pi) { font-size: 9px; }
 .wp-ai-chat__vision-note { font-size: 11px; color: var(--wp-text-dim); flex: 1; min-width: 120px; }
+.wp-ai-chat__dropped { border: 1px solid var(--wp-border); border-radius: min(8px, var(--wp-radius-cap, 999px)); padding: 8px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 6px; background: var(--wp-bg-2); }
+.wp-ai-chat__dropped-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wp-ai-chat__dropped-head strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wp-ai-chat__dropped-head span { flex: 1; color: var(--wp-text-dim); white-space: nowrap; }
+.wp-ai-chat__dropped p { margin: 0; font-family: var(--wp-font-mono, monospace); color: var(--wp-text-muted); overflow-wrap: anywhere; }
 .wp-ai-chat__image-ideas { display: flex; flex-wrap: wrap; gap: 6px; }
 .wp-ai-chat__live :deep(.wp-ai-msg) { opacity: 0.92; }
 </style>
@@ -1542,6 +1728,8 @@ onMounted(() => {
  * resize grip hangs past its left edge, so nothing clips it). A phone-wide
  * page gives the chat the whole width. */
 .wp-drawer:has(> .wp-drawer__body > .wp-ai-chat) { top: var(--wp-topbar-h, 48px); z-index: 50; }
+.wp-drawer:has(> .wp-drawer__body > .wp-ai-chat[data-full]) { --wp-ai-chat-drawer-w: calc(100vw - var(--wp-sidebar-w, 232px)); box-shadow: none; border-left: 0; }
+.wp-drawer:has(> .wp-drawer__body > .wp-ai-chat[data-full][data-rail]) { --wp-ai-chat-drawer-w: calc(100vw - 56px); }
 .wp-drawer__body:has(> .wp-ai-chat) { display: flex; flex-direction: column; padding: 0; overflow: visible; }
 @media (max-width: 639px) {
   .wp-drawer:has(> .wp-drawer__body > .wp-ai-chat) { --wp-ai-chat-drawer-w: 100vw; }

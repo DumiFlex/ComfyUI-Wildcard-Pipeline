@@ -45,7 +45,7 @@ def _str_list(value: Any, limit: int = 5000) -> list[str] | None:
     return [v for v in value if isinstance(v, str) and v][:limit]
 
 
-def _ignored(conn: sqlite3.Connection) -> list[str]:
+def ignored_findings(conn: sqlite3.Connection) -> list[str]:
     try:
         rows = conn.execute("SELECT key FROM health_ignored ORDER BY created_at").fetchall()
     except sqlite3.OperationalError:
@@ -93,7 +93,7 @@ async def scan_route(request: web.Request) -> web.Response:
         templates = TemplateRepository(conn).list()
         categories = CategoryRepository(conn).list()
         newer = _newer_format_ids(conn)
-        ignored = _ignored(conn)
+        ignored = ignored_findings(conn)
         return health.scan_library(
             modules, bundles, templates, categories, newer_format_ids=newer, **kwargs,
         ), ignored
@@ -133,7 +133,7 @@ async def ignored_route(request: web.Request) -> web.Response:
                 [(k, now) for k in add],
             )
             conn.executemany("DELETE FROM health_ignored WHERE key = ?", [(k,) for k in remove])
-        return json_ok({"ignored": _ignored(conn)})
+        return json_ok({"ignored": ignored_findings(conn)})
 
 
 def summarize_variety(modules: list[dict[str, Any]], result: dict[str, Any]) -> dict[str, Any]:

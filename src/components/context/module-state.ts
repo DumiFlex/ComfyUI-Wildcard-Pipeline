@@ -165,6 +165,42 @@ export function isHoldable(m: ModuleEntry): boolean {
 export function isHeld(m: ModuleEntry): boolean {
   return m.instance?.seed_scope === "hold";
 }
+/** A wildcard row on No repeats (engine/modules/_no_repeat.py). */
+export function isNoRepeat(m: ModuleEntry): boolean {
+  return m.type === "wildcard" && m.instance?.no_repeat === true;
+}
+
+type Instance = NonNullable<ModuleEntry["instance"]>;
+
+/** A wildcard row that takes the next option instead of rolling
+ *  (engine/modules/_in_order.py). */
+export function isInOrder(m: ModuleEntry): boolean {
+  return m.type === "wildcard" && m.instance?.in_order === true;
+}
+
+/** `inst` with Roll in order on or off. On drops No repeats, which it already
+ *  does. Hold stays: together they take one step per queue press. */
+export function withInOrder(inst: Instance, on: boolean): Instance {
+  const { in_order: _drop, ...rest } = inst;
+  void _drop;
+  return on ? { ...withNoRepeat(rest, false), in_order: true } : rest;
+}
+
+/** `inst` with No repeats on or off. On drops Hold: one asks for the same
+ *  pick on every frame, the other for a new one. It drops In order too. */
+export function withNoRepeat(inst: Instance, on: boolean): Instance {
+  const { no_repeat: _drop, ...rest } = inst;
+  void _drop;
+  if (!on) return rest;
+  if (rest.seed_scope === "hold") rest.seed_scope = "vary";
+  delete rest.in_order;
+  return { ...rest, no_repeat: true };
+}
+
+/** `inst` with its seed scope set; Hold drops No repeats (see above). */
+export function withSeedScope(inst: Instance, scope: "vary" | "hold"): Instance {
+  return { ...(scope === "hold" ? withNoRepeat(inst, false) : inst), seed_scope: scope };
+}
 export function isOverriddenOnFrame(m: ModuleEntry, k: number | null = currentFrame.value): boolean {
   return k != null && !!m.iteration_overrides?.[String(k)];
 }

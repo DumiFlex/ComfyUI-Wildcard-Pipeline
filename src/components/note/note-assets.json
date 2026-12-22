@@ -77,6 +77,13 @@
     "h": 752
   },
   {
+    "id": "json-prompt",
+    "label": "Json prompt",
+    "file": "docs/json-prompt.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "library-health",
     "label": "Library health page",
     "file": "docs/library-health.png",
@@ -98,6 +105,13 @@
     "h": 860
   },
   {
+    "id": "no-repeats",
+    "label": "No repeats",
+    "file": "docs/no-repeats.png",
+    "w": 1720,
+    "h": 752
+  },
+  {
     "id": "quick-start-graph",
     "label": "Quick start graph",
     "file": "docs/quick-start-graph.png",
@@ -110,6 +124,13 @@
     "file": "docs/quick-start-starter.png",
     "w": 1720,
     "h": 1625
+  },
+  {
+    "id": "roll-in-order",
+    "label": "Roll in order",
+    "file": "docs/roll-in-order.png",
+    "w": 1720,
+    "h": 860
   },
   {
     "id": "spa-manager",
@@ -199,6 +220,13 @@
     "id": "wp-debug-viewer",
     "label": "WP Debug variables",
     "file": "docs/wp-debug-viewer.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
+    "id": "wp-file-name",
+    "label": "WP File Name",
+    "file": "docs/wp-file-name.png",
     "w": 1720,
     "h": 860
   },

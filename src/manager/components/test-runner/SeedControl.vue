@@ -84,7 +84,10 @@ function setCount(v: number | null): void {
 .wp-trsd__mode + .wp-trsd__field,
 .wp-trsd__field + .wp-trsd__field { border-left: 1px solid var(--wp-border); }
 /* The shared number Input sits flush inside the pill: no own border or fill. */
-.wp-trsd__field :deep(.wp-input-group) { width: 88px; border: 0; background: none; box-shadow: none; }
+/* WpNumber's root is `.wp-cnum` since kit 0.2x; without a width it took
+   ~210 px each and pushed the count out of a 1024 px window. */
+.wp-trsd__field :deep(.wp-input-group),
+.wp-trsd__field :deep(.wp-cnum) { width: 96px; flex: none; border: 0; background: none; box-shadow: none; }
 .wp-trsd__field :deep(.wp-input) { font-family: var(--wp-font-mono); text-align: right; }
 .wp-trsd__field:focus-within { color: var(--wp-text-muted); }
 .wp-trsd:focus-within { border-color: var(--wp-border-focus); }

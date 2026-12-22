@@ -51,11 +51,13 @@ class RunResult:
     needs: list[dict[str, Any]] = field(default_factory=list)
     skipped: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
+    #: What each WP File Name gave, one name per frame.
+    file_names: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "outputs": self.outputs, "contexts": self.contexts, "needs": self.needs,
-            "skipped": self.skipped, "errors": self.errors,
+            "skipped": self.skipped, "errors": self.errors, "file_names": self.file_names,
         }
 
 
@@ -218,12 +220,50 @@ class _Runner:
                 out[inp.name] = [_coerce(widgets[inp.name], inp.type)]
             elif not inp.optional:
                 raise NeedsInput(f"{node.label} input '{inp.name}' is not wired and has no value")
+        if spec.accept_all:
+            self._extra_inputs(node, spec, out)
         if node.type == "WP_ModelInfo":
             for k in ("family", "variant", "name"):
                 if self.model.get(k):
                     out[k] = [self.model[k]]
                     self._need(node, k, None, self.model[k], "model setting")
         return out
+
+    def _extra_inputs(self, node: Node, spec: NodeSpec, out: dict[str, list[Any]]) -> None:
+        """The wired inputs a node takes without declaring them (WP Context
+        Injector rows). A row fed by a node the headless run can't execute (a
+        LoRA Manager trigger-word node) runs empty and is listed in `needs`
+        with what to pass, instead of surfacing later as "Unknown variable"."""
+        declared = {i.name for i in spec.inputs}
+        for idx, slot in enumerate(node.inputs):
+            name = str(slot.get("name", ""))
+            if not name or name in declared:
+                continue
+            key = f"{node.id}.{name}"
+            if key in self.overrides:
+                out[name] = [self.overrides[key]]
+                if key not in self.quiet:
+                    self._need(node, name, None, self.overrides[key], "override")
+                continue
+            src = self._source(node.id, idx)
+            if src is None:
+                continue
+            src_node = self.g.nodes[src[0]]
+            if src_node.type in self.specs or src_node.type in STANDIN:
+                items = self._outputs(src_node)[src[1]]
+                if items:
+                    out[name] = items
+                continue
+            want = str(slot.get("type", "")) or "STRING"
+            try:
+                out[name] = [self._foreign_value(src_node, src[1], want, node, name)]
+            except NeedsInput:
+                out[name] = [""]
+                self._need(
+                    node, name, src_node, "",
+                    f"{src_node.label} ({src_node.type}) can't run headless, so this row "
+                    f"ran empty; pass overrides={{'{key}': <value>}}",
+                )
 
     def _outputs(self, node: Node) -> list[list[Any] | None]:
         if node.id in self.cache:
@@ -323,6 +363,8 @@ class _Runner:
                     for i, p in enumerate(prompts)
                 ],
             })
+        elif node.type == "WP_FileName":
+            self.result.file_names.append({"node": node.label, "names": list(outs[0] or [])})
         elif node.type == "WP_PromptCleaner":
             negs = outs[1] if len(outs) > 1 and outs[1] else []
             self.result.outputs.append({

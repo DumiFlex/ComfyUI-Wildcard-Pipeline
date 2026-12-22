@@ -4,14 +4,14 @@
  * with plain elements, and [[Name]] mentions as chips that open the item.
  * A mention the server couldn't match to an item stays a plain label.
  * A list of three or more items, each opening with a mention, is drawn as
- * a compact item list: kind icon, name and category chip, then the rest
- * of the line.
+ * a compact item list: kind icon and name, then the rest of the line.
  *
  * Prompt syntax in the text is coloured the way the editors colour it
  * (`utils/chat-syntax.ts`, shared with the cards). A line opening with "Tip:", "Note:" or "Warning:" is a callout,
  * and so is a quote opening with a GitHub alert (`> [!NOTE]`, `> [!WARNING]`).
  * A code span that is only a key combo (`Ctrl+Enter`) shows as keys, and a
- * code block longer than FOLD_AT lines folds.
+ * code block longer than FOLD_AT lines folds. A block with no language that
+ * holds prompt syntax is headed "Prompt".
  *
  * Step fields a JSON-mode reply wrote into its text ("calls: []") are left
  * out (`utils/chat-step-fields.ts`).
@@ -19,20 +19,22 @@
  * `live`: the answer is still streaming. Open `**` / `` ` `` / `[[` at the
  * end are closed first (`closeOpen`), and the words added since the last
  * update fade in (never inside code; off with reduced motion).
+ *
+ * `answer`: the assistant's own answer, set larger and with more room than
+ * a working note or your message.
  */
 import { cloneVNode, computed, h, ref, watch, type VNode } from "vue";
 import { useRouter } from "vue-router";
 import { deletedIds } from "../../composables/useLibraryChanged";
-import { useCardViewContext } from "../../composables/card-views/context";
-import Chip from "@/kit/Chip.vue";
 import { KIND_ICON_MAP } from "../../../components/shared/kind-icons";
 import type { AiChatRef } from "../../api/types";
 import { closeOpen, parseMarkdown, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
 import { copyText } from "@/kit/clipboard";
 import { syntaxNodes } from "../../utils/chat-syntax";
+import { docsLink } from "../../utils/docs-links";
 import { stripStepFields } from "../../utils/chat-step-fields";
 
-const props = defineProps<{ text: string; refs?: Record<string, AiChatRef>; live?: boolean }>();
+const props = defineProps<{ text: string; refs?: Record<string, AiChatRef>; live?: boolean; answer?: boolean }>();
 const router = useRouter();
 
 const EDIT_ROUTES: Record<string, string> = {
@@ -156,6 +158,17 @@ function chip(raw: string): VNode {
   }, [h("i", { class: icon, "aria-hidden": "true" }), found.name]);
 }
 
+/** A docs page the answer names, opening at the section it means. */
+function docsChip(href: string): VNode | null {
+  const link = docsLink(unmark(href));
+  if (!link) return null;
+  return h("button", {
+    type: "button", class: "wp-ai-msg__chip", "data-kind": "docs", "data-test": "ai-msg-docs",
+    title: `Open the docs: ${link.label}`,
+    onClick: () => { void router.push(link.to); },
+  }, [h("i", { class: "pi pi-book", "aria-hidden": "true" }), link.label]);
+}
+
 function inline(nodes: Inline[]): Array<VNode | string> {
   return nodes.flatMap((n) => {
     switch (n.t) {
@@ -169,7 +182,7 @@ function inline(nodes: Inline[]): Array<VNode | string> {
       }
       case "ref": return [chip(n.v)];
       // Never followed: the text, with the address in a tooltip.
-      case "link": return [h("span", { class: "wp-ai-msg__link", title: unmark(n.href) }, inline(n.c))];
+      case "link": return [docsChip(n.href) ?? h("span", { class: "wp-ai-msg__link", title: unmark(n.href) }, inline(n.c))];
       // Never made here (the chat parses without images); the alt text.
       case "img": return [n.alt];
     }
@@ -198,6 +211,12 @@ function toggleFold(v: string): void {
   unfolded.value = next;
 }
 
+/** What a code block is headed with: its language, or what it holds. */
+function codeLabel(lang: string, v: string): string {
+  if (lang && !/^(?:text|txt|plain|plaintext|prompt)$/i.test(lang)) return lang;
+  return /^prompt$/i.test(lang) || syntax(v).some((n) => typeof n !== "string") ? "Prompt" : "Text";
+}
+
 function pre(lang: string, raw: string): VNode {
   const v = codeText(raw);
   const done = copied.value === v;
@@ -208,7 +227,7 @@ function pre(lang: string, raw: string): VNode {
   const shown = open ? v : lines.slice(0, FOLD_SHOW).join("\n");
   return h("div", { class: "wp-ai-msg__codeblock" }, [
     h("div", { class: "wp-ai-msg__codehead" }, [
-      h("span", unmark(lang) || "text"),
+      h("span", codeLabel(unmark(lang), v)),
       h("button", {
         type: "button", class: "wp-ai-msg__copy", "data-test": "ai-msg-copy",
         "aria-label": done ? "Copied" : "Copy code", title: done ? "Copied" : "Copy",
@@ -237,14 +256,6 @@ function table(b: Extract<Block, { t: "table" }>): VNode {
 /* ── Item lists ──────────────────────────────────────────────────────── */
 
 const ITEM_LIST_MIN = 3;
-const lookups = useCardViewContext();
-
-function categoryChip(id: string | undefined): VNode | null {
-  if (!id) return null;
-  let c: ReturnType<NonNullable<typeof lookups.category>> = null;
-  try { c = lookups.category?.(id) ?? null; } catch { c = null; }
-  return c ? h(Chip, { color: c.color, icon: c.icon, class: "wp-ai-msg__item-cat" }, () => c.name) : null;
-}
 
 /** Each item of a list as its mention and the words after it, when every
  *  item is one line opening with a mention of a real item. */
@@ -267,7 +278,6 @@ function itemList(rows: Array<{ ref: string; rest: Inline[] }>, ordered: boolean
   return h(ordered ? "ol" : "ul", { class: "wp-ai-msg__items", "data-test": "ai-msg-items" }, rows.map((r) =>
     h("li", { class: "wp-ai-msg__item" }, [
       chip(r.ref),
-      categoryChip(props.refs?.[unmark(r.ref)]?.category),
       r.rest.length ? h("span", { class: "wp-ai-msg__item-rest" }, inline(r.rest)) : null,
     ])));
 }
@@ -288,12 +298,13 @@ const CALLOUT = /^(?:💡|⚠️?|ℹ️?)?\s*(tip|note|warning|careful|heads up
 const CALLOUT_EMOJI = /^(💡|⚠️?)\s*/u;
 
 /** A paragraph that opens with "Tip:" / "Warning:" (also written bold,
- *  "**Tip:**", or as a 💡 / ⚠️ line): its tone and the rest of it. */
-function calloutOf(c: Inline[]): { tone: "tip" | "warn"; rest: Inline[] } | null {
+ *  "**Tip:**", or as a 💡 / ⚠️ line): its tone, the word it opened with
+ *  (none for an emoji) and the rest of it. */
+function calloutOf(c: Inline[]): { tone: "tip" | "warn"; label?: string; rest: Inline[] } | null {
   const first = c[0];
   if (first?.t === "text") {
     const m = CALLOUT.exec(first.v);
-    if (m) return { tone: /warn|careful/i.test(m[1]) ? "warn" : "tip", rest: [{ t: "text", v: first.v.slice(m[0].length) }, ...c.slice(1)] };
+    if (m) return { tone: /warn|careful/i.test(m[1]) ? "warn" : "tip", label: m[1], rest: [{ t: "text", v: first.v.slice(m[0].length) }, ...c.slice(1)] };
     const e = CALLOUT_EMOJI.exec(first.v);
     if (e) return { tone: e[1].startsWith("⚠") ? "warn" : "tip", rest: [{ t: "text", v: first.v.slice(e[0].length) }, ...c.slice(1)] };
   }
@@ -305,7 +316,7 @@ function calloutOf(c: Inline[]): { tone: "tip" | "warn"; rest: Inline[] } | null
     if (m && (label.endsWith(":") || after.trimStart().startsWith(":"))) {
       const rest = c.slice(1);
       if (rest[0]?.t === "text") rest[0] = { t: "text", v: rest[0].v.replace(/^\s*:?\s*/, "") };
-      return { tone: /warn|careful/i.test(m[1]) ? "warn" : "tip", rest };
+      return { tone: /warn|careful/i.test(m[1]) ? "warn" : "tip", label: m[1], rest };
     }
   }
   return null;
@@ -315,8 +326,9 @@ function calloutIcon(tone: Tone): VNode {
   return h("i", { class: tone === "warn" ? "pi pi-exclamation-triangle" : "pi pi-lightbulb", "aria-hidden": "true" });
 }
 
-function callout(tone: Tone, rest: Inline[]): VNode {
-  return h("p", { class: "wp-ai-msg__callout", "data-tone": tone }, [calloutIcon(tone), h("span", inline(rest))]);
+function callout(tone: Tone, rest: Inline[], label?: string): VNode {
+  const lead = label ? [h("strong", { class: "wp-ai-msg__callout-label" }, `${label[0].toUpperCase()}${label.slice(1).toLowerCase()}:`), " "] : [];
+  return h("p", { class: "wp-ai-msg__callout", "data-tone": tone }, [calloutIcon(tone), h("span", [...lead, ...inline(rest)])]);
 }
 
 /** A GitHub alert quote: the callout look around all of its blocks. */
@@ -343,7 +355,7 @@ function block(b: Block): VNode {
   switch (b.t) {
     case "p": {
       const co = calloutOf(b.c);
-      if (co) return callout(co.tone, co.rest);
+      if (co) return callout(co.tone, co.rest, co.label);
       return h("p", inline(b.c));
     }
     // Message headings sit under the drawer's own, so they start at h3.
@@ -360,7 +372,7 @@ function block(b: Block): VNode {
       if (b.tone) return calloutBlocks(b.tone, b.blocks);
       // "> Tip: …" is a callout too.
       const only = b.blocks.length === 1 && b.blocks[0].t === "p" ? calloutOf(b.blocks[0].c) : null;
-      return only ? callout(only.tone, only.rest) : h("blockquote", b.blocks.map(block));
+      return only ? callout(only.tone, only.rest, only.label) : h("blockquote", b.blocks.map(block));
     }
     case "table": return table(b);
     case "hr": return h("hr");
@@ -389,11 +401,16 @@ const Body = () => {
 </script>
 
 <template>
-  <div class="wp-ai-msg" :class="{ 'wp-ai-msg--live': live }" data-test="ai-msg"><Body /></div>
+  <div class="wp-ai-msg" :class="{ 'wp-ai-msg--live': live, 'wp-ai-msg--answer': answer }" data-test="ai-msg"><Body /></div>
 </template>
 
 <style scoped>
 .wp-ai-msg { font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px; }
+/* The answer itself reads like a page: larger text, and room between its parts. */
+.wp-ai-msg--answer { font-size: 14px; line-height: 1.6; gap: 12px; }
+.wp-ai-msg--answer :deep(ul:not(.wp-ai-msg__items)), .wp-ai-msg--answer :deep(ol:not(.wp-ai-msg__items)) { gap: 4px; }
+/* A list belongs to the line that introduces it. */
+.wp-ai-msg--answer :deep(p + ul), .wp-ai-msg--answer :deep(p + ol) { margin-top: -4px; }
 .wp-ai-msg :deep(p) { margin: 0; white-space: pre-wrap; }
 .wp-ai-msg :deep(ul), .wp-ai-msg :deep(ol) { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; }
 /* The app resets list markers; a reply's lists keep theirs. */
@@ -403,9 +420,15 @@ const Body = () => {
 .wp-ai-msg :deep(li) { display: list-item; }
 .wp-ai-msg :deep(li::marker) { color: var(--wp-text-muted); }
 .wp-ai-msg :deep(blockquote) { margin: 0; padding-left: 8px; border-left: 2px solid var(--wp-border-strong, var(--wp-border)); color: var(--wp-text-muted); }
-.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 2px 0 0; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--wp-text); }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { font-size: 15px; }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { font-size: 14px; }
+/* Headings are dimmed labels over their section, a step larger than its words and closer to
+   it than to what came before. The top two levels are in capitals, so the levels read apart. */
+.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 6px 0 -2px; font-size: 1.15em; font-weight: 600; line-height: 1.35; color: var(--wp-text-muted); }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]), .wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { font-size: 1.08em; letter-spacing: 0.05em; text-transform: uppercase; }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { font-size: 1.15em; color: var(--wp-text); }
+.wp-ai-msg--answer :deep(.wp-ai-msg__h) { margin: 12px 0 -6px; }
+.wp-ai-msg--answer :deep(.wp-ai-msg__h:first-child) { margin-top: 0; }
+/* Names and prompt text keep their own case in a heading. */
+.wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__chip), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__code), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__keys) { text-transform: none; letter-spacing: normal; }
 .wp-ai-msg :deep(li > p + *), .wp-ai-msg :deep(li > * + p) { margin-top: 4px; }
 .wp-ai-msg :deep(li > ul), .wp-ai-msg :deep(li > ol) { margin-top: 2px; }
 .wp-ai-msg :deep(li.wp-ai-msg__task) { list-style: none; margin-left: -18px; display: flex; gap: 6px; align-items: baseline; }
@@ -424,8 +447,8 @@ const Body = () => {
 .wp-ai-msg :deep(.wp-ai-msg__table tbody tr:last-child td) { border-bottom: 0; }
 .wp-ai-msg :deep(.wp-ai-msg__codeblock) { border-radius: var(--wp-radius-sm); background: var(--wp-bg-3, var(--wp-bg-2)); overflow: hidden; }
 .wp-ai-msg :deep(.wp-ai-msg__codehead) {
-  display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 8px;
-  font-size: 11px; color: var(--wp-text-muted); border-bottom: 1px solid var(--wp-border);
+  display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 2px 10px;
+  font-size: 11px; font-weight: 600; color: var(--wp-text-muted); border-bottom: 1px solid var(--wp-border);
 }
 .wp-ai-msg :deep(.wp-ai-msg__copy) {
   display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
@@ -435,23 +458,26 @@ const Body = () => {
 .wp-ai-msg :deep(.wp-ai-msg__copy i) { font-size: 11px; }
 .wp-ai-msg :deep(.wp-ai-msg__code) {
   font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 12px;
-  padding: 0 4px; border-radius: var(--wp-radius-sm); background: var(--wp-bg-3, var(--wp-bg-2));
+  padding: 1px 5px; border-radius: var(--wp-radius-sm); background: var(--wp-bg-3, var(--wp-bg-2));
+  /* Code that wraps keeps its rounded ends on every line. */
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
 .wp-ai-msg :deep(.wp-ai-msg__pre) {
-  margin: 0; padding: 8px; overflow-x: auto;
+  margin: 0; padding: 8px 10px; overflow-x: auto; line-height: 1.6;
   font-family: var(--wp-font-mono, ui-monospace, monospace); font-size: 12px; white-space: pre-wrap;
 }
 .wp-ai-msg :deep(.wp-ai-msg__chip) {
   display: inline-flex; align-items: center; gap: 4px; vertical-align: baseline;
-  padding: 0 6px; margin: 0 1px; border-radius: var(--wp-radius-sm); font: inherit; font-size: 12px; line-height: 1.6;
+  padding: 0 5px; margin: 0 1px; border-radius: var(--wp-radius-sm); font: inherit; line-height: 1.35;
   color: var(--wp-accent-text); cursor: pointer;
   background: color-mix(in oklab, var(--wp-accent-500) 12%, transparent);
-  border: 1px solid color-mix(in oklab, var(--wp-accent-500) 35%, transparent);
+  border: 1px solid transparent;
 }
+.wp-ai-msg :deep(.wp-ai-msg__chip:focus-visible) { outline: 2px solid var(--wp-accent-500); outline-offset: 1px; }
 .wp-ai-msg :deep(.wp-ai-msg__chip i) { font-size: 10px; }
 .wp-ai-msg :deep(.wp-ai-msg__chip:hover) { background: color-mix(in oklab, var(--wp-accent-500) 22%, transparent); }
 .wp-ai-msg :deep(.wp-ai-msg__callout) {
-  display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; border-radius: var(--wp-radius-sm);
+  display: flex; gap: 8px; align-items: baseline; padding: 7px 12px; line-height: 1.5; border-radius: var(--wp-radius-sm);
   background: color-mix(in oklab, var(--wp-accent-500) 8%, transparent);
   border-left: 3px solid color-mix(in oklab, var(--wp-accent-500) 60%, transparent);
 }
@@ -481,15 +507,11 @@ const Body = () => {
 .wp-ai-msg :deep(.wp-ai-msg__fold:focus-visible) { outline: 2px solid var(--wp-accent-500); outline-offset: -2px; }
 /* New words and the newest block fade in with the kit's `.wp-enter-fade` (motion.css). */
 .wp-ai-msg :deep(.wp-ai-msg__items) {
-  list-style: none; padding: 4px; gap: 0; border: 1px solid var(--wp-border); border-radius: var(--wp-radius-sm);
+  list-style: none; padding: 0; gap: 4px;
 }
-.wp-ai-msg :deep(.wp-ai-msg__item) {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; padding: 3px 4px; border-radius: var(--wp-radius-sm);
-}
-.wp-ai-msg :deep(.wp-ai-msg__item + .wp-ai-msg__item) { border-top: 1px solid var(--wp-border); border-radius: 0; }
-.wp-ai-msg :deep(.wp-ai-msg__item-cat) { font-size: 11px; }
-.wp-ai-msg :deep(.wp-ai-msg__item-rest) { flex: 1 1 12em; min-width: 0; color: var(--wp-text-muted); font-size: 12.5px; }
+.wp-ai-msg :deep(.wp-ai-msg__item) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.wp-ai-msg :deep(.wp-ai-msg__item-rest) { flex: 1 1 12em; min-width: 0; color: var(--wp-text-muted); font-size: 13px; }
 .wp-ai-msg :deep(.wp-ai-msg__chip[data-missing]) { cursor: default; color: var(--wp-text-muted); background: transparent; border-color: var(--wp-border); }
 .wp-ai-msg :deep(.wp-ai-msg__chip[data-deleted]) { text-decoration: line-through; }
-.wp-ai-msg :deep(.wp-ai-msg__chip[data-pending]) { cursor: default; border-style: dashed; }
+.wp-ai-msg :deep(.wp-ai-msg__chip[data-pending]) { cursor: default; border: 1px dashed color-mix(in oklab, var(--wp-accent-500) 45%, transparent); }
 </style>

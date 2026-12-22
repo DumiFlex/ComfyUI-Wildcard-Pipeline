@@ -1676,15 +1676,24 @@ describe("scanConflicts — constraint_broken_exception_ref", () => {
   });
 });
 
-describe("scanConflicts — combine @{} templates are an intentional non-gap", () => {
-  it("a combine template containing @{uuid} emits NOTHING", () => {
-    // Combine treats `@{}` as literal text (never resolved), so there is
-    // deliberately no broken-ref scan for combine templates.
+describe("scanConflicts — combine @{} refs (schema v17)", () => {
+  it("flags a combine template ref that resolves nowhere", () => {
     const value: ContextWidgetValue = {
       version: 1,
       modules: [combine("cb1", "see @{deadbeef} now")],
     };
-    expect(scanConflicts(value, [])).toEqual([]);
+    expect(scanConflicts(value, [])).toEqual([
+      { moduleId: "cb1", variable: "deadbeef", type: "combine_broken_nested_ref", severity: "warning" },
+    ]);
+  });
+
+  it("stays quiet for a ref to a wildcard the chain has", () => {
+    const value: ContextWidgetValue = {
+      version: 1,
+      modules: [combine("cb1", "see @{deadbeef} now")],
+    };
+    expect(scanConflicts(value, [], ["deadbeef"]).filter((c) => c.type === "combine_broken_nested_ref"))
+      .toEqual([]);
   });
 });
 
@@ -1920,5 +1929,21 @@ describe("scanConflicts — keep across frames", () => {
     }]);
     const quiet = scanConflicts({ version: 1, modules: [held, neg] }, ["iteration"]);
     expect(quiet.some((c) => c.type === "held_rewritten")).toBe(false);
+  });
+
+  it("warns about a row in order while the node's seed is random", () => {
+    const row = (instance: object, enabled = true) => ({
+      id: "aaaa0001", _uid: "row-1", type: "wildcard", enabled, meta: { name: "hat" }, entries: [],
+      payload: { var_binding: "hat", options: [{ id: "a", value: "cap" }] }, instance,
+    } as Mod);
+    const scan = (m: Mod, random: boolean) => scanConflicts(
+      { version: 1, modules: [m] }, [], [], [], [], null, new Set(), new Map(), [], random,
+    ).filter((c) => c.type === "in_order_random_seed");
+    expect(scan(row({ in_order: true }), true)).toEqual([
+      expect.objectContaining({ moduleId: "row-1", variable: "hat", severity: "warning" }),
+    ]);
+    expect(scan(row({ in_order: true }), false)).toEqual([]);
+    expect(scan(row({}), true)).toEqual([]);
+    expect(scan(row({ in_order: true }, false), true)).toEqual([]);
   });
 });

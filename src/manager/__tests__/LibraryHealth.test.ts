@@ -20,8 +20,10 @@ vi.mock("../api/client", () => ({
 vi.mock("../utils/ai-context", () => ({ askCanvasFacts: vi.fn().mockResolvedValue(undefined) }));
 
 import { api } from "../api/client";
-import type { HealthScan } from "../api/types";
+import type { AiConfig, HealthScan } from "../api/types";
 import LibraryHealth from "../views/LibraryHealth.vue";
+import { _resetAiConfigForTests, useAiConfig } from "../composables/useAiConfig";
+import { _resetAiChatForTests, useAiChat } from "../composables/useAiChat";
 import { useHealthStore } from "../stores/healthStore";
 
 const health = api.health as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -109,6 +111,29 @@ describe("LibraryHealth.vue", () => {
     // The scan was sent without canvas facts.
     expect(health.scan).toHaveBeenCalledWith(null);
     wrap.unmount();
+  });
+
+  it("offers Fix with AI on what takes judgement, once the assistant is on", async () => {
+    const off = await mountPage();
+    expect(off.wrap.find('[data-test^="health-fix-"]').exists()).toBe(false);
+    off.wrap.unmount();
+
+    const two = structuredClone(SCAN);
+    two.findings.push({ ...two.findings[0], key: "missing_ref:module:aaaa0009", item: { kind: "module", id: "aaaa0009", name: "Coat", type: "wildcard" } });
+    health.scan.mockResolvedValue(two);
+    useAiConfig().config.value = { enabled: true, model: "m" } as unknown as AiConfig;
+    const ask = vi.spyOn(useAiChat(), "ask");
+    const { wrap } = await mountPage();
+    // Deleting an unused item needs no assistant.
+    expect(wrap.find('[data-test^="health-fix-unused"]').exists()).toBe(false);
+    expect(wrap.find('[data-test="health-fix-all-missing_ref"]').exists()).toBe(true);
+    expect(wrap.find('[data-test="health-fix-all-duplicate_name"]').exists()).toBe(false);
+    await wrap.get('[data-test="health-fix-missing_ref:module:aaaa0001"]').trigger("click");
+    expect(useAiChat().open.value).toBe(true);
+    ask.mockRestore();
+    wrap.unmount();
+    _resetAiChatForTests();
+    _resetAiConfigForTests();
   });
 
   it("draws a long group 25 rows at a time, and search still finds the rest", async () => {

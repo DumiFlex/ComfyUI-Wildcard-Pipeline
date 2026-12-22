@@ -18,10 +18,16 @@ from engine.db import queries
 from engine.db.connection import get_connection, resolve_db_path
 from engine.db.migrations import migrate
 from engine.modules import _backward as backward
+from engine.modules._in_order import ORDER_KEY
 from engine.modules.snapshot import ref_seed_uuids, walk_transitive_refs
 from engine.modules.wildcard_handler import OPTION_PICKS_KEY, REF_SITES_KEY
 from engine.pipeline import FRAME0_CTX_KEY, HOLD_BASE_MEMO_KEY, PipelineEngine
-from engine.seed_derive import SEED_FROM_AUTO, resolve_context_seed, seed_root
+from engine.seed_derive import (
+    SEED_FROM_AUTO,
+    resolve_context_seed,
+    resolve_order_positions,
+    seed_root,
+)
 from wp_nodes.types import (
     FRAME0_KEY,
     GHOSTS_KEY,
@@ -645,6 +651,11 @@ class WPContext(io.ComfyNode):
         # wildcards (pinned per frame) change across the grid.
         if upstream_internals.get("__wp_sweep_hold__") is True:
             chain_seed = hold_seed
+        # Where this node's rows in order stand (engine/modules/_in_order.py).
+        ctx[ORDER_KEY] = resolve_order_positions(
+            widget_seed=int(seed), seed_source=seed_source, internals=upstream_internals,
+            chain_seed=chain_seed, hold_seed=hold_seed,
+        )
         # WP Debug detail: per-module explanations and the nested @{} picks.
         # Both are `__`-prefixed, so neither reaches the public context.
         ctx["__wp_explain__"] = True
@@ -657,6 +668,11 @@ class WPContext(io.ComfyNode):
         if loop_index != 0 and isinstance(frame0, dict):
             frame0_ctx = _input_ctx(
                 frame0.get("context") or {}, frame0.get("internals") or {}, catalog,
+            )
+            frame0_ctx[ORDER_KEY] = resolve_order_positions(
+                widget_seed=int(seed), seed_source=seed_source,
+                internals=frame0.get("internals") or {},
+                chain_seed=hold_seed, hold_seed=hold_seed,
             )
             frame0_ctx["__wp_explain__"] = True
             frame0_ctx["__wp_ref_log__"] = []
@@ -733,6 +749,15 @@ class WPContext(io.ComfyNode):
             es = entry.get("seed")
             if isinstance(key, str) and key and isinstance(es, int):
                 module_seeds[key] = es
+        # Rows that rolled on a seed of their own this frame (No repeats rolled
+        # again): the per-frame lock pins that seed, not the node's.
+        row_seeds = {
+            str(e.get("_uid") or e.get("id")): e["seed"]
+            for e in ctx.get("__wp_trace__", []) if e.get("rolled_again")
+        }
+        frame_seed: dict[str, Any] = {"frame": loop_index, "seed": int(chain_seed)}
+        if row_seeds:
+            frame_seed["rows"] = row_seeds
         # The option each wildcard use of THIS node picked,
         # by `_uid`, so the row lock's second state can pin it (lock value).
         own_uids = {
@@ -746,11 +771,12 @@ class WPContext(io.ComfyNode):
         }
         # The picks inside each picked option's text (nested `@{}` refs at
         # any depth, by spot) and the seed that text rolled on, so a value
-        # lock holds them too (`locked_refs`).
+        # lock holds them too (`locked_refs`). Combines and derivations list
+        # theirs too: their value lock is these picks alone.
         raw_refs = ctx.get(REF_SITES_KEY)
         module_refs: dict[str, dict[str, Any]] = {
             str(uid): r for uid, r in (raw_refs.items() if isinstance(raw_refs, dict) else [])
-            if uid in module_picks and isinstance(r, dict) and r.get("picks")
+            if uid in own_uids and isinstance(r, dict) and r.get("picks")
         }
         # The Loop's full derived per-iteration series (present only when the
         # Loop drives seeds via override). Captured by the frontend so the
@@ -772,7 +798,7 @@ class WPContext(io.ComfyNode):
                 # One entry per frame run (ComfyUI joins a list run's UI
                 # outputs), so the per-frame module lock pins the seed each
                 # frame actually used, whatever the source.
-                "frame_seeds": [{"frame": loop_index, "seed": int(chain_seed)}],
+                "frame_seeds": [frame_seed],
                 # Same for the picks: one entry per frame run.
                 "module_picks": [module_picks],
                 "frame_picks": [{"frame": loop_index, "picks": module_picks}],

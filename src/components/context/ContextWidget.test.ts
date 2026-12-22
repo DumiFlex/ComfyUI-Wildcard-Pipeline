@@ -954,6 +954,73 @@ describe("ContextWidget Hold toggle via ctxmenu", () => {
     wrapper.unmount();
   });
 
+  it("No repeats across frames replaces Hold, and is offered on wildcards only", async () => {
+    resetDriftStore();
+    const onChange = vi.fn();
+    const row = (id: string, type: string, instance: object) => ({
+      id, type, enabled: true, meta: { name: id }, entries: [], payload: { options: [], var_binding: "x", template: "" }, instance,
+    });
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: {
+        nodeId: 413, upstreamVars: [], onChange,
+        initialJson: JSON.stringify({ version: 1, modules: [
+          row("aaaaaaaa", "wildcard", { seed_scope: "hold" }), row("bbbbbbbb", "combine", {}),
+        ] }),
+      },
+    });
+    await flushPromises();
+    const open = async (id: string) => {
+      await wrapper.find(`[data-module-id="${id}"]`).trigger("contextmenu");
+      await flushPromises();
+      return Array.from(document.querySelectorAll<HTMLElement>(".wp-ctxmenu__item"));
+    };
+    const saved = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    (await open("aaaaaaaa")).find((el) => el.textContent?.includes("No repeats across frames"))?.click();
+    await flushPromises();
+    expect(saved()).toMatchObject({ no_repeat: true, seed_scope: "vary" });
+    (await open("aaaaaaaa")).find((el) => el.textContent?.includes("Hold across run"))?.click();
+    await flushPromises();
+    expect(saved().seed_scope).toBe("hold");
+    expect(saved()).not.toHaveProperty("no_repeat");
+    expect((await open("bbbbbbbb")).some((el) => el.textContent?.includes("No repeats"))).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("Roll in order replaces No repeats, and offers to fix a random seed", async () => {
+    resetDriftStore();
+    const onChange = vi.fn();
+    const onIncrementSeed = vi.fn();
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: {
+        nodeId: 414, upstreamVars: [], onChange, onIncrementSeed, randomSeed: "control",
+        initialJson: JSON.stringify({ version: 1, modules: [{
+          id: "aaaaaaaa", type: "wildcard", enabled: true, meta: { name: "hat" }, entries: [],
+          payload: { options: [], var_binding: "hat" }, instance: { no_repeat: true },
+        }] }),
+      },
+    });
+    await flushPromises();
+    const item = async (label: string) => {
+      await wrapper.find('[data-module-id="aaaaaaaa"]').trigger("contextmenu");
+      await flushPromises();
+      return Array.from(document.querySelectorAll<HTMLElement>(".wp-ctxmenu__item"))
+        .find((el) => el.textContent?.includes(label));
+    };
+    expect(await item("Set the seed to increment")).toBeUndefined();
+    (await item("Roll in order"))?.click();
+    await flushPromises();
+    const saved = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    expect(saved).toEqual({ in_order: true });
+    (await item("Set the seed to increment"))?.click();
+    expect(onIncrementSeed).toHaveBeenCalledOnce();
+    await wrapper.setProps({ randomSeed: null });
+    expect(await item("Set the seed to increment")).toBeUndefined();
+    expect(await item("Roll at random")).toBeDefined();
+    wrapper.unmount();
+  });
+
   it("disables the Hold item when a loop edit-frame is active (hold is base-only)", async () => {
     resetDriftStore();
     const initialJson = JSON.stringify({
