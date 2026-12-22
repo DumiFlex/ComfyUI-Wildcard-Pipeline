@@ -75,10 +75,15 @@ export function hasRestarted(before: ServerIdentity | null, now: ServerIdentity 
   return now !== null && (!before?.startupId || now.startupId !== before.startupId);
 }
 
+/** What a proxy in front of ComfyUI (the EZi launcher, nginx) answers when the
+ *  restart drops the connection. */
+const DROPPED_BEHIND_PROXY = [502, 503, 504];
+
 /** Why the Manager refused a restart, or null when it didn't (a restart
- *  drops the connection, so an error answer means it never started). */
+ *  drops the connection, so an error answer from the Manager itself means it
+ *  never started). */
 export async function restartRefusal(res: Response): Promise<string | null> {
-  if (res.ok) return null;
+  if (res.ok || DROPPED_BEHIND_PROXY.includes(res.status)) return null;
   if (res.status === 403) {
     return "ComfyUI Manager doesn't allow a restart at its current security level.";
   }

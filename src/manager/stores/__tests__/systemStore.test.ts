@@ -202,4 +202,26 @@ describe("systemStore", () => {
     await p;
     expect(reloadMock).toHaveBeenCalledTimes(1);
   });
+
+  it("takes a proxy's 502 for the dropped connection, not for a refusal", async () => {
+    const reloadMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, reload: reloadMock },
+    });
+    let id = "old";
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) => {
+      if (url === "/manager/reboot") {
+        id = "new";
+        return Promise.resolve(new Response(null, { status: 502 }));
+      }
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "X-WP-Startup-Id": id } }));
+    }));
+    const store = useSystemStore();
+    const p = store.restart();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(store.restartError).toBeNull();
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+  });
 });
