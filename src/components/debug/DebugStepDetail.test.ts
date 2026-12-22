@@ -189,6 +189,14 @@ describe("DebugStepDetail per-kind details", () => {
     expect(w.find('[data-test="dbg-constraint-targets"]').text()).toContain("2 · Mood");
   });
 
+  it("says how many options No repeats had left, and when it rolled again", () => {
+    const { w } = mountStep([{
+      id: "w0000001", _uid: "u1", type: "wildcard", status: "ok", name: "Hat", writes: [{ variable: "hat", value: "cap" }],
+      detail: { option_id: "o1", no_repeat: { left: 2, of: 5, rerolled: true } },
+    }]);
+    expect(w.find('[data-test="dbg-no-repeat"]').text()).toBe("no repeats: 2 of 5 left, rolled again");
+  });
+
   it("says why a toggle is off and what upstream read", () => {
     const { w } = mountStep([{
       node: "WP_Toggles", node_id: "5", binding: "rain", type: "toggle", value: "false", source: "upstream",

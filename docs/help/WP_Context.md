@@ -21,6 +21,7 @@ The heart of the pipeline. Holds a stack of **modules** (wildcards, fixed values
 - **missing**: The entry isn't in your library (deleted, or the workflow came from someone else). The row still works from its own copy; right-click → Save to library to add it.
 - **mod**: You changed this row on the node, so it differs from the library.
 - **held**: Hold across run is on.
+- **no repeats**: No repeats is on: in a Context Loop, no frame takes an option another frame took until all have been used.
 - **Lock / globe / bin**: The row buttons: lock the pick, hide the variable from the prompt, remove the row. Set Row buttons to On hover (ComfyUI Settings or the Display Playground) to show them only when the pointer is on the row; a pressed lock or globe always shows.
 <!-- fields:end -->
 
@@ -34,7 +35,7 @@ Drag a row by its handle to reorder it, or onto another Context node to move it.
 
 ## Tips
 
-- Right-click a row for Edit, Duplicate, Hold across run, Push to library and more.
+- Right-click a row for Edit, Duplicate, Hold across run, No repeats across frames, Push to library and more.
 - **Hide from prompt** in a module's settings keeps its variable out of the prompt while later modules can still read it.
 - Wire a **WP Debug** to the output to see exactly what each module picked.
 - The manager's docs (**Docs** in the Wildcard Pipeline sidebar) explain every module in detail.

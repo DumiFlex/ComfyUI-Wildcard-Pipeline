@@ -139,6 +139,8 @@ describe("chainUsesFrames", () => {
     expect(chainUsesFrames([[{ payload: { rules: [{ else: { action: { keep: true } } }] } }]])).toBe(true);
     expect(chainUsesFrames([[{ payload: { value: "was $count.prev" } }]])).toBe(true);
     expect(chainUsesFrames([[]], ["now $n.2.prev"])).toBe(true);
+    expect(chainUsesFrames([[{ instance: { no_repeat: true } }]])).toBe(true);
+    expect(chainUsesFrames([[{ instance: { no_repeat: false } }]])).toBe(false);
     expect(chainUsesFrames([[{ payload: { value: "$$count.prev and $previous" } }]], ["$n.previous"])).toBe(false);
   });
 });

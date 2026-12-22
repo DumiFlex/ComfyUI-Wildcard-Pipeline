@@ -223,6 +223,9 @@ function modeGlyph(mode: string | undefined): string {
         <span v-if="typeof d.pool === 'number'" class="wp-dbg-fact">
           {{ d.pool }} option{{ d.pool === 1 ? "" : "s" }}<template v-if="typeof d.live === 'number' && d.live !== d.pool">, {{ d.live }} drawable</template>
         </span>
+        <span v-if="d.no_repeat" class="wp-dbg-fact" data-test="dbg-no-repeat">
+          no repeats: {{ d.no_repeat.left }} of {{ d.no_repeat.of }} left<template v-if="d.no_repeat.rerolled">, rolled again</template>
+        </span>
         <span v-if="d.option_ids" class="wp-dbg-fact">
           {{ d.option_ids.length }} pick{{ d.option_ids.length === 1 ? "" : "s" }}<template v-if="d.range"> (asked {{ d.range[0] === d.range[1] ? d.range[0] : `${d.range[0]}–${d.range[1]}` }})</template>{{ d.independent ? ", repeats allowed" : ", no repeats" }}
         </span>

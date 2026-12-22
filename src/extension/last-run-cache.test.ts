@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { restoreLastRun, saveLastRun } from "./last-run-cache";
-import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed } from "./_stashes";
+import { nodeFrameRowSeeds, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed } from "./_stashes";
 
 const graph = { id: "g-root", rootGraph: { id: "g-root" } };
 const nodeAt = (id: number, g: object = graph) => ({ id, graph: g });
@@ -9,6 +9,7 @@ function seed(node: object) {
   nodeLastUsedSeed.set(node, 42);
   nodeLastUsedPerModule.set(node, { m1: 7 });
   nodeFrameSeeds.set(node, new Map([[1, 9]]));
+  nodeFrameRowSeeds.set(node, new Map([[1, { u1: 77 }]]));
   nodeLastPicks.set(node, { all: { u1: "opt_a", u2: ["x", "y"] }, frames: new Map([[1, { u1: "opt_b" }]]) });
   nodeLastRefs.set(node, { all: { u3: { seed: 5, picks: { "template@0": "red" } } }, frames: new Map() });
 }
@@ -23,6 +24,7 @@ describe("last-run cache", () => {
     expect(nodeLastUsedSeed.get(reloaded)).toBe(42);
     expect(nodeLastUsedPerModule.get(reloaded)).toEqual({ m1: 7 });
     expect(nodeFrameSeeds.get(reloaded)?.get(1)).toBe(9);
+    expect(nodeFrameRowSeeds.get(reloaded)?.get(1)).toEqual({ u1: 77 });
     expect(nodeLastPicks.get(reloaded)?.all).toEqual({ u1: "opt_a", u2: ["x", "y"] });
     expect(nodeLastPicks.get(reloaded)?.frames.get(1)).toEqual({ u1: "opt_b" });
     expect(nodeLastRefs.get(reloaded)?.all.u3).toEqual({ seed: 5, picks: { "template@0": "red" } });

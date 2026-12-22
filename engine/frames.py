@@ -2,7 +2,7 @@
 
 A WP Context Loop hands ComfyUI a LIST of frames, and every later node runs
 once per frame, so on its own frame k knows nothing of how frame k-1 ended.
-Two features need exactly that:
+Three features need exactly that:
 
 - **Keep across frames**: a derivation action with ``keep: true``. The
   variable it writes starts the next frame with the value it ended this one
@@ -10,6 +10,9 @@ Two features need exactly that:
 - **``$name.prev``**: the value ``name`` had at the end of the previous frame
   (empty on the first frame and on a single image). Reserved like ``neg`` /
   ``bool`` / ``num``.
+- **No repeats**: a wildcard row with ``no_repeat``, which leaves out the
+  options the earlier frames took (``engine/modules/_no_repeat.py``). Its
+  table stays with the node.
 
 How it runs: ComfyUI calls a list-mapped node once per frame, in frame order
 (docs.comfy.org › Lists), so each WP Context remembers its own last frame in
@@ -20,7 +23,7 @@ variables as ``__wp_prev__``. Both tables also ride on to later nodes, so an
 Assembler can read ``$name.prev``.
 
 Frames a Loop bypasses still have to happen for this to stay true, so when a
-chain uses either feature the Loop sends them along as *ghost* frames
+chain uses one of them the Loop sends them along as *ghost* frames
 (``__wp_ghosts__``) on the next kept frame; each Context runs them quietly
 first and hands its ghost outputs on.
 
@@ -31,11 +34,14 @@ that node has not run yet. The conflict scanner warns about it
 """
 from __future__ import annotations
 
+import copy
 import json
 import re
 import threading
 from collections import OrderedDict
 from typing import Any
+
+from engine.modules._no_repeat import USED_KEY
 
 #: The accessor that reads a variable's value at the end of the previous
 #: frame (`$name.prev`). Reserved: no `accepts` tag group may use it.
@@ -104,6 +110,8 @@ def _action_keeps(node: Any) -> bool:
     if isinstance(node, dict):
         if node.get("keep") is True and isinstance(node.get("target_var"), str):
             return True
+        if node.get("no_repeat") is True:
+            return True
         var = node.get("var")
         if isinstance(var, str) and var.endswith("." + PREV_ACCESSOR):
             return True
@@ -117,13 +125,14 @@ def _action_keeps(node: Any) -> bool:
 
 def uses_frames(node: Any) -> bool:
     """Whether a module list / payload (or any JSON-ish value) keeps a
-    variable across frames or reads ``$name.prev``."""
+    variable across frames, reads ``$name.prev`` or has a No repeats row."""
     return _action_keeps(node)
 
 
 def prompt_uses_frames(prompt: Any) -> bool:
-    """Whether any node of a ComfyUI prompt (API graph) uses either feature:
-    a WP Context module that keeps a variable or reads `.prev`, or any text
+    """Whether any node of a ComfyUI prompt (API graph) uses one of them: a
+    WP Context module that keeps a variable, reads `.prev` or has No repeats
+    on, or any text
     input (an Assembler template, an Injector row) that reads `.prev`."""
     if not isinstance(prompt, dict):
         return False
@@ -136,7 +145,7 @@ def prompt_uses_frames(prompt: Any) -> bool:
                 continue
             if PREV_READ_RE.search(value):
                 return True
-            if '"keep"' in value:
+            if '"keep"' in value or '"no_repeat"' in value:
                 try:
                     if uses_frames(json.loads(value)):
                         return True
@@ -150,7 +159,7 @@ _PROMPT_SCAN: tuple[dict[str, Any], bool] | None = None
 
 def frames_wanted(prompt: Any) -> bool:
     """Whether bypassed frames must still run quietly in this prompt: some
-    node keeps a variable or reads `.prev`. Without a prompt (tests, direct
+    node keeps a variable, reads `.prev` or has No repeats on. Without a prompt (tests, direct
     calls) the answer is yes. Remembers the last prompt it scanned, by the
     object itself (an ``id`` can be reused once a prompt is freed)."""
     global _PROMPT_SCAN
@@ -198,6 +207,7 @@ class FrameMemory:
         negs = ctx.get("__wp_negatives__")
         entry = {
             "frame": frame,
+            "used": ctx.pop(USED_KEY, None) or {},
             "vars": public_vars(ctx),
             "keep": dict(keep),
             "flags": {k: True for k in keep if isinstance(flags, dict) and flags.get(k)},
@@ -221,8 +231,9 @@ MEMORY = FrameMemory()
 
 
 def start_frame(ctx: dict[str, Any], memory: dict[str, Any] | None) -> list[str]:
-    """Open a frame at a node: put back the variables it kept last frame and
-    file last frame's variables for `$name.prev`. Returns the names it put
+    """Open a frame at a node: put back the variables it kept last frame,
+    file last frame's variables for `$name.prev` and hand on which options
+    its No repeats rows have used. Returns the names it put
     back.
 
     An upstream node's keep of the same variable on THIS frame is more recent
@@ -233,10 +244,12 @@ def start_frame(ctx: dict[str, Any], memory: dict[str, Any] | None) -> list[str]
     restored: list[str] = []
     if memory is None:
         ctx[PREV_KEY] = {}
+        ctx[USED_KEY] = {}
         if upstream_keep:
             ctx[KEEP_KEY] = upstream_keep
         return restored
     ctx[PREV_KEY] = dict(memory.get("vars") or {})
+    ctx[USED_KEY] = copy.deepcopy(memory.get("used") or {})
     own = memory.get("keep") or {}
     merged = dict(own)
     merged.update(upstream_keep)
