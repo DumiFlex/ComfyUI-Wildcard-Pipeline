@@ -61,5 +61,7 @@ export interface CleanerTrace {
   input: string;
   output: string;
   mode?: Mode;
+  /** The text was a JSON prompt, cleaned value by value. */
+  json?: boolean;
   steps: { rule: StepRule; text?: string }[];
 }

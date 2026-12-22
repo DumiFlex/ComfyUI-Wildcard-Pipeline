@@ -84,6 +84,17 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </DocDetails>
     </DocSection>
 
+    <DocSection title="JSON prompts">
+      <p>
+        Some models, such as Ideogram 4 and FLUX.2, also read a prompt written as JSON. Set
+        <b>JSON</b> next to <b>preview</b> and the template is JSON with
+        <VarToken>$variables</VarToken> inside its quotes. Quotes and line breaks in a rolled value
+        are escaped and empty values are left out, so what comes out is always valid JSON. The
+        preview shows it laid out over several lines, or names the line with a mistake. See
+        <DocRef id="howto-json-prompts" />.
+      </p>
+    </DocSection>
+
     <DocSection title="A prompt per frame">
       <p>
         With a <b>WP Context Loop</b> upstream that runs more than one frame, a <b>Frame</b> bar

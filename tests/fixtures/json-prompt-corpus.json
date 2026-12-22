@@ -1,0 +1,399 @@
+[
+  {
+    "name": "escapes",
+    "template": "{\"a\": \"$x\"}",
+    "vars": {
+      "x": "says \"hi\"\nand \\ goes"
+    },
+    "output": "{\"a\":\"says \\\"hi\\\"\\nand \\\\ goes\"}"
+  },
+  {
+    "name": "two in one text",
+    "template": "{\"a\": \"a $m $s, $z\"}",
+    "vars": {
+      "m": "calm",
+      "s": "fox",
+      "z": ""
+    },
+    "output": "{\"a\":\"a calm fox\"}"
+  },
+  {
+    "name": "empty key goes",
+    "template": "{\"a\": \"$x\", \"b\": \"kept\"}",
+    "vars": {
+      "x": ""
+    },
+    "output": "{\"b\":\"kept\"}"
+  },
+  {
+    "name": "unknown variable goes",
+    "template": "{\"a\": \"$nope\", \"b\": 1}",
+    "vars": {},
+    "output": "{\"b\":1}"
+  },
+  {
+    "name": "empty object goes with its last key",
+    "template": "{\"s\": {\"p\": \"$x\"}, \"b\": \"k\"}",
+    "vars": {
+      "x": ""
+    },
+    "output": "{\"b\":\"k\"}"
+  },
+  {
+    "name": "written empties stay",
+    "template": "{\"a\": \"\", \"b\": {}, \"c\": []}",
+    "vars": {},
+    "output": "{\"a\":\"\",\"b\":{},\"c\":[]}"
+  },
+  {
+    "name": "object keeps what was typed",
+    "template": "{\"s\": {\"kind\": \"photo\", \"film\": \"$x\"}}",
+    "vars": {
+      "x": ""
+    },
+    "output": "{\"s\":{\"kind\":\"photo\"}}"
+  },
+  {
+    "name": "list item goes when it says nothing",
+    "template": "{\"e\": [{\"t\": \"obj\", \"d\": \"$x\"}, {\"t\": \"obj\", \"d\": \"$y\"}]}",
+    "vars": {
+      "x": "",
+      "y": "a cat"
+    },
+    "output": "{\"e\":[{\"t\":\"obj\",\"d\":\"a cat\"}]}"
+  },
+  {
+    "name": "list item stays when one part is empty",
+    "template": "{\"e\": [{\"t\": \"obj\", \"d\": \"$y\", \"c\": [\"$x\"]}]}",
+    "vars": {
+      "x": "",
+      "y": "a cat"
+    },
+    "output": "{\"e\":[{\"t\":\"obj\",\"d\":\"a cat\"}]}"
+  },
+  {
+    "name": "list of objects stays when all go",
+    "template": "{\"e\": [{\"d\": \"$x\"}], \"p\": [\"$x\"], \"b\": 1}",
+    "vars": {
+      "x": ""
+    },
+    "output": "{\"e\":[],\"b\":1}"
+  },
+  {
+    "name": "bare number and word",
+    "template": "{\"n\": $n, \"b\": $b, \"t\": $t}",
+    "vars": {
+      "n": "0.50",
+      "b": "true",
+      "t": "a fox"
+    },
+    "output": "{\"n\":0.50,\"b\":true,\"t\":\"a fox\"}"
+  },
+  {
+    "name": "bare number lookalikes",
+    "template": "{\"a\": $a, \"b\": $b, \"c\": $c}",
+    "vars": {
+      "a": "007",
+      "b": "5 cats",
+      "c": "1.2.3"
+    },
+    "output": "{\"a\":\"007\",\"b\":\"5 cats\",\"c\":\"1.2.3\"}"
+  },
+  {
+    "name": "bare json",
+    "template": "{\"e\": [$o, $o2]}",
+    "vars": {
+      "o": "{\"t\": \"obj\", \"box\": [1, 2.50]}",
+      "o2": ""
+    },
+    "output": "{\"e\":[{\"t\":\"obj\",\"box\":[1,2.50]}]}"
+  },
+  {
+    "name": "bare several",
+    "template": "{\"p\": $p, \"l\": [\"#FFFFFF\", $p], \"j\": \"$p\"}",
+    "vars": {
+      "p": {
+        "items": [
+          "red",
+          "blue"
+        ],
+        "sep": " and "
+      }
+    },
+    "output": "{\"p\":[\"red\",\"blue\"],\"l\":[\"#FFFFFF\",\"red\",\"blue\"],\"j\":\"red and blue\"}"
+  },
+  {
+    "name": "bare several, none",
+    "template": "{\"p\": $p, \"k\": 1}",
+    "vars": {
+      "p": {
+        "items": [],
+        "sep": ", "
+      }
+    },
+    "output": "{\"k\":1}"
+  },
+  {
+    "name": "one of several",
+    "template": "{\"p\": \"$p.1\", \"q\": $p.0}",
+    "vars": {
+      "p": {
+        "items": [
+          "red",
+          "7"
+        ],
+        "sep": ", "
+      }
+    },
+    "output": "{\"p\":\"7\",\"q\":\"red\"}"
+  },
+  {
+    "name": "math",
+    "template": "{\"a\": \"{= 2 * 3 } cats\", \"b\": {= 10 / 4 }}",
+    "vars": {},
+    "output": "{\"a\":\"6 cats\",\"b\":2.5}"
+  },
+  {
+    "name": "math with a variable",
+    "template": "{\"b\": {= $n * 2 }}",
+    "vars": {
+      "n": "4"
+    },
+    "output": "{\"b\":8}"
+  },
+  {
+    "name": "numbers keep their spelling",
+    "template": "{\"a\": 1.0, \"b\": -0.5e3, \"c\": null, \"d\": [0, true]}",
+    "vars": {},
+    "output": "{\"a\":1.0,\"b\":-0.5e3,\"c\":null,\"d\":[0,true]}"
+  },
+  {
+    "name": "forgives a last comma",
+    "template": "{\"a\": [1, 2,], \"b\": \"x\",}",
+    "vars": {},
+    "output": "{\"a\":[1,2],\"b\":\"x\"}"
+  },
+  {
+    "name": "forgives a real line break",
+    "template": "{\"a\": \"one\ntwo\"}",
+    "vars": {},
+    "output": "{\"a\":\"one\\ntwo\"}"
+  },
+  {
+    "name": "keeps an escaped bracket",
+    "template": "{\"a\": \"cat \\(animal\\)\"}",
+    "vars": {},
+    "output": "{\"a\":\"cat \\\\(animal\\\\)\"}"
+  },
+  {
+    "name": "reads escapes",
+    "template": "{\"a\": \"\\u00e9 \\t \\/ \\ud83e\\udd8a\"}",
+    "vars": {},
+    "output": "{\"a\":\"é \\t / 🦊\"}"
+  },
+  {
+    "name": "doubled dollar",
+    "template": "{\"a\": \"$$5\", \"b\": \"$$x $x\"}",
+    "vars": {
+      "x": "y"
+    },
+    "output": "{\"a\":\"$5\",\"b\":\"$x y\"}"
+  },
+  {
+    "name": "pick stays as written",
+    "template": "{\"a\": \"x|y\", \"b\": \"{p|q}\"}",
+    "vars": {},
+    "output": "{\"a\":\"x|y\",\"b\":\"{p|q}\"}"
+  },
+  {
+    "name": "text without variables is left alone",
+    "template": "{\"a\": \"Hello ,  world,\", \"b\": \"$x ,  ,world,\"}",
+    "vars": {
+      "x": "Hi"
+    },
+    "output": "{\"a\":\"Hello ,  world,\",\"b\":\"Hi,world\"}"
+  },
+  {
+    "name": "list at the top",
+    "template": "[\"$x\", \"b\"]",
+    "vars": {
+      "x": "a"
+    },
+    "output": "[\"a\",\"b\"]"
+  },
+  {
+    "name": "name as written",
+    "template": "{\"$x\": \"$x\"}",
+    "vars": {
+      "x": "a"
+    },
+    "output": "{\"$x\":\"a\"}"
+  },
+  {
+    "name": "all gone",
+    "template": "{\"a\": \"$x\"}",
+    "vars": {
+      "x": ""
+    },
+    "output": ""
+  },
+  {
+    "name": "empty",
+    "template": "  \n ",
+    "vars": {},
+    "output": ""
+  },
+  {
+    "name": "not json",
+    "template": "a $x portrait",
+    "vars": {},
+    "error": {
+      "message": "A JSON prompt starts with {",
+      "line": 1
+    }
+  },
+  {
+    "name": "missing comma",
+    "template": "{\n  \"a\": \"b\"\n  \"c\": 1\n}",
+    "vars": {},
+    "error": {
+      "message": "A comma or } is missing",
+      "line": 2
+    }
+  },
+  {
+    "name": "missing brace",
+    "template": "{\"a\": 1",
+    "vars": {},
+    "error": {
+      "message": "A closing } is missing",
+      "line": 1
+    }
+  },
+  {
+    "name": "missing bracket",
+    "template": "{\"a\": [1",
+    "vars": {},
+    "error": {
+      "message": "A closing ] is missing",
+      "line": 1
+    }
+  },
+  {
+    "name": "unquoted text",
+    "template": "{\"a\": red}",
+    "vars": {},
+    "error": {
+      "message": "Put quotes around red",
+      "line": 1
+    }
+  },
+  {
+    "name": "unquoted name",
+    "template": "{\n a: 1}",
+    "vars": {},
+    "error": {
+      "message": "A name in quotes should come here",
+      "line": 2
+    }
+  },
+  {
+    "name": "missing colon",
+    "template": "{\"a\" 1}",
+    "vars": {},
+    "error": {
+      "message": "A : is missing after \"a\"",
+      "line": 1
+    }
+  },
+  {
+    "name": "open quote",
+    "template": "{\n\"a\": \"b}\n",
+    "vars": {},
+    "error": {
+      "message": "This text has no closing quote",
+      "line": 2
+    }
+  },
+  {
+    "name": "text after",
+    "template": "{\"a\": 1}\nmore",
+    "vars": {},
+    "error": {
+      "message": "There is text after the end of the JSON",
+      "line": 2
+    }
+  },
+  {
+    "name": "no value",
+    "template": "{\"a\": }",
+    "vars": {},
+    "error": {
+      "message": "A value is missing before }",
+      "line": 1
+    }
+  },
+  {
+    "name": "two commas",
+    "template": "[1,,2]",
+    "vars": {},
+    "error": {
+      "message": "A value is missing before ,",
+      "line": 1
+    }
+  },
+  {
+    "name": "wrong close",
+    "template": "{\"a\": [1}",
+    "vars": {},
+    "error": {
+      "message": "A comma or ] is missing",
+      "line": 1
+    }
+  },
+  {
+    "name": "ends early",
+    "template": "{\"a\":",
+    "vars": {},
+    "error": {
+      "message": "The JSON ends too early",
+      "line": 1
+    }
+  },
+  {
+    "name": "bad number",
+    "template": "{\"a\": 01}",
+    "vars": {},
+    "error": {
+      "message": "Put quotes around 01",
+      "line": 1
+    }
+  },
+  {
+    "name": "only math",
+    "template": "{= 1 }",
+    "vars": {},
+    "error": {
+      "message": "A JSON prompt starts with {",
+      "line": 1
+    }
+  },
+  {
+    "name": "list as a pick",
+    "template": "{a|b}",
+    "vars": {},
+    "error": {
+      "message": "A name in quotes should come here",
+      "line": 1
+    }
+  },
+  {
+    "name": "too deep",
+    "template": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[",
+    "vars": {},
+    "error": {
+      "message": "Too many { and [ inside each other",
+      "line": 1
+    }
+  }
+]

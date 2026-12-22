@@ -4,7 +4,8 @@
  * without one use the node's own (Base). Stored on the node's `wp_frames`
  * input as `{"<0-based frame>": {"template"?: text, "negative"?: text}}`
  * (`""` when there are none). The engine swaps them in with
- * `engine/assembler_frames.py:at_frame`.
+ * `engine/assembler_frames.py:at_frame`. The same value holds the node's
+ * Format switch: `"format": "json"` for a JSON prompt, absent for text.
  *
  * Pure module: no DOM, no Vue.
  */
@@ -15,9 +16,7 @@ export const FRAME_TEXT_KEYS: readonly FrameTextKey[] = ["template", "negative"]
 export interface FrameTexts { template?: string; negative?: string }
 export type AssemblerFrames = Record<string, FrameTexts>;
 
-/** The stored value (a JSON string or object) as frames; anything broken
- *  is dropped quietly. */
-export function parseAssemblerFrames(raw: unknown): AssemblerFrames {
+function stored(raw: unknown): Record<string, unknown> {
   let data = raw;
   if (typeof raw === "string") {
     if (!raw.trim()) return {};
@@ -28,8 +27,19 @@ export function parseAssemblerFrames(raw: unknown): AssemblerFrames {
     }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) return {};
+  return data as Record<string, unknown>;
+}
+
+/** Whether the stored value says the node writes a JSON prompt. */
+export function isJsonFormat(raw: unknown): boolean {
+  return stored(raw).format === "json";
+}
+
+/** The stored value (a JSON string or object) as frames; anything broken
+ *  is dropped quietly. */
+export function parseAssemblerFrames(raw: unknown): AssemblerFrames {
   const out: AssemblerFrames = {};
-  for (const [k, v] of Object.entries(data as Record<string, unknown>)) {
+  for (const [k, v] of Object.entries(stored(raw))) {
     if (!/^\d+$/.test(k) || !v || typeof v !== "object" || Array.isArray(v)) continue;
     const entry: FrameTexts = {};
     for (const key of FRAME_TEXT_KEYS) {
@@ -41,11 +51,13 @@ export function parseAssemblerFrames(raw: unknown): AssemblerFrames {
   return out;
 }
 
-/** What the node stores: `""` with no frames, else sorted JSON. */
-export function serializeAssemblerFrames(frames: AssemblerFrames): string {
+/** What the node stores: `""` for a text prompt with no frames, else the
+ *  frames in order and `"format": "json"` for a JSON prompt. */
+export function serializeAssemblerFrames(frames: AssemblerFrames, json = false): string {
   const keys = frameKeys(frames);
-  if (!keys.length) return "";
-  const out: AssemblerFrames = {};
+  if (!keys.length && !json) return "";
+  const out: Record<string, FrameTexts | string> = {};
+  if (json) out.format = "json";
   for (const k of keys) {
     const e = frames[String(k)];
     if (e) out[String(k)] = e;

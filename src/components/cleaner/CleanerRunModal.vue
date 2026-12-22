@@ -19,7 +19,7 @@ import DiffView from "@/kit/DiffView.vue";
 import Disclosure from "@/kit/Disclosure.vue";
 import Modal from "@/kit/Modal.vue";
 import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
-import { RULE_LABELS, ruleSteps } from "./run-steps";
+import { readableTrace, RULE_LABELS, ruleSteps } from "./run-steps";
 import type { CleanerTrace, NegativeRunReport, RunReport, StepRule } from "./types";
 
 const props = withDefaults(defineProps<{
@@ -40,14 +40,16 @@ const SIDES: SegmentedOption<Side>[] = [
   { value: "negative", label: "Negative" },
 ];
 
-const current = computed(() => (side.value === "negative" ? props.negativeTrace : props.trace));
+const ran = computed(() => (side.value === "negative" ? props.negativeTrace : props.trace));
+const current = computed(() => (ran.value ? readableTrace(ran.value) : null));
 const currentReport = computed<RunReport | null>(() =>
   side.value === "negative" ? props.negativeReport : props.report);
 const steps = computed(() => (current.value ? ruleSteps(current.value, currentReport.value) : []));
 const changed = computed(() => steps.value.filter((s) => s.changed));
 /** Tags mode compares whole tags, so a rewritten tag reads as one old tag
- *  out and one new tag in; text mode compares words. */
-const by = computed<"tags" | "words">(() => (current.value?.mode === "text" ? "words" : "tags"));
+ *  out and one new tag in; text mode compares words, and so does a JSON
+ *  prompt, whose commas are not tags. */
+const by = computed<"tags" | "words">(() => (current.value?.mode === "text" || current.value?.json ? "words" : "tags"));
 /** Spacing and edge punctuation live inside a tag, so those two steps
  *  compare words; the rest add, drop or rewrite whole tags. */
 function stepBy(rule: StepRule): "tags" | "words" {
@@ -82,6 +84,10 @@ const overlap = computed(() => {
       />
       <p v-if="!current" class="wp-cleaner-run__dim">Run the workflow to see what the cleaner changed.</p>
       <template v-else>
+        <Banner v-if="current.json" tone="info" size="sm" data-test="cleaner-run-json">
+          This is a JSON prompt: each value was cleaned on its own. Names, numbers, colors and the
+          words under "text" and "type" stay as written.
+        </Banner>
         <DiffView :before="current.input" :after="current.output" :by="by" layout="split" size="sm" />
 
         <Banner v-if="overlap" tone="warn" size="sm">
@@ -125,7 +131,7 @@ const overlap = computed(() => {
     </div>
 
     <template #footer>
-      <CopyButton v-if="current" :text="current.output" label="Copy cleaned text" show-label variant="secondary" size="sm" />
+      <CopyButton v-if="ran" :text="ran.output" label="Copy cleaned text" show-label variant="secondary" size="sm" />
       <span class="wp-cleaner-run__fill" />
       <Button size="sm" @click="emit('update:open', false)">Close</Button>
     </template>

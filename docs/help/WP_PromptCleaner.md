@@ -9,7 +9,7 @@ Tidy a prompt before the sampler: drop duplicate tags and stray commas, remove e
 <!-- fields:start -->
 ## Inputs and outputs
 
-- **prompt (in)** `STRING`: The text to clean, usually from a WP Prompt Assembler. Any text works.
+- **prompt (in)** `STRING`: The text to clean, usually from a WP Prompt Assembler. Any text works; a JSON prompt is cleaned value by value and stays JSON.
 - **cleaner widget**: Pick a mode and a preset, switch single rules on or off, and edit the blocklist. After a run it shows how many fixes each rule made, and the Last run strip opens the run's before and after with what each rule changed and why.
 - **negative (in)** `STRING`: Optional. A negative to clean too: type it or wire in the Assembler's negative. Left empty, the negative output is empty.
 - **prompt (out)** `STRING`: The cleaned prompt, for CLIP Text Encode.

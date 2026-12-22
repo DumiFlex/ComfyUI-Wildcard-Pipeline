@@ -10,6 +10,7 @@ import ContextMenu, { type ContextMenuItem } from "@/kit/ContextMenu.vue";
 import { kindIcon, type WpKind } from "../shared/kind-icons";
 import {
   applyVarAccessor,
+  isListVarValue,
   readRolledAxis,
   varAccessorParts,
   type ResolvedValue,
@@ -19,6 +20,11 @@ import Button from "@/kit/Button.vue";
 import { vTooltip } from "@/kit/tooltip";
 import { frameSentence, frameTag } from "./loop-frames";
 import { tidyPreviewPieces } from "./preview-tidy";
+import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
+import DropdownMenu from "@/kit/DropdownMenu.vue";
+import Banner from "@/kit/Banner.vue";
+import { fillJson, JsonPromptError } from "../../extension/json-prompt";
+import { JSON_STARTERS } from "./json-starters";
 
 const props = defineProps<{
   /** Flat array of upstream variable names. Primary prop shape. */
@@ -107,6 +113,12 @@ const props = defineProps<{
   loopFrames?: { frame: number; count: number; partial: Record<string, number[]> };
   /** Move the shared frame cursor (the Loop's EDIT FRAME) to a 0-based frame. */
   onPickFrame?: (frame: number) => void;
+  /** Format: JSON. The template is JSON and its values are escaped. */
+  json?: boolean;
+  /** Flip the Format switch. */
+  onFormat?: (json: boolean) => void;
+  /** Put a starting layout in the template. */
+  onStartJson?: (build: (main: string) => string) => void;
 }>();
 
 const isSkipped = computed(() => props.nodeMode === 2 || props.nodeMode === 4);
@@ -291,54 +303,96 @@ function varText(raw: string): string {
   return has ? applyVarAccessor(map[name], index) : "";
 }
 
+/** One text as preview tokens, its variables looked up in the per-variable
+ *  map: no guessing where one value ends and the next begins. */
+function textTokens(text: string, map: Record<string, ResolvedValue>): PreviewToken[] {
+  // `$$` / `@@` print one `$` / `@`, as the engine prints them.
+  const tokens: PreviewToken[] = [];
+  for (const piece of templatePieces(text)) {
+    if (piece.kind === "math") {
+      const out = workOutMath(piece.expr, (p) => (p.kind === "var" ? varText(p.raw) : p.raw));
+      tokens.push(out === null ? { kind: "literal", text: piece.raw } : { kind: "var", text: out, varName: "" });
+      continue;
+    }
+    if (piece.kind !== "var") {
+      tokens.push({ kind: "literal", text: piece.kind === "text" ? piece.text : piece.raw });
+      continue;
+    }
+    const raw = piece.raw;
+    const { base: name, index, axis } = varAccessorParts(raw);
+    const has = Object.prototype.hasOwnProperty.call(map, name);
+    if (!has && partialFrames(name)) {
+      tokens.push({ kind: "off", text: raw, varName: name });
+      continue;
+    }
+    // `$name.prev` reads the previous loop frame, which only a run has:
+    // show it as written, marked, rather than guess.
+    if (axis === "prev") {
+      tokens.push(props.prevMap
+        ? { kind: "var", text: prevText(name, index), varName: name }
+        : { kind: "prev", text: raw, varName: name });
+      continue;
+    }
+    tokens.push({
+      kind: "var",
+      text: axis === "bool"
+        ? boolText(name, has ? map[name] : undefined)
+        : axis === "num"
+        ? numText(name, has ? map[name] : undefined)
+        : axis
+        ? axisText(name, axis, index, raw)
+        : (has ? applyVarAccessor(map[name], index) : raw),
+      varName: name,
+    });
+  }
+  return tokens;
+}
+
+/** Format: JSON: the prompt laid out over several lines (the node prints it
+ *  on one), or where the template's mistake is. */
+const jsonPreview = computed<{ tokens: PreviewToken[]; error: { message: string; line: number } | null }>(() => {
+  if (!props.json || !props.template.trim()) return { tokens: [], error: null };
+  const map = props.resolvedMap ?? {};
+  try {
+    const tokens = fillJson<PreviewToken>(props.template, {
+      resolve: (text, reads) => {
+        // A name only other frames set is empty on this one.
+        const got = textTokens(text, map).filter((t) => t.kind !== "off");
+        return reads ? tidyPreviewPieces(got) : got;
+      },
+      picks: (name) => {
+        const v = Object.prototype.hasOwnProperty.call(map, name) ? map[name] : undefined;
+        return isListVarValue(v) ? v.items : null;
+      },
+      plain: (text) => ({ kind: "literal", text }),
+      slot: (raw, text) => ({ kind: "var", text, varName: varAccessorParts(raw).base }),
+    }, 2);
+    return { tokens, error: null };
+  } catch (e) {
+    if (e instanceof JsonPromptError) return { tokens: [], error: { message: e.message, line: e.line } };
+    throw e;
+  }
+});
+
+/** The template is still a text prompt, not JSON with a slip in it. */
+const textTemplate = computed(() => !/^\s*[{[]/.test(props.template));
+
+const FORMATS: SegmentedOption<"text" | "json">[] = [
+  { value: "text", label: "Text", hint: "The prompt is plain text" },
+  { value: "json", label: "JSON", hint: "The template is JSON, for models such as Ideogram 4 and FLUX.2. Values are escaped so it stays valid, and empty ones are left out." },
+];
+const starters = computed(() => JSON_STARTERS.map((s) => ({
+  label: s.label,
+  subtitle: s.hint,
+  onSelect: () => { props.onStartJson?.(s.build); },
+})));
+
 const previewTokens = computed<PreviewToken[]>(() => {
   if (!props.template) return [];
+  if (props.json) return jsonPreview.value.tokens;
 
-  // Primary path: per-var resolved map. Walk template + look up each $var
-  // directly. No boundary-disambiguation needed.
-  if (props.resolvedMap !== undefined) {
-    // `$$` / `@@` print one `$` / `@`, as the engine prints them.
-    const tokens: PreviewToken[] = [];
-    for (const piece of templatePieces(props.template)) {
-      if (piece.kind === "math") {
-        const out = workOutMath(piece.expr, (p) => (p.kind === "var" ? varText(p.raw) : p.raw));
-        tokens.push(out === null ? { kind: "literal", text: piece.raw } : { kind: "var", text: out, varName: "" });
-        continue;
-      }
-      if (piece.kind !== "var") {
-        tokens.push({ kind: "literal", text: piece.kind === "text" ? piece.text : piece.raw });
-        continue;
-      }
-      const raw = piece.raw;
-      const { base: name, index, axis } = varAccessorParts(raw);
-      const has = Object.prototype.hasOwnProperty.call(props.resolvedMap, name);
-      if (!has && partialFrames(name)) {
-        tokens.push({ kind: "off", text: raw, varName: name });
-        continue;
-      }
-      // `$name.prev` reads the previous loop frame, which only a run has:
-      // show it as written, marked, rather than guess.
-      if (axis === "prev") {
-        tokens.push(props.prevMap
-          ? { kind: "var", text: prevText(name, index), varName: name }
-          : { kind: "prev", text: raw, varName: name });
-        continue;
-      }
-      tokens.push({
-        kind: "var",
-        text: axis === "bool"
-          ? boolText(name, has ? props.resolvedMap[name] : undefined)
-          : axis === "num"
-          ? numText(name, has ? props.resolvedMap[name] : undefined)
-          : axis
-          ? axisText(name, axis, index, raw)
-          : (has ? applyVarAccessor(props.resolvedMap[name], index) : raw),
-        varName: name,
-      });
-    }
-    // The engine tidies the commas empty variables leave; so does the preview.
-    return tidyPreviewPieces(tokens);
-  }
+  // The engine tidies the commas empty variables leave; so does the preview.
+  if (props.resolvedMap !== undefined) return tidyPreviewPieces(textTokens(props.template, props.resolvedMap));
 
   if (props.resolved !== undefined) {
     if (!props.resolved) {
@@ -435,6 +489,7 @@ const isResolved = computed(() => {
  *  its own negative), so it is neither "empty" nor "unresolved". */
 const previewStatus = computed<{ text: string; tone: "ok" | "warn" | "info" | "" }>(() => {
   if (!props.template.trim()) return { text: "(template empty)", tone: "" };
+  if (jsonPreview.value.error) return { text: "fix the template", tone: "warn" };
   if (templateVarsInternal.value.length === 0) return { text: "plain text", tone: "ok" };
   if (missing.value.length > 0) return { text: `${missing.value.length} unresolved`, tone: "warn" };
   if (offFrame.value.length > 0) return { text: `${offFrame.value.length} empty`, tone: "info" };
@@ -732,6 +787,29 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
       <!-- preview section -->
       <div class="wp-asm-section">
         <span>preview</span>
+        <WpSegmented
+          v-if="onFormat"
+          class="wp-asm-format"
+          :model-value="json ? 'json' : 'text'"
+          :options="FORMATS"
+          size="sm"
+          aria-label="Prompt format"
+          test-prefix="asm-format"
+          @update:model-value="(v: 'text' | 'json') => onFormat?.(v === 'json')"
+        />
+        <DropdownMenu v-if="json && onStartJson" :items="starters" label="Start from a layout">
+          <template #trigger="{ props: trigger }">
+            <Button
+              v-bind="trigger"
+              size="sm"
+              variant="ghost"
+              icon="pi-file-edit"
+              hint="Start from a layout: Ideogram 4 or FLUX.2"
+              aria-label="Start from a layout"
+              data-test="asm-json-starters"
+            />
+          </template>
+        </DropdownMenu>
         <span v-if="stepper" class="wp-asm-frame-step" data-test="asm-frame-step">
           <Button
             size="sm"
@@ -766,9 +844,16 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
           data-test="asm-preview-status"
         >{{ previewStatus.text }}</span>
       </div>
+      <Banner v-if="jsonPreview.error" tone="warn" size="sm" note data-test="asm-json-error">
+        Line {{ jsonPreview.error.line }}: {{ jsonPreview.error.message }}.
+        <template v-if="textTemplate && onStartJson">
+          The layout button above puts this prompt in a JSON layout.
+        </template>
+      </Banner>
       <div
+        v-else
         class="wp-asm-preview"
-        :class="{ 'wp-asm-preview--empty': !props.template }"
+        :class="{ 'wp-asm-preview--empty': !props.template, 'wp-asm-preview--json': json }"
         data-test="asm-preview"
       >
         <Transition name="wp-asm-fade" mode="out-in">
@@ -884,6 +969,7 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
 .wp-asm-section-stat--info { color: var(--wp-info); }
 /* The frame stepper takes the `margin-left: auto`; the status sits after it. */
 .wp-asm-section-stat--after-step { margin-left: 6px; }
+.wp-asm-format { margin: 0 4px 0 8px; text-transform: none; }
 .wp-asm-frame-step {
   margin-left: auto;
   display: inline-flex;
@@ -1095,6 +1181,8 @@ function openChipMenu(ev: MouseEvent, v: string, isMissing: boolean): void {
   max-height: 140px;
   overflow: auto;
 }
+/* JSON takes a line per value. */
+.wp-asm-preview--json { max-height: 220px; }
 .wp-asm-preview .literal { color: var(--wp-text); }
 .wp-asm-preview .res { font-weight: 600; }
 /* Negative preview: same frame, negative accent. */

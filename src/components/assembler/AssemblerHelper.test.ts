@@ -2,6 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import AssemblerHelper from "./AssemblerHelper.vue";
 import { varColorClass } from "../shared/var-color";
+import { isJsonTemplate } from "../../extension/json-prompt";
+import { JSON_STARTERS } from "./json-starters";
 
 // ---------------------------------------------------------------------------
 // New-layout tests — all tests use the array-based prop shape:
@@ -684,5 +686,52 @@ describe("AssemblerHelper.vue with no Context", () => {
       });
       expect(w.find('[data-test="asm-frame-step"]').exists()).toBe(false);
     });
+  });
+});
+
+describe("Format: JSON", () => {
+  const base = { upstreamVars: ["subject", "empty"], templateVars: ["subject", "empty"], resolved: "" };
+
+  it("previews the filled JSON over several lines, quotes escaped and empty values left out", () => {
+    const wrapper = mount(AssemblerHelper, {
+      props: {
+        ...base,
+        json: true,
+        template: '{"scene": "a $subject", "mood": "$empty"}',
+        resolvedMap: { subject: 'fox "Rex"', empty: "" },
+      },
+    });
+    const text = wrapper.find('[data-test="asm-preview"]').text();
+    expect(JSON.parse(text)).toEqual({ scene: 'a fox "Rex"' });
+    expect(text).toContain("\n");
+    expect(wrapper.find('[data-test="asm-json-error"]').exists()).toBe(false);
+  });
+
+  it("says where a broken template goes wrong", () => {
+    const wrapper = mount(AssemblerHelper, {
+      props: { ...base, json: true, template: '{"a": 1\n"b": 2}', resolvedMap: {} },
+    });
+    const error = wrapper.find('[data-test="asm-json-error"]');
+    expect(error.text()).toMatch(/^Line 1: /);
+    expect(wrapper.find('[data-test="asm-preview"]').exists()).toBe(false);
+  });
+
+  it("flips the format and shows the layouts only on JSON", async () => {
+    const onFormat = vi.fn();
+    const wrapper = mount(AssemblerHelper, {
+      props: { ...base, template: "a", resolvedMap: {}, onFormat, onStartJson: vi.fn() },
+    });
+    expect(wrapper.find('[data-test="asm-json-starters"]').exists()).toBe(false);
+    await wrapper.find('[data-test="asm-format-json"]').trigger("click");
+    expect(onFormat).toHaveBeenCalledWith(true);
+    await wrapper.setProps({ json: true });
+    expect(wrapper.find('[data-test="asm-json-starters"]').exists()).toBe(true);
+  });
+
+  it("every starting layout is a JSON template that keeps the prompt so far", () => {
+    for (const s of JSON_STARTERS) {
+      expect(isJsonTemplate(s.build(""))).toBe(true);
+      expect(s.build('a "big" $x')).toContain('a \\"big\\" $x');
+    }
   });
 });
