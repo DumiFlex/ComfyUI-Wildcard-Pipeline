@@ -250,3 +250,20 @@ async def test_an_answer_that_keeps_talking_after_its_card_is_stopped(wp_client,
     out = await _chat(wp_client, "make a sky wildcard")
     assert len(out["proposals"]) == 1 and "stopped" not in out
     assert out["message"].startswith(good) and len(out["message"]) < len(good) + 220
+
+
+@pytest.mark.parametrize("asked", [
+    "Let me check that the stack runs before you apply it. <calls> <call tool=\"a test run\"> "
+    "</call> </calls>", "Let me run a test to check it first."])
+async def test_an_announced_test_keeps_the_answer_before_it(wp_client, fake_llm, asked):
+    _on(fake_llm, model_size="large", tool_format="json")
+    make = {"plan": "", "message": "", "calls": [{"tool": "create_wildcard", "args": {
+        "name": "Sky", "var": "sky", "options": [{"text": "pale dawn"}, {"text": "red dusk"}]}}]}
+    good = "I've proposed `$sky` with two options."
+    echoed = f'The user\'s message you are answering: "make a sky wildcard"\n\n{good}'
+    fake_llm.overrides["_stream"] = [_text(json.dumps(s)) for s in (
+        make, {"plan": "", "message": echoed, "calls": []},
+        {"plan": "", "message": asked, "calls": []})]
+    out = await _chat(wp_client, "make a sky wildcard")
+    assert len(out["proposals"]) == 1
+    assert out["message"] == good

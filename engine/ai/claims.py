@@ -77,7 +77,10 @@ def missing_kinds(message: str, proposals: list[dict[str, Any]]) -> list[str]:
 _NUMBER_CLAIM = re.compile(
     r"\b(?:weight(?:ed|s)?|factor|boost(?:ed|s)?|reduc(?:e|ed|es)|odds)\b"
     r"[^.\n\d%]{0,20}?(?:[×x]\s*)?(\d+(?:\.\d+)?)(?!\s*%)(?!\.?\d)"
+    r"(?!\s*[-–—]\s*\d+(?:\.\d+)?\s*%)"
     r"|[×](\d+(?:\.\d+)?)(?!\.?\d|%)", re.I)
+#: The id in a card's chip ("[[23788ae8#Sky]]"): digits, but no number.
+_CHIP_ID = re.compile(r"\[\[[0-9a-f]{8}\b#?", re.I)
 _RUN_COUNT = re.compile(r"[\s-]*(?:runs?|seeds?|tests?|times|frames?|samples?|rolls?|draws?|"
                         r"picks?|images?|options?)\b", re.I)
 _EMPTY_PICK = re.compile(r"\b(?:null|empty|none|nothing)\b", re.I)
@@ -103,8 +106,9 @@ def unbacked_numbers(message: str, proposals: list[dict[str, Any]]) -> list[str]
     if not any(p.get("tool") in _WEIGHT_TOOLS for p in proposals):
         return []
     have = card_numbers(proposals)
+    message = _CHIP_ID.sub("[[", message or "")
     out: list[str] = []
-    for m in _NUMBER_CLAIM.finditer(message or ""):
+    for m in _NUMBER_CLAIM.finditer(message):
         raw = m.group(1) or m.group(2)
         if _RUN_COUNT.match(message, m.end()) or float(raw) == 0 and _EMPTY_PICK.search(
                 message[max(0, m.start() - 20):m.end()]):

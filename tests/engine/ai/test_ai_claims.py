@@ -52,6 +52,9 @@ def test_weights_the_answer_names_must_be_on_a_card():
                                    [rule]) == ["0.1"]
     assert claims.unbacked_numbers("Mages get boosted ×2.", [rule]) == []
     # No card that could hold one: nothing to check.
+    # A chip's id and a test's range hold digits, but no weight (Qwen 4, 22/12/2026).
+    assert claims.unbacked_numbers("The weights in [[23788ae8#Sky]] are fine.", [weighted]) == []
+    assert claims.unbacked_numbers("With even weights, 20–28% each.", [weighted]) == []
     assert claims.unbacked_numbers("weight 3", [_delete()]) == []
     # A run count or the empty pick's weight is no option's weight.
     assert claims.unbacked_numbers("The weights held over 100 runs.", [weighted]) == []
