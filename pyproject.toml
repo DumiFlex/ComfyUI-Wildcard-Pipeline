@@ -1,6 +1,6 @@
 [project]
 name = "comfyui-wildcard-pipeline"
-version = "2.25.1"
+version = "2.26.0"
 description = "Smart wildcards, reusable prompt templates, a visual prompt library, controlled batches, image filtering, and customizable workflow tools for ComfyUI."
 readme = "README.md"
 requires-python = ">=3.10"
