@@ -153,7 +153,6 @@ function set(patch: Partial<DerivationCondition>): void {
         <div class="dvr-op-row">
           <Button
             variant="secondary"
-            size="sm"
             class="dvr-not"
             :class="{ 'dvr-not--on': partsOf(modelValue.op).not }"
             :pressed="partsOf(modelValue.op).not"
@@ -233,8 +232,8 @@ function set(patch: Partial<DerivationCondition>): void {
 }
 .dvr-op-row { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
 .dvr-op-row .dvr-op { flex: 1; }
-/* NOT sits flush with the operator Select: same height, radius, surface
- * and border, so the pair reads as one control. On, it takes the accent
+/* NOT is a default-size Button, the height of the operator Select beside it,
+ * so the pair reads as one control. On, it takes the accent
  * like the refinement switch's active segment. */
 .dvr-not { flex: none; min-width: 44px; font-weight: 600; letter-spacing: 0.05em; }
 .dvr-op-cell {

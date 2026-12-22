@@ -93,7 +93,7 @@ const caveats = [
 
     <DocSection title="LoRAs per model">
       <p>
-        In the derivation editor, <b>LoRA by model</b> adds a ready-made rule: if
+        In the derivation editor, <b>Examples › LoRA by model</b> adds a ready-made rule: if
         <VarToken>$model_variant</VarToken> is pony, set <VarToken>$loras</VarToken> to a Pony LoRA tag;
         if illustrious, an Illustrious one; otherwise leave it empty. Swap the placeholder LoRA
         names for yours, add branches for other variants, and put <VarToken>$loras</VarToken> in
