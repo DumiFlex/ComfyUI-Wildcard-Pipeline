@@ -4,6 +4,7 @@ model that thinks anyway is stopped and asked again without."""
 from __future__ import annotations
 
 import json
+import random
 
 import pytest
 
@@ -156,7 +157,9 @@ async def test_an_ignored_off_switch_gets_room_to_think_from_then_on(streamer): 
 
 async def test_progress_counts_thinking(streamer, monkeypatch):  # noqa: F811
     streamer.state["body"] = _sse(
-        *[{"choices": [{"delta": {"reasoning_content": "x" * 100}}]}] * 12,
+        # Each its own words: the same ones on repeat are stopped as a loop.
+        *({"choices": [{"delta": {"reasoning_content": f"{i} thought about option {i} " * 4}}]}
+          for i in range(12)),
         {"choices": [{"delta": {"content": '{"ok": true}'}, "finish_reason": "stop"}]},
     )
     tokens: list[int] = []
@@ -397,7 +400,9 @@ async def test_an_answer_that_stays_all_thought_says_so(streamer):  # noqa: F811
 
 
 async def test_long_reasoning_is_kept_whole_for_the_plan_and_the_trace(streamer):  # noqa: F811
-    head, body = "FIRST: lay out the slots. ", "y" * 20000
+    # Varied, as real thinking is: one letter on repeat is stopped as a loop.
+    head = "FIRST: lay out the slots. "
+    body = "".join(random.Random(1).choices("abcdefghij", k=20000))
     streamer.state["body"] = _sse(
         {"choices": [{"delta": {"reasoning_content": head}}]},
         *[{"choices": [{"delta": {"reasoning_content": body[i:i + 1000]}}]}

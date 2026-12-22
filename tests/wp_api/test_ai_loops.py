@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import json
 
-from tests.wp_api.test_ai_api import _chat
+from tests.wp_api.test_ai_api import _chat, _wildcard
 from tests.wp_api.test_ai_chats import _on
 from tests.wp_api.test_ai_plan_items import _offered
 from tests.wp_api.test_ai_small_models import _kind
@@ -87,3 +87,59 @@ async def test_after_a_claim_nudge_only_change_tools_are_offered(wp_client, fake
     assert "search" in _offered(acts[0])
     after = _offered(acts[1])
     assert "create_wildcard" in after and "search" not in after and "read" not in after
+
+
+def _find(query, tool="search"):
+    return {"message": "", "calls": [{"tool": tool, "args": json.dumps({"query": query})}]}
+
+
+def _told(fake_llm, n):
+    acts = [x for x in fake_llm.seen[n:] if "response_format" in x["body"]]
+    return acts, " ".join(str(m["content"]) for m in acts[-1]["body"]["messages"])
+
+
+async def test_the_same_search_in_other_words_order_is_not_run_again(wp_client, fake_llm):
+    _on(fake_llm, model_size="large", tool_format="json")
+    fake_llm.chat_steps.extend([_find("weapon colors"), _find("the Colors, weapon"),
+                                {"message": "One wildcard.", "calls": []}])
+    n = len(fake_llm.seen)
+    out = await _chat(wp_client, "what weapon colours do I have?")
+    assert out["message"] == "One wildcard."
+    assert "you already made this call with the same words" in _told(fake_llm, n)[1]
+
+
+async def test_a_search_that_finds_the_same_again_closes_the_tool(wp_client, fake_llm):
+    await _wildcard(wp_client, "Weapon", "weapon", [
+        {"id": "aaaa0001", "value": "steel sword blade", "weight": 1, "sub_categories": []}], [])
+    _on(fake_llm, model_size="small", tool_format="json")
+    fake_llm.chat_steps.extend([
+        _find("sword"), _find("sword blade"), _find("sword steel"),
+        {"message": "You have a Weapon wildcard.", "calls": []}])
+    n = len(fake_llm.seen)
+    await _chat(wp_client, "what weapons do I have?")
+    acts, told = _told(fake_llm, n)
+    assert "the same results as your earlier search" in told
+    assert "search is closed for the rest of this answer" in told
+    assert "search" not in _offered([x for x in acts if _kind(x) == "act"][-1])
+
+
+async def test_different_searches_side_by_side_all_run(wp_client, fake_llm):
+    _on(fake_llm, model_size="large", tool_format="json")
+    fake_llm.chat_steps.extend([
+        {"message": "", "calls": [*_find("hair")["calls"], *_find("hats")["calls"],
+                                  *_find("boots")["calls"]]},
+        {"message": "None of those.", "calls": []}])
+    n = len(fake_llm.seen)
+    await _chat(wp_client, "do I have hair, hats and boots?")
+    told = _told(fake_llm, n)[1]
+    assert told.count("no matches") >= 3
+    assert "same results" not in told and "is closed" not in told
+
+
+async def test_empty_searches_for_different_things_do_not_count(wp_client, fake_llm):
+    _on(fake_llm, model_size="small", tool_format="json")
+    fake_llm.chat_steps.extend([_find("xylophone"), _find("submarine"), _find("tractor"),
+                                {"message": "None.", "calls": []}])
+    n = len(fake_llm.seen)
+    await _chat(wp_client, "do I have a xylophone, a submarine or a tractor?")
+    assert "search is closed" not in _told(fake_llm, n)[1]

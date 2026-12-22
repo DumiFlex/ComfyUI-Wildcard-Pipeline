@@ -918,6 +918,29 @@ async def _claude_thinking_json(
     return _parse_text_json(text, cut_off=cut)
 
 
+#: What kept repeating in the last streamed call of this task ("text",
+#: "thinking" or "args"; "" for nothing) and the reply up to there, set by
+#: `_ai_chat._post`.
+_LOOPED: contextvars.ContextVar[tuple[str, str]] = contextvars.ContextVar(
+    "wp_ai_looped", default=("", ""))
+#: A model that repeated itself twice in a row.
+LOOP_MESSAGE = ("the model kept repeating itself, so it was stopped. Try again, or pick "
+                "another model")
+#: Added to the request when it is asked again after a loop.
+LOOP_NOTE = ("(Your last answer was stopped: it kept repeating itself. Write it again from the "
+             "start, say each thing once, and end when it is done.)")
+
+
+def looped() -> str:
+    """What the last call was stopped for repeating, "" for nothing."""
+    return _LOOPED.get()[0]
+
+
+def before_loop() -> str:
+    """The reply that call wrote, with one copy of what it repeated."""
+    return _LOOPED.get()[1]
+
+
 async def complete_json(
     cfg: dict[str, Any], *, system: str, user: str, schema: dict[str, Any],
     schema_name: str, temperature: float = 0.8, max_tokens: int = 8192,
@@ -959,10 +982,32 @@ async def complete_json(
         and not quick and cfg.get("thinking") != "off"
     from wp_api import _ai_thinking  # imports this module
     cfg = await _ai_thinking.fitted(cfg)
-    answer = await _complete_json(
-        cfg, system=system, user=user, schema=schema, schema_name=schema_name,
-        temperature=temperature, max_tokens=max_tokens, history=history,
-        num_ctx=num_ctx, images=images, quick=quick, think=thinks)
+    for again in (False, True):
+        _LOOPED.set(("", ""))
+        failed: AIError | None = None
+        answer: Any = None
+        try:
+            answer = await _complete_json(
+                cfg, system=system, user=f"{user}\n\n{LOOP_NOTE}" if again else user,
+                schema=schema, schema_name=schema_name, temperature=temperature,
+                max_tokens=max_tokens, history=history, num_ctx=num_ctx, images=images,
+                quick=quick, think=thinks)
+        except AIError as e:
+            failed = e
+        loop = looped()
+        if not loop:
+            if failed is not None:
+                raise failed
+            break
+        # It was stopped for repeating itself: once more, unless the caller
+        # can use what came before.
+        if partial and isinstance(answer, dict):
+            return answer
+        if again:
+            raise AIError(LOOP_MESSAGE)
+        if loop == "thinking" and cfg.get("thinking") != "off":
+            cfg, thinks = _ai_thinking.unfitted(cfg, "off"), False
+            cfg = await _ai_thinking.fitted(cfg)
     if not partial and isinstance(answer, dict) and answer.get(CUT_OFF):
         raise AIError(CUT_OFF_MESSAGE)
     return answer

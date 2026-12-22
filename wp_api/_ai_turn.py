@@ -25,6 +25,7 @@ from engine.ai import guide as ai_guide
 from engine.ai import lang as ai_lang
 from engine.ai import lint as ai_lint
 from engine.ai import narrow as ai_narrow
+from engine.ai import near_calls as ai_near
 from engine.ai import plan_items as ai_plan
 from engine.ai import react as ai_react
 from engine.ai import recipes as ai_recipes
@@ -250,6 +251,10 @@ class _Turn:
     message: str = ""
     interim: str = ""
     seen: set[str] = field(default_factory=set)
+    #: Look-ups made, by their words (`ai_near.key`), and what each found:
+    #: (tool, step, words, results), for ones that only reword an earlier one.
+    asked_words: set[Any] = field(default_factory=set)
+    looked_up: list[tuple[str, int, frozenset[str], str]] = field(default_factory=list)
     #: Change calls that failed, by their exact args: the same call again
     #: fails the same way (round 2: an identical create_wildcard twice).
     failed: dict[str, str] = field(default_factory=dict)
@@ -304,6 +309,9 @@ class _Turn:
     carry: str = ""
     continued: int = 0
     out_of_time: bool = False
+    #: Why the answer was stopped, for the drawer's notice ("repeating": the
+    #: model wrote the same passage over and over, twice).
+    stopped: str = ""
     reads: int = 0
     ran: int = 0
     sent_steps: int = 0
@@ -1156,6 +1164,16 @@ async def _step(t: _Turn) -> str | web.Response:
     if t.carry and not calls:
         said = ai_chat.join_continuation(t.carry, said)
         t.carry = ""
+    if usage.get("loop_retry") and not usage.get("looped"):
+        t.steps.append({"tool": "retry", "ok": True, "notice": True,
+                        "note": "The model was repeating itself: asked again"})
+    if usage.get("looped"):
+        # Twice in a row: what it wrote before the loop is the answer, and
+        # asking for the rest would only start the loop again.
+        t.stopped = "repeating"
+        t.message = said or t.interim or t.set_aside
+        await _flush_steps(t)
+        return _STOP
     # Cut off: the output limit, or a stream that ended early, or (no
     # signal at all) a reply that stops mid-sentence.
     cut = bool(said) and not calls and (
@@ -1296,7 +1314,7 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
             t.steered_at = t.step
             raise ValueError(PACK_FIRST)
         key = tool + _json.dumps(args, sort_keys=True, ensure_ascii=False)
-        if _repeated(t, run, call, key):
+        if _repeated(t, run, call, key) or _reworded(t, run, call, args):
             run.add_to_last(_loop_check(t, call["tool"]))
             return
         t.seen.add(key)
@@ -1335,8 +1353,11 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
             # Re-sent with only its category changed (s7): the same card.
             lacks = _still_lacks(t)
             extra += ("\n" + lacks) if lacks else ""
+        again = _found_again(t, tool, args, out)
         run.result(call, f"{tool} {_json.dumps(args, ensure_ascii=False, sort_keys=True)[:200]}:\n"
-                   + ai_budget.clip(out, t.prof["result_chars"]) + extra)
+                   + (again or ai_budget.clip(out, t.prof["result_chars"])) + extra)
+        if again:
+            run.add_to_last(_loop_check(t, tool))
         if tool == "react":
             if t.emit and t.lib.reaction:
                 # On the user's message now, not when the answer is done.
@@ -1464,6 +1485,9 @@ async def _pause_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any],
             run.result(call, ai_chat.READ_AGAIN)
             return
         t.meta["page_reads"] = [*read_before, again][-20:]
+    if tool in ai_tools.WEB and _reworded(t, run, call, args):
+        run.add_to_last(_loop_check(t, tool))
+        return
     if tool in ai_tools.WEB and _web_pre_allowed(t.cfg, t.meta):
         # Allowed for this chat (or always): run it now.
         run.result(call, await _web_call(t.cfg, t.meta, tool, cargs))
@@ -1508,6 +1532,44 @@ def _repeated(t: _Turn, run: _Calls, call: dict[str, Any], key: str) -> bool:
                    "error names, or answer now")
         return True
     return False
+
+
+def _reworded(t: _Turn, run: _Calls, call: dict[str, Any], args: dict[str, Any]) -> bool:
+    """A look-up made before with the same words in another order or form
+    ("weapon colors", "the color of weapons"): answered as a repeat."""
+    tool = call["tool"]
+    key = ai_near.key(tool, args)
+    if key is None:
+        return False
+    if key not in t.asked_words:
+        t.asked_words.add(key)
+        return False
+    run.repeats += 1
+    run.needs_reply = True
+    run.result(call, f"{tool}: you already made this call with the same words; its results are "
+               "above. Don't repeat it: use them for the next call, or answer.")
+    return True
+
+
+def _found_again(t: _Turn, tool: str, args: dict[str, Any], out: str) -> str:
+    """The line that stands in for a look-up's results when an earlier step
+    of this answer found the same with other words, else "". A second empty
+    search counts when it shares a word with the first ("hair hue", "hair
+    shade"). Calls side by side in one step were made without seeing each
+    other's results, so they are never compared."""
+    asked = ai_near.words(tool, args)
+    if not asked:
+        return ""
+    got = ai_near.found(out)
+    before = [x for x in t.looked_up if x[0] == tool and x[1] != t.step and x[3] == got
+              and (got or x[2] & asked)]
+    t.looked_up.append((tool, t.step, asked, got))
+    if not before:
+        return ""
+    return ("the same results as your earlier search with other words, above. Use those, or "
+            "look for something else." if got else
+            "no matches, as for your earlier search with nearly the same words. It isn't there: "
+            "go on without it.")
 
 
 def _add_card(t: _Turn, run: _Calls, call: dict[str, Any], args: dict[str, Any], key: str,
@@ -1789,7 +1851,8 @@ def _end_answer(t: _Turn) -> None:
     if t.pause:
         return  # the turn goes on when the browser answers
     proposals = t.proposals
-    if not t.message and not (t.lib.reaction and not proposals and not t.interim):
+    if not t.message and not (t.lib.reaction and not proposals and not t.interim) \
+            and not (t.stopped and not proposals):
         t.message = t.interim if t.interim and proposals else (
             "Here's what I'd change." if proposals else t.interim or t.set_aside
             or _done_line(t.steps, t.first_done))
@@ -1838,7 +1901,7 @@ def _claim_notes(t: _Turn) -> None:
         # under a card: "delete the fur options" is an edit.
         message = message.rstrip() + "\n\n" + DELETE_IS_OFF
     if not t.pause and t.cfg.get("local") and not t.meta.get("cloud_offered") and _struggled(
-            message, t.errors, t.queue, bool(proposals)):
+            message, t.errors, t.queue, bool(proposals) or bool(t.stopped)):
         # A local model struggled: say once per chat that a cloud model the
         # user already set up would likely manage (research note "Small
         # model tool use", T12). Never switched for them.
@@ -1906,6 +1969,7 @@ async def _close(t: _Turn) -> web.Response:
         "elapsed_ms": meta["turn_ms"],
         "spent": meta["turn_usage"],
         "at": _answered_at(),
+        **({"stopped": t.stopped} if t.stopped else {}),
         # Card warnings name items too ("$coat is already set by [[id#Coat]]").
         "refs": t.lib.message_refs("\n".join([message, *(w for p_ in proposals
                                                             for w in p_.get("warnings") or [])])),
@@ -1925,7 +1989,8 @@ async def _close(t: _Turn) -> web.Response:
     # reads it).
     t.new.append(ai_chatlog.shown_entry({k: out[k] for k in (
         "message", "proposals", "steps", "refs", "model", "pending", "format", "tool_use",
-        "elapsed_ms", "spent", "at", "reaction", "context") if k in out}, trace=_trace(t)))
+        "elapsed_ms", "spent", "at", "reaction", "context", "stopped") if k in out},
+        trace=_trace(t)))
     chat = t.chat
     with db_session(t.request) as conn:
         repo = ChatRepository(conn)

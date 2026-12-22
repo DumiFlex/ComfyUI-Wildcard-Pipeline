@@ -861,6 +861,19 @@ onMounted(() => {
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" />
+            <Banner v-if="entry.result.stopped" tone="warn" size="sm" data-test="ai-chat-stopped">
+              Stopped: the model was repeating itself.
+              <template v-if="canRetry && i === chat.entries.value.length - 1" #actions>
+                <Button
+                  size="sm"
+                  icon="pi-refresh"
+                  :disabled="!!chat.retryBlocked()"
+                  :title="chat.retryBlocked() || undefined"
+                  data-test="ai-chat-stopped-retry"
+                  @click="retry"
+                >Try again</Button>
+              </template>
+            </Banner>
             <p v-if="goneNames(entry).length" class="wp-ai-chat__note" data-test="ai-chat-gone">
               <i class="pi pi-info-circle" aria-hidden="true" />
               {{ goneNames(entry).join(", ") }} {{ goneNames(entry).length === 1 ? "was" : "were" }} deleted after this answer, so what it says about {{ goneNames(entry).length === 1 ? "it" : "them" }} no longer holds. Your next message tells the assistant.

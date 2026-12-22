@@ -206,6 +206,10 @@ function onEvent(ev: AiChatStreamEvent): void {
     live.value = { ...cur, thinking: true, waitingSince: undefined, progress: undefined,
                    ...(ev.v !== undefined ? { thought: ev.v } : {}) };
   }
+  else if (ev.type === "again") {
+    live.value = { ...cur, text: "", thought: "", thinking: false, status: ev.v,
+                   waitingSince: undefined, progress: undefined };
+  }
   else if (ev.type === "status") live.value = { ...cur, status: ev.v, waitingSince: undefined };
   else if (ev.type === "progress") live.value = { ...cur, progress: ev.v, waitingSince: undefined };
   // As soon as it is decided, not when the answer is done.
@@ -524,6 +528,7 @@ async function load(id: string): Promise<void> {
           ...(typeof t.view.elapsed_ms === "number" ? { elapsed_ms: t.view.elapsed_ms } : {}),
           ...(t.view.spent ? { spent: t.view.spent } : {}),
           ...(t.view.at ? { at: t.view.at } : {}),
+          ...(t.view.stopped ? { stopped: t.view.stopped } : {}),
         },
         status: { ...t.status }, created: { ...t.created }, errors: {},
         ...(t.view.at && chat.ratings?.[t.view.at] ? { rating: chat.ratings[t.view.at] } : {}),

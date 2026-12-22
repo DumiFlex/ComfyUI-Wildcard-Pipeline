@@ -240,6 +240,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         :items="[
           { term: 'Stop', desc: 'Ends the answer.' },
           { term: 'Try again', desc: 'The circular arrow under the last answer asks the same message again; the new answer replaces the old one. It waits until you undo changes you applied from that answer.' },
+          { term: 'Stopped: the model was repeating itself', desc: 'A model, mostly a small local one, can get stuck writing the same passage over and over. The chat notices, stops it and asks once more. If it gets stuck again, you keep what it wrote before that, with Try again beside the notice.' },
           { term: 'Edit', desc: 'The pencil on your last message puts it back in the box to change and send again (Esc cancels).' },
           { term: 'Copy', desc: 'Copies an answer as Markdown.' },
           { term: 'Time', desc: 'At the right under an answer (clock), how long it took. Time spent waiting on you (a question, a web search to allow) is left out.' },
