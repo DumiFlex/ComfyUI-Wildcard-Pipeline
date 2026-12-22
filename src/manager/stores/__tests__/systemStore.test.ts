@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
+import { useToast } from "@/kit/useToast";
 import { useSystemStore } from "../systemStore";
 
 describe("systemStore", () => {
@@ -58,7 +59,10 @@ describe("systemStore", () => {
     const p = store.restart();
     await vi.advanceTimersByTimeAsync(3000);
     await p;
-    expect(fetchMock).toHaveBeenCalledWith("/v2/manager/reboot", { method: "POST" });
+    expect(fetchMock).toHaveBeenCalledWith("/v2/manager/reboot", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
     expect(fetchMock).not.toHaveBeenCalledWith("/manager/reboot", expect.anything());
     expect(reloadMock).toHaveBeenCalled();
   });
@@ -146,12 +150,78 @@ describe("systemStore", () => {
 
     const store = useSystemStore();
     const p = store.restart();
-    // Advance past the entire 60s timeout window (head start + polling).
-    await vi.advanceTimersByTimeAsync(65_000);
+    // Advance past the entire 2 min timeout window (head start + polling).
+    await vi.advanceTimersByTimeAsync(125_000);
     await p;
 
     expect(reloadMock).not.toHaveBeenCalled();
-    expect(store.restartError).toContain("60s");
+    expect(store.restartError).toContain("2 minutes");
     expect(store.restarting).toBe(false);
+  });
+
+  it("says so and doesn't reload when the Manager refuses the restart", async () => {
+    const reloadMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, reload: reloadMock },
+    });
+    useToast().toasts.value = [];
+    // The server never goes down: it keeps answering the poll.
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) => Promise.resolve(
+      url === "/manager/reboot"
+        ? new Response("Invalid Content-Type", { status: 400 })
+        : new Response("{}", { status: 200, headers: { "X-WP-Startup-Id": "a" } }),
+    )));
+    const store = useSystemStore();
+    await store.restart();
+
+    expect(reloadMock).not.toHaveBeenCalled();
+    expect(store.restarting).toBe(false);
+    expect(store.restartError).toContain("400");
+    expect(useToast().toasts.value[0]?.detail).toContain("Invalid Content-Type");
+  });
+
+  it("waits for the new process, not just for an answer", async () => {
+    const reloadMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, reload: reloadMock },
+    });
+    let id = "old";
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) => (
+      url === "/manager/reboot"
+        ? Promise.reject(new Error("connection dropped"))
+        : Promise.resolve(new Response("{}", { status: 200, headers: { "X-WP-Startup-Id": id } }))
+    )));
+    const store = useSystemStore();
+    const p = store.restart();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reloadMock).not.toHaveBeenCalled();
+    id = "new";
+    await vi.advanceTimersByTimeAsync(1000);
+    await p;
+    expect(reloadMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a proxy's 502 for the dropped connection, not for a refusal", async () => {
+    const reloadMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...window.location, reload: reloadMock },
+    });
+    let id = "old";
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) => {
+      if (url === "/manager/reboot") {
+        id = "new";
+        return Promise.resolve(new Response(null, { status: 502 }));
+      }
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "X-WP-Startup-Id": id } }));
+    }));
+    const store = useSystemStore();
+    const p = store.restart();
+    await vi.advanceTimersByTimeAsync(3000);
+    await p;
+    expect(store.restartError).toBeNull();
+    expect(reloadMock).toHaveBeenCalledTimes(1);
   });
 });

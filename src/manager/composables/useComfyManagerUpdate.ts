@@ -17,7 +17,15 @@
 import { ref } from "vue";
 
 import { COMFY_REGISTRY_ID } from "../config/links";
-import { detectManager, MANAGER_ROUTES, type ManagerFlavor } from "../utils/comfy-manager-api";
+import {
+  detectManager,
+  hasRestarted,
+  MANAGER_ROUTES,
+  managerPost,
+  restartRefusal,
+  serverIdentity,
+  type ManagerFlavor,
+} from "../utils/comfy-manager-api";
 
 export type ManagerAvailability = "available" | "absent";
 export type UpdatePhase = "idle" | "installing" | "staged" | "restarting" | "error";
@@ -105,27 +113,6 @@ async function queueInstall(flavor: ManagerFlavor, targetVersion: string): Promi
   return res.ok ? null : res;
 }
 
-interface ServerIdentity {
-  /** Changes on every ComfyUI start (`X-WP-Startup-Id`). */
-  startupId: string;
-  /** The pack version the process loaded (`X-WP-Version`). */
-  version: string;
-}
-
-/** Who is answering `/wp` right now, or null while the server is down. */
-async function serverIdentity(): Promise<ServerIdentity | null> {
-  try {
-    const res = await fetch("/wp/api/database/config", { method: "GET", cache: "no-store" });
-    if (!res.ok) return null;
-    return {
-      startupId: res.headers.get("X-WP-Startup-Id") ?? "",
-      version: res.headers.get("X-WP-Version") ?? "",
-    };
-  } catch {
-    return null;
-  }
-}
-
 export function useComfyManagerUpdate(): {
   phase: ReturnType<typeof ref<UpdatePhase>>;
   errorKind: ReturnType<typeof ref<UpdateErrorKind>>;
@@ -203,7 +190,7 @@ export function useComfyManagerUpdate(): {
         return;
       }
       if (flavor !== "v4-legacy") {
-        const startRes = await fetch(routes.start, { method: "POST" });
+        const startRes = await managerPost(routes.start);
         if (!startRes.ok) {
           fail("failed", `Could not start the update queue (${startRes.status}).`);
           return;
@@ -230,16 +217,18 @@ export function useComfyManagerUpdate(): {
     const routes = MANAGER_ROUTES[flavor ?? "v3"];
     const before = await serverIdentity();
     try {
-      await fetch(routes.reboot, { method: "POST" });
+      const refusal = await restartRefusal(await managerPost(routes.reboot));
+      if (refusal) {
+        fail("failed", refusal);
+        return;
+      }
     } catch {
       // The server drops the socket while restarting — expected.
     }
     await delay(RESTART_HEAD_START_MS);
     for (let i = 0; i < RESTART_MAX_POLLS; i++) {
       const now = await serverIdentity();
-      // Same startup id = the old process hasn't gone down yet.
-      const restarted = now !== null && (!before?.startupId || now.startupId !== before.startupId);
-      if (restarted) {
+      if (now && hasRestarted(before, now)) {
         if (!target || !now.version || now.version === target) {
           window.location.reload();
           return;
