@@ -53,6 +53,10 @@ def test_weights_the_answer_names_must_be_on_a_card():
     assert claims.unbacked_numbers("Mages get boosted ×2.", [rule]) == []
     # No card that could hold one: nothing to check.
     assert claims.unbacked_numbers("weight 3", [_delete()]) == []
+    # A run count or the empty pick's weight is no option's weight.
+    assert claims.unbacked_numbers("The weights held over 100 runs.", [weighted]) == []
+    assert claims.unbacked_numbers("All have weight 1 and null weight 0.", [weighted]) == []
+    assert claims.unbacked_numbers("Heterochromia has weight 0.", [weighted]) == ["0"]
 
 
 def _bundle(before, after):

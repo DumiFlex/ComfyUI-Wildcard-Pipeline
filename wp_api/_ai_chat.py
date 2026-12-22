@@ -930,6 +930,8 @@ class _Live:
         self.first: float | None = None
         #: Everything the call wrote, watched for a passage on repeat.
         self.watch = text_loop.Watch()
+        #: Characters of text when `reworded` last looked at it.
+        self.checked = 0
 
     def heard(self, channel: str, delta: Any) -> None:
         """Watch `delta` for a loop, whether or not anyone sees it live."""
@@ -940,6 +942,10 @@ class _Live:
         if delta and self.first is None:
             self.first = time.monotonic()
         self.heard("text", delta)
+        if self.watch.size("text") - self.checked >= text_loop.NEAR_EVERY:
+            self.checked = self.watch.size("text")
+            if text_loop.reworded(_visible(self.watch.text("text"), self.field)):
+                raise _Repeating("reworded")
         if not delta or self.emit is None:
             return
         self.text += delta
@@ -962,9 +968,7 @@ class _Live:
             if inner.strip():
                 self.reasoning = inner
                 await self._send_thinking()
-        visible = strip_thinking(self.text)
-        if self.field:
-            visible = partial_field(visible, self.field).strip()
+        visible = _visible(self.text, self.field)
         if visible != self.sent:
             self.sent = visible
             self.last = now if now is not None else time.monotonic()
@@ -1238,6 +1242,43 @@ def _cut_loop(data: dict[str, Any], kind: str, channel: str, live: _Live) -> tup
     return where, kept
 
 
+def _visible(text: str, field: str | None) -> str:
+    """What the user sees of the text so far: no thinking, and of a JSON
+    step only its message."""
+    text = strip_thinking(text)
+    return partial_field(text, field).strip() if field else text
+
+
+def _keep_first(data: dict[str, Any], kind: str, live: _Live) -> str:
+    """Make a stream stopped because the reply started over in other words a
+    finished answer: its first version, returned as the stream's text.
+    Nothing is asked again, since that version is whole."""
+    said = text_loop.restated(_visible(live.watch.text("text"), live.field))
+    step = {"plan": "", "message": said, "calls": []}
+    text = chatlog.dumps(step) if live.field else said
+    if kind == "openai":
+        choice = data["choices"][0]
+        choice["message"].update(content=text, tool_calls=[])
+        choice["finish_reason"] = "stop"
+    elif kind == "ollama":
+        data["message"].update(content=text, tool_calls=[])
+        data.update(done_reason="stop", _done=True)
+    elif kind == "responses":
+        done = [it for it in data.get("output") or [] if it.get("type") == "reasoning"]
+        data.update(status="completed", output=[*done, {
+            "type": "message", "role": "assistant",
+            "content": [{"type": "output_text", "text": text}]}])
+    else:
+        kept = [b for b in data["content"] if b.get("type") not in ("text", "tool_use")]
+        tool = next((b for b in data["content"] if b.get("type") == "tool_use"), None)
+        if live.field and tool is not None:
+            kept.append({**tool, "input": step})
+        else:
+            kept.append({"type": "text", "text": text})
+        data.update(content=kept, stop_reason="end_turn")
+    return text
+
+
 def _still_thinking(text: str) -> bool:
     low = text.lower()
     return "<think>" in low and "</think>" not in low
@@ -1273,7 +1314,10 @@ async def _post(cfg: dict[str, Any], path: str, body: dict[str, Any], *, kind: s
         plain = await client.stream_request(cfg, path, body=streamed, on_obj=on)
     except _Repeating as r:
         plain = None
-        client._LOOPED.set(_cut_loop(data, kind, r.channel, live))
+        if r.channel == "reworded":
+            live.text = _keep_first(data, kind, live)
+        else:
+            client._LOOPED.set(_cut_loop(data, kind, r.channel, live))
     except AIError as e:
         _ai_debug.record_call(cfg, path, body=streamed, started=started, error=e,
                               response=e.body, streamed=True)

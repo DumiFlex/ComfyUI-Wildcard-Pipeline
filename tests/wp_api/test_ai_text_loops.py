@@ -202,3 +202,24 @@ async def test_thinking_that_loops_twice_leaves_no_made_up_answer(wp_client, fak
     fake_llm.overrides["_stream"] = [_text(LOOP * 400, field="reasoning_content")] * 2
     out = await _chat(wp_client, "what do I have?")
     assert out["message"] == "" and out["stopped"] == "repeating"
+
+
+FIRST = ("There is a rule between your two wildcards:\n\n- red goes with roses\n"
+         "- blue goes with the sea\n\nOpen the constraint to change the pairs, then roll a few "
+         "seeds to see how often each colour comes up with its own picture.")
+AGAIN = FIRST.replace("a rule", "one rule").replace("then roll", "and roll")
+
+
+@pytest.mark.parametrize("fmt", ["native", "json"])
+async def test_an_answer_that_starts_over_reworded_is_finished_at_its_first(
+        wp_client, fake_llm, fmt):
+    _on(fake_llm, model_size="large", tool_format=fmt)
+    said = "\n\n".join([FIRST, *[AGAIN, FIRST] * 20])
+    if fmt == "json":
+        said = json.dumps({"plan": "", "message": said, "calls": []})
+    fake_llm.overrides["_stream"] = [_text(said)]
+    out = await _chat(wp_client, "what goes with what?")
+    assert out["message"].startswith(FIRST)
+    assert out["message"].count("goes with roses") == 1
+    assert "stopped" not in out
+    assert not any(s["tool"] == "retry" for s in out["steps"])

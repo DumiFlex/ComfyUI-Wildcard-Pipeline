@@ -1733,7 +1733,8 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     # A card from before a pause backs what the answer claims, too.
     cards = t.all_cards()
     if can_nudge and not cards and not cut and ai_chat.unfinished(said):
-        return _nudge(t, said, ai_chat.UNFINISHED_NUDGE)
+        return _nudge(t, said, ai_chat.UNFINISHED_NUDGE if said.rstrip().endswith(":")
+                      else ai_chat.LOOK_NUDGE)
     promised = ai_chat.promised_call(said)
     if can_nudge and not cards and promised:
         return _nudge(t, said, ai_chat.promise_nudge(promised))

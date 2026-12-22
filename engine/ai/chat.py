@@ -139,6 +139,10 @@ UNFINISHED_NUDGE = (
     "colon and nothing follows). Write the whole answer again, this time with "
     "that content."
 )
+LOOK_NUDGE = (
+    "You said you would look something up, but you made no call, so the user has "
+    "no answer. Make the call now, or answer from what you already read."
+)
 #: What a model asks leave to do when it should just propose it.
 _CHANGE_VERB = (r"(?:go ahead|proceed|start|continue|create|build|make|add|apply|propose|"
                 r"set (?:it|them|this|that) up|change|fix|update|edit|remove|delete|rename|"
@@ -162,10 +166,21 @@ def asks_leave(message: str) -> bool:
     return bool(_ASKS_LEAVE.search(message or ""))
 
 
+#: A whole answer that only says what it is about to look at ("Let me check
+#: those docs sections for you.", Qwen 4 on 22/12/2026, with no call).
+_WILL_LOOK = re.compile(
+    r"(?:^|[.!?]\s+)(?:(?:ok(?:ay)?|sure|right)[,.!]?\s+)?"
+    r"(?:let me|I(?:'ll|’ll| will)|I(?:'m|’m| am) going to)\s+(?:(?:now|just|first|quickly)\s+)?"
+    r"(?:check|look|search|read|find|fetch|pull up|see)\b"
+    r"(?![^.!?]*\b(?:once|when|if|after|as soon as)\b)[^.!?]*[.!…]*$", re.I)
+_LOOK_CHARS = 240
+
+
 def unfinished(said: str) -> bool:
-    """The answer ends by introducing something that never came
-    ("Here's a quick summary of the key concepts:")."""
-    return said.rstrip().endswith(":")
+    """The answer ends by introducing something that never came ("Here's a
+    quick summary of the key concepts:"), or is only a promise to look."""
+    said = said.strip()
+    return said.endswith(":") or (len(said) <= _LOOK_CHARS and bool(_WILL_LOOK.search(said)))
 
 
 #: Sent when an answer was cut off (the output limit, a dropped stream, or
@@ -442,6 +457,8 @@ _FIELD_NAMES = {"name": "name", "var": "variable", "tags": "tags", "desc": "desc
                 "content": "options/content"}
 MAX_READ_OPTIONS = 150
 _REF = re.compile(r"\[\[([^\[\]\n]{1,80})\]\]")
+#: The word "id" (or a stand-in like "new_id", "<id>") where a mention's id goes.
+_ID_WORD = re.compile(r"(?:<[\w ]+>|(?:\w+_)?id\d?)\s*#", re.I)
 #: Words a model puts after an item's name ("Character Design bundle").
 _KIND_WORDS = {"", "bundle", "wildcard", "combine", "derivation", "constraint", "template",
                "fixed values", "module", "item"}
@@ -1341,6 +1358,14 @@ class Library(MoreTools, ManageTools, CareTools):
             # A wrong id with a right name, or a bare name.
             name = raw.split("#", 1)[1] if "#" in raw else raw
             row = self._pick_named(name)
+            if row is None and _ID_WORD.match(raw):
+                # The guide's own "[[id#Name]]" copied as written: the new item
+                # of that name, else only the name.
+                row = next((r for r in reversed(list(self.modules.values()))
+                            if r.get("_proposed") and str(r.get("name") or "").strip().lower()
+                            == name.strip().lower()), None)
+                if row is None:
+                    return f"[[{name}]]" if self._name_count(name) else name
             return self._chip(row) if row is not None else m.group(0)
         line = re.sub(r"\[\[([^\[\]\n]{1,80})\]\]", chip, line)
 

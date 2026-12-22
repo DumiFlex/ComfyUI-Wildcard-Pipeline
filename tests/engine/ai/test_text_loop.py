@@ -116,3 +116,40 @@ def test_passages_that_only_open_alike_are_left_alone():
     assert text_loop.restated(two) == two
     rows = "\n".join(f"- a wildcard with the option number {i} in it" for i in range(20))
     assert text_loop.restated(rows) == rows
+
+
+_A = ("I've proposed adding a negative to both dark options in [[d1d66341#Lighting]]:\n\n"
+      "- **dim candlelight** → negative: `bright, overexposed`\n"
+      "- **moonlit shadows** → negative: `bright, overexposed`\n\n"
+      "The test confirms the picks are unchanged. Apply the card to keep the change.\n\n"
+      "The negatives reach the sampler when your template's negative prompt includes "
+      "`$negatives`, which collects them from the used variables.")
+_B = ("I've proposed adding `bright, overexposed` as a negative on both dark options in "
+      "[[d1d66341#Lighting]]:\n\n- dim candlelight\n- moonlit shadows\n\n"
+      "The test confirms picks are unchanged. Apply the card to keep the change.\n\n"
+      "> [!NOTE]\n> The negatives only reach the sampler when your template's negative prompt "
+      "includes `$negatives`.")
+
+
+def test_an_answer_started_over_and_over_keeps_its_first_version():
+    """Qwen 4 on 22/12/2026 wrote one answer 13 times, two openings in turn."""
+    text = "\n\n".join([_A, _B, _A.replace("confirms", "shows"), _B, _B])
+    assert len(text_loop.reworded(text)) == 4
+    assert text_loop.restated(text) == _A
+    # Also while the last one is still being written.
+    assert text_loop.reworded(text[:len(_A) + len(_B) + 60])
+
+
+def test_one_paragraph_per_item_is_no_repeat():
+    def made(name, options):
+        return (f"I've proposed a new wildcard {name} with five options:\n\n"
+                + "\n".join(f"- {o}" for o in options)
+                + "\n\nEach has weight 1. The test confirms every option comes up about as "
+                "often. Apply the card to add it to your library.")
+    items = {"Hair": ["red hair", "blonde", "brown curls", "black bob", "silver braid"],
+             "Eyes": ["green eyes", "blue eyes", "amber", "grey", "violet"],
+             "Mood": ["calm", "angry", "sad", "joyful", "shy"]}
+    for shape in ("{}", "**{}**", "[[aaaa0001#{}]]"):
+        text = "\n\n".join(made(shape.format(n), o) for n, o in items.items())
+        assert text_loop.reworded(text) == []
+        assert text_loop.restated(text) == text

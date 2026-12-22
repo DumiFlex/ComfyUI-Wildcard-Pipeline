@@ -311,6 +311,13 @@ def test_stalls_spots_asking_leave_and_repeats():
     assert not chat.stalls(long, "what do my pose pools look like?", "")
     assert chat.unfinished("Here's a quick summary of the key concepts:")
     assert not chat.unfinished("Done: two cards.")
+    # Only a promise to look (Qwen 4, 22/12/2026).
+    assert chat.unfinished("Let me check those docs sections for you.")
+    assert chat.unfinished("Sure! I'll look at the backups page first.")
+    for whole in ("Let me know if you want another one.",
+                  "Backups are on the Backups page. Let me know what you find.",
+                  "I'll read the picture once you attach it."):
+        assert not chat.unfinished(whole)
     assert chat.read_budget("small") < chat.read_budget("large")
 
 

@@ -107,3 +107,15 @@ def test_a_category_name_stays_text_when_an_item_shares_it():
     assert lib.link_items("**Weapon**") == "[[aaaa0001#Weapon]]"
     # By id it is still the bundle.
     assert lib.link_items("[[bbbb0001#Character]]") == "[[bbbb0001#Character]]"
+
+
+def test_the_guides_own_id_placeholder_never_shows():
+    """A real answer had literal [[id#Palette]] links (Qwen 4, 22/12/2026)."""
+    lib = _lib()
+    assert lib.link_items("See [[id#Weapon]].") == "See [[aaaa0001#Weapon]]."
+    # Two items share the name: the chip asks which. None has it: plain text.
+    assert lib.link_items("See [[<id>#Hair]].") == "See [[Hair]]."
+    assert lib.link_items("Made [[id#Palette]] and [[new_id#Sky]].") == "Made Palette and Sky."
+    # A new item an open card proposes.
+    lib.modules["dddd0001"] = {**_w("dddd0001", "Palette", "palette"), "_proposed": "p1"}
+    assert lib.link_items("Made [[id#Palette]].") == "Made [[dddd0001#Palette]]."

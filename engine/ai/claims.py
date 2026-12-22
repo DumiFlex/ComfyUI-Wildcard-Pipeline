@@ -78,6 +78,9 @@ _NUMBER_CLAIM = re.compile(
     r"\b(?:weight(?:ed|s)?|factor|boost(?:ed|s)?|reduc(?:e|ed|es)|odds)\b"
     r"[^.\n\d%]{0,20}?(?:[×x]\s*)?(\d+(?:\.\d+)?)(?!\s*%)(?!\.?\d)"
     r"|[×](\d+(?:\.\d+)?)(?!\.?\d|%)", re.I)
+_RUN_COUNT = re.compile(r"[\s-]*(?:runs?|seeds?|tests?|times|frames?|samples?|rolls?|draws?|"
+                        r"picks?|images?|options?)\b", re.I)
+_EMPTY_PICK = re.compile(r"\b(?:null|empty|none|nothing)\b", re.I)
 _NUMBER_KEYS = frozenset({"weight", "factor"})
 
 
@@ -103,6 +106,9 @@ def unbacked_numbers(message: str, proposals: list[dict[str, Any]]) -> list[str]
     out: list[str] = []
     for m in _NUMBER_CLAIM.finditer(message or ""):
         raw = m.group(1) or m.group(2)
+        if _RUN_COUNT.match(message, m.end()) or float(raw) == 0 and _EMPTY_PICK.search(
+                message[max(0, m.start() - 20):m.end()]):
+            continue  # "over 100 runs", "null weight 0": no option's weight
         if round(float(raw), 4) not in have and raw not in out:
             out.append(raw)
     return out
