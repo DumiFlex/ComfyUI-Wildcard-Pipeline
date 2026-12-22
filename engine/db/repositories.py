@@ -1389,8 +1389,10 @@ class ChatRepository:
 
     def list(self, query: str = "") -> list[dict[str, Any]]:
         """Every chat, pinned first, then newest: id, title, pinned, turns
-        (user messages), created_at, updated_at. `query` keeps chats whose
-        title, or a message the user sent or saw, contains it."""
+        (user messages), created_at, updated_at, and how many of its changes
+        still wait (`waiting`) or are in the library (`applied`). `query`
+        keeps chats whose title, or a message the user sent or saw, contains
+        it."""
         pinned = "c.pinned" if self._has_pins() else "0"
         sql = (f"SELECT c.id, c.title, c.created_at, c.updated_at, {pinned} AS pinned, "
                "(SELECT COUNT(*) FROM ai_chat_messages m WHERE m.chat_id = c.id "
@@ -1406,10 +1408,45 @@ class ChatRepository:
                     "LIKE ? ESCAPE '\\')")
             args += [like, like]
         sql += f" ORDER BY {pinned} DESC, c.updated_at DESC, c.id;"
+        rows = self._conn.execute(sql, args).fetchall()
+        changes = self._changes()
         return [{"id": r["id"], "title": r["title"], "pinned": bool(r["pinned"]),
                  "turns": int(r["turns"]), "created_at": r["created_at"],
-                 "updated_at": r["updated_at"]}
-                for r in self._conn.execute(sql, args).fetchall()]
+                 "updated_at": r["updated_at"],
+                 "waiting": changes.get(r["id"], (0, 0))[0],
+                 "applied": changes.get(r["id"], (0, 0))[1]}
+                for r in rows]
+
+    def _changes(self) -> dict[str, tuple[int, int]]:
+        """Per chat, its change cards that wait for an answer and those that
+        were applied (links the chat offered to open are no change)."""
+        cards = self._conn.execute(
+            "SELECT m.chat_id, json_extract(p.value, '$.pid') AS pid "
+            "FROM ai_chat_messages m, json_each(CASE WHEN json_valid(m.body) "
+            "THEN m.body ELSE '{}' END, '$.view.proposals') p "
+            "WHERE m.body LIKE '%\"kind\": \"shown\"%' "
+            "AND json_extract(p.value, '$.op.op') != 'open';").fetchall()
+        if not cards:
+            return {}
+        known: dict[str, dict[str, str]] = {}
+        for r in self._conn.execute("SELECT id, meta FROM ai_chats;"):
+            try:
+                meta = json.loads(r["meta"] or "{}")
+            except ValueError:
+                meta = {}
+            known[r["id"]] = {pid: str(st.get("status") or "")
+                              for src in ("proposals", "shown_status")
+                              for pid, st in (meta.get(src) or {}).items() if isinstance(st, dict)}
+        out: dict[str, tuple[int, int]] = {}
+        for r in cards:
+            status = known.get(r["chat_id"], {}).get(r["pid"], "")
+            waiting, applied = out.get(r["chat_id"], (0, 0))
+            if status in ("applied", "editor"):
+                applied += 1
+            elif status not in ("dismissed", "opened", "replaced"):
+                waiting += 1
+            out[r["chat_id"]] = (waiting, applied)
+        return out
 
     def update(self, chat_id: str, *, title: str | None = None,
                pinned: bool | None = None) -> dict[str, Any]:

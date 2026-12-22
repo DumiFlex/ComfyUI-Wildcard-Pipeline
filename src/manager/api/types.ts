@@ -1920,6 +1920,9 @@ export interface AiChatSummary {
   title: string;
   pinned: boolean;
   turns: number;
+  /** Its change cards that still wait for an answer, and those applied. */
+  waiting?: number;
+  applied?: number;
   created_at: string;
   updated_at: string;
 }
@@ -1930,7 +1933,7 @@ export type AiChatTurn =
   | {
       role: "assistant";
       view: Omit<AiChatResult, "chat_id">;
-      status: Record<string, "applied" | "editor" | "dismissed" | "failed">;
+      status: Record<string, "applied" | "editor" | "dismissed" | "failed" | "opened" | "replaced">;
       created: Record<string, string>;
     };
 

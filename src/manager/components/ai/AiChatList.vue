@@ -16,9 +16,16 @@ import ListRow from "@/kit/ListRow.vue";
 import Skeleton from "@/kit/Skeleton.vue";
 import { api } from "../../api/client";
 import type { AiChatSummary } from "../../api/types";
+import { chatDay, chatNote } from "../../utils/chat-changes";
 import { plainMentions } from "../../utils/chat-completions";
 
-const props = defineProps<{ current: string | null }>();
+const props = defineProps<{
+  current: string | null;
+  /** The open chat's change counts as they are now. */
+  live?: { waiting: number; applied: number } | undefined;
+  /** Changes when the open chat got an answer: the list is read again. */
+  stamp?: number | string | undefined;
+}>();
 const emit = defineEmits<{
   (e: "pick", id: string): void;
   (e: "deleted", id: string): void;
@@ -53,21 +60,9 @@ watch(q, () => {
   clearTimeout(timer);
   timer = setTimeout(() => void load(), 200);
 });
+watch(() => props.stamp, () => void load());
 onMounted(() => void load());
 onBeforeUnmount(() => clearTimeout(timer));
-
-const DAY = 86_400_000;
-
-function bucket(iso: string, now: Date): string {
-  const t = Date.parse(iso);
-  if (!Number.isFinite(t)) return "Older";
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (t >= today) return "Today";
-  if (t >= today - DAY) return "Yesterday";
-  if (t >= today - 7 * DAY) return "Previous 7 days";
-  if (t >= today - 30 * DAY) return "Previous 30 days";
-  return "Older";
-}
 
 const groups = computed(() => {
   const now = new Date();
@@ -77,7 +72,7 @@ const groups = computed(() => {
     if (g) g.chats.push(c);
     else out.push({ label, chats: [c] });
   };
-  for (const c of chats.value) add(c.pinned ? "Pinned" : bucket(c.updated_at, now), c);
+  for (const c of chats.value) add(c.pinned ? "Pinned" : chatDay(c.updated_at, now), c);
   return out;
 });
 
@@ -130,8 +125,9 @@ async function remove(c: AiChatSummary): Promise<void> {
   }
 }
 
-function turnsLabel(n: number): string {
-  return n === 1 ? "1 message" : `${n} messages`;
+/** The open chat's cards change here first; its own count is the live one. */
+function note(c: AiChatSummary): string {
+  return chatNote(c.id === props.current && props.live ? { ...c, ...props.live } : c);
 }
 </script>
 
@@ -178,7 +174,7 @@ function turnsLabel(n: number): string {
             />
           </template>
           <template v-else>
-            <ListRow class="wp-ai-chats__open" :description="turnsLabel(c.turns)" :title="plainMentions(c.title)" data-test="ai-chats-open" @click="emit('pick', c.id)">{{ plainMentions(c.title) }}</ListRow>
+            <ListRow class="wp-ai-chats__open" :description="note(c)" :title="plainMentions(c.title)" data-test="ai-chats-open" @click="emit('pick', c.id)">{{ plainMentions(c.title) }}</ListRow>
             <span class="wp-ai-chats__tools">
               <Button
                 variant="ghost"
@@ -220,6 +216,10 @@ function turnsLabel(n: number): string {
 .wp-ai-chats__tools { display: inline-flex; gap: 2px; opacity: 0; }
 .wp-ai-chats__row:hover .wp-ai-chats__tools, .wp-ai-chats__row:focus-within .wp-ai-chats__tools { opacity: 1; }
 .wp-ai-chats__tools:has([data-on]) { opacity: 1; }
+/* Hidden tools take no room, so the title gets the whole row. */
+@media (hover: hover) {
+  .wp-ai-chats__row:not(:hover, :focus-within) .wp-ai-chats__tools:not(:has([data-on])) { width: 0; overflow: hidden; }
+}
 @media (hover: none) { .wp-ai-chats__tools { opacity: 1; } }
 .wp-ai-chats__tools [data-on] { color: var(--wp-accent-text); }
 .wp-ai-chats__rename { flex: 1; margin: 4px 0 4px 8px; }

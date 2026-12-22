@@ -34,8 +34,11 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         as it is now, unsaved changes included, so "this wildcard" means what you see.
       </p>
       <p>
-        A new chat offers a few starter questions that fit the page you're on. <b>What can you
-        do?</b> lists the rest.
+        An empty chat starts with four subjects: <b>Write something new</b>, <b>Build a pack</b>,
+        <b>Find out why</b> and <b>Tidy up</b>. Each offers a few ready requests; picking one puts
+        it in the box, where you can change it before you send it. Below them are questions about
+        the page you're on, chats to pick up again (those with changes still waiting come first,
+        with <b>Review</b>), and the most serious thing Library health found, with <b>Ask</b>.
       </p>
     </DocSection>
 
@@ -271,7 +274,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Thumbs up / down', desc: 'Rates an answer; the same thumb again takes it back. The rating is kept with the chat on this computer only and is never sent anywhere.' },
           { term: 'Delete this turn', desc: 'The bin under an answer removes it and the message it answered, for you and for the model from the next message on. A summary written before keeps what it said. Not while an answer is being written.' },
           { term: 'Usage and time', desc: 'Under each answer: how long it took, the tokens it used and when it finished. Click the tokens for the usage card: how full the context was and what filled it (instructions, tools, library summary, messages), what the answer read (and how much came from the cache), wrote (and how much of that was thinking) and its model calls, and its time split into the model and the tools, with the time to the first token and the speed.' },
-          { term: 'Chats', desc: 'Your saved chats, newest first, with search. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
+          { term: 'Full page', desc: 'The button beside the × gives the assistant the whole page: your chats on the left, the conversation in the middle and every change of this chat on the right. Untick what you don\'t want, Test first runs one prompt with and without the ticked changes, and Apply writes them in order; what is done moves below with Undo. Esc, or opening any page, puts the chat back at the side. Narrower windows leave out the chats, then the changes.' },
+          { term: 'Chats', desc: 'Your saved chats, newest first, with search. Each says how many of its changes still wait for you, or how many you applied. Rename, pin or delete each. ComfyUI keeps the newest 100 plus every pinned one.' },
           { term: 'New chat', desc: 'Starts over with an empty box.' },
           { term: 'Model and thinking', desc: 'The chip under the message box, next to Send, shows the model and how hard it thinks (its mark is a tiny neural net that wires up more links from Min to Max). Click it for both: pick a model from the list (a search box shows past six), and a thinking level from the strip under it, which has only the levels this model takes (Auto, Off and On for an on/off model, up to Min to Max for a model with eight), with a line on what the chosen level means. Both are the same settings as Settings › AI assistant. When a model shows only On and Off but takes levels, Edit levels next to Thinking opens Settings › AI assistant › Thinking levels to set them by hand (OpenAI-style servers: llama.cpp, LM Studio, OpenRouter, custom).' },
           { term: 'Switching models', desc: 'A new model answers from the next message on. If the new model can\'t carry on, start a new chat. When the server says which models are in memory (Ollama, LM Studio, llama.cpp\'s router, a launcher with /v1/model-status), a loaded one has a green dot and \'loaded\'; a grey dot means the server loads it first, which takes a while. A launcher that says its backend is down counts as nothing loaded. When the server says nothing, no dot shows.' },

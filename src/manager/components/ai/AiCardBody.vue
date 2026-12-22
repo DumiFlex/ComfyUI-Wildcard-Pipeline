@@ -23,6 +23,8 @@ const props = defineProps<{
   skipped?: readonly string[] | undefined;
   locked?: boolean | undefined;
   changes?: boolean | undefined;
+  /** Without its summary and warnings, where the card around it has them. */
+  bare?: boolean | undefined;
 }>();
 const emit = defineEmits<{ toggle: [id: string]; "toggle-all": [on: boolean] }>();
 
@@ -38,8 +40,8 @@ const kept = computed(() => options.value?.filter((o) => !props.skipped?.include
 </script>
 
 <template>
-  <div class="wp-ai-preview">
-    <p class="wp-ai-preview__summary">{{ proposal.summary }}</p>
+  <div class="wp-ai-preview" :data-bare="bare || undefined">
+    <p v-if="!bare" class="wp-ai-preview__summary">{{ proposal.summary }}</p>
     <dl v-if="meta" class="wp-ai-preview__meta">
       <template v-if="meta.variable">
         <dt>Variable</dt><dd><code>${{ meta.variable }}</code></dd>
@@ -86,7 +88,7 @@ const kept = computed(() => options.value?.filter((o) => !props.skipped?.include
     <ul v-if="lines.length" class="wp-ai-preview__lines">
       <li v-for="(l, i) in lines" :key="i"><AiSyntax :text="l" /></li>
     </ul>
-    <ul v-if="proposal.warnings.length" class="wp-ai-preview__warnings">
+    <ul v-if="proposal.warnings.length && !bare" class="wp-ai-preview__warnings">
       <li v-for="(w, i) in proposal.warnings" :key="i"><i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ w }}</li>
     </ul>
   </div>
@@ -108,6 +110,11 @@ const kept = computed(() => options.value?.filter((o) => !props.skipped?.include
 .wp-ai-preview__opts--ticks ol { padding-left: 0; list-style: none; }
 .wp-ai-preview__opts--ticks li { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .wp-ai-preview__opts--ticks li > span + span { margin-left: 0; }
+.wp-ai-preview[data-bare] { gap: 8px; }
+.wp-ai-preview[data-bare] .wp-ai-preview__opts li:not([data-off]) {
+  padding: 2px 6px; margin-inline: -4px; border-radius: min(4px, var(--wp-radius-cap, 999px));
+  background: color-mix(in oklab, var(--wp-success) 14%, transparent);
+}
 .wp-ai-preview__opts li[data-off] .wp-ai-preview__opt-text { color: var(--wp-text-dim); text-decoration: line-through; }
 .wp-ai-preview__opts li > span + span { margin-left: 6px; }
 .wp-ai-preview__dim { color: var(--wp-text-muted); font-size: 12px; }

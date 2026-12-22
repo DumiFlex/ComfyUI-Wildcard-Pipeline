@@ -155,6 +155,51 @@ describe("AiChatDrawer", () => {
     return { w, router };
   }
 
+  it("takes the whole page: chats left, the chat's changes right, one line per answer", async () => {
+    const wide = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    Object.defineProperty(window, "innerWidth", { value: 1600, configurable: true });
+    try {
+      vi.mocked(api.ai.chats).mockResolvedValue({ chats: [
+        { id: "c1", title: "Weather", pinned: false, turns: 1, waiting: 9, applied: 0, created_at: "2026-12-22T08:00:00Z", updated_at: "2026-12-22T08:00:00Z" },
+      ] });
+      const { w, router } = await mountIt();
+      await w.get('[data-test="ai-chat-input"]').setValue("make weather and more outfits");
+      await w.get('[data-test="ai-chat-send"]').trigger("click");
+      await flushPromises();
+      await w.get('[data-test="ai-chat-full"]').trigger("click");
+      await flushPromises();
+      expect(w.find('[data-test="ai-chat-side-chats"]').exists()).toBe(true);
+      expect(w.find('[data-test="ai-chat-group"]').exists()).toBe(false);
+      expect(w.get('[data-test="ai-chat-changes-line"]').text()).toContain("3 changes");
+      expect(w.get('[data-test="ai-changes-count"]').text()).toBe("3 waiting");
+      // The open chat's row counts what is on screen, not what was stored.
+      expect(w.get('[data-test="ai-chats-row"]').text()).toContain("3 changes waiting");
+
+      // The scarf builds on the parka: unticking the parka takes it along.
+      const ticks = () => w.findAll('[data-test="ai-changes-tick"]');
+      await ticks()[1].trigger("click");
+      expect(w.get('[data-test="ai-changes-apply"]').text()).toBe("Apply 1");
+      expect(w.get('[data-test="ai-changes-dismiss"]').text()).toBe("Dismiss the other 2");
+      await ticks()[2].trigger("click");
+      expect(w.get('[data-test="ai-changes-apply"]').text()).toBe("Apply all 3");
+      await w.get('[data-test="ai-changes-apply"]').trigger("click");
+      await flushPromises();
+      expect(w.get('[data-test="ai-changes-count"]').text()).toBe("None waiting");
+      expect(w.findAll('[data-test="ai-changes-done"]')).toHaveLength(3);
+      expect(w.get('[data-test="ai-chats-row"]').text()).toContain("Applied 3 changes");
+
+      // Going to another page puts the chat back at its side.
+      await router.push("/test");
+      await flushPromises();
+      expect(w.find('[data-test="ai-changes"]').exists()).toBe(false);
+      expect(w.find('[data-test="ai-chat-group"]').exists()).toBe(true);
+      w.unmount();
+    } finally {
+      vi.mocked(api.ai.chats).mockReset();
+      if (wide) Object.defineProperty(window, "innerWidth", wide);
+    }
+  });
+
   it("shows many cards of one kind as one group card that applies them all", async () => {
     const make = (n: number) => ({
       pid: `g${n}`, tool: "create_wildcard", title: `Create wildcard W${n}`, summary: `$w${n} with 2 options`,
@@ -197,7 +242,9 @@ describe("AiChatDrawer", () => {
   it("sends the chat, shows steps and proposal cards, applies in order", async () => {
     const { w, router } = await mountIt();
     expect(w.find('[data-test="ai-chat-empty"]').exists()).toBe(true);
-    await w.get('[data-test="ai-chat-suggestion"]').trigger("click");
+    await w.get('[data-test="ai-start-new"]').trigger("click");
+    await w.get('[data-test="ai-start-ask"]').trigger("click");
+    expect((w.get('[data-test="ai-chat-input"]').element as HTMLTextAreaElement).value).toContain("weather");
     await w.get('[data-test="ai-chat-input"]').setValue("make weather and more outfits");
     await w.get('[data-test="ai-chat-input"]').trigger("keydown", { key: "Enter" });
     await flushPromises();
@@ -845,7 +892,7 @@ describe("AiChatDrawer", () => {
     const { w } = await mountIt();
     await w.get('[data-test="ai-chat-model"]').trigger("click");
     await flushPromises();
-    const cells = [...document.querySelectorAll<HTMLElement>('[role="radio"]')];
+    const cells = [...document.querySelectorAll<HTMLElement>('.wp-level-strip [role="radio"]')];
     expect(cells.map((c) => c.querySelector(".wp-level-strip__name")?.textContent?.trim()))
       .toEqual(["Auto", "Off", "Low", "Med", "High"]);
     document.querySelector<HTMLElement>('[data-test="ai-think-high"]')?.click();

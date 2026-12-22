@@ -55,3 +55,18 @@ def test_old_chats_are_pruned(db: sqlite3.Connection, monkeypatch) -> None:
     with pytest.raises(ChatNotFound):
         repo.get(first["id"])
     assert repo.messages(first["id"]) == []
+
+
+def test_list_counts_waiting_and_applied_changes(db: sqlite3.Connection) -> None:
+    repo = ChatRepository(db)
+    chat = repo.create(title="Weather")
+    cards = [{"pid": f"p{i}", "op": {"op": "update"}} for i in range(1, 7)]
+    cards.append({"pid": "p7", "op": {"op": "open"}})
+    repo.append(chat["id"], [{"kind": "user", "text": "hi", "sent": "hi"},
+                             {"kind": "shown", "view": {"message": "ok", "proposals": cards}}],
+                meta={"proposals": {"p1": {"status": "pending"}, "p5": {"status": "replaced"}},
+                      "shown_status": {"p2": {"status": "applied"}, "p3": {"status": "dismissed"},
+                                       "p4": {"status": "undone"}, "p6": {"status": "editor"}}})
+    plain = repo.create(title="Just talk")
+    got = {c["id"]: (c["waiting"], c["applied"]) for c in repo.list()}
+    assert got == {chat["id"]: (2, 2), plain["id"]: (0, 0)}
