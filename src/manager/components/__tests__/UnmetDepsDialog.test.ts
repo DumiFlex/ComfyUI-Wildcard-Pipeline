@@ -42,7 +42,7 @@ describe("UnmetDepsDialog", () => {
     const wrap = mountDialog([depRow({ id: "aaaa1111", name: "Hair Styles" })], "My Constraint");
     await flushPromises();
     // The lede warns that downloaders can't reattach the missing wildcards.
-    expect(document.body.textContent).toMatch(/aren't on the community yet/i);
+    expect(document.body.textContent).toMatch(/a wildcard\s+that isn't\s+on the community yet/i);
     expect(document.body.textContent).toMatch(/reattach/i);
     // The "publish anyway" affordance names the module.
     expect(document.body.textContent).toContain("My Constraint");

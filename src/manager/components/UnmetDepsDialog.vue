@@ -91,7 +91,8 @@ function onPublishAnyway(): void {
       <p class="wpc-unmet-deps__lede">
         <strong>{{ props.moduleName }}</strong> references
         {{ props.unmetRows.length === 1 ? "a wildcard" : "wildcards" }}
-        that aren't on the community yet — anyone who downloads it won't be
+        {{ props.unmetRows.length === 1 ? "that isn't" : "that aren't" }}
+        on the community yet — anyone who downloads it won't be
         able to reattach
         {{ props.unmetRows.length === 1 ? "it" : "them" }}. Publish
         {{ props.unmetRows.length === 1 ? "it" : "them" }} first, or publish

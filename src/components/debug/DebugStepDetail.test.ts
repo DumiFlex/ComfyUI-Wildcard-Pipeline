@@ -160,6 +160,24 @@ describe("DebugStepDetail per-kind details", () => {
     expect(reads).toContain("not set");
   });
 
+  it("says when a combine or derivation ran on a value lock or a seed lock", () => {
+    const { w } = mountStep([{
+      id: "c0000002", type: "combine", status: "ok", writes: [{ variable: "look", value: "red hair" }],
+      detail: { template: "@{aaaa0001} hair", template_source: "library", locked_value: true, locked_seed: true },
+    }]);
+    expect(w.find('[data-test="dbg-lock-facts"]').text()).toContain("locked value");
+    const { w: d } = mountStep([{
+      id: "d0000009", type: "derivation", status: "ok", writes: [],
+      detail: { rules: [], locked_seed: true },
+    }]);
+    expect(d.find('[data-test="dbg-lock-facts"]').text()).toContain("locked seed");
+    const { w: none } = mountStep([{
+      id: "c0000003", type: "combine", status: "ok", writes: [],
+      detail: { template: "plain", template_source: "library" },
+    }]);
+    expect(none.find('[data-test="dbg-lock-facts"]').exists()).toBe(false);
+  });
+
   it("lists the steps a constraint re-weighted", () => {
     const { w } = mountStep([
       { id: "k0000001", _uid: "k1", type: "constraint", status: "ok", name: "Fits", detail: { uid: "k1", reach: { mode: "all" } } },

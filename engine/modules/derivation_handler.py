@@ -854,6 +854,8 @@ class DerivationHandler(ModuleHandler):
             note_ref_sites(ctx, effective_seed, sites)
         if detail is not None:
             detail["rules"] = explained
+            if instance.get("locked_seed") is not None:
+                detail["locked_seed"] = True
             if held_seed is not None or held_sites:
                 detail["locked_value"] = True
         return out

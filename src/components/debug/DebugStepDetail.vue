@@ -411,6 +411,14 @@ function modeGlyph(mode: string | undefined): string {
       </div>
       <RichTextPreview :value="d.template || d.raw || ''" :uuid-to-name="uuidToName" :uuid-to-kind="uuidToKind" surface="wildcard" />
     </div>
+    <div
+      v-if="(step.kind === 'combine' || step.kind === 'derivation') && (d?.locked_value || d?.locked_seed)"
+      class="wp-dbg-detail__facts"
+      data-test="dbg-lock-facts"
+    >
+      <span v-if="d.locked_value" class="wp-dbg-fact wp-dbg-fact--accent"><i class="pi pi-lock" /> locked value: @{} picks held</span>
+      <span v-else class="wp-dbg-fact"><i class="pi pi-lock" /> locked seed</span>
+    </div>
     <div v-if="readRows.length" class="wp-dbg-detail__block" data-test="dbg-reads">
       <div class="wp-dbg-detail__label">Read</div>
       <div v-for="[name, val] in readRows" :key="name" class="wp-dbg-detail__line">

@@ -140,7 +140,7 @@ function setTargets(v: string[] | string | null): void {
 }
 const droppedNote = computed(() => {
   const n = droppedForValue.value;
-  return `Lock value takes wildcards only, so ${n} picked row${n === 1 ? " that can only lock its seed was" : "s that can only lock their seed were"} taken off. Pick Lock seed to lock ${n === 1 ? "it" : "them"}.`;
+  return `Lock value takes wildcards, plus combines and derivations whose text holds an @{} reference, so ${n} picked row${n === 1 ? " that can only lock its seed was" : "s that can only lock their seed were"} taken off. Pick Lock seed to lock ${n === 1 ? "it" : "them"}.`;
 });
 const goneNote = computed(() => {
   const n = goneTargets.value.length;
