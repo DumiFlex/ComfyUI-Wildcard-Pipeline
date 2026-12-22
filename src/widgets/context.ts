@@ -29,6 +29,7 @@ import { deriveLoopSeeds, applySeedLocks, effectiveChainSeed } from "../componen
 import type { ChainModule, PairingBadge, RowPairings, TargetSelect } from "../extension/constraint-pairs";
 import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
 import { cleanRefs, type LockedRefs } from "../components/context/lock-cycle";
+import { restoreLastRun, saveLastRun } from "../extension/last-run-cache";
 import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
 import { parseSeedsConfig, seedRows, SEED_FROM_AUTO, SEED_FROM_OWN } from "../extension/seeds";
 import { applyVarAccessor, type ResolvedValue } from "./richTokenize";
@@ -568,6 +569,7 @@ export function create(node: ContextNode, inputName: string) {
       }
 
       function lastUsedSeedReader(moduleId?: string): number | null {
+        restoreLastRun(node);
         const perModule = nodeLastUsedPerModule.get(node);
         if (moduleId && perModule && typeof perModule[moduleId] === "number") {
           return perModule[moduleId];
@@ -579,6 +581,7 @@ export function create(node: ContextNode, inputName: string) {
       // The option a wildcard use picked last run (lock value). With a frame
       // active, what it picked on that frame; null when unknown.
       function lastPickReader(uid: string, frame: number | null): LastPick | null {
+        restoreLastRun(node);
         const picks = nodeLastPicks.get(node);
         if (!picks) return null;
         const v = frame != null ? picks.frames.get(frame)?.[uid] : picks.all[uid];
@@ -588,6 +591,7 @@ export function create(node: ContextNode, inputName: string) {
       // The picks inside that use's picked option(s) last run (nested refs
       // by spot + the text's seed), for a value lock to hold too.
       function lastRefsReader(uid: string, frame: number | null): LockedRefs | null {
+        restoreLastRun(node);
         const refs = nodeLastRefs.get(node);
         if (!refs) return null;
         const v = frame != null ? refs.frames.get(frame)?.[uid] : refs.all[uid];
@@ -859,6 +863,9 @@ export function create(node: ContextNode, inputName: string) {
       }
       nodeLastRefs.set(node, { all: allRefs, frames: frameRefs });
     }
+    // Kept for this tab so a reload (whose same-input rerun ComfyUI answers
+    // from its cache, with no UI output) can still lock to this run.
+    saveLastRun(node);
     const rawSource = pickArrayValue(out, "seed_source");
     const rawUsed = pickArrayValue(out, "seed_used");
     if (typeof rawSource === "string" && typeof rawUsed === "number") {

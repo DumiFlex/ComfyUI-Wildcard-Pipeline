@@ -6,6 +6,7 @@
  */
 import { upstreamChainOf, walkAllNodes, type LiteGraphLike, type LiteNodeLike } from "../extension/graph";
 import { assignCodenames } from "../extension/node-codename";
+import { restoreLastRun } from "../extension/last-run-cache";
 import { nodeBadge, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed } from "../extension/_stashes";
 import { bumpBadgeRevision, ensureBadgeSlot, hasBadgeSlot } from "../extension/badge-slot";
 import { parseTogglesConfig } from "../extension/toggles";
@@ -80,6 +81,7 @@ export function lockChoices(root: LiteGraphLike | null | undefined): LockChoice[
 
 /** What the node's last run left behind (empty before its first run). */
 export function lastRunOf(node: object): LastRun {
+  restoreLastRun(node);
   const run = emptyRun();
   run.seeds = { ...(nodeLastUsedPerModule.get(node) ?? {}) };
   const chain = nodeLastUsedSeed.get(node);

@@ -181,7 +181,7 @@ describe("ToggleEditWindow", () => {
     w.unmount();
   });
 
-  it("Lock value offers wildcards only, with each row's icon, and drops seed-only picks", async () => {
+  it("Lock value offers wildcards and ref rows, with each row's icon, and drops seed-only picks", async () => {
     const lockChoices = [
       { node: "slate-marten", uid: "w", label: "slate-marten · Ctx · Mood", wildcard: true, kind: "wildcard" },
       { node: "slate-marten", uid: "d", label: "slate-marten · Ctx · Colour", wildcard: false, kind: "derivation" },

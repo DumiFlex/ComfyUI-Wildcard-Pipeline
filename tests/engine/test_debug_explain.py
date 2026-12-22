@@ -114,6 +114,20 @@ def _set(var, value):
     return {"target_var": var, "mode": "replace", "value": value}
 
 
+def test_derivation_reports_its_lock():
+    rules = [{"id": "r1", "branches": [{"condition": _t("time", op="exists"),
+                                        "action": _set("light", "{sun|lamps}")}]}]
+
+    def lock(instance):
+        ctx = _explain_run([_derivation(rules, instance=instance)], time="day")
+        d = _row(ctx, "der00001")["detail"]
+        return d.get("locked_seed"), d.get("locked_value")
+
+    assert lock({}) == (None, None)
+    assert lock({"locked_seed": 7}) == (True, None)
+    assert lock({"locked_refs": {"seed": 7, "picks": {}}})[1] is True
+
+
 def test_derivation_else_disabled_and_unset_reads():
     rules = [
         {"id": "r1", "branches": [{"condition": _t("missing", value="x"),

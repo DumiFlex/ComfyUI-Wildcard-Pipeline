@@ -98,6 +98,8 @@ export interface RawDetail {
   steps?: { library: number; filter: number; toggles: number; live: number };
   /** Rolled with the instance's locked seed. */
   locked_seed?: boolean;
+  /** Combine / derivation: its @{} picks and seed came from a value lock (`locked_refs`). */
+  locked_value?: boolean;
   // fixed values
   /** "override" (the node's own rows) or "library". */
   source?: string;
