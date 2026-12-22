@@ -158,6 +158,46 @@ class CleanerWidgetInput:
             )
 
 
+@comfytype(io_type="WP_FILE_NAME")
+class FileNameWidgetInput:
+    """Widget-only custom type — frontend binds ``getCustomWidgets["WP_FILE_NAME"]``.
+
+    The widget payload is a JSON string holding the name's settings:
+    ``{template, separator, max_length}`` (``engine/file_name.py``).
+    """
+
+    Type = str
+
+    class Input(io.WidgetInput):
+        def __init__(
+            self,
+            id: str,
+            display_name: str | None = None,
+            optional: bool = False,
+            tooltip: str | None = None,
+            lazy: bool | None = None,
+            default: str | None = None,
+            socketless: bool | None = None,
+            extra_dict: dict[str, Any] | None = None,
+            raw_link: bool | None = None,
+            advanced: bool | None = None,
+        ):
+            super().__init__(
+                id,
+                display_name,
+                optional,
+                tooltip,
+                lazy,
+                default,
+                socketless,
+                None,
+                None,
+                extra_dict,
+                raw_link,
+                advanced,
+            )
+
+
 @comfytype(io_type="WP_INJECTOR_ROWS")
 class InjectorRowsInput:
     """Widget-only custom type — frontend binds ``getCustomWidgets["WP_INJECTOR_ROWS"]``."""

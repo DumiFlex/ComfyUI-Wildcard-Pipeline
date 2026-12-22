@@ -3164,8 +3164,8 @@ const VAR_READ_RE = /\$([A-Za-z_][A-Za-z0-9_]*)/g;
  * What the library's health page can't see from the library alone: which
  * library items sit on this canvas (each WP_Context's module ids, its
  * bundles' library ids and every `@{uuid}` inside its copies) and which
- * variables the canvas's WP_PromptAssembler templates read. Bypassed and
- * muted nodes count too: they are still on the canvas, just switched off.
+ * variables the canvas's WP_PromptAssembler templates and WP_FileName names
+ * read. Bypassed and muted nodes count too: they are still on the canvas, just switched off.
  * Ids and names only, never values.
  */
 export function collectCanvasLibraryUse(rootGraph: LiteGraphLike): CanvasLibraryUse {
@@ -3189,6 +3189,11 @@ export function collectCanvasLibraryUse(rootGraph: LiteGraphLike): CanvasLibrary
       ].join(" ");
       for (const match of text.matchAll(VAR_READ_RE)) reads.add(match[1]);
       for (const match of text.matchAll(LIBRARY_REF_RE)) ids.add(match[1]);
+    } else if (n.type === "WP_FileName") {
+      // `$outfit_` in a name reads `outfit`: count every reading.
+      for (const match of widgetValue(n, "wp_file_name").matchAll(VAR_READ_RE)) {
+        for (let name = match[1]; name; name = name.slice(0, Math.max(0, name.lastIndexOf("_")))) reads.add(name);
+      }
     }
   }
   return { ids: [...ids], reads: [...reads] };

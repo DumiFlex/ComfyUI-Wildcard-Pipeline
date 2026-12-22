@@ -14,7 +14,7 @@ import json
 import re
 from typing import Any
 
-from engine import assembler_frames
+from engine import assembler_frames, file_name
 from wp_agent.checks import context_body, widget_values
 from wp_agent.library import constraint_ends, module_reads, module_writes
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
@@ -33,6 +33,7 @@ CHAIN = (
 )
 READERS = (
     "WP_PromptAssembler",
+    "WP_FileName",
     "WP_Debug",
     "WP_VarToBool",
     "WP_VarToInt",
@@ -146,7 +147,7 @@ _VAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 
 
 def node_reads(node: Node) -> list[str]:
-    """Variables an Assembler template or a Var → node reads."""
+    """Variables an Assembler template, a file name or a Var → node reads."""
     w = widget_values(node)
     if node.type == "WP_PromptAssembler":
         # A Loop frame's own prompt / negative (`wp_frames`) is read too.
@@ -154,6 +155,9 @@ def node_reads(node: Node) -> list[str]:
         extra = " ".join(t for e in own.values() for t in e.values())
         text = f"{w.get('template') or ''} {w.get('negative_template') or ''} {extra}"
         return sorted(set(_VAR.findall(text)) - {"negatives"})
+    if node.type == "WP_FileName":
+        name = file_name.parse_config(w.get("wp_file_name")).template
+        return sorted(set(_VAR.findall(name)) - {"text"})
     if node.type.startswith("WP_VarTo"):
         v = str(w.get("wp_var_name") or "").strip().lstrip("$").split(".")[0]
         return [v] if v else []
@@ -257,6 +261,9 @@ def inspect(graph: Graph, node: str | None = None, *, full: bool = False) -> dic
                     str(k + 1): {key: text[:400] for key, text in e.items()}
                     for k, e in sorted(own.items())
                 }
+        elif n.type == "WP_FileName":
+            item["name"] = file_name.parse_config(
+                widget_values(n).get("wp_file_name")).template[:400]
         out.append(item)
     if node is not None and not out:
         raise ValueError(f"No WP node {node!r} in the workflow.")

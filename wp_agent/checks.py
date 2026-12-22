@@ -378,7 +378,7 @@ def structure_findings(graph: Graph) -> list[Finding]:
                 out.append(Finding(
                     "warning", node.id, node.label, "no_assembler",
                     "Nothing reads what this Context sets: its context output reaches no "
-                    "Assembler or Var to … node.",
+                    "Assembler, File Name or Var to … node.",
                     "Wire its context output on through the chain to an Assembler.",
                 ))
         elif node.type == "WP_PromptAssembler" and node.mode != MUTE:

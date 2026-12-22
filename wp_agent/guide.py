@@ -249,15 +249,17 @@ CARDS: dict[str, dict[str, Any]] = {
             "($model_family/_variant/_name), WP Toggles (switches → $vars, can mute/bypass "
             "nodes), WP Slider / 2D / 3D (numbers → $vars, $name.num), WP Context Injector "
             "(text sockets → $vars), WP Context (the modules). Readers: WP Prompt Assembler "
-            "(template → prompt + negative), WP Debug, WP Var → Int/Float/Bool/Choice. Others: "
+            "(template → prompt + negative), WP File Name (a safe file name from $vars, for Save "
+            "Image's filename_prefix), WP Debug, WP Var → Int/Float/Bool/Choice. Others: "
             "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark. "
             "Widgets set_widget writes: WP Toggles wp_toggles = {\"mode\": \"any\"|\"one\", "
             "\"rows\": [{\"name\": \"Rain\", \"var\": \"rain\", \"on\": false}]} (each row "
             "writes \"true\"/\"false\" to $rain, internal unless \"visible\": true; ids "
             "are added for you); WP Slider "
-            "wp_sliders; WP Context Injector wp_rows; a WP Context's modules change "
-            "only through add_module / move_module / remove_module, never set_widget. "
-            "wp_workflow_inspect lists every node's widget names."
+            "wp_sliders; WP File Name wp_file_name = {\"template\": \"$subject/%date%_$style\"} "
+            "(a / makes a folder; %date% %time% %seed% %frame%); WP Context Injector wp_rows; "
+            "a WP Context's modules change only through add_module / move_module / remove_module, "
+            "never set_widget. wp_workflow_inspect lists every node's widget names."
         ),
         "docs": [
             "wp-context",

@@ -93,6 +93,31 @@
     ],
     "outputs": []
   },
+  "WP_FileName": {
+    "inputs": [
+      {
+        "name": "context",
+        "type": "PIPELINE_CONTEXT",
+        "optional": true
+      },
+      {
+        "name": "text",
+        "type": "STRING",
+        "optional": true
+      },
+      {
+        "name": "wp_file_name",
+        "type": "WP_FILE_NAME",
+        "optional": true
+      }
+    ],
+    "outputs": [
+      {
+        "name": "name",
+        "type": "STRING"
+      }
+    ]
+  },
   "WP_ImageFilter": {
     "inputs": [
       {

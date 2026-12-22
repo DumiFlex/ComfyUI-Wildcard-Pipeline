@@ -204,14 +204,14 @@ describe("parseWidgetJsonWithRecovery — _ui migration", () => {
 
 describe("RELEVANT_INSTANCE_KEYS — tier 2 cache invalidation", () => {
   it("includes disabled_rule_ids, disabled_exception_keys, disabled_matrix_cells", async () => {
-    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./assembler");
+    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./upstream-preview");
     expect(RELEVANT_INSTANCE_KEYS_FOR_TEST.has("disabled_rule_ids")).toBe(true);
     expect(RELEVANT_INSTANCE_KEYS_FOR_TEST.has("disabled_exception_keys")).toBe(true);
     expect(RELEVANT_INSTANCE_KEYS_FOR_TEST.has("disabled_matrix_cells")).toBe(true);
   });
 
   it("keeps every instance key an engine handler reads, so per-node edits reach the preview", async () => {
-    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./assembler");
+    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./upstream-preview");
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const dir = join(process.cwd(), "engine", "modules");
@@ -227,13 +227,13 @@ describe("RELEVANT_INSTANCE_KEYS — tier 2 cache invalidation", () => {
   });
 
   it("excludes _ui namespace from cache key", async () => {
-    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./assembler");
+    const { RELEVANT_INSTANCE_KEYS_FOR_TEST } = await import("./upstream-preview");
     expect(RELEVANT_INSTANCE_KEYS_FOR_TEST.has("_ui")).toBe(false);
     expect(RELEVANT_INSTANCE_KEYS_FOR_TEST.has("last_locked_seed")).toBe(false);
   });
 
   it("keeps each instance's random-stream key (_uid, bundle_origin) so the preview rolls what Run rolls", async () => {
-    const { relevantModuleForTest } = await import("./assembler");
+    const { relevantModuleForTest } = await import("./upstream-preview");
     const out = relevantModuleForTest({
       id: "808878ba", _uid: "a1b2c3", bundle_origin: "b9", type: "wildcard", enabled: true, collapsed: true,
       payload: {}, meta: { name: "Hero", description: "x" },

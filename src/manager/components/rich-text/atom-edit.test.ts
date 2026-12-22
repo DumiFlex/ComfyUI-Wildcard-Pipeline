@@ -108,6 +108,9 @@ describe("spliceWord / spliceRange / spliceSpaced", () => {
     expect(spliceSpaced("aportrait", 1, "$mood")).toEqual({ text: "a $mood portrait", caret: 7 });
     expect(spliceSpaced("a ", 2, "$x")).toEqual({ text: "a $x", caret: 4 });
     expect(spliceSpaced("", 0, "$x")).toEqual({ text: "$x", caret: 2 });
+    // A file name joins with underscores, and a folder needs none.
+    expect(spliceSpaced("a", 1, "$x", "_").text).toBe("a_$x");
+    expect(spliceSpaced("a/", 2, "$x", "_").text).toBe("a/$x");
   });
 });
 

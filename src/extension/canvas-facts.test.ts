@@ -94,6 +94,13 @@ describe("canvas facts for Library health", () => {
     expect(use.reads.sort()).toEqual(["bad", "grain", "hair", "mood", "scene"]);
   });
 
+  it("counts what a file name reads, also before an underscore", () => {
+    const name: LiteNodeLike = {
+      id: 12, type: "WP_FileName", widgets: [{ name: "wp_file_name", value: JSON.stringify({ template: "$outfit_$hat" }) }],
+    };
+    expect(collectCanvasLibraryUse(graph([name])).reads).toEqual(expect.arrayContaining(["outfit", "hat"]));
+  });
+
   it("the canvas answer carries ids and reads", async () => {
     const stop = answerCanvasFacts(() => graph(USE_NODES));
     const facts = await askCanvasFacts(50);

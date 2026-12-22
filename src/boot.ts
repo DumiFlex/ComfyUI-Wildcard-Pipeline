@@ -34,6 +34,7 @@ export * as asmMod from "./widgets/assembler";
 export * as tmplMod from "./widgets/templateEditor";
 export * as injMod from "./widgets/injector";
 export * as cleanerMod from "./widgets/cleaner";
+export * as fileNameMod from "./widgets/file_name";
 export * as varPickerMod from "./widgets/var_picker";
 export * as ctxLoopMod from "./widgets/context_loop";
 export * as seedListMod from "./widgets/seed_list";

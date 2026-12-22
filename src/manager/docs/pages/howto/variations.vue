@@ -72,6 +72,14 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Tell the files apart">
+      <p>
+        <DocRef id="wp-file-name" /> names each frame's file after its picks:
+        <code>$outfit/%frame%_$light</code> puts every outfit in its own folder. Wire its
+        <code>name</code> into Save Image's <code>filename_prefix</code>.
+      </p>
+    </DocSection>
+
     <DocSection title="Related">
       <CrossLinks
         :links="[

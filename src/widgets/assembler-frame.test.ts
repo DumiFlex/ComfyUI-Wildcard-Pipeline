@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { previewFrameOf } from "./assembler";
+import { previewFrameOf } from "./upstream-preview";
 
 describe("Assembler preview frame", () => {
   it("shows its own pick over the Loop's Edit frame, inside the loop", () => {

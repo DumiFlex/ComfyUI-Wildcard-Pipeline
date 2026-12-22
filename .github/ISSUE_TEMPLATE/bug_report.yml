@@ -35,6 +35,7 @@ body:
         - WP Seed List
         - WP Prompt Assembler
         - WP Prompt Cleaner
+        - WP File Name
         - WP Debug
         - WP Var → Int / Float / Bool
         - WP Image Filter

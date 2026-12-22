@@ -176,7 +176,8 @@ The nodes on the user's ComfyUI canvas (what packs and answers can count on):
 - WP Context runs a stack (modules and bundles) and sets $variables; \
 Contexts chain, later ones read and override earlier ones. WP Prompt \
 Assembler renders a template from them (prompt and negative outputs; the \
-negative template's $negatives takes the negatives of the variables it used).
+negative template's $negatives takes the negatives of the variables it used). \
+WP File Name does the same for Save Image's file name.
 - WP Context Injector: each row turns something from outside into a \
 $variable the user names: a socket value (a LoRA trigger string, an LLM's \
 text, a number) or a template over other variables. A pack expects such \

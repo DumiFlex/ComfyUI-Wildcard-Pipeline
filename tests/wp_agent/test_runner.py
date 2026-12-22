@@ -13,6 +13,7 @@ import pytest
 
 from wp_agent.__main__ import main
 from wp_agent.nodes import node_specs
+from wp_agent.report import run_text
 from wp_agent.runner import run_workflow
 from wp_agent.workflow import WorkflowError, load_workflow
 
@@ -317,3 +318,19 @@ def test_input_spec_reads_comfyuis_own_slots():
     assert _input_spec(_Context("upstream", optional=True))[1] == []
     assert _input_spec(_Int("count", force_input=True))[1] == []
     assert _type_of(_Context("x")) == "PIPELINE_CONTEXT"
+
+
+def test_file_names_are_reported_per_frame():
+    wf, nodes = _chain(loop=True)
+    name = wf.add("WP_PromptAssembler", (700, 500))
+    value = json.dumps({"template": "$who/%frame%"})
+    name.update({
+        "type": "WP_FileName", "title": "WP File Name", "widgets_values": [value],
+        "inputs": [{"name": "context", "type": "PIPELINE_CONTEXT", "link": None}],
+        "outputs": [{"name": "name", "type": "STRING", "links": []}],
+    })
+    name.pop("widgets_values_named", None)
+    wf.link(nodes["ctx"], "context", name, "context")
+    res = run_workflow(load_workflow(_data(wf)))
+    assert res.file_names[0]["names"] == ["a-cat/1", "a-cat/2", "a-cat/3"]
+    assert "file name: a-cat/2" in run_text([res])
