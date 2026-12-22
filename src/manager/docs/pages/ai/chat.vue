@@ -302,8 +302,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         scenario again itself to check its answer and offers fixes as cards.
       </p>
       <p>
-        It answers questions about Wildcard Pipeline from these docs and names the page it used. It
-        doesn't guess: if the docs don't cover something, it says so. On any docs page, <b>Ask about
+        It answers questions about Wildcard Pipeline from these docs. The pages it used show as chips,
+        in its words or in a <b>From the docs</b> line under them, and a click opens the page at the
+        section it read. It doesn't guess: if the docs don't cover something, it says so. On any docs page, <b>Ask about
         this page</b> (top right, it stays there as you scroll) puts a question naming the page in
         the chat box, so it still asks about that page if you move on before sending. In the help
         window over the canvas (the <b>?</b> on a selected node) it opens the manager in a new tab
@@ -405,7 +406,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Every item it mentions is a chip you can click, also when the model wrote the name in
           backticks, and a list of three or more items shows as a compact item list. Lines
           starting "Tip:" or "Warning:" (or a GitHub-style <code>[!NOTE]</code> alert) stand out.
-          Links show as text and are never opened. Code blocks over 20 lines are folded, and one
+          Links to other sites show as text and are never opened. Code blocks over 20 lines are folded, and one
           that holds prompt text is headed "Prompt". The copy, rating and time row closes the
           answer, below its cards. Text you put in backticks shows as code in your own message
           too.

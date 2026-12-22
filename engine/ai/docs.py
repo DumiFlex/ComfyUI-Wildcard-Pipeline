@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import urllib.parse
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -225,6 +226,93 @@ def retrieve(query: str, *, seen: set[str], limit: int = 2) -> tuple[str, list[s
         if len(lines) >= limit:
             break
     return "\n".join(lines), keys
+
+
+#: "Docs › page › section" as an answer writes it, maybe in backticks,
+#: brackets, a Markdown link or with another arrow.
+_WRITTEN = re.compile(r"(?<![\w›])Docs\s*(?:›|»|→|>)\s*", re.I)
+_ARROW = re.compile(r"\s*(?:›|»|→|>)\s*")
+_BEFORE = re.compile(r"(?:\[\[|\[|`)$")
+_AFTER = re.compile(r"\]\([^)\n]*\)|\]\]|\]|`")
+#: Where a docs link points: the chat draws a chip for it (`AiMessage.vue`).
+LINK = "docs:"
+
+
+def _starts(text: str, names: list[tuple[str, Any]]) -> tuple[Any, int]:
+    """The longest of `names` that `text` starts with, as a whole word, and
+    its length (None, 0 for none)."""
+    low = text.lower()
+    for name, value in sorted(names, key=lambda n: -len(n[0])):
+        end = len(name)
+        if name and low.startswith(name.lower()) and not text[end:end + 1].isalnum():
+            return value, end
+    return None, 0
+
+
+def link(page_id: str, section: str = "") -> str:
+    """A docs link's address: ``docs:<page>#<section title, encoded>``."""
+    return LINK + page_id + (f"#{urllib.parse.quote(section, safe='')}" if section else "")
+
+
+def link_mentions(message: str) -> str:
+    """`message` with each "Docs › page › section" that names a real page made
+    a link the chat shows as a chip. Code blocks and unknown pages stay as
+    they are; an unknown section links to its page."""
+    if not isinstance(message, str) or not _WRITTEN.search(message):
+        return message
+    fenced = False
+    lines: list[str] = []
+    for line in message.split("\n"):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+        lines.append(line if fenced else _link_line(line))
+    return "\n".join(lines)
+
+
+def _link_line(line: str) -> str:
+    out, at = "", 0
+    # Titles first: one page's title can be another's id.
+    titles = [(p[key], p) for key in ("title", "id") for p in pages()]
+    while m := _WRITTEN.search(line, at):
+        rest = line[m.end():]
+        p, used = _starts(rest, titles)
+        if p is None:
+            out += line[at:m.end()]
+            at = m.end()
+            continue
+        section = ""
+        arrow = _ARROW.match(rest, used)
+        if arrow:
+            sec, n = _starts(rest[arrow.end():],
+                             [(s["title"], s["title"]) for s in p.get("sections") or []])
+            if sec:
+                section, used = sec, arrow.end() + n
+        head, end = line[at:m.start()], m.end() + used
+        opened, closed = _BEFORE.search(head), _AFTER.match(line, end)
+        if opened and closed:
+            head, end = head[:opened.start()], closed.end()
+        label = " › ".join(x for x in ("Docs", p["title"], section) if x)
+        out += f"{head}[{label}]({link(p['id'], section)})"
+        at = end
+    return out + line[at:]
+
+
+def source(tool: str, args: dict[str, Any]) -> dict[str, str] | None:
+    """The page and section a docs tool call read, for the "From the docs"
+    links under the answer; None when it found nothing."""
+    if tool == "explain":
+        scored = _scored(str(args.get("topic") or "")[:200])
+        if not scored:
+            return None
+        p, sec = scored[0][2], scored[0][3]["title"]
+    else:
+        found = page(args.get("page"))
+        if found is None:
+            return None
+        p, want = found, str(args.get("section") or "").strip().lower()
+        sec = next((s["title"] for s in p.get("sections") or []
+                    if want and want in s["title"].lower()), "")
+    return {"page": p["id"], "title": p["title"], "section": sec}
 
 
 def explain(topic: str) -> str:

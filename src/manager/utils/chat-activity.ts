@@ -17,7 +17,7 @@ import { tookLabel } from "./chat-took";
 export type ActivityCat = "read" | "search" | "docs" | "web" | "test" | "change" | "page" | "other";
 
 const CATS: Record<string, ActivityCat> = {
-  read: "read", variables: "read", explain: "read",
+  read: "read", variables: "read", explain: "docs",
   search: "search", lookup: "search", find_duplicates: "search", library_health: "read",
   docs_search: "docs", docs_read: "docs",
   web_search: "web", read_result: "web", danbooru: "web",

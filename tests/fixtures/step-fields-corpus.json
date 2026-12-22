@@ -130,6 +130,56 @@
       "a brace that belongs to the words",
       "Use {a|b} here.\n\n{",
       "Use {a|b} here.\n\n{"
+    ],
+    [
+      "the step again, with a plan",
+      "Done.\n\n{\"calls\": [], \"plan\": \"Report the result.\"}",
+      "Done."
+    ],
+    [
+      "the step again, all fields empty",
+      "Done.\n\n{\"calls\": [], \"plan\": \"\", \"message\": \"\"}",
+      "Done."
+    ],
+    [
+      "a quoted plan with words",
+      "Done.\n\n\"plan\": \"Report the result; no further calls.\"}",
+      "Done."
+    ],
+    [
+      "a quoted plan cut off",
+      "Done.\n\n\"plan\": \"Report the 100-seed run result; no further calls.",
+      "Done."
+    ],
+    [
+      "the step again, cut off at its message",
+      "Done.\n\n{\"plan\": \"\", \"message\":",
+      "Done."
+    ],
+    [
+      "the step as bold lines",
+      "Done.\n\n**plan**: Report it.\n**calls**: []\n**message**: (see above)",
+      "Done."
+    ],
+    [
+      "a last plan line",
+      "Done.\n\nplan: report the result",
+      "Done."
+    ],
+    [
+      "the answer's own Plan line stays",
+      "Three steps.\n\nPlan: write the options first.",
+      "Three steps.\n\nPlan: write the options first."
+    ],
+    [
+      "a quoted key inside the words stays",
+      "Set \"plan\": \"basic\" in the file, then save.",
+      "Set \"plan\": \"basic\" in the file, then save."
+    ],
+    [
+      "a message with words in it stays",
+      "{\"message\": \"Hello there.\"}",
+      "{\"message\": \"Hello there.\"}"
     ]
   ]
 }

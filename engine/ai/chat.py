@@ -180,6 +180,18 @@ COMPLETE_MARK = "(complete)"
 _BLOCK_LINE = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\||>)")
 
 
+def _draft_shape(payload: Any, row: dict[str, Any]) -> bool:
+    """Whether an editor's payload is one the library checks can read. A
+    half-filled draft is; a broken one is ignored for the saved item."""
+    if not isinstance(payload, dict):
+        return False
+    try:
+        library_vars.build_catalog([{**row, "payload": payload}])
+    except (TypeError, AttributeError, ValueError, KeyError):
+        return False
+    return True
+
+
 def looks_cut(text: str) -> bool:
     """The answer stops mid-sentence: an unclosed bracket, bold or code span
     or code block on its last line, or a paragraph that ends without its
@@ -897,7 +909,7 @@ class Library(MoreTools, ManageTools, CareTools):
         if "category_id" in editor and (editor["category_id"] is None
                                         or isinstance(editor["category_id"], str)):
             row["category_id"] = editor["category_id"]
-        if isinstance(editor.get("payload"), dict) and item_id in self.modules:
+        if _draft_shape(editor.get("payload"), row) and item_id in self.modules:
             payload = copy.deepcopy(editor["payload"])
             if isinstance(saved.get("payload"), dict) and "history" in saved["payload"]:
                 payload.setdefault("history", saved["payload"]["history"])
@@ -907,7 +919,8 @@ class Library(MoreTools, ManageTools, CareTools):
                 if isinstance(editor.get(key), str):
                     row[key] = editor[key]
         if isinstance(editor.get("children"), list) and item_id in self.bundles:
-            row["children"] = copy.deepcopy(editor["children"])
+            row["children"] = [copy.deepcopy(c) for c in editor["children"]
+                               if isinstance(c, dict)]
         if item_id in self.modules:
             self.modules[item_id] = row
             self.names[item_id] = row.get("name") or ""

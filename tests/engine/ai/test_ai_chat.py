@@ -265,6 +265,13 @@ def test_editor_version_and_page_note():
     other = _lib()
     other.use_editor({"id": "zzzz0000", "name": "x"})
     assert other.editor_id is None
+    # A payload nothing can read is ignored for the saved item.
+    for broken in ({"options": True}, {"var_binding": "outfit", "options": [
+            {"value": "a", "sub_categories": 1}]},
+                   {"var_binding": [1]}):
+        other.use_editor({"id": "aaaa0001", "payload": broken})
+        assert other.modules["aaaa0001"]["payload"] == _lib().modules["aaaa0001"]["payload"]
+        assert other.catalog
 
     doc = chat.Library([], [], []).page_note({"route": "documentation-page", "doc": "combine"})
     assert '"Combine"' in doc and "docs_read" in doc

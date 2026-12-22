@@ -31,6 +31,7 @@ import type { AiChatRef } from "../../api/types";
 import { closeOpen, parseMarkdown, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
 import { copyText } from "@/kit/clipboard";
 import { syntaxNodes } from "../../utils/chat-syntax";
+import { docsLink } from "../../utils/docs-links";
 import { stripStepFields } from "../../utils/chat-step-fields";
 
 const props = defineProps<{ text: string; refs?: Record<string, AiChatRef>; live?: boolean; answer?: boolean }>();
@@ -157,6 +158,17 @@ function chip(raw: string): VNode {
   }, [h("i", { class: icon, "aria-hidden": "true" }), found.name]);
 }
 
+/** A docs page the answer names, opening at the section it means. */
+function docsChip(href: string): VNode | null {
+  const link = docsLink(unmark(href));
+  if (!link) return null;
+  return h("button", {
+    type: "button", class: "wp-ai-msg__chip", "data-kind": "docs", "data-test": "ai-msg-docs",
+    title: `Open the docs: ${link.label}`,
+    onClick: () => { void router.push(link.to); },
+  }, [h("i", { class: "pi pi-book", "aria-hidden": "true" }), link.label]);
+}
+
 function inline(nodes: Inline[]): Array<VNode | string> {
   return nodes.flatMap((n) => {
     switch (n.t) {
@@ -170,7 +182,7 @@ function inline(nodes: Inline[]): Array<VNode | string> {
       }
       case "ref": return [chip(n.v)];
       // Never followed: the text, with the address in a tooltip.
-      case "link": return [h("span", { class: "wp-ai-msg__link", title: unmark(n.href) }, inline(n.c))];
+      case "link": return [docsChip(n.href) ?? h("span", { class: "wp-ai-msg__link", title: unmark(n.href) }, inline(n.c))];
       // Never made here (the chat parses without images); the alt text.
       case "img": return [n.alt];
     }
@@ -408,12 +420,12 @@ const Body = () => {
 .wp-ai-msg :deep(li) { display: list-item; }
 .wp-ai-msg :deep(li::marker) { color: var(--wp-text-muted); }
 .wp-ai-msg :deep(blockquote) { margin: 0; padding-left: 8px; border-left: 2px solid var(--wp-border-strong, var(--wp-border)); color: var(--wp-text-muted); }
-/* Headings are small labels over their section, closer to it than to what came before.
-   Deeper levels keep their case, so the two read apart. */
-.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 4px 0 -2px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--wp-text-muted); }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]), .wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { letter-spacing: 0.05em; text-transform: uppercase; }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { color: var(--wp-text); }
-.wp-ai-msg--answer :deep(.wp-ai-msg__h) { margin: 10px 0 -6px; }
+/* Headings are dimmed labels over their section, a step larger than its words and closer to
+   it than to what came before. The top two levels are in capitals, so the levels read apart. */
+.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 6px 0 -2px; font-size: 1.15em; font-weight: 600; line-height: 1.35; color: var(--wp-text-muted); }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]), .wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { font-size: 1.08em; letter-spacing: 0.05em; text-transform: uppercase; }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { font-size: 1.15em; color: var(--wp-text); }
+.wp-ai-msg--answer :deep(.wp-ai-msg__h) { margin: 12px 0 -6px; }
 .wp-ai-msg--answer :deep(.wp-ai-msg__h:first-child) { margin-top: 0; }
 /* Names and prompt text keep their own case in a heading. */
 .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__chip), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__code), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__keys) { text-transform: none; letter-spacing: normal; }

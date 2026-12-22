@@ -50,6 +50,7 @@ import AiModelPicker from "./AiModelPicker.vue";
 import AiUsage from "./AiUsage.vue";
 import AiAsk from "./AiAsk.vue";
 import { copyText } from "@/kit/clipboard";
+import { docsSources } from "../../utils/docs-links";
 import { plainText } from "../../utils/chat-markdown";
 import AiCardView from "./AiCardView.vue";
 import AiSyntax from "./AiSyntax.vue";
@@ -670,6 +671,11 @@ function toggle(i: number, p: AiChatProposal, part = ""): void {
   expanded.value = next;
 }
 
+/** The docs pages an answer was written from, unless its words link them. */
+function docsUsed(entry: ChatAssistantEntry): string {
+  return docsSources(entry.result.steps, entry.result.message);
+}
+
 /** Where a proposal's Open button goes: the item's editor (once there is
  *  an item), a docs page or a manager page. */
 function target(entry: ChatAssistantEntry, p: AiChatProposal): RouteLocationRaw | null {
@@ -1014,6 +1020,10 @@ onMounted(() => {
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
+            <div v-if="docsUsed(entry)" class="wp-ai-chat__docs" data-test="ai-chat-docs">
+              <span>From the docs</span>
+              <AiMessage :text="docsUsed(entry)" />
+            </div>
             <Banner v-if="entry.result.stopped" tone="warn" size="sm" class="wp-ai-chat__stopped" data-test="ai-chat-stopped">
               Stopped: the model was repeating itself.
               <template v-if="canRetry && i === chat.entries.value.length - 1" #actions>
@@ -1669,6 +1679,8 @@ onMounted(() => {
 .wp-ai-chat__opts .wp-ai-chat__more { margin: 0 8px 4px; }
 /* One line beside a taller button: keep the icon and text level with it. */
 .wp-ai-chat__stopped { align-items: center; }
+.wp-ai-chat__docs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 12px; color: var(--wp-text-muted); }
+.wp-ai-chat__docs :deep(.wp-ai-msg) { font-size: inherit; min-width: 0; }
 .wp-ai-chat__note { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; align-items: baseline; gap: 6px; }
 .wp-ai-chat__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .wp-ai-chat__done { font-size: 12px; color: var(--wp-success); margin-right: auto; display: inline-flex; gap: 5px; align-items: center; }

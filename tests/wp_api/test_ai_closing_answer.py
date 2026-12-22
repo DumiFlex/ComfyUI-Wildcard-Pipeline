@@ -68,3 +68,18 @@ async def test_an_answer_ending_in_an_emoji_is_whole(wp_client, fake_llm):
     fake_llm.chat_steps.extend([{"message": said, "calls": []},
                                 {"message": "Second try.", "calls": []}])
     assert (await _chat(wp_client, "how do weights work?"))["message"] == said
+
+
+async def test_an_answer_links_the_docs_it_names_and_read(wp_client, fake_llm):
+    _on(fake_llm)
+    fake_llm.chat_steps.extend([
+        {"message": "", "calls": [
+            {"tool": "docs_read", "args": json.dumps({"page": "test-runner"})}]},
+        {"message": "It runs seeds. See Docs › Test Runner.\n\nplan: wrap up", "calls": []}])
+    body = await _chat(wp_client, "what does the test runner do?")
+    assert body["message"] == "It runs seeds. See [Docs › Test Runner](docs:test-runner)."
+    [read] = [s for s in body["steps"] if s["tool"] == "docs_read"]
+    assert read["doc"] == {"page": "test-runner", "title": "Test Runner", "section": ""}
+    # The model's own log keeps its words.
+    again = await wp_client.get(f"/wp/api/ai/chats/{body['chat_id']}")
+    assert "(docs:test-runner)" in json.dumps(await again.json())

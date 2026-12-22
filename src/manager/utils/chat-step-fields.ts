@@ -24,9 +24,14 @@ const FIELD = new RegExp(
 const EMPTY = new RegExp(
   "^" + WRAP + String.raw`[ \t]*(?:\[[ \t]*\]|\{[ \t]*\}|null|none|nil|n\/a|)?[ \t]*` + WRAP
   + String.raw`[ \t]*,?$`, "i");
-/** The JSON tail of a step glued to the last words: `…", "calls": []}`, or
- *  a whole empty step after them: `{"calls": []}`. */
-const JSON_TAIL = /(?:["\s,]*|\s*\{\s*)(?:"(?:calls|tool_calls|plan|say)"\s*:\s*(?:\[\s*\]|\{\s*\}|null|"")\s*,?\s*)+\}?\s*$/i;
+/** The step written again after the words, as JSON: glued on (`…", "calls":
+ *  []}`), whole (`{"calls": [], "plan": "Report it."}`) or cut off. A
+ *  "message" with words in it is never taken for one. */
+const STR = String.raw`"(?:[^"\\]|\\.)*(?:"|$)`;
+const NONE = String.raw`\[\s*\]|\{\s*\}|null|""|$`;
+const JSON_FIELD = String.raw`"(?:(?:plan|say)"\s*:\s*(?:${STR}|${NONE})|(?:calls|tool_calls|message)"\s*:\s*(?:${NONE}|"$))`;
+const JSON_TAIL = new RegExp(
+  String.raw`(?:["\s,]*|\s*\{\s*)${JSON_FIELD}(?:\s*,\s*${JSON_FIELD})*\s*,?\s*\}?\s*$`, "i");
 const CALL_KEYS = new Set(["calls", "tool_calls", "function_calls"]);
 
 /** Where the JSON value at the start of `text` ends, or -1. */
@@ -86,6 +91,28 @@ function dropTail(lines: string[]): boolean {
   return false;
 }
 
+/** Drop a step written as lines at the end (`**plan**: … / **calls**: [] /
+ *  **message**: (see above)`), or a last `plan: …` line. "Plan: …" with a
+ *  capital can be the answer's own line, so alone it stays. */
+function dropFields(lines: string[]): boolean {
+  const keys: string[] = [];
+  let top = lines.length;
+  for (let i = lines.length - 1; i > 0; i--) {
+    if (!lines[i].trim()) continue;
+    const m = FIELD.exec(lines[i]);
+    if (!m) break;
+    keys.push(m[1]);
+    top = i;
+  }
+  const known = new Set(keys.map((k) => k.toLowerCase()));
+  if (known.size < 2 || ![...known].some((k) => k === "message" || CALL_KEYS.has(k))) {
+    if (keys[0] !== "plan") return false;
+    top = lines.length - 1; // the last line only
+  }
+  lines.splice(top);
+  return true;
+}
+
 /** `text` without the step fields written around its words. */
 export function stripStepFields(text: string): string {
   if (!text.trim()) return text;
@@ -96,7 +123,7 @@ export function stripStepFields(text: string): string {
     out = cut;
   }
   const lines = out.split("\n");
-  while (lines.length && dropTail(lines)) {
+  while (lines.length && (dropFields(lines) || dropTail(lines))) {
     while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
   }
   while (lines.length) {
