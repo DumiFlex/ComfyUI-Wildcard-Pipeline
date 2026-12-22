@@ -175,3 +175,12 @@ def test_closing_notes_that_take_turns_are_kept_once():
     turns = [notes.format(*x) for x in (("it", "is"), ("that", "stays"), ("yours", "quite"),
                                         ("this", "really"), ("the box", "is"))]
     assert text_loop.restated(good + "".join(turns)) == (good + turns[0]).rstrip()
+
+
+def test_last_sentences_that_take_turns_are_kept_once():
+    said = "I've proposed a fix for [[6f765dca#Hat phrase]]: the reference is taken out."
+    turn = ("Apply the proposal to fix [[6f765dca#Hat phrase]]. The dead reference was replaced, "
+            "so the combine prints cleanly and the health warning clears.\n\nApply the card when "
+            "you're ready. You could also recreate the wildcard first and point the combine at "
+            "it.\n\nApply the card when ready and the broken-reference warning will go away.")
+    assert text_loop.restated("\n\n".join([said, *[turn] * 3])) == f"{said}\n\n{turn}"

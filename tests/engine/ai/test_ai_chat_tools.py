@@ -600,8 +600,9 @@ def test_a_new_item_changed_later_is_new_in_its_bundle_card_too():
     lib.run("create_wildcard", {"name": "Pirate Ship", "var": "pirate_ship",
                                 "options": [{"text": "galleon"}, {"text": "sloop"}]})
     card = lib.run("create_bundle", {"name": "Pirates", "items": ["Pirate Ship"]})
-    lib.run("create_wildcard", {"name": "Pirate Ship", "var": "ship",
-                                "options": [{"text": "galleon"}, {"text": "brig"}]})
+    again = lib.run("create_wildcard", {"name": "Pirate Ship", "var": "ship",
+                                        "options": [{"text": "galleon"}, {"text": "brig"}]})
+    assert "Its bundle card has this change too: Pirates" in again["notes"]
     for bundle in (card["op"]["body"], lib.bundles[card["op"]["body"]["id"]]):
         kid = bundle["children"][0]
         assert kid["payload"]["var_binding"] == "ship"

@@ -419,3 +419,7 @@ def test_a_text_that_no_longer_fits_its_place_is_asked_again():
         {"id": "1", "text": "one girl alone"}, {"id": "2", "text": "avoid blurry pictures"},
     ]}, slots, shown, [])
     assert len(texts) == 1 and "unwanted things" in next(iter(problems.values()))
+    # A guide that says to drop negatives empties nothing, the user can.
+    blank = {"texts": [{"id": "1", "text": "a girl"}, {"id": "2", "text": ""}]}
+    assert "must not show" in next(iter(ask.read_item(blank, slots, shown, [])[1].values()))
+    assert not ask.read_item(blank, slots, shown, [], "drop the negatives")[1]

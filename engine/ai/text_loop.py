@@ -156,6 +156,8 @@ def restated(text: str) -> str:
 #: both…" / "I've proposed adding `bright` as a negative on both…").
 _SAID_BEFORE = 0.5
 _ALIKE_OPENING = 0.5
+#: From this many passages on, single sentences count too.
+_MANY = 6
 #: Paragraphs looked at as the start of such a run.
 _OPENINGS = 40
 _PARAGRAPH = re.compile(r"(?:\A|\n[ \t]*\n)[ \t]*(?=\S)")
@@ -209,7 +211,8 @@ def reworded(text: str) -> list[int]:
             part, g = text[a:b], _grams(text[a:b])
             # The last one may still be on its way.
             last = k == len(marks) - 1
-            if (len(part) < MIN_RESTATED and not last) or k and (
+            short = len(part) < (MIN_RESTATED if len(marks) < _MANY else _OPENING)
+            if (short and not last) or k and (
                     len(g & said) < _SAID_BEFORE * len(g)
                     or _new_subject(part, _plain(text[:a]))):
                 break

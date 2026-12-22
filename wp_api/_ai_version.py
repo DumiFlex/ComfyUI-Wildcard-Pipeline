@@ -139,12 +139,13 @@ async def post_version_item(request: web.Request) -> web.Response:
         "max_tokens": ai_ask.item_tokens(slots)}
     try:
         texts, problems = ai_ask.read_item(
-            await _ai_client.complete_json(cfg, user=user, **ask), slots, shown, around)
+            await _ai_client.complete_json(cfg, user=user, **ask),
+            slots, shown, around, instruction)
         if problems:
             # One re-ask, for the texts that can't be used only.
             again, still = ai_ask.read_item(await _ai_client.complete_json(
                 cfg, user=f"{user}\n\n{ai_ask.again_note(slots, problems, shown)}", **ask),
-                slots, shown, around)
+                slots, shown, around, instruction)
             have = {t.lower() for k, t in texts.items() if k.startswith("o:")}
             for k in list(problems):
                 if k in again and not (k.startswith("o:") and again[k].lower() in have):

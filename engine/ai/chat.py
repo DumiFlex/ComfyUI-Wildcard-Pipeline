@@ -2792,25 +2792,34 @@ class Library(MoreTools, ManageTools, CareTools):
                     f"Builds on the earlier change to {op.get('name')}; apply that one first",
                     *proposal["warnings"],
                 ]
+        if op.get("op") == "create" and op.get("kind") == "module" and proposal.get("replaces"):
+            proposal["warnings"] += self._refresh_children(
+                str((op.get("body") or {}).get("id") or ""))
         notes = [w for w in proposal["warnings"] if isinstance(w, str) and _NOTE.match(w)]
         if notes:
             proposal["notes"] = notes
         self._answer_cards[pid] = proposal
-        if op.get("op") == "create" and op.get("kind") == "module" and proposal.get("replaces"):
-            self._refresh_children(str((op.get("body") or {}).get("id") or ""))
         return proposal
 
-    def _refresh_children(self, item_id: str) -> None:
+    def _refresh_children(self, item_id: str) -> list[str]:
         """A new item changed after a bundle card of this answer took it in:
         the bundle's copy follows, or applying both gives a bundle that still
         writes the old variable (Qwen 4 on 22/12/2026: $pirate_ship renamed
-        to $ship)."""
+        to $ship). Returns a note per such card, or the model changes the
+        bundle as well."""
         row = self.modules.get(item_id)
         if row is None:
-            return
+            return []
         refresh_children([*((c.get("op") or {}).get("body") or {}
                             for c in self._answer_cards.values()),
                           *(b for b in self.bundles.values() if b.get("_proposed"))], row)
+        out = []
+        for card in self._answer_cards.values():
+            body = (card.get("op") or {}).get("body") or {}
+            if any(isinstance(k, dict) and k.get("id") == item_id
+                   for k in body.get("children") or []):
+                out.append(f"Its bundle card has this change too: {body.get('name') or 'bundle'}")
+        return out
 
     def _absorb_category(self, proposal: dict[str, Any]) -> None:
         """A card that files items into a category a Categories card of this
@@ -2937,7 +2946,8 @@ _NOTE = re.compile(
     r"Kept .*: a constraint points at it$"
     r"|.* may name the old tags; check its rules$"
     r"|Points at the new item "
-    r"|Builds on the earlier change to ")
+    r"|Builds on the earlier change to "
+    r"|Its bundle card has this change too: ")
 
 
 def refresh_children(bundles: list[dict[str, Any]], row: dict[str, Any]) -> None:
