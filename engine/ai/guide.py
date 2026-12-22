@@ -154,12 +154,13 @@ by everything they are. Reuse the library's tags and variables.
 target a fallback so it never comes out empty.
 - Weights for realism: common things weight 2-3, rare ones 0.5.
 - Match the model's style: Danbooru tags for Pony/Illustrious/NoobAI/SDXL \
-anime, sentences for Flux, Z-Image, Qwen, Chroma and other natural-language \
-models. Options are short phrases that fit both; quality, score and rating \
-words go in a per-model preset (fixed values, or a wildcard matched on \
-$model_variant), never in options. Pony V6 wants its score chain and rating_*, \
-Illustrious/NoobAI masterpiece-style quality tags and no score_ tags; Flux and \
-Z-Image ignore negatives (leave the negative template empty).
+anime, sentences for Flux, Krea, Z-Image, Qwen, Chroma, the video models (Wan, \
+LTX, MiniMax H3) and other natural-language models. Options are short \
+phrases that fit both; quality, score and rating words go in a per-model \
+preset (fixed values, or a wildcard matched on $model_variant), never in \
+options. Pony V6 wants its score chain and rating_*, \
+Illustrious/NoobAI masterpiece-style quality tags and no score_ tags; Flux, \
+Krea, Z-Image and MiniMax H3 ignore negatives (leave the negative template empty).
 - Every template gets a standing negative (lowres, watermark, bad anatomy, \
 … for the model's style) with $negatives where the used variables' \
 negatives go; when a pack or answer has none, say so once and offer it.
@@ -197,10 +198,10 @@ Sweep mode instead runs every combination of the options the user ticks in \
 chosen wildcards (a contact sheet), holding the other picks; it works best \
 on short single-concept wildcards. WP Seed List gives each frame its seed.
 - WP Model Info: $model_family (sdxl, sd15, sd3, flux, chroma, qwen_image, \
-hidream, lumina2, …), $model_variant (pony, illustrious, noobai, animagine, \
-or "" when the file name matches none) and $model_name (the checkpoint's \
-file name); internal, known only at run time. Key per-model wording or \
-quality tags on them ("match $model_variant", or a derivation).
+hidream, zimage, krea2, wan, ltxv, minimax_h3, …), $model_variant (pony, \
+illustrious, noobai, animagine, or "" when the file name matches none) and \
+$model_name (the checkpoint's file name); internal, known only at run time. Key per-model \
+wording or quality tags on them ("match $model_variant", or a derivation).
 - LoRAs: <lora:name:0.8> in a prompt is plain text to the Assembler; a \
 prompt-LoRA loader node on the canvas loads it. Put the LoRA's trigger \
 words next to it. A character LoRA can replace a random character: a \
@@ -311,8 +312,12 @@ def text(*, slim: bool = False) -> str:
 # ── prompt formats per image model ───────────────────────────────────────
 
 #: How each model family reads a prompt: style, order, header, negative.
-#: From /pr-drafts/prompt-writing-research.md §3-4 and the coverage addendum
-#: §6.1; one line each so a small model gets only the one it needs.
+#: From /pr-drafts/prompt-writing-research.md §3-4, the coverage addendum
+#: §6.1 and /pr-drafts/model-prompt-formats-2026-12-22.md (the makers' own
+#: guides for MiniMax H3, LTX, Wan, FLUX 3, Krea 2, Z-Image, Qwen-Image 2.1);
+#: one entry each so a small model gets only the one it needs. A key is what
+#: WP Model Info writes to $model_family, except where one family holds
+#: models that read differently (flux3, qwen_image_2).
 FORMATS: dict[str, str] = {
     "pony": "Pony (SDXL): Danbooru tags, comma-separated. Start with score_9, score_8_up, "
             "score_7_up, then a source tag (source_anime, source_cartoon), then "
@@ -351,6 +356,17 @@ FORMATS: dict[str, str] = {
             "then style, then place, light and camera. No quality tags, no weights; text to "
             "show goes in quotes. Flux ignores the negative prompt, so write exclusions as "
             "positive words (\"a plain background\") and don't rely on negatives.",
+    "flux3": "FLUX 3 (Klein): a full caption of the scene in sentences: framing, subject, "
+             "where it stands, background, light. A short prompt gives a generic picture, "
+             "so say how things look (materials, colours, light) and describe a style by its "
+             "traits. Text to show goes in quotes with where it sits. No quality tags, no "
+             "weights; there is no negative prompt, so say what is there instead.",
+    "krea2": "Krea 2: one or two paragraphs of plain prose, most important first: medium, "
+             "subject, look, pose or action, then composition and camera, place, light and "
+             "colour, materials, mood. Name every garment, lower half too. No quality tags, "
+             "no weights; Turbo ignores the negative and words like \"no\" or \"without\" "
+             "tend to add the thing, so say what is there. Text in quotes, five words at "
+             "most.",
     "sd3": "SD 3.5: natural sentences: medium or style, subject and look, action, place, "
            "light, camera; text in quotes. A short negative only when a defect needs it "
            "(Large Turbo ignores it).",
@@ -360,14 +376,58 @@ FORMATS: dict[str, str] = {
                   "outfit, action, where things are, place, colours and light, camera; text "
                   "to render in quotes with where it goes; end with Ultra HD, 4K, cinematic "
                   "composition. Negative usually empty.",
+    "qwen_image_2": "Qwen-Image 2.1: one long paragraph in English that describes the finished "
+                    "picture. The first sentence names the medium, style, subject and "
+                    "background (\"The image is a … photograph of …\"), then walk through the "
+                    "frame: what is where (left, foreground, behind), looks, materials, light, "
+                    "colours. Text to render in quotes with its place and lettering. No "
+                    "instructions, no quality or resolution words. Turbo ignores the negative.",
     "hidream": "HiDream: natural sentences, most important first, under about 100 words. "
                "Only the Full model uses a negative.",
-    "lumina2": "Lumina 2: long, detailed natural prose. Z-Image Turbo: plain sentences, "
-               "under about 60 words, no (word:1.2) weights; it ignores the negative, so "
-               "write exclusions as positive words.",
-    "wan": "Wan 2.x (video): 80-100 words: style, subject and look, one simple motion, "
-           "place, shot size and angle, then the camera movement.",
+    "lumina2": "Lumina 2: long, detailed natural prose.",
+    "zimage": "Z-Image (Turbo): long, detailed plain sentences: subject and look, clothing, "
+              "action, place, light, camera, mood; about 80-250 words, more detail works "
+              "better. No (word:1.2) weights, no quality tags. Turbo has no negative prompt "
+              "at all, so write exclusions as positive words. Text to show in quotes.",
+    "wan": "Wan 2.x (video): 80-120 words of sentences: style, subject and look, one clear "
+           "motion with its speed (always something that happens, if only breathing or wind, "
+           "never a still pose), place, light, shot size and angle, then one camera "
+           "movement (the camera slowly pushes in). Wan 2.2 makes no sound, so describe "
+           "none. From a start image write only the motion and the camera. The 4-step "
+           "setups ignore the negative.",
+    "ltxv": "LTX (LTX-2 and later, video with sound): one flowing paragraph in the present "
+            "tense, 4-8 sentences: shot size and style, place and light, the action from "
+            "start to end (something always happens, if only wind or breathing), "
+            "how people look (feelings as visible signs, not words like sad), "
+            "the camera's movement relative to the subject, then what is heard. Spoken words "
+            "in quotes, with who says them and how. More shots stay in the same paragraph "
+            "and name the cut (\"A hard cut shows …\"). No shot lists, no quality tags.",
+    "minimax_h3": "MiniMax H3 (video with sound) reads three labelled fields, a blank line "
+                  "between them:\n"
+                  "integrated_multimodal_description: [Shot 1] <style>, a <shot size> frames "
+                  "<subject and place>. <action in the present tense>. The camera <move> at "
+                  "<slow/fast> speed as <what happens>. <Speaker> (S1) says: <d>[English] "
+                  "words</d>\n\n"
+                  "overall_soundscape: <1-4 sentences on ambience and physical sounds>\n\n"
+                  "non_diegetic_music: <1-3 sentences on instruments, tempo and dynamics, or "
+                  "N/A>\n"
+                  "About 5 seconds, so one moment, in which something happens (an action, or at "
+                  "least wind, swaying, breathing), never only how things look. A later "
+                  "shot starts with its time: [Shot 2] "
+                  "At 00:03.500, the camera cuts to …. Spoken words always go in <d>[Language] "
+                  "…</d>, text on screen in quotes, music heard in the scene in the first "
+                  "field. No quality tags, no negative prompt.",
 }
+
+#: Families that read prose, not tags: the pack builder writes their prompt as
+#: sentences around the picks (`pack/scene.py`).
+PROSE_FAMILIES = frozenset({"flux", "flux3", "krea2", "sd3", "chroma", "qwen_image",
+                            "qwen_image_2", "hidream", "lumina2", "zimage", "wan", "ltxv",
+                            "minimax_h3"})
+#: Families that ignore the negative prompt however they are run.
+NO_NEGATIVE_FAMILIES = frozenset({"flux", "flux3", "krea2", "zimage", "minimax_h3"})
+#: Families that make video.
+VIDEO_FAMILIES = frozenset({"wan", "ltxv", "minimax_h3"})
 
 _FAMILY = [
     (re.compile(r"pony(?!tail)|pdxl", re.I), "pony"),
@@ -375,12 +435,20 @@ _FAMILY = [
     (re.compile(r"illustrious|\bill?xl\b|\bwai\b", re.I), "illustrious"),
     (re.compile(r"animagine", re.I), "animagine"),
     (re.compile(r"\banima\b|cosmos", re.I), "anima"),
-    (re.compile(r"flux|krea", re.I), "flux"),
+    (re.compile(r"minimax|\bhailuo\b", re.I), "minimax_h3"),
+    (re.compile(r"\bltx(?:v|av)?(?=\b|[-_ ]?\d)", re.I), "ltxv"),
+    (re.compile(r"flux[-_. ]*3", re.I), "flux3"),
+    # Krea 2 is its own model; "FLUX.1 Krea dev" is a Flux.
+    (re.compile(r"krea[-_ ]?2|(?<!flux )(?<!flux1 )(?<!flux1-)(?<!flux\.1 )(?<!flux\.1-)"
+                r"(?<!flux-)\bkrea\b(?![-_ ]?dev)", re.I), "krea2"),
+    (re.compile(r"flux(?![-_. ]*3)", re.I), "flux"),
     (re.compile(r"\bsd ?3(?:\.5)?\b|stable diffusion 3", re.I), "sd3"),
     (re.compile(r"chroma(?!tic)", re.I), "chroma"),
-    (re.compile(r"qwen", re.I), "qwen_image"),
+    (re.compile(r"qwen[-_ ]?image[-_ ]?2(?:[._]?\d)?(?!\d)", re.I), "qwen_image_2"),
+    (re.compile(r"qwen(?![-_ ]?image[-_ ]?2(?:[._]?\d)?(?!\d))", re.I), "qwen_image"),
     (re.compile(r"hidream", re.I), "hidream"),
-    (re.compile(r"lumina|z[-_ ]?image", re.I), "lumina2"),
+    (re.compile(r"z[-_ ]?image", re.I), "zimage"),
+    (re.compile(r"lumina", re.I), "lumina2"),
     (re.compile(r"\bwan(?:[ -]?2(?:\.\d)?)?\b", re.I), "wan"),
     (re.compile(r"\bsd ?1\.?5\b|\bsd15\b", re.I), "sd15"),
     (re.compile(r"sdxl|\bxl\b|juggernaut|realvis", re.I), "sdxl"),
@@ -398,6 +466,30 @@ def families_in(text: str) -> list[str]:
     if "sdxl" in out and _ON_SDXL & set(out):
         out.remove("sdxl")
     return out
+
+
+def without_models(text: str) -> str:
+    """``text`` without the model names and their version numbers ("an
+    LTX-2.5 video pack" → "an video pack"), for code that reads counts."""
+    out = text
+    for rx, _ in _FAMILY:
+        out = re.sub(rf"(?:{rx.pattern})(?:[-_. ]?v?\d+(?:\.\d+)*)?(?![\w])", " ", out, flags=re.I)
+    return out
+
+
+def unnamed(text: str, families: list[str]) -> str:
+    """Prompt text without the name of the image models it is for ("LTX
+    documentary wildlife footage" → "documentary wildlife footage"): they
+    would draw it. Other models' names are words here ("a Pony"), and so is
+    a lower-case "wan"."""
+    out = text
+    for rx, name in _FAMILY:
+        if name not in families:
+            continue
+        out = re.sub(rf"(?:{rx.pattern})(?:[-_. ]?v?\d+(?:\.\d+)*)?(?![\w])[ ]?",
+                     lambda m: "" if re.search(r"[A-Z]", m.group(0)) else m.group(0),
+                     out, flags=re.I)
+    return re.sub(r"[ \t]{2,}", " ", out).strip() if out != text else text
 
 
 #: Words that say a request is about horses, not the Pony model family.
@@ -433,7 +525,9 @@ FAMILY_LABEL = {
     "pony": "Pony", "noobai": "NoobAI", "illustrious": "Illustrious", "animagine": "Animagine",
     "anima": "Anima", "flux": "Flux", "sd3": "SD3", "chroma": "Chroma",
     "qwen_image": "Qwen-Image", "hidream": "HiDream", "lumina2": "Lumina", "wan": "Wan",
-    "sd15": "SD 1.5", "sdxl": "SDXL",
+    "sd15": "SD 1.5", "sdxl": "SDXL", "minimax_h3": "MiniMax H3", "ltxv": "LTX",
+    "flux3": "FLUX 3", "krea2": "Krea 2", "zimage": "Z-Image",
+    "qwen_image_2": "Qwen-Image 2.1",
 }
 
 

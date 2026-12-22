@@ -2184,6 +2184,12 @@ export interface AiPackGraphTemplate {
   /** Variables in reading order. */
   order: string[];
   tail: string;
+  /** The prompt as sentences around the picks (`$variables` in place), for
+   *  models that read natural language; "" joins the picks by commas. */
+  text?: string;
+  /** What is heard, and the score laid over the clip (video with sound). */
+  sound?: string;
+  music?: string;
   negative: string;
 }
 
@@ -2325,7 +2331,7 @@ export interface AiPackLocks {
   slots: string[];
   relations: string[];
   removed_relations: string[];
-  template: Array<"lead" | "order" | "tail" | "negative">;
+  template: Array<"lead" | "order" | "tail" | "text" | "sound" | "music" | "negative">;
 }
 
 /** A variable an open ComfyUI canvas sets at run time, as the canvas tab

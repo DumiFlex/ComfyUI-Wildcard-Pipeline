@@ -22,6 +22,10 @@ describe("tidyPreviewPieces", () => {
     expect(join(tidyPreviewPieces([lit("a  "), v("b"), lit(" , c")]))).toBe("a b, c");
   });
 
+  it("drops a comma with only a full stop after it", () => {
+    expect(join(tidyPreviewPieces([lit("a coat, "), v(""), lit(". Rain, ...")]))).toBe("a coat. Rain, ...");
+  });
+
   it("leaves clean text alone", () => {
     const ps = [v("a"), lit(", "), v("b")];
     expect(tidyPreviewPieces(ps)).toEqual(ps);

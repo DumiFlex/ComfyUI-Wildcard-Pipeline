@@ -96,6 +96,7 @@ def graph_lines(plan: dict[str, Any]) -> list[str]:
     t = g["template"]
     lines.append(f"Template: {t['lead']} | {', '.join(t['order'])} | {t['tail']}"
                  + (f" · negative: {t['negative']}" if t["negative"] else ""))
+    lines += [f"Template {k}: {t[k]}" for k in ("text", "sound", "music") if t.get(k)]
     if plan.get("decisions"):
         lines += ["", decisions_note(plan["decisions"])]
     lines += ["", settings_note(plan.get("settings") or {}, graph=True)]
@@ -178,8 +179,8 @@ def change_prompt(plan: dict[str, Any], key: str, instruction: str) -> str:
         lines += [f"Change {part} as the user asks; answer with the relations that replace "
                   "them (all of them, changed or not).", f"The user asks: {ask}"]
     elif kind == "template":
-        lines += ["Change the template (lead, order of slot names, tail, negative) as the "
-                  "user asks.", f"The user asks: {ask}"]
+        lines += ["Change the template (lead, order of slot names, tail, text, sound, music, "
+                  "negative) as the user asks.", f"The user asks: {ask}"]
     else:
         lines += ["Add to the graph what the user asks: new slots (with axes), fixed values "
                   "and relations; nothing the graph already has.", f"The user asks: {ask}"]

@@ -223,6 +223,26 @@ describe("PackBuilder on a graph plan", () => {
     expect(pb.draft.value?.graph?.slots[1].hold).toBe(false);
   });
 
+  it("edits a prompt written as sentences, and a renamed variable follows into it", async () => {
+    const written = { ...GRAPH, style: "sentences" as const, model: "MiniMax H3",
+      template: { ...GRAPH.template, lead: "", text: "[Shot 1] $race holds $weapon, $weapon_2.", sound: "Steel rings.", music: "N/A" } };
+    vi.mocked(api.ai.packPlan).mockImplementation(async () => {
+      const got = plan();
+      return { ...got, plan: { ...got.plan, graph: written } };
+    });
+    const { w, pb } = await start();
+    const rows = w.findAll("[data-test='pack-item-open']");
+    await rows[rows.length - 1].trigger("click");
+    expect(w.find("[data-test='pack-template-lead']").exists()).toBe(false);
+    expect((w.get("textarea[data-test='pack-template-text'], [data-test='pack-template-text'] textarea").element as HTMLTextAreaElement).value).toContain("$race holds");
+    expect(w.find("[data-test='pack-template-sound']").exists()).toBe(true);
+    pb.editTemplate({ sound: "Wind." });
+    expect(pb.draft.value?.locks?.template).toEqual(["sound"]);
+    pb.editSlot("weapon", { var: "arm" });
+    expect(pb.draft.value?.graph?.template.text).toBe("[Shot 1] $race holds $arm, $weapon_2.");
+    expect(pb.draft.value?.graph?.template.sound).toBe("Wind.");
+  });
+
   it("adds a slot and a rule through the graph", async () => {
     const { w, pb } = await start();
     await w.find("[data-test='pack-add']").trigger("click");

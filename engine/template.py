@@ -23,11 +23,13 @@ _TRIM_PUNCT = re.compile(r"(?<![,;:!?\s])\s+([.;:!?])(?=\s|$)")
 #: Where a variable came out empty, so the tidy below only touches the
 #: words it left behind (never a tag like "shirt tucked in").
 _EMPTY = "\ue000"
-_READ = re.compile(r"(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)\b(?![.\w])")
+_READ = re.compile(r"(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)\b(?!\.?\w)")
 # A joining word an empty variable left with nothing after it ("shadows
 # with, rain", "wearing with,"): it goes, with any article before it.
 _DANGLING = re.compile(r"(?:\s+|^)(?:with|and|or|in|of|on|at|under|by|from|the|a|an)"
-                       r"(?=\s*\ue000[\s\ue000]*(?:,|$))", re.I)
+                       r"(?=\s*\ue000[\s\ue000]*(?:,|$|[.;!?](?:\s|$)))", re.I)
+# "wet cobbles, ." where the last thing in a sentence came out empty.
+_COMMA_END = re.compile(r"\s*,\s*(?=\.(?:\s|$))")
 # "wearing a a striped shirt": an article the template wrote next to one
 # the value starts with.
 _TWO_ARTICLES = re.compile(r"\b(?:a|an|the)\s+(?=(?:a|an|the)\s)", re.I)
@@ -109,6 +111,7 @@ def tidy_prompt(out: str) -> str:
     while _COMMA_GAP.search(out):
         out = _COMMA_GAP.sub(",", out)
     out = _TRIM_COMMA.sub(",", out)
+    out = _COMMA_END.sub("", out)
     out = _TRIM_PUNCT.sub(r"\1", out)
     # The commas an empty first or last variable leaves ("dawn, cloudy day,").
     return _EDGE_COMMAS.sub("", out)

@@ -66,6 +66,10 @@ _FAMILY_PREFIXES: tuple[tuple[str, str], ...] = (
     ("HunyuanImage", "hunyuan_image"),
     ("WAN", "wan"),
     ("LTXV", "ltxv"),
+    # LTX-2 and later (video with sound): one family with the older LTX.
+    ("LTXAV", "ltxv"),
+    ("MiniMaxH3", "minimax_h3"),
+    ("Krea2", "krea2"),
     ("Cosmos", "cosmos"),
 )
 

@@ -2,8 +2,8 @@
  * The Assembler preview's copy of the engine's comma cleanup
  * (`engine/template.py:tidy_prompt`), done across the preview's pieces so
  * each variable keeps its own colour: runs of spaces fold to one, `, ,`
- * becomes `,`, the space before a comma goes, and so do commas and spaces at
- * either end.
+ * becomes `,`, the space before a comma goes, and so do a comma with only a
+ * full stop after it and commas and spaces at either end.
  *
  * A combine that read an empty variable keeps its comma in its value, so the
  * preview showed "average build, , shoulder-length" for a prompt that comes
@@ -28,6 +28,7 @@ export function tidyPreviewPieces<T extends { text: string }>(pieces: T[]): T[] 
   cut(/[ \t]{2,}/g, (at, len) => [at + 1, at + len]);
   while (cut(/,\s*,/g, (at, len) => [at + 1, at + len])) { /* until no gap is left */ }
   cut(/\s+,/g, (at, len) => [at, at + len - 1]);
+  cut(/\s*,\s*(?=\.(?:\s|$))/g, (at, len) => [at, at + len]);
   cut(/^[\s,]+|[\s,]+$/g, (at, len) => [at, at + len]);
 
   const out = pieces.map(() => "");

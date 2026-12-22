@@ -90,6 +90,7 @@ def plan_outline(plan: dict[str, Any]) -> str:
     order = ", ".join("$" + v for v in t.get("order") or [])
     lines.append(f"Template: lead \"{t.get('lead', '')}\", order {order}, "
                  f"tail \"{t.get('tail', '')}\"")
+    lines += [f"Template {k}: \"{t[k]}\"" for k in ("text", "sound", "music") if t.get(k)]
     return "\n".join(lines)
 
 

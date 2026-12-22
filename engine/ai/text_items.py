@@ -516,6 +516,8 @@ def compile_template(raw: Any, *, catalog: dict[str, Any] | None = None,
         raise ValueError(why)
     text = _fix_axes(text, catalog, warnings)
     text, negative = _tidy_text(text, negative, request, catalog, warnings, kind="template")
+    from engine.ai.pack.scene import fields_apart
+    text = fields_apart(text)
     if not text:
         raise ValueError("the template is empty")
     unknown = _unknown(text, catalog)
@@ -568,9 +570,6 @@ _TAG_QUALITY = frozenset({
     "ultra detailed", "highly detailed", "very aesthetic", "score_9", "score_8_up",
     "score_7_up",
 })
-#: Families that read natural sentences (engine/ai/guide.py FORMATS).
-_SENTENCE_FAMILIES = frozenset({"flux", "sd3", "chroma", "qwen_image", "hidream", "lumina2",
-                                "wan"})
 PONY_SCORE = "score_9, score_8_up, score_7_up"
 _SCORE_WORD = re.compile(r"\bscore[ _]tags?\b", re.I)
 _SHORT_NEG = re.compile(r"\bshort\b[^.;]{0,30}\bnegative|\bnegative\b[^.;]{0,20}\bshort\b",
@@ -586,7 +585,7 @@ def wants_sentences(request: str) -> bool:
     from engine.ai import guide
 
     return bool(_SENTENCES.search(request or "")) or bool(
-        set(guide.families_in(request or "")) & _SENTENCE_FAMILIES)
+        set(guide.families_in(request or "")) & guide.PROSE_FAMILIES)
 
 
 def _pieces(text: str) -> list[str]:

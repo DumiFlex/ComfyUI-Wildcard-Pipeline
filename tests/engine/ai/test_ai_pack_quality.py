@@ -1184,6 +1184,9 @@ def test_empty_variables_leave_no_edge_commas_or_dangling_words():
     # Only where a variable came out empty: booru tags keep their words.
     assert tidy_prompt("shirt tucked in, smile :d, !?") == "shirt tucked in, smile :d, !?"
     from engine.template import resolve_variables
+    # The last thing in a sentence came out empty.
+    assert resolve_variables("She wears $coat and $hat. Rain, $hat. So, ...",
+                             {"coat": "a coat", "hat": ""}) == "She wears a coat. Rain. So, ..."
     ctx = {"light": "", "rain": "gentle rain", "tag": "shirt tucked in"}
     assert resolve_variables("shadows with $light, $rain, $tag", ctx) == \
         "shadows, gentle rain, shirt tucked in"

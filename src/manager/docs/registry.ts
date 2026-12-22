@@ -144,7 +144,7 @@ export const DOC_PAGES: DocPageMeta[] = [
   { id: "prompt-writing", title: "Writing prompts for your model", group: "guides", icon: "pi pi-pencil", tone: "neutral",
     blurb: "How each model family wants its prompt: order, quality tags, negatives and CFG, subjects and prompt types.",
     keywords: ["prompt", "model", "illustrious", "pony", "noobai", "flux", "z-image", "qwen", "anima", "wan", "sdxl", "sd1.5",
-      "krea", "ltx", "chroma", "cfg", "break", "token", "weights", "lora", "trigger", "inpaint", "img2img", "hires",
+      "krea", "ltx", "minimax", "h3", "flux 3", "sound", "chroma", "cfg", "break", "token", "weights", "lora", "trigger", "inpaint", "img2img", "hires",
       "adetailer", "controlnet", "ip-adapter", "regional", "video", "quality tags", "score tags"],
     ...page(() => import("./pages/guides/prompt-writing.vue")) },
   { id: "adult-packs", title: "Adult (NSFW) packs", group: "guides", icon: "pi pi-shield", tone: "neutral",
