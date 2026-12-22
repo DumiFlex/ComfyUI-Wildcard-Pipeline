@@ -232,6 +232,11 @@ def reworded(text: str) -> list[int]:
 #: mean the model only keeps talking, and how much of that stays.
 IDLE = 700
 _IDLE_KEPT = 200
+#: The same for an answer that keeps finding something to add (notes, tips and
+#: checklists for 12,000 characters): good ones ended before 2,100, so past
+#: `LONGEST` only the paragraphs within `_LONG_KEPT` stay.
+LONGEST = 5000
+_LONG_KEPT = 2500
 _FACT = re.compile(r"\[\[(?:.+?)\]\]|`[^`\n]+`|\*\*[^*\n]+\*\*|\]\([^)\n]+\)"
                    r"|\$[A-Za-z_]\w*|\d+(?:[.,]\d+)?%|\d{2,}(?:[.,]\d+)?")
 _SENTENCE = re.compile(r".+?(?:[.!?…]+[\"')*_]*(?=\s|$)|$)", re.S)
@@ -242,6 +247,12 @@ def idle(text: str) -> int:
     when it doesn't: from there on, at least `IDLE` characters name no item,
     variable, code, number or list entry that wasn't named before ("Ready."
     "Standing by." "Over to you." for 8,000 tokens, Qwen 4 on 22/12/2026)."""
+    if len(text) > LONGEST:
+        ends = [m.start() for m in _PARAGRAPH.finditer(text) if 0 < m.start() <= _LONG_KEPT
+                and text[:m.start()].count("```") % 2 == 0]
+        text = text[:ends[-1] if ends else _LONG_KEPT]
+        short = idle(text)
+        return len(text) if short < 0 else short
     if len(text) < IDLE or "```" in text:
         return -1
     seen: set[str] = set()
