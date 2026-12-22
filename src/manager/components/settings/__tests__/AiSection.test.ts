@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from "pinia";
-import { flushPromises, mount } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import AiSection from "../sections/AiSection.vue";
 import Select from "@/kit/Select.vue";
@@ -45,6 +45,9 @@ function cfg(over: Omit<Partial<AiConfig>, "sampling"> & { sampling?: AiConfigPa
 const INDEX: AiIndexStatus = { available: true, items: 120, embed_model: null, vectors: 0, filling: false };
 
 const router = createRouter({ history: createMemoryHistory(), routes: [{ path: "/", component: { template: "<div/>" } }] });
+
+// Sections left mounted keep reacting to the shared settings, so each test ran slower than the last.
+enableAutoUnmount(afterEach);
 
 // Each test mounts the whole AI section; the longest ones take ~2.5 s locally
 // and passed 5 s on a busy CI runner, so this file gets more room.
