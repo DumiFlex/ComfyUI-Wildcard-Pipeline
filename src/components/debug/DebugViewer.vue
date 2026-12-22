@@ -708,6 +708,8 @@ function openStepMenu(ev: MouseEvent, s: TraceStep): void {
   min-height: 0;
   overflow: auto;
   padding-top: 4px;
+  /* The trace rows shorten themselves by the body's width. */
+  container: wp-dbg-body / inline-size;
 }
 .wp-dbg-note {
   margin: 2px 0 6px;
