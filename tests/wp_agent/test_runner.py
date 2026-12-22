@@ -152,6 +152,34 @@ def test_unreadable_foreign_value_names_the_override():
     assert _prompts(res)
 
 
+def test_injector_row_from_a_node_that_cant_run_headless_is_named():
+    wf, nodes = _chain()
+    rows = json.dumps({"version": 1, "rows": [{
+        "_uid": "r1", "kind": "socket", "slot_name": "input_0", "binding": "lora_words",
+        "enabled": True,
+    }]})
+    inj = wf.add("WP_ContextInjector", (500, 0), widgets={"wp_rows": rows})
+    lora = {"id": 97, "type": "TriggerWord Toggle (LoraManager)", "mode": 0, "inputs": [],
+            "outputs": [{"name": "trigger_words", "type": "STRING", "links": []}],
+            "widgets_values": [{"text": "x"}]}
+    wf.nodes.append(lora)
+    # Rewire ctx → injector → assembler, the injector's row fed by the LoRA node.
+    wf.links = [lk for lk in wf.links if lk[3] != nodes["asm"]["id"]]
+    for i in nodes["asm"]["inputs"]:
+        i["link"] = None
+    wf.link(nodes["ctx"], "context", inj, "upstream")
+    wf.link(lora, "trigger_words", inj, "input_0")
+    wf.link(inj, "context", nodes["asm"], "context")
+    nodes["asm"]["widgets_values"][0] = "$who $lora_words"
+    res = run_workflow(load_workflow(_data(wf)))
+    [need] = res.needs
+    assert need["input"] == "input_0" and need["used"] == ""
+    assert "can't run headless" in need["how"] and f"{inj['id']}.input_0" in need["how"]
+    assert _prompts(res) == ["a cat"]
+    res = run_workflow(load_workflow(_data(wf)), overrides={f"{inj['id']}.input_0": "glowing eyes"})
+    assert _prompts(res) == ["a cat glowing eyes"]
+
+
 def test_reroute_is_followed():
     wf, nodes = _chain()
     wf.links.clear()

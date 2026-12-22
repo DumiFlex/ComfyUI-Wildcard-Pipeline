@@ -424,7 +424,10 @@ const ENTRY_LIMIT = 30 * 1024;      // 30 KB
 // RAISED 830 -> 840 KB on 2026-12-13: dev sat right at the 830 KB line, and
 // per-frame lock toggles, the frame-aware bundle lock and the quieter key
 // probe put the total at ~830.2 KB.
-const TOTAL_LIMIT = 840 * 1024;     // 840 KB
+// RAISED 840 -> 850 KB on 2026-12-21: dev sat right at 840 KB after the combine
+// refs and value lock, and the bug-hunt fixes (linked rows, twin option ids,
+// preview comma tidy) put the total at ~841 KB.
+const TOTAL_LIMIT = 850 * 1024;     // 850 KB
 // The total budget is a guide, not a cap (Dumi, 2026-10-06), so the gate has
 // two bands: over TOTAL_LIMIT it warns (CI stays green and shows a
 // `::warning` annotation), and only past TOTAL_LIMIT + 5% does it fail. A

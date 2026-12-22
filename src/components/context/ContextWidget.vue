@@ -630,6 +630,10 @@ watch(value, (v) => {
   props.onChange(serializeWidgetJson(v));
 }, { deep: true });
 
+// Twin option ids repaired on read go back to the widget, so a save or a run
+// uses them without an edit first.
+if (initialParse.repaired) props.onChange(serializeWidgetJson(value.value));
+
 // Rows and bundles from an example workflow lose their `example` flag once
 // the library holds them (saved via Push to library).
 watch([libraryHashes, bundleHashes, value], () => {
@@ -644,6 +648,7 @@ watch(() => props.initialJson, (raw) => {
   ensureRowUids(next.value.modules);
   parseError.value = next.error;
   parseRaw.value = next.raw;
+  if (next.repaired) props.onChange(serializeWidgetJson(next.value));
   if (serializeWidgetJson(next.value) === serializeWidgetJson(value.value)) return;
   suppressWatch = true;
   value.value = next.value;

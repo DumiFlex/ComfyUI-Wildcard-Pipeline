@@ -24,6 +24,7 @@ from packs import (
     constraint,
     derivation,
     eq,
+    fixed,
     has,
     opts,
     put,
@@ -433,16 +434,16 @@ render_style = derivation(
     "Prompt style per model", [
         rule("style", [
             branch(eq("model_variant", "pony"),
-                   put("head", "score_9, score_8_up, score_7_up,"), put("tail", ""),
+                   put("head", "score_9, score_8_up, score_7_up,"),
                    put("neg_base", "score_4, score_5, score_6, " + QUALITY_NEG)),
             branch(any_of(eq("model_family", "flux"), eq("model_family", "zimage"),
                           eq("model_family", "qwen_image"), eq("model_family", "hidream"),
                           eq("model_family", "chroma")),
-                   put("head", ""), put("tail", ""), put("neg_base", "")),
+                   put("head", ""), put("neg_base", "")),
             branch(eq("model_family", "sd15"),
-                   put("head", "best quality,"), put("tail", ""),
+                   put("head", "best quality,"),
                    put("neg_base", QUALITY_NEG)),
-        ], put("head", "masterpiece, best quality, amazing quality,"), put("tail", ""),
+        ], put("head", "masterpiece, best quality, amazing quality,"),
            put("neg_base", QUALITY_NEG)),
     ],
     desc="Reads $model_variant / $model_family from WP Model Info and writes only quality words, "
@@ -468,8 +469,19 @@ render_settings = derivation(
 )
 
 
-def render(settings: bool = True) -> Bundle:
-    kids: list[Module | Bundle] = [render_style]
+# A workflow without WP Model Info gets the default quality words as fixed
+# values: the per-model rule would read $model_variant / $model_family that
+# nothing sets, which the canvas flags as missing.
+render_default = fixed(
+    "Prompt style", [("head", "masterpiece, best quality, amazing quality,"), ("neg_base", QUALITY_NEG)],
+    desc="Quality words for Illustrious and NoobAI. Add WP Model Info and the 'Prompt style per "
+         "model' rule (see the One image workflow) to switch them per model.",
+    scope=S,
+)
+
+
+def render(settings: bool = True, model: bool = True) -> Bundle:
+    kids: list[Module | Bundle] = [render_style if model else render_default]
     if settings:
         kids.append(render_settings)
     return Bundle("Render", "#6b7280", kids, scope=S)
@@ -481,6 +493,6 @@ LOOK = "$subject, $build, $skin, $hair, $facial_hair, $eyes, $makeup"
 PROMPT = (
     "$head $shot, " + LOOK
     + ", wearing $outfit $shoes_line, $accessories, $pose, $expression, $place $time, "
-    "$light, $angle, $focus, $palette$tail"
+    "$light, $angle, $focus, $palette"
 )
 NEGATIVE = "$neg_base, $negatives"

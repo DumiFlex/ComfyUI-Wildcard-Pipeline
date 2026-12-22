@@ -296,7 +296,7 @@ def one_image() -> None:
             via=wf.route((660, sy - 40), (660, ny + 40), after=out_bus))
     wf.link(minfo, "context", tog, "ctl_1a5c7a2d",
             via=wf.route((2690, sy - 40), (2690, ny + 220), after=out_bus))
-    relay = wf.add("WP_ModeRelay", (680, sy + 380), (520, 180))
+    relay = wf.add("WP_ModeRelay", (680, sy + 420), (520, 180))
     wf.link(minfo, "context", relay, "node_1")
     render = ctx(wf, (1260, sy), "WP Context · Model settings", 3,
                  Bundle("Model settings", "#6b7280", [photo.render_settings], scope=S),
@@ -386,7 +386,7 @@ def batches_and_grids() -> None:
             "stored in this workflow (grey **EXAMPLE** chip). Right-click a header → **Push to "
             "library…** to keep one.\n\n[Bundles](docs:bundles){button pi-box}",
             tone="icon", icon="box", color="teal")})
-    person = ctx(wf, (460, ny), "WP Context · Person", 1, photo.render(False), photo.person(),
+    person = ctx(wf, (460, ny), "WP Context · Person", 1, photo.render(False, model=False), photo.person(),
                  salt=salt, h=420)
     scene = ctx(wf, (1120, ny), "WP Context · Scene", 2, photo.location(), photo.wardrobe(),
                 Bundle("Light", "#d4b33a", [light], scope=S),
@@ -560,7 +560,7 @@ def pick_and_refine() -> None:
     loop = wf.add("WP_ContextLoop", (0, ny), (400, 460), widgets={
         "seed": 5, "control_after_generate": "randomize", "count": 4,
         "wp_context_loop_config": loop_config()})
-    person = ctx(wf, (460, ny), "WP Context · Person (held)", 1, photo.render(False),
+    person = ctx(wf, (460, ny), "WP Context · Person (held)", 1, photo.render(False, model=False),
                  photo.person(hold=True), salt=salt, h=420)
     scene = ctx(wf, (1120, ny), "WP Context · The look", 2, *_scene_bundles(), salt=salt, h=420)
     wf.link(loop, "context", person, "upstream")
