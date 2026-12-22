@@ -162,6 +162,8 @@ async def put_config(request: web.Request) -> web.Response:
             # A new choice gets a fresh try on this model.
             _ai_thinking.forget(ai_config.load_effective())
         return json_ok(view)
+    except ai_config.BlockedAddress as e:
+        return web.json_response({"error": str(e), "blocked_server": e.line}, status=400)
     except ai_config.ConfigError as e:
         return json_error(str(e), status=400)
     except OSError as e:

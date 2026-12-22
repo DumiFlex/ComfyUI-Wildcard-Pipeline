@@ -1023,6 +1023,11 @@ export interface AiConfig {
   /** A key is saved (or set in the environment) for another address, so it
    *  isn't sent to this one: the host it belongs to. */
   key_for_host: string | null;
+  /** Server addresses in use that aren't on the owner's list, so the
+   *  assistant won't call them. Each is the line to add. */
+  blocked_servers?: string[];
+  /** The list of allowed servers, a file only the machine's owner edits. */
+  allowed_servers_file?: string;
   /** The addresses ComfyUI listens on when any isn't loopback, else "". */
   listen_exposed?: string;
   /** Providers that already have a key (saved or from the environment).

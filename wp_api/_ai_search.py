@@ -75,6 +75,7 @@ async def _get(url: str, *, params: dict[str, Any] | None = None,
 
 async def _raw(search: dict[str, Any], query: str) -> list[tuple[Any, Any, Any]]:
     engine, base, key = search["engine"], search["base_url"].rstrip("/"), search["api_key"]
+    client.require_allowed(base)
     if engine == "searxng":
         data = await _get(f"{base}/search", params={"q": query, "format": "json"})
         items = data.get("results") if isinstance(data, dict) else None

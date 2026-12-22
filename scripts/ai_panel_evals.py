@@ -435,6 +435,7 @@ def main() -> int:
     ap.add_argument("--out", default="panel-evals.md")
     args = ap.parse_args()
 
+    from engine.ai import addresses
     from engine.ai import config as ai_config
     from engine.db.connection import get_connection, resolve_db_path
     from engine.db.migrations import migrate
@@ -452,6 +453,9 @@ def main() -> int:
     seed_fixtures(work / "library.db")
     if src_cfg.exists():
         shutil.copy2(src_cfg, work / "ai.json")
+    # The servers this machine's owner approved go with the settings.
+    if addresses.allow_file().exists():
+        shutil.copy2(addresses.allow_file(), work / addresses.ALLOW_FILENAME)
     os.environ["WP_DB_PATH"] = str(work / "library.db")
     os.environ["WP_AI_CONFIG_PATH"] = str(work / "ai.json")
     os.environ["WP_SETTINGS_PATH"] = str(work / "wp-settings.json")

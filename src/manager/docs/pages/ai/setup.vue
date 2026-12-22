@@ -54,7 +54,7 @@ const MODELFILE = "FROM hf.co/<repo>:<quant>\nRENDERER qwen3.5\nPARSER qwen3.5\n
         :items="[
           { term: 'Enable', desc: 'Turns the assistant on. While it is off, the AI buttons are hidden and nothing is sent anywhere.' },
           { term: 'Provider', desc: 'Each provider remembers its own address, model and key, so you can switch back and forth. A key icon means a key is saved. The settings that depend on the model are kept for each model too (see below).' },
-          { term: 'Server address', desc: 'Change it if your server runs on another port or machine.' },
+          { term: 'Server address', desc: 'Change it if your server runs on another port or machine. An address other than the usual ones has to be on your list of allowed servers: Settings shows the line to add and the file it goes in, ai-allowed-servers.txt. The same goes for the embedding server, SearXNG and the page reader.' },
           { term: 'API key', desc: 'Stored on the ComfyUI side and never shown again; Remove deletes it. A key is only sent to the address it was saved for.' },
           { term: 'Model', desc: 'Picked from your server\'s list (refresh after downloading a new one), or typed in.' },
           { term: 'Unload after', desc: 'For local servers: how long an idle model stays loaded, so ComfyUI gets the GPU memory back. From right after each answer up to 1 hour, or Custom.' },

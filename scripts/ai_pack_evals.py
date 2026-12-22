@@ -55,6 +55,7 @@ import argparse
 import asyncio
 import contextlib
 import json
+import os
 import re
 import sys
 import time
@@ -66,8 +67,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from engine.ai import addresses, pack  # noqa: E402
 from engine.ai import config as ai_config  # noqa: E402
-from engine.ai import pack  # noqa: E402
 
 REQUESTS = [
     "A fantasy character pack: race, class, an outfit and a weapon that fit the class. "
@@ -753,6 +754,9 @@ def main() -> int:
 
     cfg = ai_config.load_effective()
     if args.base_url:
+        # Named on the command line, so approved for this run.
+        os.environ[addresses.ALLOW_ENV] = \
+            f"{os.environ.get(addresses.ALLOW_ENV, '')} {args.base_url}"
         cfg = {**cfg, "provider": "llamacpp", "api": "openai", "base_url": args.base_url,
                "api_key": "", "local": True, "model": args.model or _served_model(args.base_url)}
     if args.model:
