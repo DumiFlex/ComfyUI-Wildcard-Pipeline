@@ -733,6 +733,15 @@ class WPContext(io.ComfyNode):
             es = entry.get("seed")
             if isinstance(key, str) and key and isinstance(es, int):
                 module_seeds[key] = es
+        # Rows that rolled on a seed of their own this frame (No repeats rolled
+        # again): the per-frame lock pins that seed, not the node's.
+        row_seeds = {
+            str(e.get("_uid") or e.get("id")): e["seed"]
+            for e in ctx.get("__wp_trace__", []) if e.get("rolled_again")
+        }
+        frame_seed: dict[str, Any] = {"frame": loop_index, "seed": int(chain_seed)}
+        if row_seeds:
+            frame_seed["rows"] = row_seeds
         # The option each wildcard use of THIS node picked,
         # by `_uid`, so the row lock's second state can pin it (lock value).
         own_uids = {
@@ -773,7 +782,7 @@ class WPContext(io.ComfyNode):
                 # One entry per frame run (ComfyUI joins a list run's UI
                 # outputs), so the per-frame module lock pins the seed each
                 # frame actually used, whatever the source.
-                "frame_seeds": [{"frame": loop_index, "seed": int(chain_seed)}],
+                "frame_seeds": [frame_seed],
                 # Same for the picks: one entry per frame run.
                 "module_picks": [module_picks],
                 "frame_picks": [{"frame": loop_index, "picks": module_picks}],

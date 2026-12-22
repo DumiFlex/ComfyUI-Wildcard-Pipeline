@@ -44,6 +44,6 @@ Open **Sweep combinations**, switch it on, pick wildcards from the WP Context no
 
 ## Tips
 
-- A module with **Lock pick** ignores the loop. **Hold across run** in a module's settings keeps its pick for every frame of one run, then rolls again next run.
+- A module with **Lock pick** ignores the loop. **Hold across run** in a module's settings keeps its pick for every frame of one run, then rolls again next run. **No repeats** on a wildcard does the opposite: no frame reuses an option until all have been used.
 - A plain KSampler gets the same seed on every frame. Add a **WP Seed List** if two frames could roll the same prompt.
 - More in the manager's docs: WP Context Loop, Seeds & loops, and Per-iteration overrides.

@@ -1415,7 +1415,8 @@ class MoreTools:
 
 
 _USE_KEYS = {"pick_min", "pick_max", "pick_separator", "pick_independent", "category_filter",
-             "exclude_null", "match_variable", "seed_scope", "internal", "variable_binding",
+             "exclude_null", "match_variable", "seed_scope", "no_repeat", "internal",
+             "variable_binding",
              *(k for k in ai_use.WRITES if k != "target_select")}
 
 

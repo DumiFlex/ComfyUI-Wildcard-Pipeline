@@ -21,6 +21,7 @@ from engine.context import Context
 from engine.log_once import log_once
 from engine.modules import Module
 from engine.modules import _backward as backward
+from engine.modules import _no_repeat as no_repeat
 from engine.modules._detail import DETAIL_KEY, EXPLAIN_KEY
 from engine.modules.dispatcher import UnknownModuleType, resolve_module
 from engine.modules.snapshot import coerce_legacy_module
@@ -61,6 +62,8 @@ _ACTIVE_MODULE_KEYS = (
     "__wp_current_module_name__",
     "__wp_current_module_bundle_origin__",
     DETAIL_KEY,
+    no_repeat.RESERVED_KEY,
+    no_repeat.ROLLED_SEED_KEY,
 )
 
 #: Snapshot keys read off a generic (non-dict, non-dataclass) module object.
@@ -466,6 +469,8 @@ def _set_active_module(ctx: dict[str, Any], h: _ModuleHeader) -> None:
     # source-instance binding can match a constraint to its own bundle
     # copy's pick.
     ctx["__wp_current_module_bundle_origin__"] = h.bundle_origin
+    ctx.pop(no_repeat.RESERVED_KEY, None)
+    ctx.pop(no_repeat.ROLLED_SEED_KEY, None)
 
 
 def _clear_active_module(ctx: dict[str, Any]) -> None:
@@ -660,9 +665,13 @@ class PipelineEngine:
         catalog = source.get("__wp_catalog__")
         if catalog is not None:
             memo[id(catalog)] = catalog
+        base_input = copy.deepcopy(source, memo)
+        if no_repeat.USED_KEY in ctx:
+            # Frame 0 opened with nothing used yet.
+            base_input[no_repeat.USED_KEY] = {}
         base_ctx = PipelineEngine().run(
             modules,
-            ctx=copy.deepcopy(source, memo),
+            ctx=base_input,
             seed=hb,
             hold_seed=hb,
             loop_index=0,
@@ -776,6 +785,10 @@ class PipelineEngine:
             return
 
         _set_active_module(ctx, h)
+        if isinstance(ctx.get(no_repeat.USED_KEY), dict) and no_repeat.wants(
+            snapshot.get("instance") if isinstance(snapshot, dict) else None
+        ):
+            ctx[no_repeat.RESERVED_KEY] = no_repeat.later_locks(module, ctx)
         meta = _extract_static_meta(module)
         ctx.pop(negatives.TOUCHED_KEY, None)
         try:
@@ -831,6 +844,9 @@ class PipelineEngine:
         locked = inst.get("locked_seed") if isinstance(inst, dict) else None
         if isinstance(locked, (int, float)):
             return int(locked)
+        rolled = ctx.get(no_repeat.ROLLED_SEED_KEY)
+        if isinstance(rolled, int):
+            return rolled
         return int(ctx.get("__wp_node_seed__", 0) or 0)
 
     @staticmethod
@@ -866,6 +882,8 @@ class PipelineEngine:
         }
         if seed is not _NO_SEED:
             row["seed"] = seed
+            if isinstance(ctx.get(no_repeat.ROLLED_SEED_KEY), int):
+                row["rolled_again"] = True
         if on_frames:
             row["on_frames"] = list(on_frames)
         row.update(meta)

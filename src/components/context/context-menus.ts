@@ -9,7 +9,7 @@ import { kindIcon } from "../shared/kind-icons";
 import { KIND_TITLE } from "./editors/_shell";
 import { currentFrame } from "../context-loop/frame-cursor";
 import { bundleSnapshotModified } from "./bundles/bundle-fingerprint";
-import { isHeld, isHoldable, isModified, kindChipModifier } from "./module-state";
+import { isHeld, isHoldable, isModified, isNoRepeat, kindChipModifier } from "./module-state";
 import {
   isBundleLibraryDrifted,
   isBundleMissingFromLibrary,
@@ -23,6 +23,7 @@ import type { WidgetState } from "./widget-state";
 export interface ContextMenuActions {
   openEditModal(idx: number): void;
   toggleHold(idx: number): void;
+  toggleNoRepeat(idx: number): void;
   refreshOne(idx: number): Promise<void>;
   openPushToLibrary(idx: number): void;
   resetChildToBundleSnapshot(idx: number): Promise<void>;
@@ -51,7 +52,7 @@ export interface ContextMenuActions {
 export function useContextMenus(state: WidgetState, actions: ContextMenuActions) {
   const { value } = state;
   const {
-    openEditModal, toggleHold, refreshOne, openPushToLibrary,
+    openEditModal, toggleHold, toggleNoRepeat, refreshOne, openPushToLibrary,
     resetChildToBundleSnapshot, toggleEnabled, toggleCollapsed, duplicateModule,
     wrapIntoNewBundle, moveToEdge, removeModule,
     openBundleEditModal, toggleBundleCollapsed, toggleBundleEnabled,
@@ -209,6 +210,20 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
             : "Freeze this value for the whole batch",
         onSelect: () => toggleHold(idx),
       });
+      if (m.type === "wildcard") {
+        const on = isNoRepeat(m);
+        items.push({
+          label: on ? "Allow repeats across frames" : "No repeats across frames",
+          icon: "pi-objects-column",
+          disabled: frameActive,
+          subtitle: frameActive
+            ? "Applies to every frame — switch to base to change"
+            : on
+              ? undefined
+              : "Each loop frame takes an option the others haven't",
+          onSelect: () => toggleNoRepeat(idx),
+        });
+      }
     }
     // Refresh + Save are mutually exclusive in normal use (a module is
     // either drifted OR missing OR clean), so hiding the inactive entry

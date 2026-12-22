@@ -308,6 +308,7 @@ const RELEVANT_INSTANCE_KEYS = new Set([
   "pick_max",
   "pick_separator",
   "pick_independent",
+  "no_repeat",
   "mode",
   "pinned_option_id",
   "match_variable",

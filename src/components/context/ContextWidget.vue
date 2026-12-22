@@ -60,6 +60,7 @@ import {
   frameEnableOverride,
   isCollapsed,
   isHeld,
+  isNoRepeat,
   isInternal,
   isLocked,
   isModified,
@@ -182,7 +183,7 @@ const props = withDefaults(defineProps<{
   /** Per-frame seed reader — the seed THIS node rolls at iteration frame #k,
    *  computed from the upstream Loop without a run. Drives the per-frame seed
    *  lock so it pins the seed the module actually uses on that frame. */
-  frameSeedReader?: (frame: number) => number | null;
+  frameSeedReader?: (frame: number, uid?: string) => number | null;
   /** Frames the upstream Context Loop runs (1 without one): over 1 the node
    *  shows a frame bar. */
   frameCount?: number;
@@ -831,6 +832,7 @@ const moduleRowCtx: ModuleRowCtx = {
   openContextMenu,
   currentFrame: viewFrame,
   isHeld,
+  isNoRepeat,
   isOverriddenOnFrame: (m: ModuleEntry) => isOverriddenOnFrame(m, viewFrame.value),
   effectiveLockedSeed: (m: ModuleEntry) => effectiveLockedSeed(m, viewFrame.value),
   effectiveEnabled: (m: ModuleEntry) => effectiveEnabled(m, viewFrame.value),
@@ -866,7 +868,7 @@ provide(FOREIGN_POOL_LOOKUP_KEY, (uuid: string): string[] =>
 // last-run seed) so locking pins what the user saw, not a random number.
 provide(LockSeedKey, (m: ModuleEntry): number | null => {
   const k = viewFrame.value;
-  if (k != null) return props.frameSeedReader?.(k) ?? null;
+  if (k != null) return props.frameSeedReader?.(k, m._uid ?? m.id) ?? null;
   return props.lastUsedSeedReader?.(m._uid ?? m.id) ?? null;
 });
 

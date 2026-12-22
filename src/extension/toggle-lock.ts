@@ -53,6 +53,8 @@ export interface LastRun {
   framePicks: ReadonlyMap<number, Record<string, LockPick>>;
   /** Frame → the seed the node ran that frame with. */
   frameSeeds: ReadonlyMap<number, number>;
+  /** Frame → row → its own seed, for rows No repeats rolled again. */
+  frameRowSeeds?: ReadonlyMap<number, Record<string, number>>;
   /** Row → the picks inside its picked option(s) (`module_refs`). */
   refs: Record<string, LockedRefs>;
   /** Frame → row → those picks, one entry per frame run. */
@@ -138,7 +140,9 @@ export function withFrameRolls(m: ModuleEntry, state: "off" | "seed" | "value", 
       if (want) next = withFrameLock(next, frame, want);
     }
   } else if (state === "seed" && run.frameSeeds.size > 1) {
-    for (const [frame, seed] of run.frameSeeds) next = withFrameLock(next, frame, { locked_seed: seed });
+    for (const [frame, seed] of run.frameSeeds) {
+      next = withFrameLock(next, frame, { locked_seed: run.frameRowSeeds?.get(frame)?.[key] ?? seed });
+    }
   }
   if (next.iteration_overrides && !Object.keys(next.iteration_overrides).length) {
     const { iteration_overrides: _drop, ...rest } = next;
@@ -188,7 +192,7 @@ export function sameLayout(a: LockLayout, b: LockLayout): boolean {
 function frameWant(m: ModuleEntry, mode: ToggleLock, run: LastRun, frame: number): LockWant | null {
   const key = rowKey(m);
   const value = mode === "value" ? valueWant(m, run.framePicks.get(frame)?.[key], run.frameRefs.get(frame)?.[key]) : null;
-  const seed = run.frameSeeds.get(frame) ?? null;
+  const seed = run.frameRowSeeds?.get(frame)?.[key] ?? run.frameSeeds.get(frame) ?? null;
   if (!value && seed == null) return null;
   return value ?? { locked_seed: seed ?? 0 };
 }

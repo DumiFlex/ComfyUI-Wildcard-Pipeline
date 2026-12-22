@@ -12,6 +12,7 @@ import { computed } from "vue";
 import type { ModuleEntry } from "../../../../../widgets/_shared";
 import SeedLockControls from "../../_shared/SeedLockControls.vue";
 import { lockedOptionIds, lockedText } from "../../../lock-cycle";
+import { isNoRepeat, withNoRepeat, withSeedScope } from "../../../module-state";
 import WpSwitch from "@/kit/WpSwitch.vue";
 
 const props = defineProps<{ module: ModuleEntry; frameActive?: boolean }>();
@@ -26,7 +27,12 @@ function onHideClick(): void {
 
 const held = computed(() => instance.value.seed_scope === "hold");
 function onHoldClick(): void {
-  emit("update", { instance: { ...instance.value, seed_scope: held.value ? "vary" : "hold" } });
+  emit("update", { instance: withSeedScope(instance.value, held.value ? "vary" : "hold") });
+}
+
+const noRepeat = computed(() => isNoRepeat(props.module));
+function onNoRepeatClick(): void {
+  emit("update", { instance: withNoRepeat(instance.value, !noRepeat.value) });
 }
 
 // Value lock (the row lock's third state): shown only while set, so it can
@@ -87,6 +93,15 @@ function onMatchInput(e: Event): void {
       :disabled="frameActive"
       @update:model-value="onHoldClick"
     />
+    <WpSwitch
+      variant="chip"
+      icon="pi-objects-column"
+      label="No repeats"
+      data-test="runtime-no-repeat"
+      :model-value="noRepeat"
+      :disabled="frameActive"
+      @update:model-value="onNoRepeatClick"
+    />
     <label class="match" :class="{ 'match--on': matchVar }" data-test="runtime-match">
       <i class="pi pi-equals" aria-hidden="true" />
       <span>Match variable</span>
@@ -104,6 +119,11 @@ function onMatchInput(e: Event): void {
       />
     </label>
     <p
+      v-if="noRepeat && !frameActive"
+      class="runtime__frame-hint"
+      data-test="runtime-no-repeat-hint"
+    >In a WP Context Loop, each frame takes an option the frames before it didn't, then starts over once all are used. A single image rolls as usual.</p>
+    <p
       v-if="matchVar"
       class="runtime__frame-hint"
       data-test="runtime-match-hint"
@@ -112,7 +132,7 @@ function onMatchInput(e: Event): void {
       v-if="frameActive"
       class="runtime__frame-hint"
       data-test="runtime-frame-hint"
-    >Hide from prompt, Hold across run and Match variable apply to every frame — switch to base to change.</p>
+    >Hide from prompt, Hold across run, No repeats and Match variable apply to every frame — switch to base to change.</p>
   </section>
 </template>
 

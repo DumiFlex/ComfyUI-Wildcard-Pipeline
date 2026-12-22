@@ -333,6 +333,12 @@ describe("withFrameRolls", () => {
     expect(m.iteration_overrides).toEqual({ "1": { locked_seed: 40 }, "2": { locked_seed: 70 } });
   });
 
+  it("takes the seed a row really rolled on when No repeats rolled it again", () => {
+    const frameRowSeeds = new Map([[2, { a: 99, other: 5 }]]);
+    const m = withFrameRolls(mod("a", "wildcard", { locked_seed: 11 }), "seed", run({ frameSeeds, frameRowSeeds }));
+    expect(m.iteration_overrides).toEqual({ "1": { locked_seed: 40 }, "2": { locked_seed: 99 } });
+  });
+
   it("gives each frame its own pick under a Base value lock", () => {
     const m = withFrameRolls(mod("a", "wildcard", { locked_option_id: "opt-a" }), "value", run({ framePicks }));
     expect(m.iteration_overrides).toEqual({ "1": { locked_option_id: "opt-b" } });

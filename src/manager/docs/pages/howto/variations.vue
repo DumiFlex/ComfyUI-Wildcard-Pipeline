@@ -45,6 +45,16 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="A different pick in every image">
+      <p>
+        Frames roll on their own, so two of them can land on the same option. Switch on
+        <b>No repeats</b> on a wildcard and no frame takes an option another frame took, until all
+        of them have been used. Right-click the row → <b>No repeats across frames</b>, or use the
+        switch in its editor. The row then shows a <b>no repeats</b> badge. See
+        <DocRef id="seeds-and-loops" />.
+      </p>
+    </DocSection>
+
     <DocSection title="Keep one thing the same across the batch">
       <p>
         Switch on <b>Hold across run</b> on a row, such as the character, and every frame keeps

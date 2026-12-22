@@ -726,7 +726,10 @@ _CROSS_NODE_INTERNAL_KEYS = (
     #   - __wp_loop_index__   : per-iteration index (drives the XOR shift)
     #   - __wp_seed_override__: derived base seed when override_seed=true
     #   - __wp_loop_seeds__   : the full derived series (debug display)
+    #   - __wp_loop_count__   : frames in the run (No repeats looks ahead at
+    #                           the picks later frames have locked)
     "__wp_loop_index__",
+    "__wp_loop_count__",
     "__wp_seed_override__",
     "__wp_loop_seeds__",
     # The Loop's per-frame seed whether or not it overrides (`Seed from:

@@ -137,7 +137,7 @@ const overridable = [
         toggle locks its rows on the frames it is switched on for.
       </p>
       <Banner tone="info" note>
-        <b>Hide from prompt</b> and <b>Hold across run</b> apply to every frame, so they're greyed
+        <b>Hide from prompt</b>, <b>Hold across run</b> and <b>No repeats</b> apply to every frame, so they're greyed
         out while a frame chip is active. Switch back to <code>base</code> to change them.
       </Banner>
     </DocSection>
