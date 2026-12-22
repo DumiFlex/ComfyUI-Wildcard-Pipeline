@@ -1769,6 +1769,9 @@ export type AiChatOp =
       /** `members`: each item that has `from`, with its tags before. */
       rename: Array<{ from: string; to: string; merge: boolean; members: AiTagMember[] }>;
     }
+  /** A line for the "About my library" note (`remember`), or, with no
+   *  `line`, the whole note rewritten. */
+  | { op: "note"; kind: "note"; line: string; before: string; after: string }
   /** Needs Settings › AI assistant › "Let the assistant delete items" and
    *  a confirm on the card. Undo creates the items again at their ids. */
   | {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiChatSummary, HealthFinding } from "../../api/types";
 import { chatDay, chatNote, pickUp } from "../chat-changes";
-import { findingAsk, startSubjects, topFinding } from "../chat-start";
+import { findingAsk, fixAsk, startSubjects, topFinding } from "../chat-start";
 
 const chat = (id: string, day: number, waiting = 0, applied = 0): AiChatSummary => ({
   id, title: id, pinned: false, turns: 2, waiting, applied,
@@ -38,5 +38,15 @@ describe("start page", () => {
     const empty = startSubjects({ modules: {}, bundles: 0, templates: 0, categories: 0 });
     expect(empty.flatMap((s) => s.asks).join(" ")).not.toContain("my wildcards");
     expect(empty.every((s) => s.asks.length >= 2)).toBe(true);
+  });
+
+  it("asks to fix one finding, or a group with the overflow counted", () => {
+    const one = fixAsk([finding("tidy", "t")], "Same options");
+    expect(one).toContain("Same options");
+    expect(one).toContain("Weather");
+    const many = fixAsk(Array.from({ length: 15 }, (_, i) => finding("tidy", `t${i}`)), "Same options");
+    expect(many.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(12);
+    expect(many).toContain("3 more");
+    expect(fixAsk([], "x")).toBe("");
   });
 });

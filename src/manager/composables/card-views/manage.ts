@@ -5,6 +5,7 @@
  * row per item with its category, rating or tags old → new.
  */
 import type { AiChatOp } from "../../api/types";
+import { diffWords } from "../../utils/card-diff";
 import { chipFor, infoRows, newChip } from "./info";
 import type { CardView, CardViewContext, CatChipView } from "./types";
 import type { Obj } from "./util";
@@ -51,5 +52,9 @@ export function manageView(op: AiChatOp, ctx: CardViewContext): CardView | null 
   if (op.op === "categories") return categoriesView(op, ctx);
   if (op.op === "tags") return op.rename.length ? tagsView(op) : null;
   if (op.op === "bulk") return bulkView(op, ctx);
+  if (op.op === "note") {
+    return op.line ? { kind: "text", rows: [{ label: "New line", text: op.line }] }
+      : { kind: "text-diff", rows: [{ label: "Note", parts: diffWords(op.before, op.after) }], reads: { added: [], removed: [] } };
+  }
   return null;
 }

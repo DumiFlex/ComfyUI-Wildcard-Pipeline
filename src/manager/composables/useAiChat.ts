@@ -43,11 +43,11 @@ import { applyManage, isManageOp, undoManage, type ManageOp } from "./aiManageOp
 import { EDIT_ROUTES, runCall, type AiActionHost } from "./useAiActions";
 import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
 import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../utils/chat-image";
-import { droppedList, droppedPrompt, isTextFile, withDropped, type DroppedText } from "../utils/dropped-text";
+import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
-import { chatInput, chatLive, chatLoading, chatOpen, EMPTY_LIVE } from "./aiChatShell";
+import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, EMPTY_LIVE } from "./aiChatShell";
 
 export type { LiveAnswer } from "./aiChatShell";
 
@@ -161,8 +161,6 @@ const context = ref<AiChatContext | null>(null);
 const compacting = ref(false);
 /** Images waiting to go with the next message. */
 const attachments = shallowRef<ChatImage[]>([]);
-/** Text from a dropped file that goes with the next message. */
-const dropped = shallowRef<DroppedText | null>(null);
 /** Whether the chosen model sees images (null: the server didn't say). */
 const vision = ref<boolean | null>(null);
 const visionModel = ref("");
@@ -804,7 +802,9 @@ function editLast(): void {
   if (loading.value || editBlocked()) return;
   const last = entries.value[lastUserIndex()];
   if (last?.role !== "user") return;
-  input.value = withMentionLabels(last.text);
+  const { message, dropped: went } = splitDropped(last.text);
+  input.value = withMentionLabels(message);
+  dropped.value = went;
   editing.value = true;
 }
 
@@ -813,6 +813,7 @@ function cancelEdit(): void {
   if (!editing.value) return;
   editing.value = false;
   input.value = "";
+  dropped.value = null;
 }
 
 /** The drawer hands over how to navigate and read the page. */
@@ -1190,7 +1191,7 @@ async function showInEditor(id: string | undefined, body?: ModuleUpdateInput): P
  *  it says); undefined = it can touch any item. */
 function manageTargets(op: ManageOp): Map<string, ModuleUpdateInput> | undefined {
   if (op.op === "bulk") return new Map(op.items.map((it) => [it.id, it.to_new ? {} : it.body]));
-  if (op.op === "categories") return new Map();
+  if (op.op === "categories" || op.op === "note") return new Map();
   return undefined;
 }
 

@@ -1,5 +1,6 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { describe, expect, it, vi } from "vitest";
+import { _setAssistantReadyForTests, takeAsk } from "../../extension/ask-assistant";
 import DebugViewer from "./DebugViewer.vue";
 
 const RUN = {
@@ -216,6 +217,22 @@ describe("DebugViewer", () => {
     await row.find('[data-test="dbg-warning-owner"]').trigger("click");
     await flushPromises();
     expect(w.find('[data-step-key="4"]').classes()).toContain("is-open");
+  });
+
+  it("hands the run, or one warning of it, to the assistant while that is on", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    expect(mountRun().find('[data-test="dbg-ask"]').exists()).toBe(false);
+    _setAssistantReadyForTests(true);
+    const w = mountRun();
+    await w.find('[data-test="dbg-ask"]').trigger("click");
+    expect(takeAsk()?.text).toContain("Steps in run order:");
+    await openTab(w, "warnings");
+    await w.find('[data-test="dbg-warning-ask"]').trigger("click");
+    const ask = takeAsk();
+    expect(ask?.name).toContain("Reference not found");
+    expect(ask?.text).toContain("The warning asked about:");
+    _setAssistantReadyForTests(null);
+    vi.restoreAllMocks();
   });
 
   it("offers Show node only when the canvas can focus it", async () => {

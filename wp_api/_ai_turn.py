@@ -79,6 +79,7 @@ from wp_api._ai_context import (
     load_library,
 )
 from wp_api._helpers import db_session, in_db_thread, json_error, json_ok
+from wp_api.health import ignored_findings
 
 #: Time one chat answer may take, checked before each step: a step that
 #: started finishes (each model call has its own timeout), and once the time
@@ -400,6 +401,7 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
                 log = ChatRepository(conn).messages(ask.chat_id)
             except ChatNotFound:
                 chat = None
+        lib.health_ignored = set(ignored_findings(conn))
         return lib, chat, log
 
     # The whole library and the chat log: read in a worker thread.
@@ -437,6 +439,7 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
     if ask.page:
         lib.use_editor(ask.page.get("editor"))
     lib.allow_delete = bool(cfg.get("allow_delete"))
+    lib.library_note = str(cfg.get("library_note") or "")
     lib.vocab, lib.vocab_kinds = _ai_vocab.lookup, vocab_kinds
     t = await _prepare(request, body, emit, cfg, ask, lib, chat, log, meta, snapshot, fmt,
                        prof, fp_now, retried_from, paused, vocab_kinds)

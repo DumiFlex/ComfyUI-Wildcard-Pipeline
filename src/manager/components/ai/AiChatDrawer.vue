@@ -45,6 +45,7 @@ import Chip from "@/kit/Chip.vue";
 import Drawer from "@/kit/Drawer.vue";
 import ListRow from "@/kit/ListRow.vue";
 import AiMessage from "./AiMessage.vue";
+import Disclosure from "@/kit/Disclosure.vue";
 import AiModelPicker from "./AiModelPicker.vue";
 import AiUsage from "./AiUsage.vue";
 import AiAsk from "./AiAsk.vue";
@@ -57,7 +58,7 @@ import AiCardWarnings from "./AiCardWarnings.vue";
 import AiChanges from "./AiChanges.vue";
 import AiStart from "./AiStart.vue";
 import { useSavedRequests } from "../../composables/useSavedRequests";
-import { isTextFile, lineCount } from "../../utils/dropped-text";
+import { splitDropped, isTextFile, lineCount, type DroppedText } from "../../utils/dropped-text";
 import { chatFull } from "../../composables/aiChatShell";
 import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
 import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
@@ -717,8 +718,15 @@ function openPack(description: string, settings?: Partial<AiPackSettings>): void
 
 const DROPPED_ASKS = {
   prompt: ["Split it into wildcards", "Which of my items cover it already?"],
+  run: ["Why did it come out this way?", "Fix what the warnings are about"],
   list: ["Make a wildcard from this list", "Add these to one of my wildcards", "Which of these do I have already?"],
 } as const;
+
+const DROPPED_ICON = { prompt: "pi-align-left", list: "pi-list", run: "pi-play" } as const;
+function droppedTitle(d: DroppedText): string {
+  if (d.kind === "run") return d.name.charAt(0).toUpperCase() + d.name.slice(1);
+  return `${d.kind === "prompt" ? "Prompt" : plural(lineCount(d), "line")} from ${d.name}`;
+}
 
 /** The Pack builder's own "Start from a prompt you like", filled in. A plan
  *  already there is kept: the prompt goes into its box as a change. */
@@ -929,13 +937,19 @@ onMounted(() => {
               aria-label="Your images"
               data-test="ai-chat-user-image"
             />
-            <AiMessage
-              v-if="entry.text && USER_MARKUP.test(entry.text)"
-              class="wp-ai-chat__user-text"
-              :text="entry.text"
-              :refs="mentionRefs(entry.text, libraryItems)"
-            />
-            <template v-else-if="entry.text">{{ entry.text }}</template>
+            <template v-for="(part, k) in [splitDropped(entry.text)]" :key="k">
+              <AiMessage
+                v-if="part.message && USER_MARKUP.test(part.message)"
+                class="wp-ai-chat__user-text"
+                :text="part.message"
+                :refs="mentionRefs(part.message, libraryItems)"
+              />
+              <template v-else-if="part.message">{{ part.message }}</template>
+              <Disclosure v-if="part.dropped" lazy size="sm" class="wp-ai-chat__went" :label="droppedTitle(part.dropped)" :trigger-attrs="{ 'data-test': 'ai-chat-went' }">
+                <pre>{{ part.dropped.text }}</pre>
+                <template v-if="part.dropped.negative"><b>Negative</b><pre>{{ part.dropped.negative }}</pre></template>
+              </Disclosure>
+            </template>
             <Button
               v-if="i === lastUserAt && !chat.loading.value && !chat.editBlocked()"
               variant="ghost"
@@ -956,7 +970,7 @@ onMounted(() => {
               aria-label="Save this request"
               hint="Save it to use again with /"
               data-test="ai-chat-save-request"
-              @click="saved.editing.value = { text: entry.text }"
+              @click="saved.editing.value = { text: splitDropped(entry.text).message }"
             />
             <span
               v-if="entry.reaction"
@@ -1377,10 +1391,10 @@ onMounted(() => {
         </div>
         <div v-if="chat.dropped.value" class="wp-ai-chat__dropped" data-test="ai-chat-dropped">
           <div class="wp-ai-chat__dropped-head">
-            <i :class="['pi', chat.dropped.value.kind === 'prompt' ? 'pi-align-left' : 'pi-list']" aria-hidden="true" />
-            <strong>{{ chat.dropped.value.kind === "prompt" ? "Prompt" : plural(lineCount(chat.dropped.value), "line") }} from {{ chat.dropped.value.name }}</strong>
+            <i :class="['pi', DROPPED_ICON[chat.dropped.value.kind]]" aria-hidden="true" />
+            <strong>{{ droppedTitle(chat.dropped.value) }}</strong>
             <span>goes with your message</span>
-            <Button variant="ghost" size="sm" icon="times" :aria-label="`Remove the text from ${chat.dropped.value.name}`" data-test="ai-chat-dropped-remove" @click="chat.dropped.value = null" />
+            <Button variant="ghost" size="sm" icon="times" :aria-label="`Remove ${chat.dropped.value.name}`" data-test="ai-chat-dropped-remove" @click="chat.dropped.value = null" />
           </div>
           <p class="wp-ai-chat__clamp">{{ chat.dropped.value.text }}</p>
           <div class="wp-ai-chat__image-ideas">
@@ -1593,6 +1607,8 @@ onMounted(() => {
   background: color-mix(in oklab, var(--wp-accent-500) 18%, var(--wp-bg-2));
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; position: relative;
 }
+.wp-ai-chat__went { margin-top: 6px; white-space: normal; font-size: 12px; }
+.wp-ai-chat__went pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.5 var(--wp-font-mono, monospace); color: var(--wp-text-muted); }
 .wp-ai-chat__user[data-reacted] { margin-bottom: 10px; }
 .wp-ai-chat__reaction {
   position: absolute; left: -8px; bottom: -12px; min-width: 24px; height: 22px; padding: 0 5px;

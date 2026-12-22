@@ -83,6 +83,7 @@ MORE_GROUPS: dict[str, str] = {
     "lists": "tidying many items: organize, select rows, duplicates, many at once, tags, "
              "categories",
     "test": "show a run in the Test Runner",
+    "note": "remember a rule for every later chat",
     "pack": "the Pack builder",
     "web": "web search and reading result pages, when the user set it up",
     "danbooru": "Danbooru tag lookup, when the user turned it on",
@@ -496,6 +497,28 @@ TOOLS: list[Tool] = [
         ("lists",),
     ),
     Tool(
+        "library_health", "read",
+        "What the Library health page finds: broken references, rules for options that are "
+        "gone, options that never roll, look-alikes and clutter, each with how to fix it.",
+        '{"check"?: one check\'s id, "level"?: "problem"|"warning"|"tidy"}: what is wrong with '
+        "the library, item by item, and how to fix each kind. {} for everything.",
+        obj({"check": s("only this check, by its id"),
+             "level": s("only problem, warning or tidy")}),
+        ("lists",),
+    ),
+    Tool(
+        "remember", "change",
+        "Propose a line for the user's \"About my library\" note, which every later chat, AI "
+        "panel and pack reads.",
+        '{"line": one short sentence, as the user would say it ("I write tags with '
+        'underscores")}: a card; nothing is kept until the user applies it. When the note is '
+        'full: {"note": the whole note rewritten, at most 600 characters}.',
+        obj({"line": s("one lasting rule or fact, one short sentence"),
+             "note": s("the whole note rewritten; only when it is full or a line in it is "
+                       "wrong")}),
+        ("note",),
+    ),
+    Tool(
         "update_many", "change",
         "Propose one change to many items at once: move them into a category (or out of "
         "one), add or remove library tags, or set their rating.",
@@ -789,6 +812,11 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "update_info": ("you rename, describe, tag, file or rate ONE item; many items: "
                     "update_many; option tags: edit_options.",
                     {"id": "Weather", "tags_add": ["scene"]}),
+    "library_health": ("the user asks what is wrong, broken or messy in their library; not for "
+                       "one item's odds (run_test).", {}),
+    "remember": ("the user says to remember something or to do it that way from now on, or "
+                 "corrects you with a rule that holds for every chat; not for facts about one "
+                 "item (update_info).", {"line": "I never want text or watermarks in options"}),
     "update_many": ("one change (category, tags, rating) to many items at once.", None),
     "plan_pack": ("a whole pack or a set of modules for one subject; one to a few items: "
                   "the create tools.", None),
@@ -850,7 +878,11 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
                              r"|\boptions?\b")),
     ("lists", re.compile(r"\b(?:re)?tag(?:s|ged|ging)?\b|\bcategor(?:y|ies)\b|\brename\b"
                          r"|\bduplicates?\b|\brating\b|\borgani[sz]e\b|\btidy\b"
-                         r"|\bclean ?up\b|\bnsfw\b|\bsfw\b")),
+                         r"|\bclean ?up\b|\bnsfw\b|\bsfw\b|\blibrary health\b"
+                         r"|\bmy library\b.*\b(?:broken|wrong)\b"
+                         r"|\b(?:broken|wrong)\b.*\bmy library\b")),
+    ("note", re.compile(r"\bremember\b|\bfrom now on\b|\bkeep in mind\b|\bdon'?t forget\b"
+                        r"|\babout my library\b")),
     ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b")),
 )
 

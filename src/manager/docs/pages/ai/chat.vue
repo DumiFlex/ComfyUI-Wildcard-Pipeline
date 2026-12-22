@@ -255,6 +255,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <b>Save</b>, so edit it first; <b>Put back</b> returns to the saved note. A chat keeps the
         note it started with, so start a new chat to use a new one.
       </p>
+      <p>
+        You can also say it in the chat: "remember that I never use artist names". The assistant
+        answers with a card that shows the line it would add. Apply puts it at the end of the note,
+        Undo takes that line out again, and nothing is written without your click. When the note is
+        full, the card rewrites it shorter and shows what changed. This is the only setting the
+        assistant can propose a change to.
+      </p>
     </DocSection>
 
     <DocSection title="Writing in another language">
@@ -274,7 +281,21 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </p>
     </DocSection>
 
-    <DocSection title="Ask about a test run or the docs">
+    <DocSection title="Ask about a run, a warning or the docs">
+      <p>
+        On the canvas, <b>Ask</b> in <b>WP Debug</b>'s header hands the run you are looking at to the
+        assistant: its warnings, what every variable ended up as and why each step came out so. A
+        warning in its Warnings tab has its own <b>Ask</b>, and so does a row with a warning in a WP
+        Context (right-click, <b>Ask about this warning</b>), before any run. The manager opens in a
+        tab with the report above the message box; nothing is sent until you press Send. The
+        assistant can fix library items with cards. It can't change the canvas, so for those it says
+        what to click. The buttons show once an assistant model is set.
+      </p>
+      <p>
+        In <b>Library health</b>, <b>Fix</b> on a row and <b>Fix all with AI</b> on a group send the
+        finding to the chat, which proposes each fix as a card. You can also just ask "what is wrong
+        in my library?": it runs the same checks.
+      </p>
       <p>
         After a run in the <b>Test Runner</b>, the bar above the results offers <b>Explain this
         run</b>, <b>Fix the warnings</b> and <b>Why do I never get…</b>. The assistant runs the

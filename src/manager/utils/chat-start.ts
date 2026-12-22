@@ -64,8 +64,35 @@ export function topFinding(findings: readonly HealthFinding[], ignored: Readonly
     .sort((a, b) => RANK[a.severity] - RANK[b.severity])[0] ?? null;
 }
 
+/** Checks whose fix takes judgement, so the page offers the assistant. The
+ *  rest have one right answer and their own button (delete, update). */
+export const AI_FIXABLE = new Set([
+  "missing_ref", "constraint_missing_wildcard", "constraint_stale_rule", "bundle_missing_bundle",
+  "empty_bundle", "wildcard_dead", "unset_read", "unnamed", "duplicate_name", "same_options",
+  "duplicate_options", "zero_weight", "shared_variable", "unread_variable", "tag_once",
+]);
+/** Findings one request names; more than that is a second round. */
+const FIX_AT_ONCE = 12;
+
+function subject(f: HealthFinding): string {
+  return f.item.kind === "module" || f.item.kind === "bundle" ? rememberMention(f.item) : `"${f.item.name}"`;
+}
+
+/** The request behind Fix with AI, for one finding or a whole group. */
+export function fixAsk(findings: readonly HealthFinding[], title: string): string {
+  const [first] = findings;
+  if (!first) return "";
+  if (findings.length === 1) return `Fix this from Library health. ${title}: ${subject(first)}. ${first.detail}`;
+  const named = findings.slice(0, FIX_AT_ONCE);
+  const rest = findings.length - named.length;
+  return [
+    `Fix these from Library health. ${title}:`,
+    ...named.map((f) => `- ${subject(f)}: ${f.detail}`),
+    ...(rest ? [`There are ${rest} more; start with these.`] : []),
+  ].join("\n");
+}
+
 /** The question a finding's Ask sends; library items go in as mentions. */
 export function findingAsk(f: HealthFinding, title: string): string {
-  const name = f.item.kind === "module" || f.item.kind === "bundle" ? rememberMention(f.item) : `"${f.item.name}"`;
-  return `Library health says about ${name}: ${title}. ${f.detail} What should I do about it?`;
+  return `Library health says about ${subject(f)}: ${title}. ${f.detail} What should I do about it?`;
 }
