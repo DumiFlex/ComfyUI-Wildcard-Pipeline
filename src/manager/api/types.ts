@@ -1869,6 +1869,9 @@ export interface AiChatResult {
   context?: AiChatContext;
   /** An emoji on the user's message (the model's `react`, or a thanks). */
   reaction?: string;
+  /** Why the answer was cut short: the model kept writing the same passage.
+   *  `message` is what it wrote before that (it may be empty). */
+  stopped?: "repeating";
   /** The message was only thanks: it got `reaction` and no answer. */
   aside?: boolean;
 }
@@ -1949,6 +1952,9 @@ export type AiChatStreamEvent =
   /** Without `v`: it started thinking; with it, the reasoning so far. */
   | { type: "thinking"; v?: string }
   | { type: "text"; v: string }
+  /** The step was stopped for repeating itself and is asked again: what it
+   *  wrote so far goes. */
+  | { type: "again"; v: string }
   | { type: "tool"; step: AiChatStep }
   /** A call about to run, said from its own args ("Reading Hair Color"). */
   | { type: "doing"; tool: string; v: string }

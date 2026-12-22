@@ -373,7 +373,7 @@ onMounted(async () => {
 <template>
   <div class="wp-page">
     <!-- Hero -->
-    <div class="wp-hero">
+    <div class="wp-hero dashboard__hero">
       <div class="wp-hero__icon"><Logo :size="40" decorative /></div>
       <div class="dashboard__hero-text">
         <h2 class="wp-hero__title">Welcome to Wildcard Pipeline</h2>
@@ -576,8 +576,11 @@ onMounted(async () => {
    the text they stand for, not the whole tile. */
 .dashboard__stat-skel { display: inline-flex; width: auto; vertical-align: middle; }
 .wp-stat__value .dashboard__stat-skel { height: 1.1em; justify-content: center; }
-.dashboard__hero-text { flex: 1; min-width: 0; }
-.dashboard__hero-actions { gap: var(--wp-space-4); }
+/* Next to the open chat the card is narrow: the buttons go under the text
+   instead of squeezing it into a thin column. */
+.dashboard__hero { flex-wrap: wrap; }
+.dashboard__hero-text { flex: 1 1 min(300px, calc(100% - 64px)); min-width: 0; }
+.dashboard__hero-actions { flex-wrap: wrap; gap: var(--wp-space-4); }
 
 .dashboard__stat-foot {
   display: flex;

@@ -991,6 +991,23 @@ describe("AiChatDrawer", () => {
     }
   });
 
+  it("says when the model was stopped for repeating itself and offers another try", async () => {
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({
+      ...RESULT, proposals: [], message: "Two wildcards.", stopped: "repeating" });
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("what do I have?");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const reply = w.get('[data-test="ai-chat-reply"]');
+    expect(reply.text()).toContain("Two wildcards.");
+    expect(reply.get('[data-test="ai-chat-stopped"]').text()).toContain("Stopped: the model was repeating itself.");
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({ ...RESULT, proposals: [], message: "Second try." });
+    await w.get('[data-test="ai-chat-stopped-retry"]').trigger("click");
+    await flushPromises();
+    expect(vi.mocked(api.ai.chat).mock.calls.at(-1)?.[0]).toMatchObject({ chat_id: "c1", retry: true });
+    expect(w.find('[data-test="ai-chat-stopped"]').exists()).toBe(false);
+  });
+
   it("runs the last message again, unless a change from it was applied", async () => {
     const { w } = await mountIt();
     await w.get('[data-test="ai-chat-input"]').setValue("make weather");
