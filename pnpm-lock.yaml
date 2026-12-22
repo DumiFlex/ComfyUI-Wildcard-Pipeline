@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       '@dumiflex/wp-kit':
-        specifier: github:DumiFlex/wp-kit#791244865a80ef1a44b6f37d61d3da77cb7e649f
-        version: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/791244865a80ef1a44b6f37d61d3da77cb7e649f(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))
+        specifier: ^0.28.0
+        version: 0.28.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))
       pinia:
         specifier: ^3.0.4
         version: 3.0.4(typescript@6.0.3)(vue@3.5.45(typescript@6.0.3))
       primeicons:
-        specifier: ^8.0.2
-        version: 8.0.2
+        specifier: ^8.1.0
+        version: 8.1.0
       vue:
         specifier: ^3.5.45
         version: 3.5.45(typescript@6.0.3)
@@ -256,12 +256,11 @@ packages:
     resolution: {integrity: sha512-yi7WlxTPq/SzXDCAKAo5IaaacwUh7qiWyosGKbnBrSUIs3gh/ygQ4kV1AQ7OoVDQBF9qmwGxpfvyEosws9abKQ==}
     engines: {node: '>=22'}
 
-  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/791244865a80ef1a44b6f37d61d3da77cb7e649f':
-    resolution: {tarball: https://codeload.github.com/DumiFlex/wp-kit/tar.gz/791244865a80ef1a44b6f37d61d3da77cb7e649f}
-    version: 0.27.3
+  '@dumiflex/wp-kit@0.28.0':
+    resolution: {integrity: sha512-kToC+i8HsiE0/kIj78zkDnhMC2tNf6tQBwFML7nEP6e8Ez8cBO5GSE1dHljltRmK+vWDhMSExHMDFr4dnNlNxg==}
     engines: {node: '>=22'}
     peerDependencies:
-      primeicons: ^7.0.0 || ^8.0.0
+      primeicons: ^8.0.2
       vue: ^3.5.0
 
   '@esbuild/aix-ppc64@0.21.5':
@@ -1761,8 +1760,8 @@ packages:
     resolution: {integrity: sha512-vkcDPrRZo1QZLbn5RLGPpg/WmIQ65qoWWhcGKf/b5eplkkarX0m9z8ppCat4mlOqUsWpyNuYgO3VRyrYHSzX5g==}
     engines: {node: '>= 0.8.0'}
 
-  primeicons@8.0.2:
-    resolution: {integrity: sha512-o3UQey3nXMEQRAudVYZZWswz6mmnWpPnksYb7wIu4rEEVfdS3pLnxnmSJx5gKBRMer1MxnhJZG5QRDxVVJFNkA==}
+  primeicons@8.1.0:
+    resolution: {integrity: sha512-IzkmsF957XVhx8wWabeCJ8fzzKQY+zLNrkOo7ta8fr03lC+E6A1EpcRpkP3Q0T/HLhaK9SR+Z4IMybZOT+19EA==}
 
   proto-list@1.2.4:
     resolution: {integrity: sha512-vtK/94akxsTMhe0/cbfpR+syPuszcuwhqVjJq26CuNDgFGj682oRBXOP5MJpv2r7JtE8MsiepGIqvvOTBwn2vA==}
@@ -2317,9 +2316,9 @@ snapshots:
 
   '@conventional-changelog/template@1.4.2': {}
 
-  '@dumiflex/wp-kit@https://codeload.github.com/DumiFlex/wp-kit/tar.gz/791244865a80ef1a44b6f37d61d3da77cb7e649f(primeicons@8.0.2)(vue@3.5.45(typescript@6.0.3))':
+  '@dumiflex/wp-kit@0.28.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))':
     dependencies:
-      primeicons: 8.0.2
+      primeicons: 8.1.0
       vue: 3.5.45(typescript@6.0.3)
 
   '@esbuild/aix-ppc64@0.21.5':
@@ -3720,7 +3719,7 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  primeicons@8.0.2: {}
+  primeicons@8.1.0: {}
 
   proto-list@1.2.4: {}
 
