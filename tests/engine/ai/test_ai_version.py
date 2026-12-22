@@ -8,6 +8,7 @@ import pytest
 
 from engine.ai import version as v
 from engine.ai.version import ask
+from engine.ai.version.tree import Slot
 from engine.modules._keys import encode_key
 from engine.modules.snapshot import payload_hash
 
@@ -423,3 +424,14 @@ def test_a_text_that_no_longer_fits_its_place_is_asked_again():
     blank = {"texts": [{"id": "1", "text": "a girl"}, {"id": "2", "text": ""}]}
     assert "must not show" in next(iter(ask.read_item(blank, slots, shown, [])[1].values()))
     assert not ask.read_item(blank, slots, shown, [], "drop the negatives")[1]
+
+
+def test_a_template_puts_no_word_in_front_of_a_text_that_brings_its_own():
+    # Qwen 4 on 22/12/2026: "composed from framed as a cowboy shot with a
+    # captured with a 50mm lens", and "with a and" for an empty $accessory.
+    slot = Slot("t", "prompt", {}, "template_string", "template",
+                was="$quality, $character, wearing $outfit, $accessory, $lens")
+    good = "$quality. $character, wearing $outfit, $accessory, $lens, crisp light"
+    bad = "A $quality image of $character wearing $outfit with a $accessory, $lens"
+    assert ask.drifted(slot, good, []) == ""
+    assert "$accessory" in ask.drifted(slot, bad, [])

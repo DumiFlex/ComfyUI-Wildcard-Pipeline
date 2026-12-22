@@ -59,6 +59,9 @@ Never add one. Words around them may change.
 - Each text is a piece of a longer prompt ("Where it goes"). Keep its shape: a \
 thing stays a thing ("50mm lens" never becomes "captured through a 50mm lens"), \
 and never repeat the words around its place.
+- A prompt template only joins texts that bring their own words: put no word \
+in front of a $name that followed a comma ("$pose, $lens" never becomes \
+"$pose shot with $lens"), since a $name can also be empty.
 - Say the same as the old text, never the opposite ("harsh sunlight" is not "no \
 harsh sunlight").
 - A text marked (negative) lists what the image must NOT show. Keep it a list \
@@ -250,6 +253,11 @@ _LEADS_IN = re.compile(r"^(?:(?:captured|framed|rendered|shot|taken|depicted|see
                        r"through|by|on|under|from|as)\s)", re.I)
 
 
+def _behind_word(template: str) -> set[str]:
+    """The variables of a template that stand right behind a word."""
+    return set(re.findall(r"\w[ \t]+(?<!\$)(\$[A-Za-z_]\w*)", template))
+
+
 def drifted(slot: Slot, text: str, around: list[tuple[str, bool]], request: str = "") -> str:
     """Why a text no longer does the old one's job, "" when it does (a Flux
     version by Qwen 4 on 22/12/2026: "captured with framed in a cowboy shot",
@@ -260,7 +268,10 @@ def drifted(slot: Slot, text: str, around: list[tuple[str, bool]], request: str 
         return ("a negative names the unwanted things alone, without \"no\" or \"avoid\""
                 if _TOLD.search(text) and not _TOLD.search(slot.was) else "")
     if slot.surface == "template":
-        return ""
+        old = _behind_word(slot.was)
+        new = next((n for n in sorted(_behind_word(text)) if n not in old), "")
+        return (f'its texts bring their own words, so nothing goes in front of {new}: '
+                "keep the comma before it" if new else "")
     if _OPPOSITE.match(text) and not _OPPOSITE.match(slot.was):
         return "it says the opposite of the old text"
     lead = _LEADS_IN.match(text)

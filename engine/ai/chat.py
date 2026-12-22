@@ -172,7 +172,7 @@ def asks_leave(message: str) -> bool:
 _WILL_LOOK = re.compile(
     r"(?:^|[.!?]\s+)(?:(?:ok(?:ay)?|sure|right)[,.!]?\s+)?"
     r"(?:let me|I(?:'ll|’ll| will)|I(?:'m|’m| am) going to)\s+(?:(?:now|just|first|quickly)\s+)?"
-    r"(?:check|look|search|read|find|fetch|pull up|see)\b"
+    r"(?:check|look|search|read|find|fetch|pull up|see|test|run)\b"
     r"(?![^.!?]*\b(?:once|when|if|after|as soon as)\b)[^.!?]*[.!…]*$", re.I)
 _LOOK_CHARS = 240
 #: The model's own notes sent as the answer: "The user wants to fix a broken

@@ -1040,6 +1040,7 @@ async def _model_step(t: _Turn) -> dict[str, Any] | str | web.Response:
     offer = _narrowed(t, offer)
     cfg = t.cfg
     started = asyncio.get_running_loop().time()
+    _ai_chat.SETTLED.set(bool(t.proposals or t.checked))
     try:
         return await asyncio.wait_for(
             _chat_step({**cfg, "thinking": "off"} if t.think_off else cfg,
@@ -1122,7 +1123,7 @@ def _said(t: _Turn, st: dict[str, Any], calls: list[dict[str, Any]]) -> str:
         said = strip_step_fields(ai_safety.strip_invisible(plan_text.strip()))[
             :ai_chat.MAX_MESSAGE]
     if said and not calls:
-        said = restated(said)
+        said = restated(said, bool(t.proposals or t.checked))
     native_note = st.get("plan") if t.fmt == "native" else ""
     if not said and calls and isinstance(native_note, str) and native_note.strip():
         # Native text written next to calls ("I've proposed the two

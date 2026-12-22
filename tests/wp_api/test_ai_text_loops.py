@@ -233,3 +233,20 @@ async def test_a_step_that_goes_on_after_its_end_is_stopped_there(wp_client, fak
         {"plan": "", "message": f"{good}\n\n{ends}", "calls": []}))]
     out = await _chat(wp_client, "what goes with what?")
     assert out["message"] == good and "stopped" not in out
+
+
+async def test_an_answer_that_keeps_talking_after_its_card_is_stopped(wp_client, fake_llm):
+    _on(fake_llm, model_size="large", tool_format="json")
+    make = {"plan": "", "message": "", "calls": [{"tool": "create_wildcard", "args": {
+        "name": "Sky", "var": "sky", "options": [{"text": "pale dawn"}, {"text": "red dusk"}]}}]}
+    good = "I've proposed `$sky` with two options. Apply the card to save it."
+    idle = "\n\n".join(f"{a} {b}." for a in ("Ready", "Standing by", "All set", "Over to you")
+                       for b in ("now", "here", "then", "as said", "for real", "friend",
+                                 "at last", "again", "whenever you are", "with open arms",
+                                 "for the next step", "until you apply it") * 5)
+    fake_llm.overrides["_stream"] = [_text(json.dumps(make)), _text(json.dumps(
+        {"plan": "", "message": f"{good}\n\n{idle}", "calls": []}))] + [_text(json.dumps(
+            {"plan": "", "message": good, "calls": []}))] * 3
+    out = await _chat(wp_client, "make a sky wildcard")
+    assert len(out["proposals"]) == 1 and "stopped" not in out
+    assert out["message"].startswith(good) and len(out["message"]) < len(good) + 220

@@ -105,7 +105,10 @@ _OVER = re.compile(
     r"[^)\n]{0,80})[ \t]*[.!]?\)[.]?[ \t]*$"
     r"|end of (?:the |this )?(?:answer|message|reply|response)\b"
     r"|no (?:more|further) (?:tool )?calls? (?:are |is )?(?:needed|required|necessary)\b"
-    r"|\{\s*\"(?:calls|message|plan)\"\s*:)", re.I | re.M)
+    r"|\{\s*\"(?:calls|message|plan)\"\s*:"
+    # Its next step in words, or thinking on inside the answer.
+    r"|(?:plan:[^\n]*\n\s*)?calls:"
+    r"|(?:wait|hmm+)\b[ \t]*(?:[—–,.!:…-]|$))", re.I | re.M)
 
 
 def over(text: str) -> int:
@@ -118,12 +121,15 @@ def over(text: str) -> int:
     return -1
 
 
-def restated(text: str) -> str:
+def restated(text: str, settled: bool = False) -> str:
     """`text` without the passages that say its answer again in slightly
     other words. Only a run of them up to the end goes: each opens with the
     words the first one opened with (a line that isn't a list item, heading
-    or table row) and shares most of its wording."""
+    or table row) and shares most of its wording. `settled`: the cards are
+    there, so words that add nothing go too (`idle`)."""
     if (end := over(text)) >= 0:
+        text = text[:end].rstrip()
+    if settled and (end := idle(text)) >= 0:
         text = text[:end].rstrip()
     if again := reworded(text):
         text = text[:again[0]].rstrip()
@@ -220,6 +226,43 @@ def reworded(text: str) -> list[int]:
         else:
             return marks[1:]
     return []
+
+
+#: Once the cards or a test are there: characters without anything new that
+#: mean the model only keeps talking, and how much of that stays.
+IDLE = 700
+_IDLE_KEPT = 200
+_FACT = re.compile(r"\[\[(?:.+?)\]\]|`[^`\n]+`|\*\*[^*\n]+\*\*|\]\([^)\n]+\)"
+                   r"|\$[A-Za-z_]\w*|\d+(?:[.,]\d+)?%|\d{2,}(?:[.,]\d+)?")
+_SENTENCE = re.compile(r".+?(?:[.!?…]+[\"')*_]*(?=\s|$)|$)", re.S)
+
+
+def idle(text: str) -> int:
+    """Where an answer whose cards are there stops saying anything new, -1
+    when it doesn't: from there on, at least `IDLE` characters name no item,
+    variable, code, number or list entry that wasn't named before ("Ready."
+    "Standing by." "Over to you." for 8,000 tokens, Qwen 4 on 22/12/2026)."""
+    if len(text) < IDLE or "```" in text:
+        return -1
+    seen: set[str] = set()
+    last = 0
+    found = [(m.end(), _plain(m.group(0))) for m in _FACT.finditer(text)]
+    found += [(m.end(), _plain(n.group(1))) for m in _LIST_ITEM.finditer(text)
+              if (n := _ITEM_NAME.match(m.group(1).replace("**", "")))]
+    for end, name in sorted(found):
+        if name not in seen:
+            seen.add(name)
+            last = end
+    if len(text) - last < IDLE:
+        return -1
+    # The sentence of the last new thing, then a closing sentence or two.
+    at = last
+    for n, m in enumerate(_SENTENCE.finditer(text, last)):
+        said = m.group(0).strip()
+        if n and (len(said) < _OPENING or m.end() - last > _IDLE_KEPT):
+            break
+        at = m.end()
+    return at
 
 
 @dataclass

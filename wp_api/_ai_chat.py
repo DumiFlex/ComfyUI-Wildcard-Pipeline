@@ -18,6 +18,7 @@ See `_ai_client.py` for the threat model; every request goes through its
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import re
 import secrets
@@ -898,6 +899,9 @@ def partial_field(text: str, name: str = "message") -> str:
 
 #: Characters a reply may still write after a line that ends it.
 OVER_MARGIN = 200
+#: Set by the turn once its cards or a test are there: from then on an
+#: answer that only keeps talking is stopped (`text_loop.idle`).
+SETTLED: contextvars.ContextVar[bool] = contextvars.ContextVar("wp_ai_settled", default=False)
 
 
 class _Repeating(Exception):
@@ -956,7 +960,8 @@ class _Live:
             self.checked = self.watch.size("text")
             said = _visible(self.watch.text("text"), self.field)
             end = text_loop.over(said)
-            if 0 <= end < len(said) - OVER_MARGIN or text_loop.reworded(said):
+            if 0 <= end < len(said) - OVER_MARGIN or text_loop.reworded(said) \
+                    or SETTLED.get() and text_loop.idle(said) >= 0:
                 raise _Repeating("reworded")
         if not delta or self.emit is None:
             return
@@ -1265,7 +1270,8 @@ def _keep_first(data: dict[str, Any], kind: str, live: _Live) -> str:
     """Make a stream stopped because the reply started over in other words,
     or went on after its own end, a finished answer: its first version,
     returned as the stream's text. Nothing is asked again, since that version is whole."""
-    said = text_loop.restated(_visible(live.watch.text("text"), live.field))
+    said = text_loop.restated(_visible(live.watch.text("text"), live.field),
+                              SETTLED.get())
     step = {"plan": "", "message": said, "calls": []}
     text = chatlog.dumps(step) if live.field else said
     if kind == "openai":

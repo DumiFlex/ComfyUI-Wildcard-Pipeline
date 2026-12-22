@@ -184,3 +184,38 @@ def test_last_sentences_that_take_turns_are_kept_once():
             "you're ready. You could also recreate the wildcard first and point the combine at "
             "it.\n\nApply the card when ready and the broken-reference warning will go away.")
     assert text_loop.restated("\n\n".join([said, *[turn] * 3])) == f"{said}\n\n{turn}"
+
+
+CARD = ("I've proposed three cards:\n\n- [[aaaaaaaa#Hair]]: 6 colours, `$hair`\n"
+        "- [[bbbbbbbb#Mood]]: warm and cold\n\nApply them when you're ready.")
+
+
+@pytest.mark.parametrize("tail", [
+    "\n\n".join(["Ready for the next step whenever you are.", "Standing by.", "All set.",
+                 "Over to you.", "Consider it handled.", "Yep.", "Nice.", "Done here."] * 8),
+    "\n\n".join(["Warning: Not saved yet, apply the card first.", "(Tip: Click Apply.)",
+                 "Note: Your proposal is waiting on the library page."] * 9),
+    " If you need anything else just ask." + " I am always happy to help. Have fun building"
+    " your prompts! Good luck and talk soon. Bye for now. Peace out." * 8,
+])
+def test_an_answer_that_only_keeps_talking_ends_at_its_last_new_thing(tail):
+    joined = CARD + (tail if tail[0] == " " else "\n\n" + tail)
+    kept = text_loop.restated(joined, settled=True)
+    assert kept.startswith(CARD) and len(kept) < len(CARD) + 220
+    # Without cards nothing is cut on this ground: a long explanation is one.
+    assert text_loop.idle(CARD) == -1
+
+
+def test_a_long_answer_that_keeps_naming_new_things_stays():
+    said = CARD + "".join(f"\n\n`option_{chr(97 + i)}` " + "stays a calm choice here. " * 6
+                          for i in range(9))
+    assert text_loop.idle(said) == -1
+
+
+def test_thinking_and_calls_in_the_answer_end_it():
+    good = "`$sky` now shows warm colours only."
+    for more in ("Wait — actually, looking at the test, `$sky` shows more.", "Hmm.\n\nSTOP.",
+                 "Plan: Report it. Nothing else reads $sky.\n\nCalls: a test run on Sky",
+                 "Calls: []"):
+        assert text_loop.restated(f"{good}\n\n{more}") == good
+    assert text_loop.over(f"{good}\n\nWait for the run to finish.") == -1
