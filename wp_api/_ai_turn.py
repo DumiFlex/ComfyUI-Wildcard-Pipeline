@@ -20,6 +20,7 @@ from engine.ai import chatlog as ai_chatlog
 from engine.ai import claims as ai_claims
 from engine.ai import client_tools as ai_client_tools
 from engine.ai import config as ai_config
+from engine.ai import docs as ai_docs
 from engine.ai import examples as ai_examples
 from engine.ai import guide as ai_guide
 from engine.ai import lang as ai_lang
@@ -1401,6 +1402,8 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
             # The item it read, so the drawer can link it.
             step_["item"] = {"id": args["id"], "type": t.lib.kind_of(args["id"]),
                              "name": str(row.get("name") or "")}
+        if tool in ("explain", "docs_read") and (src := ai_docs.source(tool, args)):
+            step_["doc"] = src  # linked under the answer ("From the docs")
         card = getattr(t.lib, "last_card", None) if tool == "run_test" else None
         if card:
             # The run as a card the user can open in the Test Runner.
@@ -1956,7 +1959,7 @@ def _claim_notes(t: _Turn) -> None:
     # Tool names said in plain words, then chips for the items it names; no
     # bare ids for the user.
     message = ai_claims.plain_tool_names(message, tuple(ai_tools.BY_NAME))
-    t.message = t.lib.link_items(message)
+    t.message = ai_docs.link_mentions(t.lib.link_items(message))
 
 
 def _card_claims(message: str, proposals: list[dict[str, Any]]) -> str:

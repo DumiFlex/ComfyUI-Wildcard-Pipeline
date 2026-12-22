@@ -47,6 +47,8 @@ import json
 import re
 from typing import Any
 
+from engine.ai import docs
+
 #: User turns whose tool results always stay whole.
 KEEP_TURNS = 3
 MAX_CHANGES_LISTED = 8
@@ -528,6 +530,9 @@ def display(entries: list[dict[str, Any]], meta: dict[str, Any]) -> list[dict[st
                         "reaction": str(e.get("reaction") or ""), "aside": True})
         elif kind == "shown" and isinstance(e.get("view"), dict):
             view = answered_view(fixed_view(e["view"], meta), meta)
+            if view.get("message"):
+                # Chats from before the docs links get them too.
+                view = {**view, "message": docs.link_mentions(str(view["message"]))}
             if view.get("reaction"):
                 asker = next((t for t in reversed(out) if t["role"] == "user"
                               and not t.get("aside")), None)

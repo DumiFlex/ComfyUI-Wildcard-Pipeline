@@ -1670,6 +1670,8 @@ export interface AiChatStep {
   at?: number;
   /** The library item a read step read, so the drawer can link it. */
   item?: { id: string; type: string; name: string };
+  /** The docs page (and section) a step read, linked under the answer. */
+  doc?: { page: string; title: string; section: string };
   card?: AiTestCard;
 }
 
