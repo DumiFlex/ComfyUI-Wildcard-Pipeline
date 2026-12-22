@@ -289,6 +289,53 @@ def turn_span(entries: list[dict[str, Any]], at: str) -> tuple[int, int] | None:
     return None
 
 
+def cut_meta(meta: dict[str, Any], log: list[dict[str, Any]], start: int) -> dict[str, Any]:
+    """A chat's meta without what the log from entry `start` on left behind:
+    its cards (their ids are used again), fixes and answered asks. Masking
+    and dropping stay within what is kept."""
+    gone = log[start:]
+    pids = {p.get("pid") for e in gone if e.get("kind") == "shown"
+            for p in (e.get("view") or {}).get("proposals") or []}
+    calls = {c.get("id") for e in gone for c in e.get("calls") or [] if isinstance(c, dict)}
+    m = dict(meta)
+    m.pop("pending", None)
+    for key in ("proposals", "shown_status", "fixes"):
+        m[key] = {k: v for k, v in (m.get(key) or {}).items() if k not in pids}
+    m["asked"] = {k: v for k, v in (m.get("asked") or {}).items() if k not in calls}
+    m["decisions"] = [d for d in m.get("decisions") or []
+                      if not (isinstance(d, dict) and d.get("call") in calls)]
+    for key in ("masked_before", "dropped_before"):
+        if int(m.get(key) or 0) > start:
+            m[key] = start
+    return m
+
+
+def branch_meta(meta: dict[str, Any], log: list[dict[str, Any]], end: int) -> dict[str, Any]:
+    """The meta of a new chat that starts with the first `end` entries of
+    `log`. What the assistant was told after them is gone with them, so
+    `branch_note` says how the cards it can still see stand."""
+    m = cut_meta(meta, log, end)
+    if int(m.get("summary_before") or 0) > end:
+        # That summary tells of turns this chat never had.
+        for key in ("summary", "summary_before", "dropped_before", "compactions"):
+            m.pop(key, None)
+    kept = {(e.get("view") or {}).get("at") for e in log[:end] if e.get("kind") == "shown"}
+    m["ratings"] = {k: v for k, v in (m.get("ratings") or {}).items() if k in kept}
+    for key in ("cards", "page_note", "page_route", "page_read", "compact_failed"):
+        m.pop(key, None)  # said later on, or about a page left since: say it again
+    by: dict[str, list[str]] = {}
+    for pid, info in m["proposals"].items():
+        st = (m["shown_status"].get(pid) or {}).get("status") or info.get("status")
+        if st in ("applied", "editor", "dismissed", "opened"):
+            by.setdefault(st, []).append(f"{pid} \"{info.get('title', '')}\"")
+    cards = "; ".join(f"{_STATUS_WORDS[st]}: {', '.join(c)}" for st, c in by.items())
+    m["branch_note"] = (
+        "This chat was split off from an earlier one after your last answer above. "
+        + (f"Where its cards stand: {cards}. " if cards else "")
+        + "The library may have changed since: read an item again before you change it.")
+    return m
+
+
 def last_reply(entries: list[dict[str, Any]]) -> str:
     """What the user last saw from the assistant: the newest step's text
     that called nothing (the JSON-mode message, when it has one)."""

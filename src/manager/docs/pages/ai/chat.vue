@@ -58,6 +58,20 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Save requests you repeat">
+      <p>
+        Type <b>/</b> at the start of an empty box to pick a request you saved. It works in the chat,
+        every Draft with AI box and the Pack builder. To save one, hover over a message you sent and
+        click the bookmark, or type <b>/</b> and choose <b>Manage saved requests</b>, where you can
+        also change and delete them.
+      </p>
+      <p>
+        Put what changes each time in square brackets: "Rewrite the options of <code>[item]</code> in
+        the style of <code>[style]</code>". When you pick it, the first blank is selected, so you
+        type over it (or use <b>@</b>), and <b>Tab</b> goes to the next one.
+      </p>
+    </DocSection>
+
     <DocSection title="When it asks you first">
       <p>
         If a request could go several ways (a style, how many, which item), the assistant asks up to
@@ -196,7 +210,27 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       <p>
         Images are shrunk to at most 1568 pixels on the long side and saved again as JPEG, which
         drops camera details and location. The model sees the newest 8 images of a chat. If your
-        server says the model can't see images, the image button is off.
+        server says the model can't see images, they aren't attached.
+      </p>
+    </DocSection>
+
+    <DocSection title="Drop an image to read its prompt, or a list">
+      <p>
+        Many tools save the prompt inside the PNG (ComfyUI, A1111, Forge, SwarmUI, InvokeAI,
+        NovelAI). Attach one and the chat shows that prompt above the box: <b>Make a pack from this
+        prompt</b> opens the <DocRef id="ai-pack-builder" /> with it filled in, and <b>Split it into
+        wildcards</b> asks in the chat. This also works with a model that can't see images. The file
+        is read in your browser.
+      </p>
+      <p>
+        In a ComfyUI image the prompt is found when it was typed into the text box that feeds the
+        sampler. A prompt a node put together while it ran, as WP Prompt Assembler does, isn't
+        stored in the image, only the workflow is.
+      </p>
+      <p>
+        A <b>.txt</b> file is read as a list, one option per line; empty lines and lines that start
+        with <code>#</code> are left out. For more than about 5,000 characters, or a folder of
+        wildcard files, use <DocRef id="wildcard-import" />.
       </p>
     </DocSection>
 
@@ -272,6 +306,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Copy', desc: 'Copies an answer as Markdown.' },
           { term: 'Time', desc: 'At the right under an answer (clock), how long it took. Time spent waiting on you (a question, a web search to allow) is left out.' },
           { term: 'Thumbs up / down', desc: 'Rates an answer; the same thumb again takes it back. The rating is kept with the chat on this computer only and is never sent anywhere.' },
+          { term: 'Start a new chat from here', desc: 'The signpost under an answer starts a new chat that knows everything up to that answer, so you can try another direction. The old chat stays in Chats, and changes you applied stay applied.' },
           { term: 'Delete this turn', desc: 'The bin under an answer removes it and the message it answered, for you and for the model from the next message on. A summary written before keeps what it said. Not while an answer is being written.' },
           { term: 'Usage and time', desc: 'Under each answer: how long it took, the tokens it used and when it finished. Click the tokens for the usage card: how full the context was and what filled it (instructions, tools, library summary, messages), what the answer read (and how much came from the cache), wrote (and how much of that was thinking) and its model calls, and its time split into the model and the tools, with the time to the first token and the speed.' },
           { term: 'Full page', desc: 'The button beside the × gives the assistant the whole page: your chats on the left, the conversation in the middle and every change of this chat on the right. Untick what you don\'t want, Test first runs one prompt with and without the ticked changes, and Apply writes them in order; what is done moves below with Undo. Esc, or opening any page, puts the chat back at the side. Narrower windows leave out the chats, then the changes.' },

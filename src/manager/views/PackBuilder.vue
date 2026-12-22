@@ -358,6 +358,8 @@ const shape = computed(() => {
   ].filter(Boolean);
 });
 const showSample = ref(!!pb.sample.value);
+// Filled in from the chat while this page is open.
+watch(() => pb.sample.value, (v) => { if (v) showSample.value = true; });
 
 /** The plan as a list or a map, kept for this browser. */
 type PlanView = "list" | "map";

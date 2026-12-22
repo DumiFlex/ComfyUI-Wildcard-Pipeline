@@ -637,3 +637,54 @@ async def test_compare_runs_a_change_without_saving_it(wp_client):
     for bad in ({}, {"changes": [change], "seed": 0}, {"changes": [change], "seed": "x"},
                 {"changes": [{"kind": "module", "id": "../etc", "body": {}}]}):
         await _json(await wp_client.post("/wp/api/ai/compare", json=bad), 400)
+
+
+async def test_a_new_chat_starts_from_an_earlier_answer(wp_client, fake_llm):
+    _src, tgt = await _two_wildcards(wp_client)
+    _on(fake_llm)
+    fake_llm.chat_steps.extend([
+        {"message": "Tagged.", "calls": [
+            {"tool": "update_info", "args": json.dumps({"id": tgt, "tags_add": ["gear"]})}]},
+        {"message": "Second.", "calls": [
+            {"tool": "update_info", "args": json.dumps({"id": tgt, "tags_add": ["kit"]})}]},
+        {"message": "Other way.", "calls": []}])
+    first = await _chat(wp_client, "tag Weapon")
+    url = f"/wp/api/ai/chats/{first['chat_id']}"
+    pid = first["proposals"][0]["pid"]
+    await _json(await wp_client.patch(url, json={"events": [{"pid": pid, "status": "applied"}]}))
+    await _chat(wp_client, "and as kit", chat_id=first["chat_id"])
+    old = await _json(await wp_client.get(url))
+
+    at = old["turns"][1]["view"]["at"]
+    new = await _json(await wp_client.post(f"{url}/branch", json={"at": at}))
+    assert new["id"] != first["chat_id"] and new["title"] == old["title"]
+    got = await _json(await wp_client.get(f"/wp/api/ai/chats/{new['id']}"))
+    assert got["turns"] == old["turns"][:2] and got["turns"][1]["status"] == {pid: "applied"}
+    # The old chat stays whole.
+    assert (await _json(await wp_client.get(url)))["turns"] == old["turns"]
+
+    before = fake_llm.seen[-1]["body"]["messages"]
+    await _chat(wp_client, "try something else", chat_id=new["id"])
+    sent = fake_llm.seen[-1]["body"]["messages"]
+    # Same prompt up to the cut, and the model hears how its card stands, once.
+    assert sent[:2] == before[:2]
+    assert "split off" in sent[-1]["content"] and f'{pid} "' in sent[-1]["content"]
+    assert "and as kit" not in json.dumps(sent)
+    fake_llm.chat_steps.append({"message": "Ok.", "calls": []})
+    await _chat(wp_client, "go on", chat_id=new["id"])
+    assert sum("split off" in str(m["content"]) for m in fake_llm.seen[-1]["body"]["messages"]) == 1
+
+    await _json(await wp_client.post(f"{url}/branch", json={"at": "nope"}), 404)
+    await _json(await wp_client.post("/wp/api/ai/chats/gone/branch", json={"at": "x"}), 404)
+
+
+def test_a_branch_drops_a_summary_of_turns_it_never_had():
+    from engine.ai import chatlog
+    log = [{"kind": "user", "text": "a"}, {"kind": "shown", "view": {"at": "t1"}},
+           {"kind": "user", "text": "b"}, {"kind": "shown", "view": {"at": "t2"}}]
+    meta = {"summary": "S", "summary_before": 3, "dropped_before": 3, "masked_before": 3,
+            "ratings": {"t1": "up", "t2": "down"}, "cards": {"x": 1}}
+    cut = chatlog.branch_meta(meta, log, 2)
+    assert "summary" not in cut and "dropped_before" not in cut and cut["masked_before"] == 2
+    assert cut["ratings"] == {"t1": "up"} and "cards" not in cut
+    assert chatlog.branch_meta({**meta, "summary_before": 2}, log, 2)["summary"] == "S"

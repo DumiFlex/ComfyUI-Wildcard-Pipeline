@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  _resetMentionsForTests, applyRow, matchItems, matchVars, mentionItems, mentionRefs, probeChat,
+  _resetMentionsForTests, applyRow, matchItems, matchRequests, matchVars, mentionItems, mentionRefs, nextBlank, probeChat,
   mentionSpans, plainMentions, rememberMention, withMentionIds, withMentionLabels, type ChatRow, type MentionItem,
 } from "../utils/chat-completions";
 
@@ -22,6 +22,32 @@ describe("probeChat", () => {
     expect(probeChat("costs $$5", 9)).toBeNull();
     expect(probeChat("$outfit.SHO", 11)).toBeNull();
     expect(probeChat("ab", 2)).toBeNull();
+  });
+});
+
+describe("saved requests", () => {
+  const list = [
+    { id: "1", name: "tidy", text: "Tidy my tags" },
+    { id: "2", name: "restyle", text: "Restyle [item] as [style]" },
+    { id: "3", name: "no-style", text: "Drop the style words" },
+  ];
+  it("opens on a slash at the start of an empty box only", () => {
+    expect(probeChat("/re", 3)).toEqual({ mode: "request", start: 0, query: "re" });
+    expect(probeChat("  /", 3)).toEqual({ mode: "request", start: 2, query: "" });
+    expect(probeChat("red/blue", 8)?.mode).not.toBe("request");
+    expect(probeChat("/re some text", 3)).toBeNull();
+  });
+  it("ranks names before what they say, and puts the text in the box", () => {
+    expect(matchRequests(list, "style").map((r) => r.id)).toEqual(["3", "2"]);
+    expect(matchRequests(list, "tags").map((r) => r.id)).toEqual(["1"]);
+    const probe = probeChat("/re", 3);
+    if (!probe) throw new Error("no probe");
+    expect(applyRow("/re", 3, probe, { source: "request", request: list[1] ?? list[0] as never }).text.trim()).toBe("Restyle [item] as [style]");
+  });
+  it("finds blanks in order and skips mentions", () => {
+    expect(nextBlank("Restyle [item] as [style]")).toEqual({ start: 8, end: 14 });
+    expect(nextBlank("Restyle [item] as [style]", 14)).toEqual({ start: 18, end: 25 });
+    expect(nextBlank("Restyle [[aaaa0001#Hair]] now")).toBeNull();
   });
 });
 

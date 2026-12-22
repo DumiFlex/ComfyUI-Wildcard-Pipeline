@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Autocomplete for an AI chat box: `@` library items, `$` variables, booru
+ * Autocomplete for an AI chat box: `/` saved requests, `@` library items, `$` variables, booru
  * tags, LoRAs and embeddings, in a plain `<textarea>`.
  *
  * Drop it next to the box and pass the element: `<ChatCompletions
@@ -24,9 +24,10 @@ import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { collectLibraryVarHints } from "../../utils/library-suggestions";
 import {
-  applyRow, matchItems, matchVars, mentionItems, probeChat, rememberMention, rowText,
+  applyRow, matchItems, matchRequests, matchVars, mentionItems, nextBlank, probeChat, rememberMention, rowText,
   type ChatProbe, type ChatRow, type MentionItem, type VarItem,
 } from "../../utils/chat-completions";
+import { useSavedRequests } from "../../composables/useSavedRequests";
 import { textareaCaretRect } from "../../utils/textarea-caret";
 import { loadTagAvailability } from "../../utils/tagStatus";
 import {
@@ -59,6 +60,9 @@ let fetchTimer: ReturnType<typeof setTimeout> | undefined;
 let catalogAsked = false;
 /** Set while our own `input` event is in flight, so it doesn't reopen us. */
 let picking = false;
+const saved = useSavedRequests();
+/** A picked request still has `[blanks]`: Tab goes to the next one. */
+let filling = false;
 
 const open = computed(() => probe.value !== null && rows.value.length > 0);
 const listId = `wp-ai-ac-${Math.random().toString(36).slice(2, 8)}`;
@@ -152,8 +156,16 @@ function refresh(): void {
   if (picking) return;
   const el = props.target;
   if (!el || el.disabled || el.selectionStart !== el.selectionEnd) return close();
+  if (!el.value) filling = false;
   const p = probeChat(el.value, el.selectionStart);
   if (!p) return close();
+  if (p.mode === "request") {
+    probe.value = p;
+    place(el, p.start);
+    showRequests(p);
+    void saved.ensure().then(() => { if (probe.value?.mode === "request") showRequests(probe.value); });
+    return;
+  }
   ensureCatalog();
   probe.value = p;
   place(el, p.start);
@@ -168,10 +180,36 @@ function refresh(): void {
   }
 }
 
+function showRequests(p: ChatProbe): void {
+  const found = matchRequests(saved.requests.value, p.query);
+  // "/usr" in a message is no request: only a bare "/" offers the window.
+  rows.value = [
+    ...found.map((request) => ({ source: "request" as const, request })),
+    ...(found.length || !p.query ? [{ source: "manage" as const }] : []),
+  ];
+  active.value = 0;
+}
+
+/** Select the next blank of a picked request. False when none is left. */
+function toBlank(el: HTMLTextAreaElement, from: number): boolean {
+  const blank = filling ? nextBlank(el.value, from) : null;
+  if (!blank) {
+    filling = false;
+    return false;
+  }
+  el.setSelectionRange(blank.start, blank.end);
+  return true;
+}
+
 function pick(row: ChatRow): void {
   const el = props.target;
   const p = probe.value;
   if (!el || !p) return;
+  if (row.source === "manage") {
+    close();
+    saved.editing.value = {};
+    return;
+  }
   const suffix = row.source === "tag" && autocompleteSeparatorEnabled() ? ", " : "";
   const written: ChatRow = row.source === "tag"
     ? { ...row, tag: { ...row.tag, name: tagInsertText(row.tag.name, tagInsertStyle()) } }
@@ -189,10 +227,20 @@ function pick(row: ChatRow): void {
   }
   el.setSelectionRange(next.caret, next.caret);
   close();
+  filling = row.source === "request" || filling;
+  if (row.source === "request") toBlank(el, 0);
 }
 
 function onKeydown(ev: KeyboardEvent): void {
-  if (!open.value || ev.target !== props.target) return;
+  if (ev.target !== props.target) return;
+  if (!open.value) {
+    const el = props.target;
+    if (ev.key === "Tab" && !ev.shiftKey && el && toBlank(el, el.selectionEnd)) {
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }
+    return;
+  }
   const n = rows.value.length;
   if (ev.key === "ArrowDown" || ev.key === "ArrowUp") {
     active.value = (active.value + (ev.key === "ArrowDown" ? 1 : n - 1)) % n;
@@ -258,7 +306,7 @@ watch(active, (i) => {
 onBeforeUnmount(() => { bind(props.target, false); close(); });
 
 const SECTION: Record<ChatRow["source"], string> = {
-  item: "library", var: "variables", tag: "tags", lora: "loras", embedding: "embeddings",
+  request: "saved requests", manage: "saved requests", item: "library", var: "variables", tag: "tags", lora: "loras", embedding: "embeddings",
 };
 const sections = computed(() => {
   const out: Array<{ label: string; rows: Array<{ row: ChatRow; index: number }> }> = [];
@@ -272,23 +320,30 @@ const sections = computed(() => {
 });
 
 function rowIcon(row: ChatRow): string {
+  if (row.source === "request") return "pi pi-bookmark";
+  if (row.source === "manage") return "pi pi-cog";
   if (row.source === "item") return row.item.kind === "bundle" ? "pi pi-box" : (KIND_ICON_MAP as Record<string, string>)[row.item.kind] ?? "pi pi-circle";
   if (row.source === "var") return "pi pi-dollar";
   return row.source === "tag" ? "pi pi-tags" : row.source === "lora" ? "pi pi-asterisk" : "pi pi-code";
 }
 function rowLabel(row: ChatRow): string {
+  if (row.source === "request") return `/${row.request.name}`;
+  if (row.source === "manage") return saved.requests.value.length ? "Manage saved requests" : "Save your first request";
   if (row.source === "item") return row.item.name;
   if (row.source === "var") return "$" + row.v.name;
   if (row.source === "tag") return row.tag.name;
   return row.model.name;
 }
 function rowNote(row: ChatRow): string {
+  if (row.source === "request") return row.request.text;
+  if (row.source === "manage") return "";
   if (row.source === "item") return [row.item.kind.replace("_", " "), row.item.variable ? "$" + row.item.variable : ""].filter(Boolean).join(" · ");
   if (row.source === "var") return row.v.kind.replace("_", " ");
   if (row.source === "tag") return row.tag.count ? row.tag.count.toLocaleString() : "";
   return row.model.folder;
 }
 function rowTitle(row: ChatRow): string {
+  if (row.source === "manage") return "";
   return probe.value ? `Inserts ${rowText(row, probe.value)}` : "";
 }
 </script>

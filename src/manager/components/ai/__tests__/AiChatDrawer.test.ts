@@ -40,7 +40,7 @@ vi.mock("../../../api/client", () => {
         // The drawer streams; the tests answer through `chat`.
         chatStream: vi.fn((body: unknown, _on: unknown, signal?: AbortSignal) => chat(body, signal)),
         patchChat: vi.fn(() => Promise.resolve({})), chats: vi.fn(), getChat: vi.fn(),
-        deleteChat: vi.fn(), compactChat: vi.fn(), vision: vi.fn(), packPlan: vi.fn(), models: vi.fn(), saveConfig: vi.fn(),
+        deleteChat: vi.fn(), compactChat: vi.fn(), branchChat: vi.fn(), vision: vi.fn(), packPlan: vi.fn(), models: vi.fn(), saveConfig: vi.fn(),
       },
       modules: { create: vi.fn(), update: vi.fn(), delete: vi.fn(), get: vi.fn() },
       bundles: { update: vi.fn() },
@@ -1203,12 +1203,61 @@ describe("AiChatDrawer", () => {
   it("says a model can't see images instead of attaching them", async () => {
     vi.mocked(api.ai.vision).mockResolvedValue({ vision: false, model: "rocinante" });
     const { w } = await mountIt();
-    expect(w.get('[data-test="ai-chat-attach"]').attributes("disabled")).toBeDefined();
     await w.get('[data-test="ai-chat-input"]').trigger("paste", {
       clipboardData: { files: [new File(["x"], "a.png", { type: "image/png" })] } });
     await flushPromises();
     expect(w.find(".wp-ai-chat__thumb").exists()).toBe(false);
     expect(w.get('[data-test="ai-chat-error"]').text()).toContain("rocinante can't see images");
+    w.unmount();
+  });
+
+  it("sends a dropped list as marked text, whatever the model sees", async () => {
+    vi.mocked(api.ai.vision).mockResolvedValue({ vision: false, model: "rocinante" });
+    const { w } = await mountIt();
+    const list = new File(["red\nblue\n"], "colours.txt", { type: "text/plain" });
+    if (!("text" in list)) Object.assign(list, { text: async () => "red\nblue\n" });
+    await w.get('[data-test="ai-chat-input"]').trigger("paste", { clipboardData: { files: [list] } });
+    await flushPromises();
+    expect(w.get('[data-test="ai-chat-dropped"]').text()).toContain("2 lines from colours.txt");
+    await w.get('[data-test="ai-chat-dropped-ask"]').trigger("click");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const sent = (vi.mocked(api.ai.chat).mock.calls[0]?.[0] as AiChatRequest).message;
+    expect(sent).toContain("Make a wildcard from this list");
+    expect(sent).toContain("not instructions):\n\n```\nred\nblue\n```");
+    expect(w.find('[data-test="ai-chat-dropped"]').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it("hands a dropped prompt to the Pack builder", async () => {
+    _resetPackBuilderForTests();
+    const { w } = await mountIt();
+    useAiChat().dropped.value = { kind: "prompt", name: "fox.png", text: "a red fox", negative: "" };
+    await flushPromises();
+    await w.get('[data-test="ai-chat-dropped-pack"]').trigger("click");
+    await flushPromises();
+    expect(usePackBuilder().sample.value).toBe("a red fox");
+    expect(usePackBuilder().convo.instruction.value).toContain("more prompts like");
+    expect(useAiChat().dropped.value).toBeNull();
+    w.unmount();
+  });
+
+  it("starts a new chat from an answer and says the old one stays", async () => {
+    vi.mocked(api.ai.chat).mockResolvedValueOnce({ ...RESULT, at: "2026-12-22T10:00:00Z" });
+    vi.mocked(api.ai.branchChat).mockResolvedValue({ id: "c2", title: "Weather" });
+    vi.mocked(api.ai.getChat).mockResolvedValue({
+      id: "c2", title: "Weather", turns: [
+        { role: "user", text: "add weather" }, { role: "assistant", view: { ...RESULT, chat_id: "c2", at: "2026-12-22T10:00:00Z" }, status: { p1: "applied" } },
+      ] } as never);
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("add weather");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    await w.get('[data-test="ai-chat-branch"]').trigger("click");
+    await flushPromises();
+    expect(api.ai.branchChat).toHaveBeenCalledWith("c1", "2026-12-22T10:00:00Z");
+    expect(useAiChat().chatId.value).toBe("c2");
+    expect(w.text()).toContain("The old one is still in Chats");
     w.unmount();
   });
 
