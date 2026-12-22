@@ -1998,7 +1998,7 @@ export type AiChatStreamEvent =
   /** A call about to run, said from its own args ("Reading Hair Color"). */
   | { type: "doing"; tool: string; v: string }
   /** An emoji on the user's message, sent as soon as it is decided. */
-  | { type: "reaction"; emoji: string }
+  | { type: "reaction"; emoji: string; /** Only while the request is worked on. */ working?: boolean }
   | { type: "done"; result: AiChatResult }
   | { type: "error"; status: number; message: string };
 

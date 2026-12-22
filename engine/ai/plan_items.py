@@ -51,7 +51,7 @@ _VERB = re.compile(r"\b(?:make|create|build|write|generate|set\s+up|add|give\s+m
 #: "wildcards for hair, eyes, outfit and pose": a plural noun and a list.
 _LIST = re.compile(_NOUN + r"\s+(?:for|about|of|covering|:)\s+([^.?!\n]+)", re.I)
 _ONE = re.compile(r"\b(?:a|an|one|another)\s+" + _GAP + _NOUN + r"\b", re.I)
-#: A whole pack goes to the Pack builder (`_ai_turn._PACK_ASK`).
+#: A whole pack goes to the Pack builder (`react.PACK_ASK`).
 _PACK = re.compile(r"\bpacks?\b", re.I)
 
 

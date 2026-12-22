@@ -383,7 +383,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <code>localhost</code>, <code>127.0.0.1</code> or an https address.
       </p>
       <p>
-        A thanks or a 👍 gets an emoji reaction straight away, without asking the model. If you
+        A thanks or a 👍 gets an emoji reaction straight away, without asking the model. A
+        joke, good news or something you love gets one too, next to its answer. A bigger request
+        (several items, a pack, a long brief) wears 👀 while it is worked on. If you
         delete an item the answer mentioned, its chip is struck through.
       </p>
       <Banner tone="info" note>

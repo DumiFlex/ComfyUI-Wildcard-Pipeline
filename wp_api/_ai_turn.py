@@ -441,18 +441,22 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
     lib.allow_delete = bool(cfg.get("allow_delete"))
     lib.library_note = str(cfg.get("library_note") or "")
     lib.vocab, lib.vocab_kinds = _ai_vocab.lookup, vocab_kinds
+    if not ask.resume and ask.text:
+        # "perfect, now add boots": its reaction shows as the message is
+        # sent, not once the answer is done (Dumi, 2026-10-22). A bigger
+        # request gets 👀 while it is worked on: the drawer drops it at the
+        # end and nothing stores it (Dumi, 2026-12-22).
+        lib.opening_reaction = ai_react.opening(ask.text)
+        if lib.opening_reaction and emit:
+            await emit({"type": "reaction", "emoji": lib.opening_reaction})
+        elif emit and ai_react.bigger(ask.text):
+            await emit({"type": "reaction", "emoji": "👀", "working": True})
     t = await _prepare(request, body, emit, cfg, ask, lib, chat, log, meta, snapshot, fmt,
                        prof, fp_now, retried_from, paused, vocab_kinds)
     if lib.index is not None and lib.embed_model:
         # After the message's own search, which would otherwise queue behind
         # the fill's first batch on the embedding server.
         _ai_embed.fill_in_background(cfg, lib.index)
-    if not ask.resume and ask.text:
-        # "perfect, now add boots": its reaction shows as the message is
-        # sent, not once the answer is done (Dumi, 2026-10-22).
-        lib.opening_reaction = ai_react.opening(ask.text)
-        if lib.opening_reaction and emit:
-            await emit({"type": "reaction", "emoji": lib.opening_reaction})
     while t.step < t.limit:
         got = await _step(t)
         if isinstance(got, web.Response):
@@ -2070,8 +2074,7 @@ def _card_as_text(message: str) -> bool:
 
 
 #: A message asking for a whole pack.
-_PACK_ASK = re.compile(r"\b(?:plan|make|build|create|design|set up|start)\b[^.?!\n]{0,40}"
-                       r"\bpacks?\b", re.I)
+_PACK_ASK = ai_react.PACK_ASK
 PACK_FIRST = ("the user asked for a whole pack: call plan_pack with its description (what "
               "it makes, its parts and its rules) so the Pack builder plans, checks and "
               "builds it. Only if they asked for just these few items, call this again")

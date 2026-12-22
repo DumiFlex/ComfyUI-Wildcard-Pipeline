@@ -155,11 +155,13 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "react", "read",
-        "Put one emoji on the user's message, like a chat reaction: for thanks, praise or "
-        "good news. With nothing else to say, react and write no reply.",
+        "Put one emoji on the user's message, like a chat reaction, when it has a mood: thanks, "
+        "praise, good news, a joke, an idea they are excited about. Then answer as usual; "
+        "with nothing else to say, write no reply.",
         '{"emoji": one of 👍 ❤️ 🎉 😄 🙏 👀}: shows that emoji on the user\'s message. For '
-        "thanks or praise, react and leave your message empty; never react instead of "
-        "answering a question or a request.",
+        "thanks, praise, good news, a joke or an idea they are excited about. Only thanks or "
+        "praise: leave your message empty. Never react instead of answering a question or a "
+        "request, nor to plain questions and small edits.",
         obj({"emoji": s("one of 👍 ❤️ 🎉 😄 🙏 👀", enum=["👍", "❤️", "🎉", "😄", "🙏", "👀"])},
             ("emoji",)),
         ("core",),
@@ -769,7 +771,8 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "explain": ("the user asks how a feature, a setting or a node works; one call gives the "
                 "section to answer from. Not for the user's own items (search, read).",
                 {"topic": "constraint reach"}),
-    "react": ("thanks, praise or good news; never instead of answering.", {"emoji": "👍"}),
+    "react": ("thanks, praise, good news, a joke or excitement; never instead of answering.",
+              {"emoji": "👍"}),
     "run_test": ("you check a change you proposed (proposed: true) or find why something "
                  "never shows; not to show the user the Test Runner (show_test).",
                  {"stack": ["Season", "Weather"], "proposed": True}),

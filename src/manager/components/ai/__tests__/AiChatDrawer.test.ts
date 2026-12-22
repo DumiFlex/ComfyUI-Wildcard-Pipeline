@@ -547,6 +547,25 @@ describe("AiChatDrawer", () => {
     w.unmount();
   });
 
+  it("wears 👀 only while a bigger request is worked on", async () => {
+    const { w } = await mountIt();
+    let finish: (v: typeof RESULT) => void = () => {};
+    vi.mocked(api.ai.chatStream).mockImplementationOnce((_body, onEvent) => {
+      onEvent({ type: "reaction", emoji: "👀", working: true });
+      return new Promise((done) => { finish = done; });
+    });
+    await w.get('[data-test="ai-chat-input"]').setValue("make 5 weather wildcards");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    const eyes = w.get('[data-test="ai-chat-reaction"]');
+    expect(eyes.text()).toBe("👀");
+    expect(eyes.attributes("aria-label")).toBe("Working on it");
+    finish(RESULT);
+    await flushPromises();
+    expect(w.find('[data-test="ai-chat-reaction"]').exists()).toBe(false);
+    w.unmount();
+  });
+
   it("names the docs page being read", async () => {
     const router = makeRouter();
     await router.push("/docs/combine");

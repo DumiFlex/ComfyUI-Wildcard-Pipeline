@@ -45,6 +45,8 @@ export const chatInput = ref("");
 /** Text attached to the next message (a dropped file, a canvas run). */
 export const chatDropped = shallowRef<DroppedText | null>(null);
 export const chatLoading = ref(false);
+/** The emoji a bigger request wears while it is worked on (👀), or "". */
+export const chatWorking = shallowRef("");
 export const chatLive = shallowRef<LiveAnswer>(EMPTY_LIVE);
 
 /** The shell's view of the chat (same refs `useAiChat()` returns). */

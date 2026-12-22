@@ -47,7 +47,7 @@ import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } fro
 import { pngPrompt } from "../utils/png-text";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
-import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, EMPTY_LIVE } from "./aiChatShell";
+import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
 
 export type { LiveAnswer } from "./aiChatShell";
 
@@ -224,7 +224,10 @@ function onEvent(ev: AiChatStreamEvent): void {
   else if (ev.type === "status") live.value = { ...cur, status: ev.v, waitingSince: undefined };
   else if (ev.type === "progress") live.value = { ...cur, progress: ev.v, waitingSince: undefined };
   // As soon as it is decided, not when the answer is done.
-  else if (ev.type === "reaction") react(ev.emoji);
+  else if (ev.type === "reaction") {
+    if (ev.working) chatWorking.value = ev.emoji;
+    else react(ev.emoji);
+  }
   else if (ev.type === "doing") {
     live.value = { ...cur, doing: ev.v, doingTool: ev.tool, waitingSince: undefined };
   }
@@ -242,6 +245,8 @@ async function turn(
   body: AiChatRequest | AiChatResume | AiChatRetry, signal: AbortSignal,
 ): Promise<AiChatResult> {
   live.value = { ...EMPTY_LIVE, waitingSince: Date.now(), startedAt: Date.now() };
+  // A resumed turn is still the same request; anything else starts without.
+  if (!("results" in body)) chatWorking.value = "";
   try {
     const result = await api.ai.chatStream(body, onEvent, signal);
     if (result.context) context.value = result.context;
@@ -263,6 +268,14 @@ function react(emoji: string): void {
     entries.value[at] = { ...user, reaction: emoji };
     triggerRef(entries);
   }
+}
+
+/** The emoji on the message at `i`: its own, or 👀 while a bigger request is
+ *  worked on (gone once the turn ends, however it ends). */
+function reactionAt(i: number): string {
+  const e = entries.value[i];
+  if (e?.role !== "user") return "";
+  return e.reaction || (loading.value && i === lastUserIndex() ? chatWorking.value : "");
 }
 
 /** Show an answer, then apply its small changes when auto-apply is on. */
@@ -847,6 +860,7 @@ function reset(): void {
   pending = [];
   context.value = null;
   live.value = EMPTY_LIVE;
+  chatWorking.value = "";
   attachments.value = [];
   dropped.value = null;
 }
@@ -1420,7 +1434,7 @@ const started = computed(() => entries.value.length > 0);
 export function useAiChat() {
   return {
     open, input, entries, loading, error, started, queued, chatId, asking, running, live, startNew,
-    context, compacting, editing,
+    context, compacting, editing, reactionAt,
     send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, waitsFor, settlePage, categoryId, touch, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
     retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
