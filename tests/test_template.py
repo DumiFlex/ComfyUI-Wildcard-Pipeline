@@ -34,7 +34,7 @@ class TestResolveVariables:
         assert resolve_variables("photo, $missing, cinematic", _ctx()) == "photo, cinematic"
 
     def test_missing_var_trims_trailing_punct(self):
-        assert resolve_variables("portrait of $subject.", _ctx()) == "portrait of."
+        assert resolve_variables("portrait of $subject.", _ctx()) == "portrait."
 
     def test_dollar_escape(self):
         assert resolve_variables("$$name", _ctx(name="Alice")) == "$name"

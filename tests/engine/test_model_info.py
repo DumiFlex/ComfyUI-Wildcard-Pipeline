@@ -47,6 +47,12 @@ def test_stem_corpus(case):
     ("HunyuanImage21", "hunyuan_image"),
     ("Anima", "anima"),
     ("Flux2", "flux"),
+    ("MiniMaxH3", "minimax_h3"),
+    ("MiniMaxH3Image", "minimax_h3"),
+    ("LTXV", "ltxv"),
+    ("LTXAV", "ltxv"),
+    ("Krea2", "krea2"),
+    ("QwenImage21", "qwen_image"),
     ("SomeNewModel", "some_new_model"),
     ("", ""),
 ])

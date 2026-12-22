@@ -3,7 +3,8 @@
  * PackGraphItem — the graph behind one plan item of a graph plan, edited
  * by hand: a slot's axes and use (show, pick, hold, sometimes none), the
  * relations a constraint or derivation compiles from, a fixed values'
- * text, or the template's lead, order and negative. Every change goes to
+ * text, or the template's lead, order and negative (its sentences, for a
+ * model that reads natural language). Every change goes to
  * the graph; the server compiles the item from it again.
  */
 import Input from "@/kit/Input.vue";
@@ -13,6 +14,7 @@ import Button from "@/kit/Button.vue";
 import { computed } from "vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import Select from "@/kit/Select.vue";
+import Textarea from "@/kit/Textarea.vue";
 import type { SelectOption } from "@/kit/select-types";
 import type { AiPackAxis, AiPackItem, AiPackRelation, AiPackRelationKind, AiPackSlot } from "../../api/types";
 import { usePackBuilder } from "../../composables/usePackBuilder";
@@ -26,6 +28,13 @@ const slot = computed(() => pb.slotOf(props.item.key));
 const relations = computed(() => pb.relationsOf(props.item.key).map((n) => ({ n, r: graph.value!.relations[n] })));
 const fixed = computed(() => graph.value?.fixed.find((f) => f.var === props.item.var) ?? null);
 const slotOptions = computed<SelectOption[]>(() => (graph.value?.slots ?? []).map((s) => ({ value: s.name, label: s.name })));
+
+/** The template is sentences around the picks, not picks joined by commas
+ *  (the server reads it the same way: `graph.py::scene_text`). */
+const sentences = computed(() => !!graph.value?.template.text && graph.value.style !== "tags");
+/** Sound and music: a video model with sound, or a plan that has them. */
+const hasSound = computed(() => !!graph.value?.template.sound || !!graph.value?.template.music
+  || /minimax|ltx/i.test(graph.value?.model ?? ""));
 
 const KINDS: Array<SelectOption & { value: AiPackRelationKind }> = [
   { value: "exclude", label: "never gets" },
@@ -275,6 +284,27 @@ function move(v: string, by: number): void {
       <label class="wp-pack-graph__field">
         <span>Negative</span>
         <Input size="sm" :model-value="fixed.negative" :disabled="busy" @change="setFixed({ negative: text($event) })" />
+      </label>
+    </template>
+
+    <template v-else-if="item.kind === 'template' && sentences">
+      <label class="wp-pack-graph__field">
+        <span>Prompt, as sentences ($variable where a pick goes)</span>
+        <Textarea :rows="6" :model-value="graph.template.text ?? ''" :disabled="busy" data-test="pack-template-text" @change="setTemplate({ text: text($event) })" />
+      </label>
+      <template v-if="hasSound">
+        <label class="wp-pack-graph__field">
+          <span>What is heard</span>
+          <Textarea :rows="2" :model-value="graph.template.sound ?? ''" :disabled="busy" data-test="pack-template-sound" @change="setTemplate({ sound: text($event) })" />
+        </label>
+        <label class="wp-pack-graph__field">
+          <span>Music over the clip</span>
+          <Input size="sm" :model-value="graph.template.music ?? ''" placeholder="N/A" :disabled="busy" data-test="pack-template-music" @change="setTemplate({ music: text($event) })" />
+        </label>
+      </template>
+      <label class="wp-pack-graph__field">
+        <span>Standing negative</span>
+        <Input size="sm" :model-value="graph.template.negative" :disabled="busy" data-test="pack-template-negative" @change="setTemplate({ negative: text($event) })" />
       </label>
     </template>
 

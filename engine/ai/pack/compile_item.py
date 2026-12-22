@@ -225,9 +225,11 @@ def compile_item(
                 plan["graph"], slot, answer, existing=(built.get(key) or {}).get("payload"),
                 others=pack_graph.other_texts(plan, built, key),
                 refs=pack_graph.draw_refs(plan, built))
-            if parse_settings(plan.get("settings"))["negatives"] != "auto":
-                # Option negatives are off in the settings (the slot call
-                # was told so; a small model writes them anyway).
+            if parse_settings(plan.get("settings"))["negatives"] != "auto" \
+                    or pack_graph.no_negatives(plan["graph"], plan.get("settings")):
+                # Option negatives are off in the settings, or the image
+                # model has none (the slot call was told so; a small model
+                # writes them anyway).
                 for o in compiled["payload"].get("options") or []:
                     o.pop("negative", None)
         else:

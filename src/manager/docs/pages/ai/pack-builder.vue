@@ -235,6 +235,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <li>"Change with AI" on an item changes just that slot, value, rule or the template. An
             image added after the plan is read on its own. <b>Fix all with AI</b> sends each finding
             about one item as a change to that item.</li>
+          <li>For a model that reads natural language (Flux, Krea 2, Z-Image, Qwen-Image, Wan, LTX,
+            MiniMax H3) the planner writes the prompt as sentences with the picks in them, and each
+            wildcard's options are written to fit their sentence. A pick the sentences forget is
+            added. MiniMax H3 gets its three labelled fields, shot times and speech tags from the
+            code. Name the model in your request, and open the template on the plan to change the
+            sentences, the sounds or the music by hand.</li>
+          <li>In a video pack something always happens. If the plan has no action and its sentences
+            only say how things look, the code adds an <b>Action</b> slot ("Added Action" in the
+            plan's notes). Take it out and it stays out.</li>
           <li>The template reads every printed slot, fixed value and derived variable. Defect tags
             written in its lead (ugly, bad anatomy) move to the negative, and "1girl, solo" is taken
             out when the request names no person.</li>

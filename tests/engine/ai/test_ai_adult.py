@@ -95,7 +95,7 @@ def test_the_planner_gets_the_structure_and_shapes():
     for name, key in [("Pony Diffusion V6 XL", "pony"), ("NoobAI-XL", "noobai"),
                       ("waiIllustriousSDXL", "illustrious"), ("Animagine XL 4.0", "animagine"),
                       ("Anima", "anima"), ("flux1-dev", "flux"), ("Qwen-Image", "qwen_image"),
-                      ("z_image_turbo", "lumina2"), ("wan2.2", "wan"), ("sd15", "sd15"),
+                      ("z_image_turbo", "zimage"), ("wan2.2", "wan"), ("sd15", "sd15"),
                       ("juggernautXL", "sdxl"), ("my model", "")]:
         assert guide.family(name) == key, name
     assert set(guide.FORMATS) >= {k for _, k in guide._FAMILY}

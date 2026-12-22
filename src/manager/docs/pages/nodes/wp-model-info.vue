@@ -18,10 +18,11 @@ const vars = [
 ];
 
 const caveats = [
-  { term: "Flux.1 and Flux.2", desc: "Both read as flux." },
-  { term: "Anima", desc: "Probably reads as cosmos." },
-  { term: "Z-Image", desc: "Probably reads as lumina2." },
-  { term: "Models with no entry", desc: "Krea 2, Kolors and others read as their class name, in lower case with underscores." },
+  { term: "Flux.1, Flux.2 and FLUX 3", desc: "All read as flux." },
+  { term: "Qwen-Image and Qwen-Image 2.1", desc: "Both read as qwen_image." },
+  { term: "Video models", desc: "Wan reads as wan, every LTX model as ltxv, MiniMax H3 as minimax_h3." },
+  { term: "Z-Image, Krea 2, Anima", desc: "Read as zimage, krea2 and anima." },
+  { term: "Models with no entry", desc: "Kolors and others read as their class name, in lower case with underscores." },
   { term: "Merges", desc: "A file name without \"noob\", \"pony\" or \"illustrious\" in it gets no variant." },
 ];
 

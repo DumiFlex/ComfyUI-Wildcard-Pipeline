@@ -870,7 +870,7 @@ function editSlot(v: string, set: Partial<AiPackSlot>): void {
     const relations = named ? g.relations.map(follow) : g.relations;
     if (!renamed) return { ...g, slots, relations };
     // The template follows the slot by variable.
-    return { ...g, slots, relations, template: { ...g.template, order: g.template.order.map((o) => (o === v ? renamed : o)) } };
+    return { ...g, slots, relations, template: { ...renameReads(g.template, v, renamed), order: g.template.order.map((o) => (o === v ? renamed : o)) } };
   }, (l, g) => ({
     ...l,
     slots: withLock(l.slots, [renamed || v], renamed ? [v] : []),
@@ -934,8 +934,17 @@ function locked(key: string): boolean {
   return !!slot && (draft.value?.locks?.slots ?? []).includes(slot.var);
 }
 
-/** Set template fields by hand (lead, order, tail, negative); each stays
- *  as set through the model's next answer. */
+/** The template with every read of `$from` in its sentences as `$to`. */
+function renameReads(t: AiPackGraph["template"], from: string, to: string): AiPackGraph["template"] {
+  const swap = (said: string): string => said.replace(/\$(\w+)/g, (m, name: string) => (name === from ? `$${to}` : m));
+  return {
+    ...t, lead: swap(t.lead), tail: swap(t.tail),
+    text: swap(t.text ?? ""), sound: swap(t.sound ?? ""), music: swap(t.music ?? ""),
+  };
+}
+
+/** Set template fields by hand (lead, order, tail, sentences, negative);
+ *  each stays as set through the model's next answer. */
 function editTemplate(set: Partial<AiPackGraph["template"]>): void {
   const fields = (Object.keys(set) as Array<keyof AiPackGraph["template"]>);
   editGraph((g) => ({ ...g, template: { ...g.template, ...set } }),
