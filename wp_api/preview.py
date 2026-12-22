@@ -27,10 +27,11 @@ Inside a WP Context Loop the Assembler previews one frame: `frame` is its
 and `start` what the Loop writes on that frame (`$iteration` …), which the
 run starts from, as each frame of a real run does. `history` holds frames
 0..frame-1 the same way: when the chain keeps a variable across frames or
-reads `$name.prev`, they run first so frame `frame` starts from what they
-kept (the answer then carries `prev`, last frame's variables). `sweep` pins
-the swept wildcards per frame and, with "hold other picks", rolls the rest
-on frame 0's seed, as the Loop does.
+reads `$name.prev`, or a wildcard row has No repeats on, they run first so
+frame `frame` starts from what they kept and used (the answer then carries
+`prev`, last frame's variables). `sweep` pins the swept wildcards per frame
+and, with "hold other picks", rolls the rest on frame 0's seed, as the Loop
+does.
 
 Each `modules-list-step-N` is the same list shape ContextWidget
 serialises into a node's `modules` widget value: list of module dicts
@@ -58,6 +59,7 @@ from engine.db.connection import get_connection
 from engine.db.migrations import migrate_once
 from engine.db.repositories import ModuleNotFound, ModuleRepository
 from engine.log_once import log_once
+from engine.modules._no_repeat import LOOP_COUNT_KEY, USED_KEY
 from engine.modules.snapshot import ref_seed_uuids, walk_transitive_refs
 from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
 from engine.seed_derive import MAX_SAFE_SEED
@@ -288,6 +290,9 @@ def _start_ctx(start: tuple[dict[str, str], list[str]], first_frame: bool) -> di
     counter for the held rows' base pass) and their internal flags."""
     values, internal = start
     ctx: dict[str, Any] = dict(values)
+    total = next((v for name, v in values.items() if name.endswith("_total")), "")
+    if total.isdigit():
+        ctx[LOOP_COUNT_KEY] = int(total)
     if first_frame:
         for name in values:
             if name.endswith("_total") or name.endswith("_value"):
@@ -357,7 +362,8 @@ def _resolve(
     sweep: _Sweep = _NO_SWEEP,
 ) -> dict[str, Any]:
     """Resolve frame ``frame``. With ``history`` (frames 0..frame-1, sent
-    when the chain keeps a variable across frames or reads `.prev`) those
+    when the chain keeps a variable across frames, reads `.prev` or has a No
+    repeats row) those
     frames run first, each step remembering how it ended, as a real run's
     WP Context nodes do (``engine/frames.py``)."""
     reader = _LibraryReader()
@@ -441,6 +447,8 @@ def _run_frame(
         try:
             if ctx0 is not None:
                 ctx0["__wp_catalog__"] = accum_catalog
+                if memory is not None:
+                    ctx0[USED_KEY] = {}
                 ctx[FRAME0_CTX_KEY] = {**ctx0}
                 ctx0 = PipelineEngine().run(
                     modules, ctx=ctx0, seed=hold if hold is not None else step_seed,

@@ -2067,13 +2067,13 @@ export function upstreamLoopSweep(rootGraph: LiteGraphLike, node: LiteNodeLike):
 }
 
 /** Whether a preview of later frames must replay the earlier ones: some
- *  step keeps a variable across frames, or a step or `texts` reads
+ *  step keeps a variable across frames or has a No repeats row, or a step or `texts` reads
  *  `$name.prev` (engine/frames.py `uses_frames`). */
 export function chainUsesFrames(chain: readonly unknown[], texts: readonly string[] = []): boolean {
   const PREV = /(?<!\$)\$[A-Za-z_][A-Za-z0-9_]*(?:\.\d+)?\.prev(?![A-Za-z0-9_])/;
   if (texts.some((t) => PREV.test(t))) return true;
   const json = JSON.stringify(chain);
-  return json.includes('"keep":true') || PREV.test(json);
+  return json.includes('"keep":true') || json.includes('"no_repeat":true') || PREV.test(json);
 }
 
 /**

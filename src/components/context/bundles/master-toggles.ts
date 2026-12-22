@@ -90,7 +90,7 @@ export function createBundleMasterToggles(
   state: WidgetState,
   props: {
     readonly lastUsedSeedReader?: (moduleId?: string) => number | null;
-    readonly frameSeedReader?: (frame: number) => number | null;
+    readonly frameSeedReader?: (frame: number, uid?: string) => number | null;
     readonly lastRunReader?: () => LastRun;
   },
 ) {
@@ -188,7 +188,7 @@ export function createBundleMasterToggles(
         const lockedHere = lockStateAt(m, k) !== "off";
         if (targetOn === lockedHere) return m;
         if (!targetOn) return withFrameLock(m, k, {});
-        const frameSeed = props.frameSeedReader?.(k);
+        const frameSeed = props.frameSeedReader?.(k, m._uid ?? m.id);
         const lastUsed = props.lastUsedSeedReader?.(m._uid ?? m.id);
         const stored = m.instance?._ui?.last_locked_seed;
         const seed = typeof frameSeed === "number" ? frameSeed

@@ -12,6 +12,7 @@
  * node id. A pick for a row that has since gone is simply never read.
  */
 import {
+  nodeFrameRowSeeds,
   nodeFrameSeeds,
   nodeLastPicks,
   nodeLastRefs,
@@ -30,6 +31,7 @@ interface Stored {
   chainSeed?: number;
   seeds?: Record<string, number>;
   frameSeeds?: [number, number][];
+  frameRowSeeds?: [number, Record<string, number>][];
   picks?: Record<string, LastPick>;
   framePicks?: [number, Record<string, LastPick>][];
   refs?: Record<string, LastRefs>;
@@ -71,6 +73,8 @@ export function saveLastRun(node: object): void {
   if (seeds) out.seeds = seeds;
   const frames = nodeFrameSeeds.get(node);
   if (frames?.size) out.frameSeeds = [...frames];
+  const rowSeeds = nodeFrameRowSeeds.get(node);
+  if (rowSeeds?.size) out.frameRowSeeds = [...rowSeeds];
   const picks = nodeLastPicks.get(node);
   if (picks) {
     out.picks = picks.all;
@@ -103,6 +107,7 @@ function pairs<T>(raw: unknown, ok: (v: unknown) => v is T): Map<number, T> {
 
 const isPickMap = (v: unknown): v is Record<string, LastPick> => isRecord(v);
 const isRefsMap = (v: unknown): v is Record<string, LastRefs> => isRecord(v);
+const isSeedMap = (v: unknown): v is Record<string, number> => isRecord(v) && Object.values(v).every(isNum);
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 /** Fill the node's last-run facts from this tab's store when a reload left
@@ -127,6 +132,8 @@ export function restoreLastRun(node: object): void {
   }
   const frameSeeds = pairs(raw.frameSeeds, isNum);
   if (frameSeeds.size) nodeFrameSeeds.set(node, frameSeeds);
+  const rowSeeds = pairs(raw.frameRowSeeds, isSeedMap);
+  if (rowSeeds.size) nodeFrameRowSeeds.set(node, rowSeeds);
   if (isPickMap(raw.picks)) {
     nodeLastPicks.set(node, { all: raw.picks, frames: pairs(raw.framePicks, isPickMap) });
   }

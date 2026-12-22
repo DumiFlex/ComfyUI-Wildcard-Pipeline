@@ -279,3 +279,12 @@ def test_engine_constraint_reach_first_stops_after_one_target():
         assert out["shoe"] == "flats"
         second.add(out["shoe2"])
     assert "boots" in second  # the second target is out of reach
+
+
+def test_no_repeats_replaces_hold_and_reads_back():
+    inst, notes = ai_use.parse_use("hold; no repeats", kind="wildcard", payload=HATS)
+    assert (inst, notes) == ({"no_repeat": True}, [])
+    assert ai_use.describe(inst) == "no repeats"
+    assert set(inst) <= _USE_KEYS
+    assert ai_use.parse_use("no repeat; hold", kind="wildcard")[0] == {"seed_scope": "hold"}
+    assert ai_use.parse_use("no repeats", kind="combine")[1]

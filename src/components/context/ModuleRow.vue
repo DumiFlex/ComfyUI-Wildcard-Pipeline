@@ -183,6 +183,7 @@ function lockHint(m: ModuleEntry): string {
         <span v-if="lockState(module) === 'value'" class="wp-mod-badge wp-mod-badge--locked" data-test="mod-locked-value"
           :title="module.type === 'wildcard' ? `Always “${lockedValueText(module)}”` : `Value locked: ${lockedValueText(module)}`">{{ module.type === 'wildcard' ? '= ' : '' }}{{ lockedValueText(module) }}</span>
         <span v-if="ctx?.isHeld(module)" class="wp-mod-badge wp-mod-badge--clash" data-test="mod-held" title="Held across the run">held</span>
+        <span v-if="ctx?.isNoRepeat(module)" class="wp-mod-badge wp-mod-badge--clash" data-test="mod-no-repeat" title="No repeats: in a Context Loop, no frame takes an option another frame took until all have been used">no repeats</span>
         <span v-if="ctx?.isOverriddenOnFrame(module)" class="wp-conflict-badge wp-conflict-badge--warning" data-test="mod-override" title="Overridden on this frame">override #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>
         <span v-if="ctx?.frameEnableOverride(module) === 'off'" class="wp-mod-badge wp-mod-badge--missing" data-test="mod-frame-disabled" title="Disabled on this frame">off #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>
         <span v-else-if="ctx?.frameEnableOverride(module) === 'on'" class="wp-mod-badge wp-mod-badge--on" data-test="mod-frame-enabled" title="Enabled on this frame">on #{{ (ctx.currentFrame.value ?? 0) + 1 }}</span>

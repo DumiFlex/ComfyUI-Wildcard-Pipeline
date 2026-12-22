@@ -30,7 +30,7 @@ import type { ChainModule, PairingBadge, RowPairings, TargetSelect } from "../ex
 import { reactiveFromGraph, stringArrayEqual } from "../extension/reactive";
 import { cleanRefs, type LockedRefs } from "../components/context/lock-cycle";
 import { restoreLastRun, saveLastRun } from "../extension/last-run-cache";
-import { nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
+import { nodeFrameRowSeeds, nodeFrameSeeds, nodeLastPicks, nodeLastRefs, nodeLastUsedPerModule, nodeLastUsedSeed, nodeLoopSeeds, nodeSeedSource, type LastPick } from "../extension/_stashes";
 import { parseSeedsConfig, seedRows, SEED_FROM_AUTO, SEED_FROM_OWN } from "../extension/seeds";
 import { applyVarAccessor, type ResolvedValue } from "./richTokenize";
 import { inputLinkId } from "../extension/slot-links";
@@ -604,8 +604,11 @@ export function create(node: ContextNode, inputName: string) {
       // own per-iteration locks) and feed it through effectiveChainSeed exactly
       // like wp_nodes/context_node.py. Null when no frame active / no Loop /
       // frame out of range — caller then falls back to the stored seed.
-      function frameSeedReader(frame: number): number | null {
+      function frameSeedReader(frame: number, uid?: string): number | null {
         if (!Number.isInteger(frame) || frame < 0) return null;
+        // A row No repeats rolled again that frame has a seed of its own.
+        const own = uid ? nodeFrameRowSeeds.get(node)?.get(frame)?.[uid] : undefined;
+        if (typeof own === "number") return own;
         // What this node itself ran with on that frame last run (any Seed
         // from source: Loop, own, a WP Seeds row).
         const ran = nodeFrameSeeds.get(node)?.get(frame);
@@ -832,11 +835,18 @@ export function create(node: ContextNode, inputName: string) {
     const rawFrames = out.frame_seeds;
     if (Array.isArray(rawFrames)) {
       const frames = new Map<number, number>();
+      const rowSeeds = new Map<number, Record<string, number>>();
       for (const f of rawFrames) {
-        const { frame, seed } = (f ?? {}) as { frame?: unknown; seed?: unknown };
-        if (typeof frame === "number" && typeof seed === "number") frames.set(frame, seed);
+        const { frame, seed, rows } = (f ?? {}) as { frame?: unknown; seed?: unknown; rows?: unknown };
+        if (typeof frame !== "number" || typeof seed !== "number") continue;
+        frames.set(frame, seed);
+        if (!rows || typeof rows !== "object") continue;
+        rowSeeds.set(frame, Object.fromEntries(
+          Object.entries(rows).filter((e): e is [string, number] => typeof e[1] === "number"),
+        ));
       }
       nodeFrameSeeds.set(node, frames);
+      nodeFrameRowSeeds.set(node, rowSeeds);
     }
     // What each wildcard use picked (lock value). `frame_picks` holds one
     // entry per frame run; `module_picks` is the first frame's (ComfyUI joins

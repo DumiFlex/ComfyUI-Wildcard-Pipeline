@@ -1410,6 +1410,10 @@ export interface ModuleEntry {
     /** SP2c: multi-pick draws WITH replacement (repeats allowed) when true,
      *  unique (without replacement) when false/absent. Mirrors inline `~`. */
     pick_independent?: boolean;
+    /** No repeats: in a Context Loop run, a frame skips the options earlier
+     *  frames took until every allowed one has been used
+     *  (engine/modules/_no_repeat.py). Stored only as `true`. */
+    no_repeat?: boolean;
     /**
      * Pick mode for this instance:
      *   - `random` / unset — weighted RNG (library default).

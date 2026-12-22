@@ -16,6 +16,7 @@ from typing import Any
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
 from engine.frames import GHOSTS_KEY, LOOP_RUN_KEY
+from engine.modules._no_repeat import LOOP_COUNT_KEY
 from engine.seed_derive import LOOP_SEED_KEY, MAX_SAFE_SEED, apply_seed_locks, derive_loop_seeds
 from engine.sweep import HOLD_KEY, PIN_KEY, parse_sweep, sweep_frames, sweep_total
 from wp_nodes.types import (
@@ -322,6 +323,7 @@ class WPContextLoop(io.ComfyNode):
                 context_vars[value_var_name] = wired_values[pick]
             internals: dict[str, object] = {
                 "__wp_loop_index__": idx,
+                LOOP_COUNT_KEY: total_count,
                 "__wp_seed_override__": (derived[idx] if has_override else None),
                 LOOP_SEED_KEY: {
                     "seed": series[idx],

@@ -115,6 +115,7 @@ const jobTables: GuideTable[] = [
     rows: [
       ["A driver that should not print", "Hide from prompt", "Just leaving it out of the template", "A later write without Hide from prompt makes it print again. In a template it renders nothing and warns \"unknown variable\"."],
       ["The same pick for a whole Loop run", "Hold across run", "Lock pick", "A held derivation still checks its conditions every frame; only the {a|b} and @{} rolls in each branch are frozen."],
+      ["A different pick in every frame", "No repeats on the wildcard's use", "A longer option list and luck", "It looks at the row's own options, not at @{} references inside them. A bundle keeps the switch."],
       ["The same pick every time you press Generate", "Lock pick (Lock seed on other modules)", "Hold across run", "Frozen across every run and every frame."],
       ["No roll at all", "Fixed values", "A locked wildcard", ""],
       ["Options compared side by side", "Sweep combinations on the Loop (64 frames by default, up to 999)", "Queueing runs by hand", "Swept wildcards are pinned, so constraints don't re-weight them: a sweep can show pairs the pack forbids. Hold other picks keeps everything else still."],

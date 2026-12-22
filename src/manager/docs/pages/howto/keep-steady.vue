@@ -43,8 +43,8 @@ const ways = [
         <li>A value-locked row shows its option in a small badge next to its name. Its editor shows
           a <b>Locked value</b> switch to turn it off. A value-locked combine or derivation shows
           how many picks it holds (<b>2 picks held</b>); click its lock to unlock it.</li>
-        <li>Hide from prompt and Hold across run apply to every frame, so they're greyed out while
-          you edit a single frame.</li>
+        <li>Hide from prompt, Hold across run and No repeats apply to every frame, so they're greyed
+          out while you edit a single frame.</li>
         <li>The full story of seeds is on <DocRef id="seeds-and-loops" />.</li>
       </ul>
     </DocSection>

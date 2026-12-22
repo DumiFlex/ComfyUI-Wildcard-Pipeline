@@ -59,6 +59,9 @@ INSTANCE_SCHEMAS: dict[str, dict[str, InstanceFieldType]] = {
         # SP2c: multi-pick draws WITH replacement (repeats allowed) when true,
         # without (unique) when false/absent. Mirrors the inline `~` flag.
         "pick_independent": "boolean",
+        # No repeats: in a Context Loop run, a frame skips the options the
+        # earlier frames took until all are used (engine/modules/_no_repeat.py).
+        "no_repeat": "boolean",
         # Model-aware pipelines: take the option whose text equals this
         # variable's value (e.g. `model_variant`), else the fallback, else
         # roll. Instance-local; makes the wildcard a constraint source.

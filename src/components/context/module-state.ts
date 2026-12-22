@@ -165,6 +165,27 @@ export function isHoldable(m: ModuleEntry): boolean {
 export function isHeld(m: ModuleEntry): boolean {
   return m.instance?.seed_scope === "hold";
 }
+/** A wildcard row on No repeats (engine/modules/_no_repeat.py). */
+export function isNoRepeat(m: ModuleEntry): boolean {
+  return m.type === "wildcard" && m.instance?.no_repeat === true;
+}
+
+type Instance = NonNullable<ModuleEntry["instance"]>;
+
+/** `inst` with No repeats on or off. On drops Hold: one asks for the same
+ *  pick on every frame, the other for a new one. */
+export function withNoRepeat(inst: Instance, on: boolean): Instance {
+  const { no_repeat: _drop, ...rest } = inst;
+  void _drop;
+  if (!on) return rest;
+  if (rest.seed_scope === "hold") rest.seed_scope = "vary";
+  return { ...rest, no_repeat: true };
+}
+
+/** `inst` with its seed scope set; Hold drops No repeats (see above). */
+export function withSeedScope(inst: Instance, scope: "vary" | "hold"): Instance {
+  return { ...(scope === "hold" ? withNoRepeat(inst, false) : inst), seed_scope: scope };
+}
 export function isOverriddenOnFrame(m: ModuleEntry, k: number | null = currentFrame.value): boolean {
   return k != null && !!m.iteration_overrides?.[String(k)];
 }

@@ -954,6 +954,39 @@ describe("ContextWidget Hold toggle via ctxmenu", () => {
     wrapper.unmount();
   });
 
+  it("No repeats across frames replaces Hold, and is offered on wildcards only", async () => {
+    resetDriftStore();
+    const onChange = vi.fn();
+    const row = (id: string, type: string, instance: object) => ({
+      id, type, enabled: true, meta: { name: id }, entries: [], payload: { options: [], var_binding: "x", template: "" }, instance,
+    });
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: {
+        nodeId: 413, upstreamVars: [], onChange,
+        initialJson: JSON.stringify({ version: 1, modules: [
+          row("aaaaaaaa", "wildcard", { seed_scope: "hold" }), row("bbbbbbbb", "combine", {}),
+        ] }),
+      },
+    });
+    await flushPromises();
+    const open = async (id: string) => {
+      await wrapper.find(`[data-module-id="${id}"]`).trigger("contextmenu");
+      await flushPromises();
+      return Array.from(document.querySelectorAll<HTMLElement>(".wp-ctxmenu__item"));
+    };
+    const saved = () => JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    (await open("aaaaaaaa")).find((el) => el.textContent?.includes("No repeats across frames"))?.click();
+    await flushPromises();
+    expect(saved()).toMatchObject({ no_repeat: true, seed_scope: "vary" });
+    (await open("aaaaaaaa")).find((el) => el.textContent?.includes("Hold across run"))?.click();
+    await flushPromises();
+    expect(saved().seed_scope).toBe("hold");
+    expect(saved()).not.toHaveProperty("no_repeat");
+    expect((await open("bbbbbbbb")).some((el) => el.textContent?.includes("No repeats"))).toBe(false);
+    wrapper.unmount();
+  });
+
   it("disables the Hold item when a loop edit-frame is active (hold is base-only)", async () => {
     resetDriftStore();
     const initialJson = JSON.stringify({
