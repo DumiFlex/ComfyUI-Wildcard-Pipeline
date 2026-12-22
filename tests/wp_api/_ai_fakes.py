@@ -94,6 +94,10 @@ def _id_enum(node) -> bool:
 @pytest.fixture(autouse=True)
 def _isolated_ai(tmp_path, monkeypatch):
     monkeypatch.setenv("WP_AI_CONFIG_PATH", str(tmp_path / "ai.json"))
+    # The fake servers answer on random ports. The owner's list has its own
+    # tests, which put the real check back (test_ai_allowed_servers.py).
+    from engine.ai import addresses
+    monkeypatch.setattr(addresses, "refusal", lambda url: None)
     from wp_api import _ai_thinking
     _ai_thinking._cache.clear()
     _ai_thinking._refused.clear()
