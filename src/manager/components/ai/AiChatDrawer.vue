@@ -926,60 +926,62 @@ onMounted(() => {
         />
 
         <template v-for="(entry, i) in chat.entries.value" :key="i">
-          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__user', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined">
-            <ImageGrid
-              v-if="entry.images?.length"
-              class="wp-ai-chat__pics"
-              :images="entry.images.map((src, j) => ({ id: `${i}:${j}`, src, alt: `Your image ${j + 1}` }))"
-              :min-size="96"
-              gap="sm"
-              :style="{ width: `${entry.images.length * 104}px` }"
-              aria-label="Your images"
-              data-test="ai-chat-user-image"
-            />
-            <template v-for="(part, k) in [splitDropped(entry.text)]" :key="k">
-              <AiMessage
-                v-if="part.message && USER_MARKUP.test(part.message)"
-                class="wp-ai-chat__user-text"
-                :text="part.message"
-                :refs="mentionRefs(part.message, libraryItems)"
+          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__mine', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined" :data-last="i === lastUserAt || undefined">
+            <div class="wp-ai-chat__user">
+              <ImageGrid
+                v-if="entry.images?.length"
+                class="wp-ai-chat__pics"
+                :images="entry.images.map((src, j) => ({ id: `${i}:${j}`, src, alt: `Your image ${j + 1}` }))"
+                :min-size="96"
+                gap="sm"
+                :style="{ width: `${entry.images.length * 104}px` }"
+                aria-label="Your images"
+                data-test="ai-chat-user-image"
               />
-              <template v-else-if="part.message">{{ part.message }}</template>
-              <Disclosure v-if="part.dropped" lazy size="sm" class="wp-ai-chat__went" :label="droppedTitle(part.dropped)" :trigger-attrs="{ 'data-test': 'ai-chat-went' }">
-                <pre>{{ part.dropped.text }}</pre>
-                <template v-if="part.dropped.negative"><b>Negative</b><pre>{{ part.dropped.negative }}</pre></template>
-              </Disclosure>
-            </template>
-            <Button
-              v-if="i === lastUserAt && !chat.loading.value && !chat.editBlocked()"
-              variant="ghost"
-              size="sm"
-              icon="pi-pencil"
-              class="wp-ai-chat__edit"
-              aria-label="Edit message"
-              hint="Edit and send again"
-              data-test="ai-chat-edit"
-              @click="chat.editLast(); box?.focus()"
-            />
-            <Button
-              v-if="entry.text"
-              variant="ghost"
-              size="sm"
-              icon="pi-bookmark"
-              :class="['wp-ai-chat__edit', { 'wp-ai-chat__keep': i === lastUserAt && !chat.loading.value && !chat.editBlocked() }]"
-              aria-label="Save this request"
-              hint="Save it to use again with /"
-              data-test="ai-chat-save-request"
-              @click="saved.editing.value = { text: splitDropped(entry.text).message }"
-            />
-            <span
-              v-if="entry.reaction"
-              class="wp-ai-chat__reaction wp-enter-pop"
-              role="img"
-              :aria-label="`Reacted ${entry.reaction}`"
-              :title="entry.aside ? 'Reacted instead of answering' : 'Reacted to your message'"
-              data-test="ai-chat-reaction"
-            >{{ entry.reaction }}</span>
+              <template v-for="(part, k) in [splitDropped(entry.text)]" :key="k">
+                <AiMessage
+                  v-if="part.message && USER_MARKUP.test(part.message)"
+                  class="wp-ai-chat__user-text"
+                  :text="part.message"
+                  :refs="mentionRefs(part.message, libraryItems)"
+                />
+                <template v-else-if="part.message">{{ part.message }}</template>
+                <Disclosure v-if="part.dropped" lazy size="sm" class="wp-ai-chat__went" :label="droppedTitle(part.dropped)" :trigger-attrs="{ 'data-test': 'ai-chat-went' }">
+                  <pre>{{ part.dropped.text }}</pre>
+                  <template v-if="part.dropped.negative"><b>Negative</b><pre>{{ part.dropped.negative }}</pre></template>
+                </Disclosure>
+              </template>
+              <span
+                v-if="entry.reaction"
+                class="wp-ai-chat__reaction wp-enter-pop"
+                role="img"
+                :aria-label="`Reacted ${entry.reaction}`"
+                :title="entry.aside ? 'Reacted instead of answering' : 'Reacted to your message'"
+                data-test="ai-chat-reaction"
+              >{{ entry.reaction }}</span>
+            </div>
+            <div class="wp-ai-chat__mine-tools">
+              <Button
+                v-if="i === lastUserAt && !chat.loading.value && !chat.editBlocked()"
+                variant="ghost"
+                size="sm"
+                icon="pi-pencil"
+                aria-label="Edit message"
+                hint="Edit and send again"
+                data-test="ai-chat-edit"
+                @click="chat.editLast(); box?.focus()"
+              />
+              <Button
+                v-if="entry.text"
+                variant="ghost"
+                size="sm"
+                icon="pi-bookmark"
+                aria-label="Save this request"
+                hint="Save it to use again with /"
+                data-test="ai-chat-save-request"
+                @click="saved.editing.value = { text: splitDropped(entry.text).message }"
+              />
+            </div>
           </div>
           <div v-else-if="!quiet(entry)" class="wp-ai-chat__reply" data-test="ai-chat-reply">
             <p v-if="byLine(i)" class="wp-ai-chat__by" data-test="ai-chat-by" :title="`Answered by ${byLine(i)}`">
@@ -1602,14 +1604,21 @@ onMounted(() => {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
   padding: 14px 12px; display: flex; flex-direction: column; gap: 20px;
 }
+.wp-ai-chat__mine { align-self: flex-end; max-width: 85%; display: flex; flex-direction: column; align-items: flex-end; }
+/* A row under the message, like the one under an answer. It sits in the gap
+ * to the answer, so showing it on hover moves nothing. */
+.wp-ai-chat__mine-tools { display: flex; gap: 2px; margin: 2px -4px -16px 0; opacity: 0; transition: opacity 120ms ease; }
+.wp-ai-chat__mine[data-last] .wp-ai-chat__mine-tools { opacity: 0.6; }
+.wp-ai-chat__mine:hover .wp-ai-chat__mine-tools, .wp-ai-chat__mine:focus-within .wp-ai-chat__mine-tools { opacity: 1; }
+@media (hover: none) { .wp-ai-chat__mine-tools { opacity: 0.6; } }
 .wp-ai-chat__user {
-  align-self: flex-end; max-width: 85%; padding: 8px 11px; border-radius: min(10px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px)) min(2px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px));
+  max-width: 100%; padding: 8px 11px; border-radius: min(10px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px)) min(2px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px));
   background: color-mix(in oklab, var(--wp-accent-500) 18%, var(--wp-bg-2));
   white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; position: relative;
 }
 .wp-ai-chat__went { margin-top: 6px; white-space: normal; font-size: 12px; }
 .wp-ai-chat__went pre { margin: 0; max-height: 220px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 11.5px/1.5 var(--wp-font-mono, monospace); color: var(--wp-text-muted); }
-.wp-ai-chat__user[data-reacted] { margin-bottom: 10px; }
+.wp-ai-chat__mine[data-reacted] .wp-ai-chat__user { margin-bottom: 10px; }
 .wp-ai-chat__reaction {
   position: absolute; left: -8px; bottom: -12px; min-width: 24px; height: 22px; padding: 0 5px;
   display: inline-flex; align-items: center; justify-content: center; border-radius: min(11px, var(--wp-radius-cap, 999px));
@@ -1635,9 +1644,6 @@ onMounted(() => {
 .wp-ai-chat__zoom { position: absolute; top: -2px; right: -4px; }
 .wp-ai-chat__fold { position: absolute; top: -2px; right: 22px; }
 .wp-ai-chat__card-head:has(.wp-ai-chat__fold) { padding-right: 52px; }
-.wp-ai-chat__edit { position: absolute; left: -28px; bottom: 2px; opacity: 0.5; }
-.wp-ai-chat__edit.wp-ai-chat__keep { bottom: 26px; }
-.wp-ai-chat__user:hover .wp-ai-chat__edit, .wp-ai-chat__edit:focus-visible { opacity: 1; }
 .wp-ai-chat__editing { margin: 0 0 4px; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 8px; }
 .wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 0 -6px; }
 .wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); white-space: nowrap; }
