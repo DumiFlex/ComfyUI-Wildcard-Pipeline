@@ -22,6 +22,7 @@ The heart of the pipeline. Holds a stack of **modules** (wildcards, fixed values
 - **mod**: You changed this row on the node, so it differs from the library.
 - **held**: Hold across run is on.
 - **no repeats**: No repeats is on: in a Context Loop, no frame takes an option another frame took until all have been used.
+- **in order**: Roll in order is on: each Generate, or each Context Loop frame, takes the next option in the list. The seed counts the place, so set it to increment.
 - **Lock / globe / bin**: The row buttons: lock the pick, hide the variable from the prompt, remove the row. Set Row buttons to On hover (ComfyUI Settings or the Display Playground) to show them only when the pointer is on the row; a pressed lock or globe always shows.
 <!-- fields:end -->
 

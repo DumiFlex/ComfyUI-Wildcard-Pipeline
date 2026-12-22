@@ -1930,4 +1930,20 @@ describe("scanConflicts — keep across frames", () => {
     const quiet = scanConflicts({ version: 1, modules: [held, neg] }, ["iteration"]);
     expect(quiet.some((c) => c.type === "held_rewritten")).toBe(false);
   });
+
+  it("warns about a row in order while the node's seed is random", () => {
+    const row = (instance: object, enabled = true) => ({
+      id: "aaaa0001", _uid: "row-1", type: "wildcard", enabled, meta: { name: "hat" }, entries: [],
+      payload: { var_binding: "hat", options: [{ id: "a", value: "cap" }] }, instance,
+    } as Mod);
+    const scan = (m: Mod, random: boolean) => scanConflicts(
+      { version: 1, modules: [m] }, [], [], [], [], null, new Set(), new Map(), [], random,
+    ).filter((c) => c.type === "in_order_random_seed");
+    expect(scan(row({ in_order: true }), true)).toEqual([
+      expect.objectContaining({ moduleId: "row-1", variable: "hat", severity: "warning" }),
+    ]);
+    expect(scan(row({ in_order: true }), false)).toEqual([]);
+    expect(scan(row({}), true)).toEqual([]);
+    expect(scan(row({ in_order: true }, false), true)).toEqual([]);
+  });
 });

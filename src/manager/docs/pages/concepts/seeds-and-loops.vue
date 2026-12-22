@@ -13,6 +13,7 @@ const keepSteady = [
   { term: "Nothing (default)", desc: "The module rolls again on every Generate and on every loop frame." },
   { term: "Hold across run", desc: "The module rolls once per Generate and keeps that result on every loop frame. The next Generate rolls again. Good for keeping one character or outfit through a batch." },
   { term: "No repeats", desc: "Wildcards only, and the other way round: no frame of a loop run takes an option another frame already took, until all of them have been used. Good for eight images with eight different hats." },
+  { term: "Roll in order", desc: "Wildcards only: take the options one after another instead of rolling, one per Generate or one per frame. Good for working through a list from the first line to the last." },
   { term: "Lock pick / Lock seed", desc: "The module keeps the same result on every frame and every Generate until you unlock it. Good for an art style you've settled on. Wildcards call it Lock pick, other modules Lock seed." },
 ];
 
@@ -97,6 +98,37 @@ const strategies = [
       <Banner tone="info" note>
         No repeats works inside one loop run. A second Generate, or a single image, starts fresh.
       </Banner>
+    </DocSection>
+
+    <DocSection title="One option after another">
+      <p>
+        Sometimes you want the whole list, not a roll: every outfit once, first to last. Switch on
+        <b>In order</b> in a wildcard's editor (or right-click its row → <b>Roll in order</b>) and
+        set the seed's <b>control after generate</b> to <b>increment</b>. Each Generate then takes
+        the next option.
+      </p>
+      <DocImage
+        src="images/docs/roll-in-order.png"
+        alt="WP Context with an in order badge on the Place row and its seed on increment, beside the prompts of three runs, each with the next place from the list"
+        caption="Three presses of Generate, three places in list order. Time of day still rolls."
+      />
+      <ul>
+        <li>The seed is the place in the list. Seed 0 is the first option, seed 1 the second, and
+          after the last option it starts over. Type a seed to jump to a place. WP Debug says which
+          one you got, such as <b>in order: 3 of 12</b>.</li>
+        <li>With the seed on <b>randomize</b> you would land anywhere, so the row warns you, and
+          right-click → <b>Set the seed to increment</b> fixes it.</li>
+        <li>Inside a WP Context Loop every frame takes the next option, and the next Generate carries
+          on after the last frame. With <b>Hold across run</b> on as well, all frames share one
+          option and the next Generate takes the next one.</li>
+        <li>Only the options this use allows count: filters, constraints and weight 0 leave options
+          out. Other weights have no effect. The empty (null) option is one place in the list.</li>
+        <li>If a constraint allows different options from run to run, the list it counts through
+          changes too, so an option can come up twice or be skipped.</li>
+        <li>Two rows in order move together: first with first, second with second. For every
+          combination use <b>Sweep combinations</b> on the <DocRef id="wp-context-loop" />.</li>
+        <li>A wildcard that picks several takes the next few each time.</li>
+      </ul>
     </DocSection>
 
     <DocSection title="Many variations in one click">

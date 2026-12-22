@@ -16,7 +16,10 @@ import {
   collectUpstreamResolved,
   collectUpstreamVariables,
   collectUpstreamWildcardUuids,
+  contextRunSeeds,
   findRootGraph,
+  incrementSeed,
+  randomSeedSource,
   findWildcardHomesElsewhere,
   hasUpstreamLoopOverridingSeed,
   resolveUpstreamLoopSeed,
@@ -239,6 +242,10 @@ export function create(node: ContextNode, inputName: string) {
   // before the async SFC chunk mounts) are handled by the SFC's watch on this
   // prop. No imperative remount, no focus loss on edits.
   const currentJson = ref(initial);
+  /** A row rolls in order. Its own ref, because an edit in the widget doesn't
+   *  move `currentJson` (that one only carries restored values in). */
+  const rollsInOrder = ref(false);
+  const readsInOrder = (json: string): boolean => json.includes('"in_order":true');
 
   // State-driven minWidth, updated by ContextWidget's
   // `onRequestMinWidth` callback (formula based on conflict + state-
@@ -388,6 +395,24 @@ export function create(node: ContextNode, inputName: string) {
         stringArrayEqual,
         { gated: true },
       );
+
+      // The seed this node runs on is random after each run: rows in order
+      // jump about, so the scanner warns and the row offers to fix it. Only
+      // read while a row is in order.
+      const orderGraph = (): LiteGraphLike => findRootGraph(
+        (node as unknown as { graph?: LiteGraphLike }).graph
+        ?? (app.graph as unknown as LiteGraphLike),
+      );
+      const randomSeed = reactiveFromGraph(
+        node as unknown as Parameters<typeof reactiveFromGraph>[0],
+        () => (rollsInOrder.value ? randomSeedSource(orderGraph(), node) : null),
+        Object.is,
+        { gated: true, triggers: [rollsInOrder] },
+      );
+      const onIncrementSeed = (): void => {
+        if (!incrementSeed(orderGraph(), node)) return;
+        randomSeed.value = randomSeedSource(orderGraph(), node);
+      };
 
       // Cross-node pairing badges. Flat map keyed by `${nodeId}#${_uid}`
       // so duplicate library instances + cross-node rows don't collide.
@@ -630,6 +655,14 @@ export function create(node: ContextNode, inputName: string) {
           (node as unknown as { graph?: LiteGraphLike }).graph
           ?? (app.graph as unknown as LiteGraphLike);
         const rootGraph = findRootGraph(startGraph);
+        // A row in order runs on its place in the list, not on the node's seed.
+        const rows = uid
+          ? parseWidgetJson<ContextWidgetValue>(currentJson.value, emptyContextValue()).modules : [];
+        const row = rows.find((m) => (m._uid ?? m.id) === uid);
+        if (row?.instance?.in_order === true) {
+          const order = contextRunSeeds(rootGraph, node, frame)?.order;
+          if (order) return row.instance.seed_scope === "hold" ? order[1] : order[0];
+        }
         const loop = resolveUpstreamLoopSeed(rootGraph, node);
         const seedWidget = (node as unknown as {
           widgets?: Array<{ name?: string; value?: unknown }>;
@@ -685,6 +718,8 @@ export function create(node: ContextNode, inputName: string) {
           downstreamWildcardUuids: downstreamUuids.value,
           downstreamNestedReachUuids: downstreamNestedReach.value,
           downstreamKeptVars: downstreamKept.value,
+          randomSeed: randomSeed.value,
+          onIncrementSeed,
           pairings: pairingsRef.value,
           chainModules: chainModulesRef.value,
           nodeMode: nodeMode.value,
@@ -701,7 +736,10 @@ export function create(node: ContextNode, inputName: string) {
           onSeedFrom: (v: string) => {
             seedFrom.value = v;
           },
-          onChange: (json: string) => host.setValue(json),
+          onChange: (json: string) => {
+            rollsInOrder.value = readsInOrder(json);
+            host.setValue(json);
+          },
           onRequestMinWidth: (w: number) => {
             if (w === dynamicMinWidth) return;
             dynamicMinWidth = w;
@@ -728,6 +766,7 @@ export function create(node: ContextNode, inputName: string) {
       // Workflow load — push the restored value into the reactive prop so the
       // SFC picks it up whether it has already mounted or not.
       if (v !== currentJson.value) currentJson.value = v;
+      rollsInOrder.value = readsInOrder(v);
     },
   });
   host.onCleanup(attachThemeDetector(host.widget.element, app));

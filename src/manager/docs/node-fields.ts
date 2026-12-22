@@ -80,6 +80,7 @@ export const NODE_FIELDS = {
       { term: "mod", desc: "You changed this row on the node, so it differs from the library." },
       { term: "held", desc: "Hold across run is on." },
       { term: "no repeats", desc: "No repeats is on: in a Context Loop, no frame takes an option another frame took until all have been used." },
+      { term: "in order", desc: "Roll in order is on: each Generate, or each Context Loop frame, takes the next option in the list. The seed counts the place, so set it to increment." },
       { term: "Lock / globe / bin", pin: "css:[data-test=row-action-lock]@top", desc: "The row buttons: lock the pick, hide the variable from the prompt, remove the row. Set Row buttons to On hover (ComfyUI Settings or the Display Playground) to show them only when the pointer is on the row; a pressed lock or globe always shows." },
     ],
   },

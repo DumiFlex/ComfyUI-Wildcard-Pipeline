@@ -223,6 +223,9 @@ function modeGlyph(mode: string | undefined): string {
         <span v-if="typeof d.pool === 'number'" class="wp-dbg-fact">
           {{ d.pool }} option{{ d.pool === 1 ? "" : "s" }}<template v-if="typeof d.live === 'number' && d.live !== d.pool">, {{ d.live }} drawable</template>
         </span>
+        <span v-if="d.in_order" class="wp-dbg-fact" data-test="dbg-in-order">
+          in order: {{ d.in_order.at }} of {{ d.in_order.of }}
+        </span>
         <span v-if="d.no_repeat" class="wp-dbg-fact" data-test="dbg-no-repeat">
           no repeats: {{ d.no_repeat.left }} of {{ d.no_repeat.of }} left<template v-if="d.no_repeat.rerolled">, rolled again</template>
         </span>

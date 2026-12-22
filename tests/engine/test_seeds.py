@@ -58,7 +58,9 @@ def test_frames_new_same_and_locks():
     assert f1 != 1000 and 0 <= f1 <= MAX_SAFE_SEED
     assert seeds.row_seed(row, 0, 2) == 77
     assert [seeds.row_seed(same, 0, i) for i in range(3)] == [5, 5, 5]
-    assert seeds.resolve(cfg, 0, 2)["direction"] == {"seed": 77, "frame0": 1000}
+    assert seeds.resolve(cfg, 0, 2)["direction"] == {
+        "seed": 77, "frame0": 1000, "order": 77, "order0": 1000,
+    }
 
 
 def test_first_of_a_shared_name_wins():

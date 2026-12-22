@@ -172,13 +172,28 @@ export function isNoRepeat(m: ModuleEntry): boolean {
 
 type Instance = NonNullable<ModuleEntry["instance"]>;
 
+/** A wildcard row that takes the next option instead of rolling
+ *  (engine/modules/_in_order.py). */
+export function isInOrder(m: ModuleEntry): boolean {
+  return m.type === "wildcard" && m.instance?.in_order === true;
+}
+
+/** `inst` with Roll in order on or off. On drops No repeats, which it already
+ *  does. Hold stays: together they take one step per queue press. */
+export function withInOrder(inst: Instance, on: boolean): Instance {
+  const { in_order: _drop, ...rest } = inst;
+  void _drop;
+  return on ? { ...withNoRepeat(rest, false), in_order: true } : rest;
+}
+
 /** `inst` with No repeats on or off. On drops Hold: one asks for the same
- *  pick on every frame, the other for a new one. */
+ *  pick on every frame, the other for a new one. It drops In order too. */
 export function withNoRepeat(inst: Instance, on: boolean): Instance {
   const { no_repeat: _drop, ...rest } = inst;
   void _drop;
   if (!on) return rest;
   if (rest.seed_scope === "hold") rest.seed_scope = "vary";
+  delete rest.in_order;
   return { ...rest, no_repeat: true };
 }
 

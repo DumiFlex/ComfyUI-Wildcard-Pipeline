@@ -111,6 +111,7 @@ export function useText(instance: unknown): string {
   if (str(instance.match_variable)) bits.push(`match $${str(instance.match_variable)}`);
   if (instance.seed_scope === "hold") bits.push("hold");
   if (instance.no_repeat) bits.push("no repeats");
+  if (instance.in_order) bits.push("in order");
   if (instance.internal) bits.push("internal");
   if (str(instance.variable_binding)) bits.push(`as $${str(instance.variable_binding)}`);
   if (instance.template_override) bits.push("own template");

@@ -53,6 +53,7 @@ function makeCtx(over: Partial<ModuleRowCtx> = {}): ModuleRowCtx {
     contributorsFor: () => [],
     currentFrame: ref<number | null>(null),
     isNoRepeat: () => false,
+    isInOrder: () => false,
     isHeld: () => false,
     isOverriddenOnFrame: () => false,
     effectiveLockedSeed: () => undefined,
@@ -154,6 +155,11 @@ describe("ModuleRow.vue — iteration-aware badges", () => {
   it("shows a no repeats badge when the row has it on", () => {
     const wrapper = mountRow(makeCtx({ isNoRepeat: () => true }), module());
     expect(wrapper.find('[data-test="mod-no-repeat"]').text()).toBe("no repeats");
+  });
+
+  it("shows an in order badge when the row has it on", () => {
+    const wrapper = mountRow(makeCtx({ isInOrder: () => true }), module());
+    expect(wrapper.find('[data-test="mod-in-order"]').text()).toBe("in order");
   });
 
   it("shows an override badge labelled with the current frame", () => {

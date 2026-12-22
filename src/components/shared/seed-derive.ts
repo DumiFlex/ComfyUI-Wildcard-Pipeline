@@ -51,6 +51,13 @@ export function effectiveChainSeed(
   return Number((base ^ shift) & MASK);
 }
 
+/** Where frame `index` of a `count`-frame run stands for a row that rolls in
+ *  order (engine/seed_derive.py `order_position`). */
+export function orderPosition(base: number, count: number, index: number): number {
+  const at = BigInt(Math.max(0, Math.trunc(base))) * BigInt(Math.max(1, Math.trunc(count))) + BigInt(index);
+  return Number(at & MASK);
+}
+
 /** The first 8 bytes of sha256(`text`), masked to 50 bits: the engine's
  *  `engine/seeds.py::_hash`. */
 export function hashSeed(text: string): number {

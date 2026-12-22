@@ -288,3 +288,12 @@ def test_no_repeats_replaces_hold_and_reads_back():
     assert set(inst) <= _USE_KEYS
     assert ai_use.parse_use("no repeat; hold", kind="wildcard")[0] == {"seed_scope": "hold"}
     assert ai_use.parse_use("no repeats", kind="combine")[1]
+
+
+def test_in_order_goes_with_hold_but_not_with_no_repeats():
+    inst, notes = ai_use.parse_use("no repeats; in order; hold", kind="wildcard", payload=HATS)
+    assert (inst, notes) == ({"in_order": True, "seed_scope": "hold"}, [])
+    assert ai_use.describe(inst) == "hold; in order"
+    assert set(inst) <= _USE_KEYS
+    assert ai_use.parse_use("sequential", kind="wildcard")[0] == {"in_order": True}
+    assert ai_use.parse_use("in order", kind="combine")[1]

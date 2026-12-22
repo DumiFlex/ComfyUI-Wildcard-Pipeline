@@ -79,6 +79,7 @@ def _fresh_instance() -> dict[str, Any]:
         "pick_max": None,
         "pick_separator": None,
         "pick_independent": None,  # SP2c: multi-pick with replacement when true
+        "in_order": None,  # take the next option instead of rolling
         "no_repeat": None,  # loop frames skip options earlier frames took
         # Pick mode — `None`/missing → `random` (legacy behavior:
         # weighted RNG over enabled options). `pinned` short-circuits

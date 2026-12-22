@@ -13,6 +13,7 @@ Body shape:
       "seeds": [<int | null per step>, ...],  (optional)
       "frame": <int, 0-based Context Loop frame>,  (optional)
       "holds": [<int | null per step>, ...],  (optional)
+      "orders": [[<this frame>, <held>, <frame 0>] | null per step, ...],  (optional)
       "start": {"vars": {<name>: <text>}, "internal": [<name>, ...]},  (optional)
       "history": [{"seeds": [...], "start": {...}, "chain"?: [...]}, ...],  (optional)
       "sweep": <the Loop config's `sweep` block>,  (optional)
@@ -32,7 +33,8 @@ reads `$name.prev`, or a wildcard row has No repeats on, they run first so
 frame `frame` starts from what they kept and used (the answer then carries
 `prev`, last frame's variables). `sweep` pins the swept wildcards per frame
 and, with "hold other picks", rolls the rest on frame 0's seed, as the Loop
-does.
+does. `orders[i]` says where step i's rows in order stand (`_orders`);
+history entries carry their own.
 
 Each `modules-list-step-N` is the same list shape ContextWidget
 serialises into a node's `modules` widget value: list of module dicts
@@ -60,6 +62,7 @@ from engine.db.connection import get_connection
 from engine.db.migrations import migrate_once
 from engine.db.repositories import ModuleNotFound, ModuleRepository
 from engine.log_once import log_once
+from engine.modules._in_order import ORDER_KEY
 from engine.modules._no_repeat import LOOP_COUNT_KEY, USED_KEY
 from engine.modules.snapshot import ref_seed_uuids, walk_transitive_refs
 from engine.pipeline import FRAME0_CTX_KEY, PipelineEngine
@@ -231,6 +234,7 @@ async def resolve_preview(request: web.Request) -> web.Response:
             ok = isinstance(v, int) and not isinstance(v, bool)
             hold_seeds.append((v & MAX_SAFE_SEED) if ok else None)
     start = _start_frame(body.get("start"))
+    orders = _orders(body.get("orders"))
     history = _history(body.get("history"), seed, frame)
     sweep = _Sweep(body.get("sweep"))
 
@@ -238,8 +242,20 @@ async def resolve_preview(request: web.Request) -> web.Response:
     # loop, since previews run on every keystroke.
     return json_ok(await asyncio.to_thread(
         _resolve, chain, seed, step_seeds, frame, hold_seeds, start, history, sweep,
-        body.get("internal") is True,
+        body.get("internal") is True, orders,
     ))
+
+
+def _orders(raw: Any) -> list[tuple[int, int, int] | None]:
+    """Per step, where its rows in order stand (engine/modules/_in_order.py):
+    ``[this frame, held, frame 0]``; None falls back to the step's seeds."""
+    out: list[tuple[int, int, int] | None] = []
+    for item in raw if isinstance(raw, list) else []:
+        ok = isinstance(item, list) and len(item) == 3 and all(
+            isinstance(v, int) and not isinstance(v, bool) and v >= 0 for v in item
+        )
+        out.append((item[0], item[1], item[2]) if ok else None)
+    return out
 
 
 def _seeds(raw: Any, seed: int) -> list[int]:
@@ -265,7 +281,7 @@ def _history(raw: Any, seed: int, frame: int) -> list[_FrameRun]:
         own = entry.get("chain")
         out.append(_FrameRun(
             k, _seeds(entry.get("seeds"), seed), _start_frame(entry.get("start")),
-            own if isinstance(own, list) else None,
+            own if isinstance(own, list) else None, _orders(entry.get("orders")),
         ))
     return out
 
@@ -346,11 +362,13 @@ class _FrameRun:
         self, frame: int, step_seeds: list[int],
         start: tuple[dict[str, str], list[str]],
         chain: list[Any] | None = None,
+        orders: list[tuple[int, int, int] | None] | None = None,
     ) -> None:
         self.frame = frame
         self.step_seeds = step_seeds
         self.start = start
         self.chain = chain
+        self.orders = orders or []
 
 
 def _resolve(
@@ -363,6 +381,7 @@ def _resolve(
     history: list[_FrameRun] | None = None,
     sweep: _Sweep = _NO_SWEEP,
     keep_internal: bool = False,
+    orders: list[tuple[int, int, int] | None] | None = None,
 ) -> dict[str, Any]:
     """Resolve frame ``frame``. With ``history`` (frames 0..frame-1, sent
     when the chain keeps a variable across frames, reads `.prev` or has a No
@@ -375,8 +394,8 @@ def _resolve(
         for past in history or []:
             _run_frame(chain, seed, past, hold_seeds or [], sweep, reader, memory)
         ctx = _run_frame(
-            chain, seed, _FrameRun(frame, step_seeds, start), hold_seeds or [], sweep,
-            reader, memory,
+            chain, seed, _FrameRun(frame, step_seeds, start, orders=orders),
+            hold_seeds or [], sweep, reader, memory,
         )
     finally:
         reader.close()
@@ -442,6 +461,13 @@ def _run_frame(
         # frame-0 seed (wp_nodes/context_node.py), so only the pins change.
         if sweep.hold and hold is not None:
             step_seed = hold
+        order = run.orders[i] if i < len(run.orders) else None
+        for target, here in ((ctx, 0), (ctx0, 2)):
+            if target is None:
+                continue
+            target.pop(ORDER_KEY, None)
+            if order is not None:
+                target[ORDER_KEY] = (order[1] if sweep.hold else order[here], order[1])
         modules = [m for m in step if isinstance(m, dict)]
         accum_catalog.update(_build_catalog(modules))
         # Re-expand each step so newly-introduced wildcards pull their

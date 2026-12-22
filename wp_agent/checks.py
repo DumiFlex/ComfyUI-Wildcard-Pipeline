@@ -56,6 +56,10 @@ CANVAS_FIX: dict[str, str] = {
         "A later node keeps this variable across frames; each node runs every frame before the "
         "next node, so this read never sees it. Move the keep up or the read down."
     ),
+    "in_order_random_seed": (
+        "A row rolls in order but the seed counting its place is random after each run. Set "
+        "that seed's control_after_generate to increment."
+    ),
     "held_rewritten": (
         "A derivation rewrites a held row's variable in the same node, so the change sticks to "
         "every frame. Write a *_seen copy instead."

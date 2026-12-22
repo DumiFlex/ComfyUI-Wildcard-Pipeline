@@ -12,6 +12,7 @@ import type { ChainModule, RowPairings } from "./constraint-pairs";
 import { collectCrossNodePairingsFull, collectFullChainModules } from "./cross-node-pairings";
 import {
   collectDownstreamKeptVars,
+  randomSeedSource,
   collectDownstreamNestedReachUuids,
   collectDownstreamWildcardUuids,
   collectUpstreamVariables,
@@ -77,5 +78,6 @@ export function scanContextNode(
     new Set(libraryUuids),
     deadEndsForNode(chain, pairings, node.id),
     collectDownstreamKeptVars(rootGraph, node),
+    randomSeedSource(rootGraph, node) != null,
   );
 }

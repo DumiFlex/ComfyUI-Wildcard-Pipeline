@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import corpus from "../../../../tests/fixtures/seed-derive-corpus.json";
-import { deriveLoopSeeds, applySeedLocks, parseSeedLocks, effectiveChainSeed } from "../seed-derive";
+import { orderPosition, deriveLoopSeeds, applySeedLocks, parseSeedLocks, effectiveChainSeed } from "../seed-derive";
 
 describe("seed-derive (Py≡TS parity)", () => {
   it("matches the engine corpus for every (base, count, strategy)", () => {
@@ -13,6 +13,12 @@ describe("seed-derive (Py≡TS parity)", () => {
     const locks: Record<number, number> = {};
     for (const [k, v] of Object.entries(a.locks)) locks[Number(k)] = v as number;
     expect(applySeedLocks(a.derived, locks)).toEqual(a.locked);
+  });
+});
+
+describe("orderPosition (Py≡TS parity)", () => {
+  it("matches the engine corpus", () => {
+    for (const c of corpus.order) expect(orderPosition(c.base, c.count, c.index)).toBe(c.position);
   });
 });
 

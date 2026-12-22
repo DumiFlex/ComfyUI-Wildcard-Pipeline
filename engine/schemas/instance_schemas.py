@@ -62,6 +62,9 @@ INSTANCE_SCHEMAS: dict[str, dict[str, InstanceFieldType]] = {
         # No repeats: in a Context Loop run, a frame skips the options the
         # earlier frames took until all are used (engine/modules/_no_repeat.py).
         "no_repeat": "boolean",
+        # In order: the option at the seed's position in the list, so each
+        # queue press takes the next one (engine/modules/_in_order.py).
+        "in_order": "boolean",
         # Model-aware pipelines: take the option whose text equals this
         # variable's value (e.g. `model_variant`), else the fallback, else
         # roll. Instance-local; makes the wildcard a constraint source.

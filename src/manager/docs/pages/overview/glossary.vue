@@ -33,6 +33,7 @@ const terms = [
   { term: "Lock value", desc: "The row lock's second click on a wildcard: always takes the option the last run picked (every pick on a multi-pick row) and the picks of the @references inside it, at any depth, and rules above it keep fitting it. On a combine or derivation with @references it keeps what those references picked, while $variables stay live." },
   { term: "Hold across run", desc: "The same pick on every frame of one loop run, and a new one next Generate." },
   { term: "No repeats", desc: "A wildcard switch: the frames of one loop run don't reuse an option until all of them have been taken." },
+  { term: "Roll in order", desc: "A wildcard switch: the pick is the next allowed option in the list instead of a random one. The seed counts the place, so set it to increment." },
   { term: "Negative", desc: "Words that go to the negative prompt when a variable is printed. Options, fixed values, combines and derivations can carry them." },
   { term: "Loop", desc: "The WP Context Loop node: runs your pipeline several times in one Generate, one frame each." },
 ];

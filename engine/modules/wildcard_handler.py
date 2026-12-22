@@ -21,6 +21,7 @@ import re
 from typing import Any, cast
 
 from engine import negatives
+from engine.modules import _in_order as in_order
 from engine.modules import _no_repeat as no_repeat
 from engine.modules import build_resolve_ctx
 from engine.modules._detail import module_detail
@@ -1570,10 +1571,25 @@ class WildcardHandler(ModuleHandler):
         multi = not (lo == 1 and hi == 1)
         independent = bool(instance.get("pick_independent", False))
 
+        # In order: the seed is a position in the list, not a roll
+        # (engine/modules/_in_order.py). It stands in for this row's seed, so
+        # a seed lock keeps the option and the text inside it.
+        ordered = (
+            in_order.wants(instance) and not use_fallback
+            and not (multi and locked_option_ids(instance))
+        )
+        if ordered and locked_seed is None:
+            effective_seed = in_order.position(ctx, instance.get("seed_scope") == "hold")
+            if effective_seed != int(ctx.get("__wp_node_seed__", 0) or 0):
+                ctx[no_repeat.ROLLED_SEED_KEY] = effective_seed
+
         # No repeats: roll again, on a seed derived from this frame's, until
         # the pick is one the earlier frames left (engine/modules/_no_repeat.py).
         # Off, outside a Loop run, or held / seed-locked: untouched.
-        spaced = no_repeat.wants(instance) and instance.get("seed_scope") != "hold"
+        spaced = (
+            no_repeat.wants(instance) and not ordered
+            and instance.get("seed_scope") != "hold"
+        )
         unused: list[list[dict[str, Any]]] | None = None
         # Each option's share, for WP Debug: the options no earlier frame took
         # share what the empty option (which keeps its odds) leaves.
@@ -1613,6 +1629,19 @@ class WildcardHandler(ModuleHandler):
                     "rerolled": effective_seed != first_seed,
                 }
         rng = _derive_module_rng(effective_seed, ikey)
+        next_up: list[dict[str, Any]] | None = None
+        if ordered:
+            live = [
+                o for o in options
+                if _weight(o) > 0 and not (multi and o.get("is_null"))
+            ]
+            if live:
+                count = lo if lo == hi else lo + int(rng.random() * (hi - lo + 1))
+                next_up = in_order.take(live, effective_seed, count, hi)
+                if detail is not None:
+                    detail["in_order"] = {
+                        "at": effective_seed * max(1, hi) % len(live) + 1, "of": len(live),
+                    }
 
         if multi:
             # Only live options (weight > 0 after overrides + constraints) can
@@ -1652,6 +1681,8 @@ class WildcardHandler(ModuleHandler):
                 # One fallback, never repeated: it stands in for the whole
                 # pick, so a `2-3` range doesn't render "hair, hair".
                 picks = [fallback] if hi > 0 and fallback is not None else []
+            elif next_up is not None:
+                picks = next_up
             else:
                 picks = _draw_multi(pool, lo, hi, independent, rng, unused)
             if spaced:
@@ -1725,6 +1756,7 @@ class WildcardHandler(ModuleHandler):
         # the pre-v9 path returned empty.
         chosen = (
             fallback if use_fallback
+            else next_up[0] if next_up
             else _pick_weighted(unused[0] if unused else options, rng)
         )
         if chosen is None:
@@ -1735,10 +1767,10 @@ class WildcardHandler(ModuleHandler):
         if detail is not None:
             total = sum(_weight(o) for o in options)
             detail["option_id"] = chosen.get("id")
-            # No draw happened for a fallback, so there is no chance to show
+            # No draw happened for a fallback (or a row in order), so there is no chance to show
             # (Debug reads `fallback` instead).
             detail["chance"] = (
-                None if use_fallback
+                None if use_fallback or next_up
                 else _weight(chosen) / total if total > 0 else None
             )
             if spaced_share is not None and not chosen.get("is_null"):

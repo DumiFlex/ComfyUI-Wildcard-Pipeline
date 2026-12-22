@@ -1,4 +1,4 @@
-import type { InjectionKey } from "vue";
+import type { InjectionKey, Ref } from "vue";
 import type { ModuleEntry } from "../../widgets/_shared";
 
 /**
@@ -13,3 +13,8 @@ import type { ModuleEntry } from "../../widgets/_shared";
 export type LockSeedResolver = (module: ModuleEntry) => number | null;
 
 export const LockSeedKey: InjectionKey<LockSeedResolver> = Symbol("wpLockSeed");
+
+/** Sets the seed the node runs on to increment, for a row in order; null while
+ *  that seed isn't random (or can't be set from here). Provided by
+ *  ContextWidget. */
+export const IncrementSeedKey: InjectionKey<Readonly<Ref<(() => void) | null>>> = Symbol("wpIncrementSeed");

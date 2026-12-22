@@ -197,6 +197,14 @@ describe("DebugStepDetail per-kind details", () => {
     expect(w.find('[data-test="dbg-no-repeat"]').text()).toBe("no repeats: 2 of 5 left, rolled again");
   });
 
+  it("says where a row in order stands", () => {
+    const { w } = mountStep([{
+      id: "w0000001", _uid: "u1", type: "wildcard", status: "ok", name: "Hat", writes: [{ variable: "hat", value: "cap" }],
+      detail: { option_id: "o1", in_order: { at: 3, of: 12 } },
+    }]);
+    expect(w.find('[data-test="dbg-in-order"]').text()).toBe("in order: 3 of 12");
+  });
+
   it("says why a toggle is off and what upstream read", () => {
     const { w } = mountStep([{
       node: "WP_Toggles", node_id: "5", binding: "rain", type: "toggle", value: "false", source: "upstream",
