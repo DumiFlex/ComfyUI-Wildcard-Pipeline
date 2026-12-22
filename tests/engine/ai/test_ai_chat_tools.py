@@ -4,6 +4,7 @@ from __future__ import annotations
 import pytest
 
 from engine.ai import chat, guide
+from engine.modules.snapshot import payload_hash
 
 
 def _lib():
@@ -592,3 +593,17 @@ def test_run_test_after_a_change_card_runs_with_it():
     lib.run("run_test", {"stack": ["Season"], "seeds": 40})
     assert lib.last_card is not None
     assert "monsoon" in str(lib.last_card)
+
+
+def test_a_new_item_changed_later_is_new_in_its_bundle_card_too():
+    lib = _lib()
+    lib.run("create_wildcard", {"name": "Pirate Ship", "var": "pirate_ship",
+                                "options": [{"text": "galleon"}, {"text": "sloop"}]})
+    card = lib.run("create_bundle", {"name": "Pirates", "items": ["Pirate Ship"]})
+    lib.run("create_wildcard", {"name": "Pirate Ship", "var": "ship",
+                                "options": [{"text": "galleon"}, {"text": "brig"}]})
+    for bundle in (card["op"]["body"], lib.bundles[card["op"]["body"]["id"]]):
+        kid = bundle["children"][0]
+        assert kid["payload"]["var_binding"] == "ship"
+        assert [o["value"] for o in kid["payload"]["options"]][:2] == ["galleon", "brig"]
+        assert kid["payload_hash"] == payload_hash(kid["payload"])

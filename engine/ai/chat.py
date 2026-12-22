@@ -54,6 +54,7 @@ from engine.ai.chat_tools import MoreTools, _num, _reach, _reach_text
 from engine.ai.pack import recommend as pack_recommend
 from engine.modules.constraint_handler import ConstraintHandler
 from engine.modules.derivation_handler import DerivationHandler
+from engine.modules.snapshot import payload_hash
 from engine.modules.wildcard_handler import WildcardHandler
 
 READ_TOOLS = ai_tools.READ
@@ -174,13 +175,19 @@ _WILL_LOOK = re.compile(
     r"(?:check|look|search|read|find|fetch|pull up|see)\b"
     r"(?![^.!?]*\b(?:once|when|if|after|as soon as)\b)[^.!?]*[.!…]*$", re.I)
 _LOOK_CHARS = 240
+#: The model's own notes sent as the answer: "The user wants to fix a broken
+#: reference. … I need to read Hat phrase to see …".
+_OWN_NOTES = re.compile(r"^the user (?:wants|wants? to|asks|asked|is asking|needs|would like)\b"
+                        r".*\b(?:I need to|I should|I(?:'ll|’ll| will)|let me)\b", re.I | re.S)
 
 
 def unfinished(said: str) -> bool:
     """The answer ends by introducing something that never came ("Here's a
-    quick summary of the key concepts:"), or is only a promise to look."""
+    quick summary of the key concepts:"), is only a promise to look, or is the
+    model's notes to itself."""
     said = said.strip()
-    return said.endswith(":") or (len(said) <= _LOOK_CHARS and bool(_WILL_LOOK.search(said)))
+    return (said.endswith(":") or bool(_OWN_NOTES.match(said))
+            or (len(said) <= _LOOK_CHARS and bool(_WILL_LOOK.search(said))))
 
 
 #: Sent when an answer was cut off (the output limit, a dropped stream, or
@@ -2789,7 +2796,21 @@ class Library(MoreTools, ManageTools, CareTools):
         if notes:
             proposal["notes"] = notes
         self._answer_cards[pid] = proposal
+        if op.get("op") == "create" and op.get("kind") == "module" and proposal.get("replaces"):
+            self._refresh_children(str((op.get("body") or {}).get("id") or ""))
         return proposal
+
+    def _refresh_children(self, item_id: str) -> None:
+        """A new item changed after a bundle card of this answer took it in:
+        the bundle's copy follows, or applying both gives a bundle that still
+        writes the old variable (Qwen 4 on 22/12/2026: $pirate_ship renamed
+        to $ship)."""
+        row = self.modules.get(item_id)
+        if row is None:
+            return
+        refresh_children([*((c.get("op") or {}).get("body") or {}
+                            for c in self._answer_cards.values()),
+                          *(b for b in self.bundles.values() if b.get("_proposed"))], row)
 
     def _absorb_category(self, proposal: dict[str, Any]) -> None:
         """A card that files items into a category a Categories card of this
@@ -2917,6 +2938,18 @@ _NOTE = re.compile(
     r"|.* may name the old tags; check its rules$"
     r"|Points at the new item "
     r"|Builds on the earlier change to ")
+
+
+def refresh_children(bundles: list[dict[str, Any]], row: dict[str, Any]) -> None:
+    """Give every copy of the new module ``row`` in ``bundles`` (rows or
+    card bodies) what the module holds now."""
+    payload = _got if isinstance(_got := row.get("payload"), dict) else {}
+    for bundle in bundles:
+        for child in bundle.get("children") or []:
+            if isinstance(child, dict) and child.get("id") == row.get("id"):
+                child.update(payload=copy.deepcopy(payload), payload_hash=payload_hash(payload),
+                             meta={**(child.get("meta") or {}), "name": row.get("name"),
+                                   "library_name": row.get("name")})
 
 
 def _same_item(row: dict[str, Any], body: dict[str, Any]) -> bool:

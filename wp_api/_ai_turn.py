@@ -1646,6 +1646,10 @@ def _add_card(t: _Turn, run: _Calls, call: dict[str, Any], args: dict[str, Any],
         gone = t.meta.get("proposals", {}).get(gone_pid)
         if gone is not None:
             t.meta["proposals"][gone_pid] = {**gone, "status": "replaced"}
+    body = (out.get("op") or {}).get("body") or {}
+    if twin and out["op"].get("op") == "create" and out["op"].get("kind") == "module":
+        # A bundle card of this answer took the item in as it was.
+        ai_chat.refresh_children([p_["op"].get("body") or {} for p_ in proposals], body)
     proposals.append(out)
     if key:
         t.proposed[key] = out["pid"]

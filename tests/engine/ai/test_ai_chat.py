@@ -314,7 +314,10 @@ def test_stalls_spots_asking_leave_and_repeats():
     # Only a promise to look (Qwen 4, 22/12/2026).
     assert chat.unfinished("Let me check those docs sections for you.")
     assert chat.unfinished("Sure! I'll look at the backups page first.")
-    for whole in ("Let me know if you want another one.",
+    assert chat.unfinished("The user wants to fix a broken reference. I need to read Hat phrase "
+                           "to see where it sits.")
+    for whole in ("The user wants a wildcard's name on the node.",
+                  "Let me know if you want another one.",
                   "Backups are on the Backups page. Let me know what you find.",
                   "I'll read the picture once you attach it."):
         assert not chat.unfinished(whole)

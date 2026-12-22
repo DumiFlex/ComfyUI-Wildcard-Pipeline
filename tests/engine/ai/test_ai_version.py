@@ -394,3 +394,28 @@ def test_rules_outside_the_bundle_on_an_old_option_are_named():
     tree = _tree(_bundle(_child(OUTFIT), _child(WEATHER)))
     _write(tree, texts={"sun": "pale light"})
     assert v.outside_rules(tree) == ["Outfit to weather"]
+
+
+def test_a_text_that_no_longer_fits_its_place_is_asked_again():
+    """A Flux version by Qwen 4 (22/12/2026) read "captured with framed in a
+    cowboy shot", "no harsh sunlight" and "Avoid $negatives and do not …"."""
+    tree = _tree()
+    part, shown = tree.parts["aaaa0001"], ask.Shown(tree)
+    slots, around = ask.chunk(part, 0), ask.places(tree, part)
+    assert around == [("wearing $outfit", True)]
+    assert 'Where it goes: "wearing $outfit"' in ask.item_prompt(
+        tree, part, slots, request="flux", guide="", shown=shown)
+    texts, problems = ask.read_item({"texts": [
+        {"id": "1", "text": "dressed in a leather jacket"}, {"id": "2", "text": "no long coat"},
+        {"id": "3", "text": "flowing @{Color} dress"},
+        {"id": "4", "text": "a yellow raincoat"}]}, slots, shown, around)
+    assert list(texts) == ["o:outfit2", "o:outfit3"]
+    assert "can't start with \"dressed\"" in problems["o:outfit0"]
+    assert "opposite" in problems["o:outfit1"]
+    style = tree.parts["aaaa0006"]
+    slots = ask.chunk(style, 0)
+    assert ask.places(tree, style) == [("$style, $look, $weather, $light, $shine", False)]
+    texts, problems = ask.read_item({"texts": [
+        {"id": "1", "text": "one girl alone"}, {"id": "2", "text": "avoid blurry pictures"},
+    ]}, slots, shown, [])
+    assert len(texts) == 1 and "unwanted things" in next(iter(problems.values()))

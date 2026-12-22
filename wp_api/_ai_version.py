@@ -132,18 +132,19 @@ async def post_version_item(request: web.Request) -> web.Response:
         tree, part, slots, request=instruction, guide=_text(body, "guide", ai_ask.MAX_GUIDE),
         how=_text(body, "how", ai_ask.MAX_HOW), note=_text(body, "note", ai_ask.MAX_NOTE),
         shown=shown)
+    around = ai_ask.places(tree, part)
     ask: dict[str, Any] = {
         "system": _with_note(cfg, ai_ask.ITEM_SYSTEM), "schema": ai_ask.item_schema(slots),
         "schema_name": "bundle_version_item", "temperature": 0.5, "quick": True,
         "max_tokens": ai_ask.item_tokens(slots)}
     try:
         texts, problems = ai_ask.read_item(
-            await _ai_client.complete_json(cfg, user=user, **ask), slots, shown)
+            await _ai_client.complete_json(cfg, user=user, **ask), slots, shown, around)
         if problems:
             # One re-ask, for the texts that can't be used only.
             again, still = ai_ask.read_item(await _ai_client.complete_json(
                 cfg, user=f"{user}\n\n{ai_ask.again_note(slots, problems, shown)}", **ask),
-                slots, shown)
+                slots, shown, around)
             have = {t.lower() for k, t in texts.items() if k.startswith("o:")}
             for k in list(problems):
                 if k in again and not (k.startswith("o:") and again[k].lower() in have):

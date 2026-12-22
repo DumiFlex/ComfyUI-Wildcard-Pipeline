@@ -78,17 +78,25 @@ function subject(f: HealthFinding): string {
   return f.item.kind === "module" || f.item.kind === "bundle" ? rememberMention(f.item) : `"${f.item.name}"`;
 }
 
+/** What a fix has to be, for a finding small models fix the wrong way. */
+const FIX_HOW: Readonly<Record<string, string>> = {
+  missing_ref: " Change the text that points at it: take the reference out, or point it at a wildcard that exists."
+    + " A new wildcard with the same name would not fix it.",
+};
+
 /** The request behind Fix with AI, for one finding or a whole group. */
 export function fixAsk(findings: readonly HealthFinding[], title: string): string {
   const [first] = findings;
   if (!first) return "";
-  if (findings.length === 1) return `Fix this from Library health. ${title}: ${subject(first)}. ${first.detail}`;
+  const how = FIX_HOW[first.check] ?? "";
+  if (findings.length === 1) return `Fix this from Library health. ${title}: ${subject(first)}. ${first.detail}${how}`;
   const named = findings.slice(0, FIX_AT_ONCE);
   const rest = findings.length - named.length;
   return [
     `Fix these from Library health. ${title}:`,
     ...named.map((f) => `- ${subject(f)}: ${f.detail}`),
     ...(rest ? [`There are ${rest} more; start with these.`] : []),
+    ...(how ? [how.trim()] : []),
   ].join("\n");
 }
 

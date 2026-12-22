@@ -25,8 +25,9 @@ MAX_LINE = 200
 #: How each check is fixed, for the model. Checks without one are for the
 #: page's own buttons (delete, update).
 FIXES: dict[str, str] = {
-    "missing_ref": "read the item, then edit the text: point the @{…} at a wildcard that "
-                   "exists or take it out",
+    "missing_ref": "read the item, then edit THAT item (edit_combine for a combine, edit_options "
+                   "for a wildcard): point the @{…} at a wildcard that exists or take it out. A "
+                   "new wildcard of the same name gets another id, so making one fixes nothing",
     "constraint_missing_wildcard": "ask which wildcard it should use; if none, the user can "
                                    "delete it",
     "constraint_stale_rule": "read the constraint and the wildcard, then edit_constraint: "
@@ -56,6 +57,31 @@ FIXES: dict[str, str] = {
 }
 
 
+_WORD = re.compile(r"[^\W\d_]{3,}")
+#: Asks for it, or says yes to an offer to.
+_ASKED = re.compile(r"\b(?:remember|from now on|keep in mind|don'?t forget|about my library|note)\b"
+                    r"|^\s*(?:yes|yeah|sure|ok(?:ay)?|please)\b", re.I)
+_SMALL = frozenset("the and for with that this from are was have has not but you your our can all "
+                   "when want like prefer always never use used remember now please".split())
+
+
+def _stems(text: str) -> set[str]:
+    return {w[:4] for w in _WORD.findall(text.lower()) if w not in _SMALL}
+
+
+def made_up(line: str, said: str) -> bool:
+    """Whether a line to remember is not what the user said: under half of
+    its words are in their message. Qwen 4 on 22/12/2026 answered "the
+    pictures came out amazing" with three such cards ("I prefer
+    Danbooru-style tags"). A message that asks to remember may mean an
+    earlier one, and scripts without spaces can't be told this way."""
+    if not said.strip() or _ASKED.search(said) \
+            or sum(ord(c) > 0x2E7F for c in said) * 4 > len(said):
+        return False
+    words = _stems(line)
+    return bool(words) and len(words & _stems(said)) * 2 < len(words)
+
+
 class CareTools:
     """`library_health` and `remember`, for `chat.Library`."""
 
@@ -63,6 +89,7 @@ class CareTools:
     #: it is in Settings now (set by the route).
     health_ignored: set[str] = frozenset()  # type: ignore[assignment]
     library_note: str = ""
+    user_text: str = ""
 
     def library_health(self, args: dict[str, Any]) -> str:
         want = str(args.get("check") or "").strip().lower()
@@ -133,6 +160,10 @@ class CareTools:
             if len(line) > MAX_LINE:
                 raise ValueError(f"that line is {len(line)} characters; say it in at most "
                                  f"{MAX_LINE}")
+            if made_up(line, self.user_text):
+                raise ValueError("the user didn't say that in this message; only what they ask "
+                                 "to remember goes in the note, in their own words. Leave it "
+                                 "and answer them")
             if line.lower().rstrip(".") in was.lower():
                 raise ValueError("that changes nothing: the note already says it")
             now = f"{was}\n{line}" if was else line
