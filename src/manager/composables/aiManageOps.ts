@@ -12,16 +12,17 @@
  */
 import { api } from "../api/client";
 import type { AiChatOp, AiTagMember, ModuleType } from "../api/types";
+import { useAiConfig } from "./useAiConfig";
 import { useModuleStore } from "../stores/moduleStore";
 import { useBundleStore } from "../stores/bundleStore";
 import { useTemplateStore } from "../stores/templateStore";
 import { useCategoryStore } from "../stores/categoryStore";
 
-export type ManageOp = Extract<AiChatOp, { op: "categories" | "tags" | "delete" | "bulk" }>;
+export type ManageOp = Extract<AiChatOp, { op: "categories" | "tags" | "delete" | "bulk" | "note" }>;
 type Kind = "module" | "bundle" | "template";
 
 export function isManageOp(op: AiChatOp): op is ManageOp {
-  return op.op === "categories" || op.op === "tags" || op.op === "delete" || op.op === "bulk";
+  return op.op === "categories" || op.op === "tags" || op.op === "delete" || op.op === "bulk" || op.op === "note";
 }
 
 /** A step that ran, and how to take it back. */
@@ -65,12 +66,33 @@ async function run(steps: Array<() => Promise<Step | null>>): Promise<void> {
   }
 }
 
+/** The "About my library" note, changed the way Settings saves it (which
+ *  refuses one that is too long). */
+async function writeNote(change: (now: string) => string): Promise<void> {
+  const ai = useAiConfig();
+  await ai.reload();
+  // Never write over a note that couldn't be read.
+  if (ai.error.value || !ai.config.value) throw new Error(ai.error.value ?? "Could not load AI settings");
+  const now = ai.config.value.library_note ?? "";
+  await ai.save({ library_note: change(now) });
+  if (ai.error.value) throw new Error(ai.error.value);
+}
+
 /** Run a management card. Throws (after undoing what ran) on failure.
  *  Returns the ids of the categories it made, which Undo removes (and only
  *  those: a category that already existed stays). */
 export async function applyManage(op: ManageOp): Promise<string[]> {
   const cats = useCategoryStore();
   const made: string[] = [];
+  if (op.op === "note") {
+    await writeNote((now) => {
+      if (now === op.before) return op.after;
+      // Changed since the card was made: a line still fits under it.
+      if (!op.line) throw new Error("About my library changed since this card was made. Ask again to rewrite it.");
+      return now ? `${now}\n${op.line}` : op.line;
+    });
+    return made;
+  }
   if (op.op === "categories") {
     await run([
       ...op.create.map((name) => async (): Promise<Step | null> => {
@@ -239,6 +261,16 @@ export async function undoManage(op: ManageOp, made?: string[]): Promise<void> {
     } finally {
       await refreshCatalogs();
     }
+    return;
+  }
+  if (op.op === "note") {
+    await writeNote((now) => {
+      if (now === op.after) return op.before;
+      const lines = now.split("\n");
+      const at = op.line ? lines.lastIndexOf(op.line) : -1;
+      if (at < 0) throw new Error("About my library changed since. Edit it in Settings, AI.");
+      return lines.filter((_, i) => i !== at).join("\n");
+    });
     return;
   }
   // Categories first, so the items come back into them.

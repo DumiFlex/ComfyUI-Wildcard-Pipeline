@@ -43,6 +43,7 @@ from engine.ai import use as ai_use
 from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
 from engine.ai import wildcard_edit as ai_wildcard_edit
+from engine.ai.chat_care import CareTools
 from engine.ai.chat_manage import (
     ManageTools,
     bulk_key,
@@ -780,7 +781,7 @@ def use_instead(kind: str, create: bool = False) -> str:
     return (f": use {tool} (if you don't have it, call more_tools with "
             f'{{"group": "{group}"}}' + (f" ({what})" if what else "") + " first)")
 
-class Library(MoreTools, ManageTools):
+class Library(MoreTools, ManageTools, CareTools):
     """The rows one chat request may look at, plus the change compilers."""
 
     def __init__(self, modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
@@ -3038,6 +3039,8 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
     if tool == "find_duplicates":
         kind = _short(args.get("type"), 20).replace("_", " ")
         return "Looked for duplicates" + (f" among {kind}s" if kind else "")
+    if tool == "library_health":
+        return "Checked the library's health"
     if tool == "more_tools":
         return "Looked up more tools"
     if tool == "variables" and args.get("var"):

@@ -52,6 +52,7 @@ import { createModuleOps } from "./module-ops";
 import type { LockedRefs, LockPick } from "./lock-cycle";
 import { OptionFocusKey, pendingOptionFocus } from "./option-focus";
 import { useContextMenus } from "./context-menus";
+import { warningReport } from "./warning-report";
 import { useContextConflicts } from "./context-conflicts";
 import { siblingInfo, summaryFor, summaryTokens } from "./module-summary";
 import {
@@ -809,6 +810,8 @@ const {
 } = moduleOps;
 const { ctxMenu, openContextMenu, openBundleContextMenu } = useContextMenus(widgetState, {
   ...moduleOps, ...librarySync, ...bundleOps, ...bundleEdit,
+  conflictTooltip: conflictRowCtx.conflictTooltip,
+  warningReport: (m, warning) => warningReport(m, warning, value.value.modules, props.upstreamVars, props.chainModules),
 });
 
 const topLevelItems = computed(() =>

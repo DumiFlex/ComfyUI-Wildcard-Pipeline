@@ -1,4 +1,5 @@
 import { ref } from "vue";
+import { askAssistant, useAssistantReady } from "../../extension/ask-assistant";
 import type { ModuleEntry } from "../../widgets/_shared";
 import type {
   ContextMenuEntry,
@@ -41,6 +42,9 @@ export interface ContextMenuActions {
   duplicateBundle(uid: string): Promise<void>;
   detachBundle(uid: string): void;
   removeBundle(uid: string): void;
+  conflictTooltip(id: string): string;
+  /** The row, its warning and what is around it, for the assistant. */
+  warningReport(m: ModuleEntry, warning: string): string;
 }
 
 /**
@@ -51,6 +55,7 @@ export interface ContextMenuActions {
  */
 export function useContextMenus(state: WidgetState, actions: ContextMenuActions) {
   const { value } = state;
+  const assistantReady = useAssistantReady();
   const {
     openEditModal, toggleHold, toggleNoRepeat, refreshOne, openPushToLibrary,
     resetChildToBundleSnapshot, toggleEnabled, toggleCollapsed, duplicateModule,
@@ -191,6 +196,19 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
     const items: ContextMenuItem[] = [
       { label: "Edit", icon: "pi-pencil", onSelect: () => openEditModal(idx) },
     ];
+    const warning = actions.conflictTooltip(m._uid ?? m.id);
+    if (warning && assistantReady.value) {
+      items.push({
+        label: "Ask about this warning",
+        icon: "pi-sparkles",
+        subtitle: "Opens the assistant with this row attached",
+        onSelect: () => askAssistant({
+          name: `the warning on ${m.meta?.name || "a row"}`,
+          text: actions.warningReport(m, warning),
+          message: "Why does this row show a warning, and how do I fix it?",
+        }),
+      });
+    }
     // Quick Hold toggle — kept at the top so it's a 2-click reach
     // (right-click → Hold) instead of opening the editor and digging into
     // Runtime. Only for kinds that honor seed_scope. Hold is base-level;
