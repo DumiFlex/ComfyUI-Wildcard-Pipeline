@@ -4,8 +4,9 @@ from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
 from engine import assembler_frames, negatives
 from engine.context import strip_internals, with_resolver_tables
+from engine.json_prompt import JsonPromptError
 from engine.sliders import loop_index
-from engine.template import resolve_variables, resolve_variables_raw
+from engine.template import resolve_json, resolve_variables, resolve_variables_raw
 from wp_nodes.types import AssemblerFramesInput, PipelineContext
 
 
@@ -42,7 +43,8 @@ class WPPromptAssembler(io.ComfyNode):
                         "$variable names where the upstream Context's "
                         "values should appear. Inline {a|b|c} picks render "
                         "verbatim here — produce randomness in a seeded "
-                        "module instead."
+                        "module instead. With Format on JSON the template is "
+                        "JSON, and values are escaped so it stays valid."
                     ),
                     # Render this input with our own editor instead of the
                     # stock textarea, WITHOUT changing what the socket
@@ -79,7 +81,8 @@ class WPPromptAssembler(io.ComfyNode):
                     # Same editor and same STRING socket as `template`.
                     extra_dict={"widgetType": "WP_TEMPLATE_EDITOR"},
                 ),
-                # Inside a Context Loop: each frame's own template / negative
+                # Inside a Context Loop: each frame's own template / negative,
+                # and the prompt's format, text or JSON
                 # (engine/assembler_frames.py). The canvas draws it as the
                 # preview, which was the node's third stored value before, so
                 # a workflow saved earlier loads its empty value here.
@@ -132,7 +135,20 @@ class WPPromptAssembler(io.ComfyNode):
         render_ctx.update(context.internals or {})
         resolve_ctx = with_resolver_tables(strip_internals(render_ctx), render_ctx)
         reads: list = []
-        resolved = resolve_variables(template, resolve_ctx, reads=reads)
+        if assembler_frames.is_json(wp_frames):
+            try:
+                resolved = resolve_json(template, resolve_ctx, reads=reads)
+            except JsonPromptError as exc:
+                # Only a loop of several frames has a frame worth naming.
+                looped = int(render_ctx.get("__wp_loop_count__") or 1) > 1
+                where = f" (loop frame {frame + 1})" if looped and frame is not None else ""
+                raise ValueError(
+                    f"WP Prompt Assembler: the JSON template has a mistake on line "
+                    f"{exc.line}{where}. {exc.message}. Fix it, or set "
+                    "the prompt's format back to Text."
+                ) from exc
+        else:
+            resolved = resolve_variables(template, resolve_ctx, reads=reads)
         negative = assemble_negative(
             render_ctx, reads,
             # A prompt that leaves the optional input out (API JSON from

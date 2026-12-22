@@ -7,6 +7,7 @@ import {
   framesOverWire,
   withFrameTexts,
   ownTextsAt,
+  isJsonFormat,
   parseAssemblerFrames,
   serializeAssemblerFrames,
   withFrameText,
@@ -91,5 +92,14 @@ describe("assembler frame state", () => {
     await nextTick();
     expect(st.shown.value).toBe(1);
     setFrame(null);
+  });
+
+  it("keeps the Format switch next to the frames", () => {
+    expect(serializeAssemblerFrames({}, true)).toBe('{"format":"json"}');
+    const both = serializeAssemblerFrames({ 2: { template: "b" } }, true);
+    expect(isJsonFormat(both)).toBe(true);
+    expect(parseAssemblerFrames(both)).toEqual({ 2: { template: "b" } });
+    expect(isJsonFormat("")).toBe(false);
+    expect(isJsonFormat('{"format":"text"}')).toBe(false);
   });
 });

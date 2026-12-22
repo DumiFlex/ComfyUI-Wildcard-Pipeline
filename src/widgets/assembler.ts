@@ -28,7 +28,7 @@ import { templateInsertAtCaret } from "../extension/_stashes";
 import type { NegativesTable } from "../extension/negatives";
 import { withSlot } from "../extension/assembler-vars";
 import { assemblerFrameState, editShownText, shownText } from "./assembler-frame-state";
-import { parseAssemblerFrames, serializeAssemblerFrames } from "../extension/assembler-frames";
+import { isJsonFormat, parseAssemblerFrames, serializeAssemblerFrames } from "../extension/assembler-frames";
 
 const PREVIEW_SEED = 42;
 
@@ -726,6 +726,37 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
       // uses internally so chip state and preview tokenisation stay in sync.
       const TEMPLATE_VAR_RE = /(?<!\$)\$([A-Za-z_][A-Za-z0-9_]*)/g;
 
+      /** The Format switch. */
+      function setJson(on: boolean): void {
+        if (frameState.json.value === on) return;
+        frameState.json.value = on;
+        assemblerHost.setValue(serializeAssemblerFrames(frameState.frames.value, on));
+      }
+
+      /** Put a starting layout in the template the node shows. */
+      function startJson(build: (main: string) => string): void {
+        const now = shownText(frameState, "template", templateOf(node));
+        void import("../extension/json-prompt").then(({ isJsonTemplate }) => {
+          const wasJson = isJsonTemplate(now);
+          const apply = (): void => {
+            // A text prompt goes into the layout, so nothing typed is lost.
+            const next = build(wasJson ? "" : now.trim());
+            if (!editShownText(frameState, "template", next, templateOf(node))) writeTemplate(node, next);
+          };
+          if (!wasJson) {
+            apply();
+            return;
+          }
+          askConfirm({
+            title: "Replace the JSON template?",
+            body: "The layout takes the place of the JSON in the template now.",
+            variant: "default",
+            confirmLabel: "Replace",
+            action: apply,
+          });
+        });
+      }
+
       return () => {
         refetchIfChanged();
         // Stickiness: once we have ANY API result, keep showing it
@@ -861,6 +892,9 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             onPickFrame: (k: number) => frameState.view.pick(k),
             previewSeed: PREVIEW_SEED,
             nodeMode: nodeMode.value,
+            json: frameState.json.value,
+            onFormat: setJson,
+            onStartJson: startJson,
             onInsert: (token: string) => insertIntoTemplate(node, token),
             onRemoveVar: (varname: string) => removeFromTemplate(node, varname),
             onClearTemplate: () => {
@@ -916,6 +950,9 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
             }) => {
               const applyLoad = () => {
                 writeTemplate(node, row.template_string);
+                // A saved template is only its text: JSON loads as JSON.
+                void import("../extension/json-prompt")
+                  .then(({ isJsonTemplate }) => { setJson(isJsonTemplate(row.template_string)); });
                 // A template saved before negatives existed carries none:
                 // leave the negative box as it is rather than blanking it.
                 if (typeof row.negative_template === "string") {
@@ -978,12 +1015,14 @@ export function mountHelper(node: AssemblerNode, inputName: string = FRAMES_INPU
     // The frames' own texts. A workflow saved before them stored "" here.
     onValueRestored: (v: string) => {
       frameState.frames.value = parseAssemblerFrames(v);
+      frameState.json.value = isJsonFormat(v);
     },
   });
   frameState.frames.value = parseAssemblerFrames(assemblerHost.getValue());
+  frameState.json.value = isJsonFormat(assemblerHost.getValue());
   frameState.store = (next) => {
     frameState.frames.value = next;
-    assemblerHost.setValue(serializeAssemblerFrames(next));
+    assemblerHost.setValue(serializeAssemblerFrames(next, frameState.json.value));
   };
   assemblerHost.onCleanup(attachThemeDetector(assemblerHost.widget.element, app));
   // The Loop's frame count, for the frame bar and the editors.

@@ -232,12 +232,14 @@ export const NODE_FIELDS = {
       { term: "Load / Save (toolbar)", desc: "Load a template from your library into both boxes, or save this one (prompt and negative) to it." },
       { term: "Mark unused internal (toolbar)", desc: "The eye button. Marks every upstream variable that neither box reads as internal, so it stops showing here; combines and rules still read it. Variables another Assembler on the same context reads are kept, and so is a module that also writes a variable in use. Undo in the message puts it back." },
       { term: "Clear (toolbar)", desc: "Empties the template and the negative template, after asking." },
+      { term: "Text / JSON (preview)", pin: "css:[data-test='asm-format-text']", desc: "The prompt's format. JSON is for models that read a JSON prompt, such as Ideogram 4 and FLUX.2: the template is JSON, each value is escaped so the result stays valid, and values that come out empty are left out. A mistake in the JSON is named with its line under the switch, and stops the run. The negative stays text." },
+      { term: "Start from a layout (preview)", desc: "Only on JSON: puts a starting layout for Ideogram 4 (photo, or poster with text) or FLUX.2 in the template. A text prompt you already wrote goes into the layout's main description." },
       { term: "Frame arrows (preview)", desc: "Only with a WP Context Loop upstream: ‹ 1/4 › steps the preview through the loop's frames and moves the Loop's Edit frame pick with it. A variable only some frames set shows as a blue chip with its frames (#4), never as missing." },
     ],
   },
   WP_PromptCleaner: {
     ports: [
-      { term: "prompt (in)", sockets: ["in:prompt"], desc: "The text to clean, usually from a WP Prompt Assembler. Any text works." },
+      { term: "prompt (in)", sockets: ["in:prompt"], desc: "The text to clean, usually from a WP Prompt Assembler. Any text works; a JSON prompt is cleaned value by value and stays JSON." },
       { term: "cleaner widget", pin: "css:[aria-label='Cleaning mode']", desc: "Pick a mode and a preset, switch single rules on or off, and edit the blocklist. After a run it shows how many fixes each rule made, and the Last run strip opens the run's before and after with what each rule changed and why." },
       { term: "negative (in)", sockets: ["in:negative"], desc: "Optional. A negative to clean too: type it or wire in the Assembler's negative. Left empty, the negative output is empty." },
       { term: "prompt (out)", sockets: ["out:prompt"], desc: "The cleaned prompt, for CLIP Text Encode." },

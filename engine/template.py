@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from engine import negatives
+from engine import json_prompt, negatives
 from engine.modules import build_resolve_ctx
 from engine.syntax import resolve_text
 from engine.syntax.types import ListVar, deref_var_value
@@ -112,3 +112,20 @@ def tidy_prompt(out: str) -> str:
     out = _TRIM_PUNCT.sub(r"\1", out)
     # The commas an empty first or last variable leaves ("dawn, cloudy day,").
     return _EDGE_COMMAS.sub("", out)
+
+
+def resolve_json(
+    template: str,
+    ctx: dict[str, Any],
+    *,
+    reads: list[tuple[str, Any]] | None = None,
+) -> str:
+    """`resolve_variables` for a JSON template (`engine/json_prompt.py`):
+    each text in it is resolved and tidied on its own. Raises
+    ``JsonPromptError`` when the template isn't JSON."""
+    def text(raw: str, has_reads: bool) -> str:
+        if has_reads:
+            return resolve_variables(raw, ctx, reads=reads)
+        return resolve_variables_raw(raw, ctx)
+
+    return json_prompt.render(template, text, ctx.get)

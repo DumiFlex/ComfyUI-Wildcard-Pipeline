@@ -234,7 +234,10 @@ CARDS: dict[str, dict[str, Any]] = {
             "value to the next frame; $name.prev reads the previous frame's value. A WP Prompt "
             "Assembler can give a frame its own prompt or negative: its wp_frames widget is JSON "
             "{\"<0-based frame>\": {\"template\"?: text, \"negative\"?: text}} (set_widget), and a "
-            "frame's own text wins over a wired template on that frame. Test frames "
+            "frame's own text wins over a wired template on that frame. \"format\": \"json\" in "
+            "the same widget makes the template a JSON prompt (Ideogram 4, FLUX.2): valid JSON "
+            "with $variables inside the quotes. Values are escaped; a key or list item whose "
+            "variables are all empty is left out. Test frames "
             "headless with wp_workflow_run, or with wp_test and a loop stand-in."
         ),
         "docs": ["seeds-and-loops", "wp-context-loop", "wp-seeds", "iteration-overrides"],

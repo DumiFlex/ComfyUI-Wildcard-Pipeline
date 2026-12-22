@@ -409,6 +409,46 @@
    ]
   },
   {
+   "id": "howto-json-prompts",
+   "title": "Write a JSON prompt",
+   "group": "howto",
+   "blurb": "Fill a JSON prompt for Ideogram 4 or FLUX.2 from your wildcards, valid whatever they roll.",
+   "keywords": [
+    "json",
+    "ideogram",
+    "flux",
+    "flux.2",
+    "structured prompt",
+    "caption",
+    "bbox",
+    "color palette",
+    "layout",
+    "escape"
+   ],
+   "sections": [
+    {
+     "title": "Switch the Assembler to JSON",
+     "text": "- On a WP Prompt Assembler, click JSON next to preview.\n- Click the page button beside it and pick a layout. The prompt you already wrote goes into its main description; or type your own JSON.\n- Put your $variables inside the quotes. The chips and the $ list work as always.\n- Wire prompt into the model's text encoder or prompt box.\nFigure: A FLUX.2 layout filled from a Context. The preview lays the JSON out; the node prints it on one line. $companion rolled nothing, so its subject is left out, and the quotes in the sign are escaped. Screenshot after a run. A WP Prompt Assembler set to JSON (the Text / JSON switch beside preview, then the layout button) holds a FLUX.2 template: scene $place, subjects with one description $subject and action $pose and a second description $companion, then style $style, lighting $light and mood $mood. Its preview, laid out over several lines, reads scene 'a tiny bakery on a rainy corner', one subject 'a fox baker holding a sign that reads \\\"OPEN\\\"' waving at the door, style 'storybook watercolor', lighting 'warm window light' and mood 'cozy'; $companion rolled nothing, so the second subject is gone. A Preview as Text node shows the same JSON on one line, as the node prints it.\nTemplate:\n{\n\"scene\": \"$place\",\n\"subjects\": [\n{ \"description\": \"$subject\", \"action\": \"$pose\" },\n{ \"description\": \"$companion\" }\n],\n\"style\": \"$style\",\n\"lighting\": \"$light\",\n\"mood\": \"$mood\"\n}"
+    },
+    {
+     "title": "What it does with your variables",
+     "text": "Values are escaped\nA quote or a line break in a rolled value can't break the JSON: a sign reading \"OPEN\" goes in with its quotes escaped.\nEmpty values are left out\nWhen every variable in a value came out empty, the value goes together with its name. When every variable in a list item did, the whole item goes, so a second subject that rolled nothing leaves no trace. What you typed yourself stays, an empty \"\" too.\nWithout quotes: numbers and lists\n\"seed\": $n puts a number in as a number, and true, false, a list or a JSON object as they are. Any other text gets its quotes. A wildcard that picks several becomes a list: \"color_palette\": $colors gives [\"deep navy\", \"coral\"].\nCommas are tidied inside each value\nThe comma an empty variable leaves is removed, as in a text prompt, but never across two values.\nSmall slips are fine\nA comma after the last item and a line break inside quotes are accepted. For anything else the preview names the line, and the run stops with the same message instead of sending a broken prompt to the model."
+    },
+    {
+     "title": "The layouts",
+     "text": "Ideogram 4 · photo\nA description, a style with camera and light, then the background and the elements in it. Ideogram was trained on these names in this order, so keep the order.\nIdeogram 4 · poster with text\nAn art style instead of a camera, and an element of type text whose text is lettered in the image exactly as written.\nFLUX.2\nScene, subjects, style, lighting, mood and camera. FLUX.2 takes any names you like, so add or remove lines freely.\nA name nothing sets is left out like an empty one, so a layout works before you replace every $variable in it. It still counts as missing in the header.\nFor exact placement, Ideogram's elements also take a bbox: four numbers from 0 to 1000 in the order top, left, bottom, right, such as \"bbox\": [100, 50, 600, 450]. Its colors are written #RRGGBB in capitals."
+    },
+    {
+     "title": "Good to know",
+     "text": "- The negative output stays plain text, collected from the variables the JSON printed. FLUX.2 has no negative prompt: write what you want to see instead.\n- With a loop, a frame's own prompt is JSON too: the switch counts for every frame.\n- A template saved to the library is only its text. Loading one that is JSON turns the switch on, and loading a text one turns it off.\n- A template wired into the input works the same way: it has to be JSON.\n- WP Prompt Cleaner recognizes a JSON prompt and cleans each value on its own (see WP Prompt Cleaner)."
+    },
+    {
+     "title": "Read next",
+     "text": "WP Prompt Assembler WP Prompt Cleaner Templates"
+    }
+   ]
+  },
+  {
    "id": "howto-share",
    "title": "Share a pack or workflow",
    "group": "howto",
@@ -2248,6 +2288,10 @@
      "text": "- Type $ and pick a variable, or click a chip in the variables strip to insert it at the cursor.\n- A variable nothing sets is underlined in amber and shows as a dashed chip, and prints nothing when you run. Click the chip to remove it from the template.\n- With a WP Context Loop upstream, a variable that only some frames set (a module switched on or off per frame) is not missing: its chip is blue with a frame tag such as #4, the header counts it as on some frames, and pointing at it says which frames render it empty. The preview shows one frame, the one picked under the Loop's Edit frame; the ‹ 1/4 › arrows above it step through them (see Per-iteration overrides). Each frame rolls as the run does: on its own seed (from its Context's Seed from: a WP Seeds row, the Loop or its own seed), with that frame's $iteration, and held rows keep frame 1's pick. A Loop sweep pins each frame's swept options, and with Hold other picks the rest roll on frame 1's seed. When a rule keeps a value across frames or the template reads $name.prev, the preview plays the earlier frames first, so a kept counter shows its frame's count and $name.prev shows the frame before's value.\n- $$ prints a single dollar sign.\n- Save and Load in the toolbar keep templates in your library (see Templates).\nThe Assembler doesn't roll. {a|b|c} prints exactly as typed and @{…} prints nothing. Put choices in a wildcard or combine and print its variable.\nHow empty variables are tidied\nWhen a variable comes out empty, the commas around it and a joining word left with nothing after it (\"with\", \"and\") are removed. Your own words stay: with $hat, $scarf and $place empty, a girl wearing $hat with $scarf, $pose, in the $place gives \"a girl wearing, sitting\". Write templates that still read well when something is empty (put the verb inside a combine), and use WP Prompt Cleaner to remove duplicates. Emoticon tags such as :d are kept."
     },
     {
+     "title": "JSON prompts",
+     "text": "Some models, such as Ideogram 4 and FLUX.2, also read a prompt written as JSON. Set JSON next to preview and the template is JSON with $variables inside its quotes. Quotes and line breaks in a rolled value are escaped and empty values are left out, so what comes out is always valid JSON. The preview shows it laid out over several lines, or names the line with a mistake. See Write a JSON prompt."
+    },
+    {
      "title": "A prompt per frame",
      "text": "With a WP Context Loop upstream that runs more than one frame, a Frame bar shows above the template, like WP Toggles'. Empty (Base) is the prompt and negative every frame uses. Pick a frame (in this bar, with the preview's arrows, or in the Loop's Edit frame) and the template, the negative and the preview show that frame. Type while a frame is shown and the change goes into that frame only: it gets its own prompt or negative, and the bar counts the frames that have one.\n- Under the bar, a line says when the frame shown has its own prompt or negative; its Base prompt and Base negative buttons put that frame back on Base. Typing the Base text again does the same.\n- A frame's own prompt wins over a template wired into the input, on that frame. With the input wired, the \"from the input\" note names those frames, and showing one of them shows its own text to edit.\n- Missing-variable warnings, the run check and Library health read every frame's own prompt and negative too, so a wildcard or variable only one frame uses still counts as used.\n- Outside a Loop the node prints its own template and negative, whatever the frames hold."
     },
@@ -2290,11 +2334,15 @@
     },
     {
      "title": "Inputs and outputs",
-     "text": "prompt (in)\nThe text to clean, usually from a WP Prompt Assembler. Any text works.\ncleaner widget\nPick a mode and a preset, switch single rules on or off, and edit the blocklist. After a run it shows how many fixes each rule made, and the Last run strip opens the run's before and after with what each rule changed and why.\nnegative (in)\nOptional. A negative to clean too: type it or wire in the Assembler's negative. Left empty, the negative output is empty.\nprompt (out)\nThe cleaned prompt, for CLIP Text Encode.\nblocklist (in)\nOptional text from another node, such as one shared word list feeding several cleaners. Its entries join the panel's blocklist (comma- or newline-separated in list mode, one per line in regex mode) and turn the blocklist on; the Blocklist button reads + input. Its dot sits beside that button and shows when you hover it or wire it.\nnegative (out)\nThe cleaned negative, using the negative column's rules. Wire it into your negative CLIP Text Encode."
+     "text": "prompt (in)\nThe text to clean, usually from a WP Prompt Assembler. Any text works; a JSON prompt is cleaned value by value and stays JSON.\ncleaner widget\nPick a mode and a preset, switch single rules on or off, and edit the blocklist. After a run it shows how many fixes each rule made, and the Last run strip opens the run's before and after with what each rule changed and why.\nnegative (in)\nOptional. A negative to clean too: type it or wire in the Assembler's negative. Left empty, the negative output is empty.\nprompt (out)\nThe cleaned prompt, for CLIP Text Encode.\nblocklist (in)\nOptional text from another node, such as one shared word list feeding several cleaners. Its entries join the panel's blocklist (comma- or newline-separated in list mode, one per line in regex mode) and turn the blocklist on; the Blocklist button reads + input. Its dot sits beside that button and shows when you hover it or wire it.\nnegative (out)\nThe cleaned negative, using the negative column's rules. Wire it into your negative CLIP Text Encode."
     },
     {
      "title": "Mode",
      "text": "Tags is for comma-separated tag lists, the usual SD style: the Cleaner works tag by tag. Text is for sentences: tag rules such as duplicate removal are off, and the blocklist removes just the word, not the whole phrase."
+    },
+    {
+     "title": "JSON prompts",
+     "text": "When the text is a JSON prompt (from a WP Prompt Assembler set to JSON, or any other node), the Cleaner sees that by itself. Each rule then works inside each value on its own, so nothing breaks the JSON and a word used in two places is not a duplicate. Names, numbers, colors written #RRGGBB, and the values under text (words to letter in the image) and type are never changed. A value a rule empties leaves with its name. JSON values are usually sentences, so Text mode suits them best.\nMore in Write a JSON prompt."
     },
     {
      "title": "Presets",
@@ -2310,7 +2358,7 @@
     },
     {
      "title": "Last run",
-     "text": "After a run, the Last run strip at the bottom of the node says how many rules changed the prompt and what they dropped. Click it to open the last run in a window:\n- Before and After side by side, with removed tags struck through in red and added ones in green. In tags mode whole tags are compared, so ((silver hair)) → (silver hair:1.21) reads as one tag out and one in.\n- One line per rule that changed something, in the order they ran. Open a line to see that rule's own before and after, and why it fired: a dropped duplicate beside the tag it repeats, a near-duplicate beside the tag it is close to (and how close), a blocked tag beside the blocklist entry it matched. The cause is marked in blue in the text.\n- Prompt / Negative switches sides when the run cleaned a negative too; the negative side also lists tags the prompt has as well. Copy cleaned text copies the side you are on.\nEach rule runs once per run, in the order of the list (bracket and LoRA rules first, then whitespace, punctuation, tag dedupe, fuzzy dedupe, blocklist), and each works on what the one before left. So a rule can count 0 because an earlier one already fixed it: the empty slot in blurry, , lowres goes with whitespace, leaving punctuation nothing. Duplicate removal never touches BREAK or AND, and punctuation keeps emoticon tags such as :3 and -_-.\nIt's the quickest way to check a pack: if a rule keeps removing the same thing, fix the option that wrote it."
+     "text": "After a run, the Last run strip at the bottom of the node says how many rules changed the prompt and what they dropped. Click it to open the last run in a window:\n- Before and After side by side, with removed tags struck through in red and added ones in green. In tags mode whole tags are compared, so ((silver hair)) → (silver hair:1.21) reads as one tag out and one in.\n- One line per rule that changed something, in the order they ran. Open a line to see that rule's own before and after, and why it fired: a dropped duplicate beside the tag it repeats, a near-duplicate beside the tag it is close to (and how close), a blocked tag beside the blocklist entry it matched. The cause is marked in blue in the text.\n- Prompt / Negative switches sides when the run cleaned a negative too; the negative side also lists tags the prompt has as well. Copy cleaned text copies the side you are on.\nEach rule runs once per run, in the order of the list (bracket and LoRA rules first, then whitespace, punctuation, tag dedupe, fuzzy dedupe, blocklist), and each works on what the one before left. So a rule can count 0 because an earlier one already fixed it: the empty slot in blurry, , lowres goes with whitespace, leaving punctuation nothing. Duplicate removal never touches BREAK or AND, and punctuation keeps emoticon tags such as :3 and -_-.\nIt's the quickest way to check a pack: if a rule keeps removing the same thing, fix the option that wrote it.\nA JSON prompt is laid out over several lines in this window; Copy cleaned text copies it as the node wrote it."
     },
     {
      "title": "Blocklist",

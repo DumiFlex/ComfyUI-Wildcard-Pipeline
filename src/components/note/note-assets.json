@@ -77,6 +77,13 @@
     "h": 752
   },
   {
+    "id": "json-prompt",
+    "label": "Json prompt",
+    "file": "docs/json-prompt.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "library-health",
     "label": "Library health page",
     "file": "docs/library-health.png",

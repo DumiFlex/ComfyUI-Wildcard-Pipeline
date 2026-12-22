@@ -72,6 +72,18 @@ const syntaxRules = [
       </p>
     </DocSection>
 
+    <DocSection title="JSON prompts">
+      <p>
+        When the text is a JSON prompt (from a WP Prompt Assembler set to JSON, or any other node),
+        the Cleaner sees that by itself. Each rule then works inside each value on its own, so
+        nothing breaks the JSON and a word used in two places is not a duplicate. Names, numbers,
+        colors written <code>#RRGGBB</code>, and the values under <code>text</code> (words to
+        letter in the image) and <code>type</code> are never changed. A value a rule empties leaves
+        with its name. JSON values are usually sentences, so <b>Text</b> mode suits them best.
+      </p>
+      <p>More in <DocRef id="howto-json-prompts" />.</p>
+    </DocSection>
+
     <DocSection title="Presets">
       <DocKeyList :items="presets" />
     </DocSection>
@@ -137,6 +149,10 @@ const syntaxRules = [
       <p>
         It's the quickest way to check a pack: if a rule keeps removing the same thing, fix the
         option that wrote it.
+      </p>
+      <p>
+        A JSON prompt is laid out over several lines in this window; <b>Copy cleaned text</b> copies
+        it as the node wrote it.
       </p>
     </DocSection>
 

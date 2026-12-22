@@ -248,6 +248,8 @@ def inspect(graph: Graph, node: str | None = None, *, full: bool = False) -> dic
         elif n.type == "WP_PromptAssembler":
             vals = widget_values(n)
             item["template"] = str(vals.get("template") or "")[:400]
+            if assembler_frames.is_json(vals.get("wp_frames")):
+                item["format"] = "json"
             # Loop frames with a prompt / negative of their own (1-based).
             own = assembler_frames.parse(vals.get("wp_frames"))
             if own:

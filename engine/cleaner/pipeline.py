@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from engine.cleaner import json_text
 from engine.cleaner.rules import RULE_REGISTRY
 from engine.cleaner.types import RuleId, RunReport
 
@@ -90,7 +91,12 @@ def _run_rules(
     text: str, mode: str, cfg: dict[str, Any], active: set[RuleId],
 ) -> tuple[str, RunReport, list[dict[str, Any]]]:
     """Run the active rules in registry order: the text, each rule's stats,
-    and one trace step per rule."""
+    and one trace step per rule. A JSON prompt is cleaned value by value."""
+    doc = json_text.read(text)
+    if doc is not None:
+        rules = [(rule_id, fn) for rule_id, fn in RULE_REGISTRY if rule_id in active]
+        cleaned, stats, ran = json_text.run_rules(doc, rules, mode, cfg)
+        return cleaned, stats, [_step(rule, before, after) for rule, before, after in ran]
     out = text
     report: RunReport = {}
     steps: list[dict[str, Any]] = []
@@ -106,8 +112,18 @@ def _run_rules(
 
 def _trace(text: str, out: str, mode: str, steps: list[dict[str, Any]]) -> dict[str, Any]:
     """What the node's Last run window replays: the text in, the text out and
-    each step between (`src/components/cleaner/types.ts:CleanerTrace`)."""
-    return {"input": text, "output": out, "mode": mode, "steps": steps}
+    each step between (`src/components/cleaner/types.ts:CleanerTrace`).
+    ``json`` marks a JSON prompt, cleaned value by value."""
+    trace = {"input": text, "output": out, "mode": mode, "steps": steps}
+    if json_text.read(text) is not None:
+        trace["json"] = True
+    return trace
+
+
+def spoken_words(text: str) -> str:
+    """What a prompt says: a JSON prompt's values, any other text itself."""
+    doc = json_text.read(text)
+    return text if doc is None else ", ".join(doc.values())
 
 
 class PromptCleaner:
@@ -157,8 +173,9 @@ class PromptCleaner:
 
         from engine.negatives import split_tags, tag_key  # noqa: PLC0415
 
-        prompt_keys = {tag_key(t) for t in split_tags(prompt)}
-        tags = split_tags(out)
+        prompt_keys = {tag_key(t) for t in split_tags(spoken_words(prompt))}
+        # A JSON negative keeps its shape: overlap is for tag lists.
+        tags = [] if json_text.read(out) is not None else split_tags(out)
         overlap = [t for t in tags if tag_key(t) in prompt_keys]
         if overlap:
             report["prompt_overlap"] = {

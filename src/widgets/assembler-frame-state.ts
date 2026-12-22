@@ -28,6 +28,8 @@ export interface AssemblerFrameState {
   shown: ComputedRef<number | null>;
   /** Each frame's own texts (the `wp_frames` value). */
   frames: Ref<AssemblerFrames>;
+  /** The Format switch: the prompt is a JSON template. */
+  json: Ref<boolean>;
   /** Store new frames (the preview's host writes the widget value). */
   store: (next: AssemblerFrames) => void;
 }
@@ -38,7 +40,9 @@ function build(): AssemblerFrameState {
   const view = useNodeFrame();
   const count = ref(1);
   const frames = ref<AssemblerFrames>({});
+  const json = ref(false);
   return {
+    json,
     view,
     count,
     shown: computed(() => frameIndex(view.frame.value, count.value)),

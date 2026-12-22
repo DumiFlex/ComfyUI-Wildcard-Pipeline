@@ -27,7 +27,7 @@ from typing import Any
 
 from comfy_api.latest import io  # pyright: ignore[reportMissingImports]
 
-from engine.cleaner.pipeline import PromptCleaner
+from engine.cleaner.pipeline import PromptCleaner, spoken_words
 from engine.cleaner.tokenize import count_chars, count_words
 from wp_nodes.types import CleanerWidgetInput
 
@@ -79,7 +79,8 @@ class WPPromptCleaner(io.ComfyNode):
                         "Prompt text to clean up. Wire from an upstream "
                         "WP Prompt Assembler (or any other string source) "
                         "and the configured rules — punctuation, weights, "
-                        "duplicates, blocklist — apply on top."
+                        "duplicates, blocklist — apply on top. A JSON "
+                        "prompt stays JSON: each value is cleaned on its own."
                     ),
                 ),
                 # Send-to-negative: one node cleans both prompts. Declared
@@ -131,7 +132,7 @@ class WPPromptCleaner(io.ComfyNode):
         ui_payload = {
             "wp_cleaner_report": [result["report"]],
             "wp_cleaner_trace": [result["trace"]],
-            "wp_cleaner_word_count": [count_words(text)],
+            "wp_cleaner_word_count": [count_words(spoken_words(text))],
             "wp_cleaner_char_count": [count_chars(text)],
         }
         neg_text = ""
@@ -140,5 +141,5 @@ class WPPromptCleaner(io.ComfyNode):
             neg_text = neg["text"]
             ui_payload["wp_cleaner_negative_report"] = [neg["report"]]
             ui_payload["wp_cleaner_negative_trace"] = [neg["trace"]]
-            ui_payload["wp_cleaner_negative_word_count"] = [count_words(neg_text)]
+            ui_payload["wp_cleaner_negative_word_count"] = [count_words(spoken_words(neg_text))]
         return io.NodeOutput(text, neg_text, ui=ui_payload)

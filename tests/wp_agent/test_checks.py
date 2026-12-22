@@ -12,7 +12,13 @@ from typing import Any
 import pytest
 
 from wp_agent.__main__ import main
-from wp_agent.checks import CHECKS_JS, check_workflow, plain_graph, structure_findings
+from wp_agent.checks import (
+    CHECKS_JS,
+    check_workflow,
+    plain_graph,
+    structure_findings,
+    widget_values,
+)
 from wp_agent.workflow import load_workflow
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -121,6 +127,23 @@ def test_glued_variables_warn():
     assert len(glued) == 1 and glued[0].severity == "warning" and "$who$who" in glued[0].message
     clean = structure_findings(_graph(_wf(context_value(WHO), template="$who, $who $who")))
     assert "glued_variables" not in _checks(clean)
+
+
+def test_broken_json_template_is_an_error():
+    def found(template: str, frames: str) -> list:
+        wf = _wf(context_value(WHO), template=template)
+        graph = _graph(wf)
+        for node in graph.nodes.values():
+            if node.type == "WP_PromptAssembler":
+                node.widgets_values = {**widget_values(node), "wp_frames": frames}
+        return [f for f in structure_findings(graph) if f.check == "json_template"]
+
+    [broken] = found('{"a": "$who"\n"b": 1}', '{"format": "json"}')
+    assert broken.severity == "error" and "line 1" in broken.message
+    assert found('{"a": "$who"}', '{"format": "json"}') == []
+    assert found("a $who", "") == []
+    [frame] = found('{"a": 1}', '{"format": "json", "1": {"template": "a $who"}}')
+    assert "Frame 2" in frame.message
 
 
 def test_plain_graph_splices_reroutes():
