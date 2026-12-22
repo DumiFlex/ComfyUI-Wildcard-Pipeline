@@ -219,3 +219,11 @@ def test_thinking_and_calls_in_the_answer_end_it():
                  "Calls: []"):
         assert text_loop.restated(f"{good}\n\n{more}") == good
     assert text_loop.over(f"{good}\n\nWait for the run to finish.") == -1
+
+
+def test_an_answer_with_cards_that_never_ends_keeps_its_first_part():
+    more = "".join(f"\n\n> [!TIP]\n> Open `option_{i}` to see `value_{i}` before you apply it."
+                   for i in range(200))
+    kept = text_loop.restated(CARD + more, settled=True)
+    assert kept.startswith(CARD) and len(kept) <= 2500 and kept.endswith("apply it.")
+    assert text_loop.restated(CARD + more) == CARD + more
