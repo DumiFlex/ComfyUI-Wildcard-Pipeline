@@ -825,6 +825,10 @@ def public_view() -> dict[str, Any]:
     view["embed_key_set"] = bool(_embed_key_for(cfg, embed_base))
     view["embed_key_own"] = bool(cfg["embed_api_key"]) \
         and cfg["embed_key_origin"] == origin(embed_base)
+    # A saved key always shows, also one for another address, or it couldn't
+    # be removed.
+    view["embed_key_for_host"] = _host(cfg["embed_key_origin"]) \
+        if cfg["embed_api_key"] and not view["embed_key_own"] else None
     # A key that is saved (or in the environment) but for another address:
     # Settings says where, and that it isn't sent here.
     elsewhere = cfg["key_origin"] if cfg["api_key"] else ""
@@ -856,6 +860,9 @@ def public_view() -> dict[str, Any]:
     view["reader_keys_saved"] = sorted(
         eid for eid, k in reader["keys"].items()
         if k.get("key_origin") and k["key_origin"] == origin(_reader_url(reader, eid)))
+    rkey = reader["keys"].get(reader["engine"]) or {}
+    view["reader_key_for_host"] = _host(rkey["key_origin"]) \
+        if rkey.get("key_origin") and reader["engine"] not in view["reader_keys_saved"] else None
     view["reader_engines"] = {eid: {"label": e["label"], "needs_key": e["needs_key"],
                                     "needs_url": e["needs_url"], "base_url": e["base_url"]}
                               for eid, e in READERS.items()}

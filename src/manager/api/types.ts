@@ -1015,6 +1015,8 @@ export interface AiConfig {
   embed_key_set: boolean;
   /** A key is saved for the embedding server itself. */
   embed_key_own: boolean;
+  /** One is saved for another embedding address: its host. */
+  embed_key_for_host?: string | null;
   /** The chat model runs on this machine or the home network (a local
    *  preset pointed at an internet address is a cloud service). */
   local: boolean;
@@ -1046,6 +1048,8 @@ export interface AiConfig {
   /** The Crawl4AI / Firecrawl address ("" = Firecrawl's hosted API). */
   reader_url: string;
   reader_keys_saved: AiReaderId[];
+  /** The reader's key is saved for another address: its host. */
+  reader_key_for_host?: string | null;
   reader_engines: Record<AiReaderId, {
     label: string; needs_key: boolean; needs_url: boolean; base_url: string;
   }>;

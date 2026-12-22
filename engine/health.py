@@ -412,13 +412,34 @@ def scan_library(
             ))
 
     # Two wildcards bound to one variable: the later one wins at run time.
+    # Ones that each belong to a bundle and never to the same one (a bundle
+    # and its version) are alternatives, not a clash.
+    homes: dict[str, set[str]] = {}
+    bundle_by_id = {b["id"]: b for b in bundles}
+    for b in bundles:
+        for c in module_children(b):
+            homes.setdefault(str(c.get("id")), set()).add(str(b.get("id")))
+        for sub in b.get("children") or []:
+            if isinstance(sub, dict) and sub.get("type") == "bundle":
+                for c in module_children(bundle_by_id.get(str(sub.get("id"))) or {}):
+                    homes.setdefault(str(c.get("id")), set()).add(str(b.get("id")))
+
+    def apart(group: list[dict[str, Any]]) -> bool:
+        seen: set[str] = set()
+        for r in group:
+            home = homes.get(str(r.get("id")))
+            if not home or home & seen:
+                return False
+            seen |= home
+        return True
+
     by_var: dict[str, list[dict[str, Any]]] = {}
     for m in wildcards.values():
         var = str(payload(m).get("var_binding") or "").strip()
         if var:
             by_var.setdefault(var, []).append(m)
     for var, group in by_var.items():
-        if len(group) > 1:
+        if len(group) > 1 and not apart(group):
             group = sorted(group, key=lambda r: str(r.get("id") or ""))
             first, rest = group[0], group[1:]
             out.append(_finding(

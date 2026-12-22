@@ -60,6 +60,13 @@ describe("pngTexts", () => {
 });
 
 describe("the prompt in an image", () => {
+  it("reads SwarmUI's JSON, and a prompt that starts with a brace", async () => {
+    const swarm = JSON.stringify({ sui_image_params: { prompt: "a fox", negativeprompt: "blurry", steps: 20 } });
+    expect(await pngPrompt(file(png(tEXt("parameters", swarm))))).toEqual({ prompt: "a fox", negative: "blurry" });
+    expect(await pngPrompt(file(png(tEXt("parameters", "{red|blue} fox\nSteps: 20"))))).toEqual({ prompt: "{red|blue} fox", negative: "" });
+    expect(await pngPrompt(file(png(tEXt("parameters", '{"other": 1}'))))).toBeNull();
+  });
+
   it("reads A1111 parameters", () => {
     expect(fromParameters(PARAMS)).toEqual({ prompt: "a castle, dusk\nmist", negative: "blurry,\nlowres" });
     expect(fromParameters("just a prompt")).toEqual({ prompt: "just a prompt", negative: "" });
