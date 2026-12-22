@@ -42,6 +42,50 @@ export const MANAGER_ROUTES: Record<ManagerFlavor, ManagerRoutes> = {
   },
 };
 
+/** POST to a Manager route that takes no body. Manager 4.5 / 3.44 and newer
+ *  answer 400 unless the request says it is JSON, also when it is empty. */
+export function managerPost(url: string): Promise<Response> {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" } });
+}
+
+export interface ServerIdentity {
+  /** Changes on every ComfyUI start (`X-WP-Startup-Id`). */
+  startupId: string;
+  /** The pack version the process loaded (`X-WP-Version`). */
+  version: string;
+}
+
+/** Who is answering `/wp` right now, or null while the server is down. */
+export async function serverIdentity(): Promise<ServerIdentity | null> {
+  try {
+    const res = await fetch("/wp/api/database/config", { method: "GET", cache: "no-store" });
+    if (!res.ok) return null;
+    return {
+      startupId: res.headers.get("X-WP-Startup-Id") ?? "",
+      version: res.headers.get("X-WP-Version") ?? "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether `now` is a new ComfyUI process: the old one keeps answering until
+ *  it goes down, so an answer alone doesn't mean it restarted. */
+export function hasRestarted(before: ServerIdentity | null, now: ServerIdentity | null): boolean {
+  return now !== null && (!before?.startupId || now.startupId !== before.startupId);
+}
+
+/** Why the Manager refused a restart, or null when it didn't (a restart
+ *  drops the connection, so an error answer means it never started). */
+export async function restartRefusal(res: Response): Promise<string | null> {
+  if (res.ok) return null;
+  if (res.status === 403) {
+    return "ComfyUI Manager doesn't allow a restart at its current security level.";
+  }
+  const why = (await res.text().catch(() => "")).trim();
+  return `ComfyUI Manager refused the restart (${res.status})${why ? `: ${why}` : "."}`;
+}
+
 async function isOk(url: string): Promise<boolean> {
   try {
     const res = await fetch(url, { method: "GET" });
