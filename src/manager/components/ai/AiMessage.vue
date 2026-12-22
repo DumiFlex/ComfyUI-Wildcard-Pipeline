@@ -420,13 +420,15 @@ const Body = () => {
 .wp-ai-msg :deep(li) { display: list-item; }
 .wp-ai-msg :deep(li::marker) { color: var(--wp-text-muted); }
 .wp-ai-msg :deep(blockquote) { margin: 0; padding-left: 8px; border-left: 2px solid var(--wp-border-strong, var(--wp-border)); color: var(--wp-text-muted); }
-/* Headings stand over their section, a step larger than its words and closer to it than to
-   what came before. */
-.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 6px 0 -2px; font-size: 1.08em; font-weight: 650; line-height: 1.35; color: var(--wp-text); }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { font-size: 1.16em; }
-.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { font-size: 1.28em; }
+/* Headings are dimmed labels over their section, a step larger than its words and closer to
+   it than to what came before. The top two levels are in capitals, so the levels read apart. */
+.wp-ai-msg :deep(.wp-ai-msg__h) { margin: 6px 0 -2px; font-size: 1.15em; font-weight: 600; line-height: 1.35; color: var(--wp-text-muted); }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]), .wp-ai-msg :deep(.wp-ai-msg__h[data-level="2"]) { font-size: 1.08em; letter-spacing: 0.05em; text-transform: uppercase; }
+.wp-ai-msg :deep(.wp-ai-msg__h[data-level="1"]) { font-size: 1.15em; color: var(--wp-text); }
 .wp-ai-msg--answer :deep(.wp-ai-msg__h) { margin: 12px 0 -6px; }
 .wp-ai-msg--answer :deep(.wp-ai-msg__h:first-child) { margin-top: 0; }
+/* Names and prompt text keep their own case in a heading. */
+.wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__chip), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__code), .wp-ai-msg :deep(.wp-ai-msg__h .wp-ai-msg__keys) { text-transform: none; letter-spacing: normal; }
 .wp-ai-msg :deep(li > p + *), .wp-ai-msg :deep(li > * + p) { margin-top: 4px; }
 .wp-ai-msg :deep(li > ul), .wp-ai-msg :deep(li > ol) { margin-top: 2px; }
 .wp-ai-msg :deep(li.wp-ai-msg__task) { list-style: none; margin-left: -18px; display: flex; gap: 6px; align-items: baseline; }
