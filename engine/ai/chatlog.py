@@ -439,7 +439,7 @@ def display(entries: list[dict[str, Any]], meta: dict[str, Any]) -> list[dict[st
                 continue
             seen = shown_status.get(pid) or {}
             st = seen.get("status") or (model_status.get(pid) or {}).get("status")
-            if st in ("applied", "editor", "dismissed", "failed", "opened"):
+            if st in ("applied", "editor", "dismissed", "failed", "opened", "replaced"):
                 status[pid] = st
             if isinstance(seen.get("created"), str) and st == "applied":
                 created[pid] = seen["created"]

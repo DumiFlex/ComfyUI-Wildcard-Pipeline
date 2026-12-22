@@ -38,11 +38,13 @@ export interface LiveAnswer {
 export const EMPTY_LIVE: LiveAnswer = { text: "", status: "", thinking: false, steps: [] };
 
 export const chatOpen = ref(false);
+/** The chat fills the page area instead of sitting beside it. */
+export const chatFull = ref(false);
 export const chatInput = ref("");
 export const chatLoading = ref(false);
 export const chatLive = shallowRef<LiveAnswer>(EMPTY_LIVE);
 
 /** The shell's view of the chat (same refs `useAiChat()` returns). */
 export function useAiChatShell() {
-  return { open: chatOpen, input: chatInput, loading: chatLoading, live: chatLive };
+  return { open: chatOpen, full: chatFull, input: chatInput, loading: chatLoading, live: chatLive };
 }

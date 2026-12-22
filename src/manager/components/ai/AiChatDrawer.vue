@@ -53,11 +53,15 @@ import { plainText } from "../../utils/chat-markdown";
 import AiCardView from "./AiCardView.vue";
 import AiSyntax from "./AiSyntax.vue";
 import AiCardGroup from "./AiCardGroup.vue";
-import { cardGroups, groupOf, type CardGroup } from "../../utils/card-groups";
+import AiCardWarnings from "./AiCardWarnings.vue";
+import AiChanges from "./AiChanges.vue";
+import AiStart from "./AiStart.vue";
+import { chatFull } from "../../composables/aiChatShell";
+import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
+import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiReviewModal from "./AiReviewModal.vue";
-import { reviewable } from "../../utils/review";
 import AiPointer from "./AiPointer.vue";
 import AiChatList from "./AiChatList.vue";
 import AiActivity from "./AiActivity.vue";
@@ -70,11 +74,11 @@ import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
-import { clearPointer, EDIT_ROUTES } from "../../composables/useAiActions";
+import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActions";
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiCardFix, AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -86,6 +90,7 @@ import { isWebCall, webCallCard, type WebCall } from "../../utils/web-calls";
 
 const PREVIEW_LINES = 6;
 const chat = useAiChat();
+const ui = useUiStore();
 
 /** The run_test steps' cards, in order. */
 function testCards(steps: AiChatStep[]): TestCard[] {
@@ -108,17 +113,47 @@ const bundleStore = useBundleStore();
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
 const expanded = ref(new Set<string>());
 
-/* ── The review window: an answer's changes one by one ── */
+/* ── The review window: an answer's changes one by one, or the chat's ── */
 
-const reviewing = ref<{ i: number; pid?: string } | null>(null);
+const reviewing = ref<{ i?: number; pid?: string } | null>(null);
+/** Every change this chat proposed. */
+const changes = computed(() => chatChanges(chat.entries.value));
 const reviewCards = computed(() => {
-  const entry = reviewing.value ? chat.entries.value[reviewing.value.i] : undefined;
-  if (entry?.role !== "assistant") return [];
-  const by = new Map(reviewable(entry.result.proposals).map((p) => [p.pid, p]));
-  // In the plan card's order, so the numbers match its steps.
-  const order = cardGroups(entry.result.proposals)[0]?.pids ?? [...by.keys()];
-  return order.map((pid) => by.get(pid)).filter((p): p is AiChatProposal => !!p).map((p) => ({ entry, p }));
+  const r = reviewing.value;
+  if (!r) return [];
+  if (r.i === undefined) return changes.value.filter(isWaiting);
+  const entry = chat.entries.value[r.i];
+  return entry?.role === "assistant" ? answerChanges(entry) : [];
 });
+
+/* ── The full page: chats on the left, the chat's changes on the right ── */
+
+const full = chatFull;
+/** Room each side column needs beside the conversation. */
+const ROOM_CHATS = 1000;
+const ROOM_CHANGES = 860;
+const room = ref(0);
+function measure(): void {
+  const rail = ui.sidebarCollapsed ? 56 : 232;
+  room.value = window.innerWidth - rail;
+}
+const canFull = computed(() => room.value >= ROOM_CHANGES);
+const isFull = computed(() => full.value && canFull.value);
+const sideChanges = computed(() => isFull.value && changes.value.length > 0);
+const sideChats = computed(() => isFull.value && room.value >= (sideChanges.value ? ROOM_CHATS + 200 : ROOM_CHATS));
+const liveCounts = computed(() => ({
+  waiting: changes.value.filter(isWaiting).length,
+  applied: changes.value.filter((c) => ["applied", "editor"].includes(c.entry.status[c.p.pid] ?? "")).length,
+}));
+const panel = ref<InstanceType<typeof AiChanges> | null>(null);
+
+/** An answer's changes as one line, while the panel shows them in full. */
+function lineOf(entry: ChatAssistantEntry): { title: string; names: string; pid: string } | null {
+  const own = answerChanges(entry);
+  if (!own[0]) return null;
+  return { title: plural(own.length, "change"), names: own.map((c) => changeName(c.p)).join(", "), pid: own[0].p.pid };
+}
+const onSide = (p: AiChatProposal): boolean => sideChanges.value && groupKey(p) !== null;
 
 /** The magnifier: in a plan it opens the review at that change. */
 function openZoom(i: number, entry: ChatAssistantEntry, p: AiChatProposal): void {
@@ -193,13 +228,12 @@ function goneNames(entry: ChatAssistantEntry): string[] {
     .filter((r) => r.id && gone.has(r.id)).map((r) => r.name))];
 }
 
-/* ── What the chat shows (Settings › AI assistant › Chat) ── */
-
-const ui = useUiStore();
 
 /* ── Stored chats ── */
 
 const showList = ref(false);
+/** The list takes the conversation's place unless it has its own column. */
+const listOpen = computed(() => showList.value && !sideChats.value);
 
 async function pickChat(id: string): Promise<void> {
   showList.value = false;
@@ -210,6 +244,12 @@ async function pickChat(id: string): Promise<void> {
   } catch (err) {
     chat.error.value = `Couldn't open that chat: ${err instanceof Error ? err.message : String(err)}`;
   }
+}
+
+/** A chat from the start page; with `review`, its waiting changes open too. */
+async function pickUp(id: string, review: boolean): Promise<void> {
+  await pickChat(id);
+  if (review && !sideChanges.value && chat.chatId.value === id) reviewing.value = {};
 }
 
 function onDeleted(id: string): void {
@@ -382,11 +422,13 @@ const starterLibrary = computed<StarterLibrary>(() => {
   };
 });
 
-const suggestions = computed(() => starterQuestions(
+/** Pages whose starters are about the page itself; on the others the start
+ *  page's own subjects say it better. */
+const suggestions = computed(() => (route.name === "dashboard" ? [] : starterQuestions(
   { name: String(route.name ?? ""), hasId: typeof route.params.id === "string" && !!route.params.id,
     docTitle: typeof route.params.page === "string" ? findPage(route.params.page)?.title : undefined },
   starterLibrary.value,
-));
+)));
 
 function page(): AiChatPage {
   const id = route.params.id;
@@ -419,7 +461,12 @@ chat.attach({
   },
 });
 onBeforeUnmount(() => chat.attach(null));
-watch(() => route.fullPath, () => clearPointer());
+watch(() => route.fullPath, () => { clearPointer(); full.value = false; });
+// The assistant points at something on the page: show the page.
+watch(pointers, (list) => { if (list.length) full.value = false; });
+watch(() => ui.sidebarCollapsed, measure);
+onMounted(() => { measure(); window.addEventListener("resize", measure); });
+onBeforeUnmount(() => { window.removeEventListener("resize", measure); full.value = false; });
 
 function searches(entry: ChatAssistantEntry): WebCall[] {
   return (entry.result.pending ?? []).filter(isWebCall);
@@ -450,7 +497,8 @@ function onKeydown(ev: KeyboardEvent): void {
   } else if (ev.key === "Escape" && chat.editing.value) {
     chat.cancelEdit();
   } else if (ev.key === "Escape") {
-    chat.open.value = false;
+    ev.stopPropagation();
+    leave();
   }
 }
 
@@ -600,19 +648,8 @@ function applyLabel(entry: ChatAssistantEntry, p: AiChatProposal): string {
   return kept === ticks.length ? "Apply" : `Apply ${kept}`;
 }
 
-/** Warnings a card shows before "N more warnings". */
-const WARNINGS_SHOWN = 3;
 /** Tags a card shows before "+N" (the magnifier shows them all). */
 const TAGS_SHOWN = 10;
-
-function shownWarnings(i: number, p: AiChatProposal): string[] {
-  return expanded.value.has(`${key(i, p)}:w`) ? p.warnings : p.warnings.slice(0, WARNINGS_SHOWN);
-}
-
-/** The card's own fix for a warning, when it has one (else the model fixes it). */
-function fixFor(p: AiChatProposal, w: string): AiCardFix | undefined {
-  return p.fixes?.find((f) => f.warning === w);
-}
 
 /** A card the user folded, or one that is done with (applied, dismissed,
  *  replaced) and not unfolded: only its title line and buttons show. */
@@ -716,7 +753,12 @@ watch(() => chat.loading.value, () => scrollDown());
  *  chat that is still answering stays open. */
 function onDrawerOpen(open: boolean): void {
   if (open || zoom.value || zoomTest.value || reviewing.value) return;
-  if (chat.open.value && !chat.loading.value) chat.open.value = false;
+  if (chat.open.value && !chat.loading.value) leave();
+}
+/** Escape goes back a step: from the full page to the side, then closed. */
+function leave(): void {
+  if (isFull.value) full.value = false;
+  else chat.open.value = false;
 }
 /** The chat draws its own header, so the Drawer has no title to name its
  *  dialog from: name it here. */
@@ -743,6 +785,9 @@ onMounted(() => {
       class="wp-ai-chat"
       data-test="ai-chat"
       :data-resizing="size.dragging.value || undefined"
+      :data-full="isFull || undefined"
+      :data-rail="ui.sidebarCollapsed || undefined"
+      :data-side="[sideChats ? 'chats' : '', sideChanges ? 'changes' : ''].join(' ').trim() || undefined"
       @dragover="onDragOver"
       @dragleave="onDragLeave"
       @drop="onDrop"
@@ -752,7 +797,16 @@ onMounted(() => {
         {{ chat.vision.value === false ? attachTitle : "Drop images to attach them" }}
       </div>
       <AiPointer />
+      <aside v-if="sideChats" class="wp-ai-chat__chats" aria-label="Chats" data-test="ai-chat-side-chats">
+        <div class="wp-ai-chat__chats-head">
+          <h3>Chats</h3>
+          <Button variant="secondary" size="sm" icon="pi-plus" :disabled="!chat.started.value" data-test="ai-chat-side-new" @click="newChat">New</Button>
+        </div>
+        <AiChatList :current="chat.chatId.value" :live="liveCounts" :stamp="`${chat.chatId.value}:${chat.entries.value.length}:${chat.loading.value}`" @pick="pickChat" @deleted="onDeleted" />
+      </aside>
+      <AiChanges v-if="sideChanges" ref="panel" class="wp-ai-chat__changes" :cards="changes" @review="(pid) => (reviewing = { pid })" />
       <div
+        v-if="!isFull"
         class="wp-ai-chat__grip"
         role="separator"
         tabindex="0"
@@ -772,6 +826,7 @@ onMounted(() => {
         <span class="wp-ai-chat__title"><i class="pi pi-microchip-ai" aria-hidden="true" /> Assistant</span>
         <span class="wp-ai-chat__spacer" />
         <Button
+          v-if="!sideChats"
           variant="ghost"
           size="sm"
           icon="pi-comments"
@@ -782,6 +837,7 @@ onMounted(() => {
           @click="showList = !showList"
         ><span class="wp-ai-chat__btn-label">Chats</span></Button>
         <Button
+          v-if="!sideChats"
           variant="ghost"
           size="sm"
           icon="pi-plus"
@@ -790,6 +846,16 @@ onMounted(() => {
           title="Start a new chat"
           @click="newChat"
         ><span class="wp-ai-chat__btn-label">New chat</span></Button>
+        <Button
+          v-if="canFull"
+          variant="ghost"
+          size="sm"
+          :icon="isFull ? 'pi-window-minimize' : 'pi-window-maximize'"
+          :aria-label="isFull ? 'Back to the side' : 'Full page'"
+          :hint="isFull ? 'Back to the side of the page' : 'Use the whole page: chats, conversation and changes side by side'"
+          data-test="ai-chat-full"
+          @click="full = !isFull"
+        />
         <Button
           variant="ghost" icon="times"
           class="wp-ai-chat__close"
@@ -800,20 +866,18 @@ onMounted(() => {
       </header>
       <Banner v-if="modelNote" tone="info" size="sm" class="wp-ai-chat__model-note" data-test="ai-chat-model-note">{{ modelNote }}</Banner>
 
-      <div v-if="showList" class="wp-ai-chat__body" data-test="ai-chat-list-view">
+      <div v-if="listOpen" class="wp-ai-chat__body" data-test="ai-chat-list-view">
         <AiChatList :current="chat.chatId.value" @pick="pickChat" @deleted="onDeleted" />
       </div>
-      <div v-show="!showList" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body" @scroll.passive="onScroll">
-        <div v-if="!chat.started.value" class="wp-ai-chat__empty" data-test="ai-chat-empty">
-          <p>Ask about your library, or ask for a change. The assistant reads what you have and proposes changes as cards; nothing is saved until you press Apply.</p>
-          <ListRow
-            v-for="s in suggestions"
-            :key="s"
-            class="wp-ai-chat__suggestion"
-            data-test="ai-chat-suggestion"
-            @click="suggest(s)"
-          >{{ s }}</ListRow>
-        </div>
+      <div v-show="!listOpen" id="wp-ai-chat-body" ref="scroller" class="wp-ai-chat__body" data-test="ai-chat-body" @scroll.passive="onScroll">
+        <AiStart
+          v-if="!chat.started.value"
+          :library="starterLibrary"
+          :starters="suggestions"
+          @suggest="suggest"
+          @ask="chat.ask"
+          @pick="pickUp"
+        />
 
         <template v-for="(entry, i) in chat.entries.value" :key="i">
           <div v-if="entry.role === 'user'" :class="['wp-ai-chat__user', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined">
@@ -931,7 +995,17 @@ onMounted(() => {
               </div>
             </article>
 
-            <template v-for="p in entry.result.proposals" :key="p.pid">
+            <ListRow
+              v-if="sideChanges && lineOf(entry)"
+              class="wp-ai-chat__line"
+              icon="pi-clone"
+              data-test="ai-chat-changes-line"
+              @click="panel?.reveal(lineOf(entry)?.pid ?? '')"
+            >
+              <strong>{{ lineOf(entry)?.title }}</strong> <span>{{ lineOf(entry)?.names }}</span>
+              <template #end><span class="wp-ai-chat__line-end">shown on the right <i class="pi pi-arrow-right" aria-hidden="true" /></span></template>
+            </ListRow>
+            <template v-for="p in entry.result.proposals.filter((x) => !onSide(x))" :key="p.pid">
             <AiCardGroup
               v-if="groupStart(entry, p)"
               :entry="entry"
@@ -1060,42 +1134,7 @@ onMounted(() => {
                 @click="toggle(i, p)"
               >{{ expanded.has(key(i, p)) ? "Show less" : `Show all ${p.preview.length}` }}</Button>
               <p v-if="p.replaces" class="wp-ai-chat__note" data-test="ai-chat-replaces"><i class="pi pi-info-circle" aria-hidden="true" /> Replaces the earlier card, which wasn't applied</p>
-              <ul v-if="p.warnings.length || chat.linkWarnings(entry, p).length" class="wp-ai-chat__warnings">
-                <li v-for="w in chat.linkWarnings(entry, p)" :key="w" data-test="ai-chat-link-warning"><i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ w }}</li>
-                <li v-for="(w, j) in shownWarnings(i, p)" :key="j" data-test="ai-chat-warning" :data-note="p.notes?.includes(w) ? 'true' : undefined">
-                  <i :class="['pi', p.notes?.includes(w) ? 'pi-info-circle' : 'pi-exclamation-triangle']" aria-hidden="true" />
-                  <span class="wp-ai-chat__warning-body"><AiMessage v-if="w.includes('[[')" class="wp-ai-chat__warning-text" :text="w" :refs="entry.result.refs" /><template v-else>{{ w }}</template></span>
-                  <template v-if="!entry.status[p.pid] && p.op.op !== 'delete' && !p.notes?.includes(w)">
-                    <Button
-                      v-if="fixFor(p, w)"
-                      variant="outline"
-                      size="sm"
-                      icon="pi-wrench"
-                      class="wp-ai-chat__fix"
-                      :hint="`Fix it on the card: ${fixFor(p, w)!.label}`"
-                      data-test="ai-chat-fix"
-                      @click="chat.fix(entry, p, fixFor(p, w)!.key)"
-                    >{{ fixFor(p, w)!.label }}</Button>
-                    <Button
-                      v-else
-                      variant="outline"
-                      size="sm"
-                      icon="pi-sparkles"
-                      class="wp-ai-chat__fix"
-                      :disabled="chat.loading.value"
-                      hint="Send this warning back to the assistant; its new card replaces this one"
-                      data-test="ai-chat-ask-fix"
-                      @click="chat.askFix(p, w)"
-                    >Ask to fix</Button>
-                  </template>
-                </li>
-                <li v-if="p.warnings.length > shownWarnings(i, p).length" class="wp-ai-chat__warn-more">
-                  <Button variant="link" size="sm" class="wp-ai-chat__link" data-test="ai-chat-more-warnings" @click="toggle(i, p, 'w')">{{ p.warnings.length - shownWarnings(i, p).length }} more warning{{ p.warnings.length - shownWarnings(i, p).length === 1 ? "" : "s" }}</Button>
-                </li>
-                <li v-if="!entry.status[p.pid] && (p.fixes?.length ?? 0) > 1" class="wp-ai-chat__warn-more">
-                  <Button variant="outline" size="sm" icon="pi-wrench" class="wp-ai-chat__fix" data-test="ai-chat-fix-all" @click="chat.fixAll(entry, p)">Fix all {{ p.fixes!.length }}</Button>
-                </li>
-              </ul>
+              <AiCardWarnings :entry="entry" :proposal="p" />
               </template>
               <Banner v-if="entry.errors[p.pid]" tone="danger" size="sm" class="wp-ai-chat__error">{{ entry.errors[p.pid] }}</Banner>
               <div class="wp-ai-chat__actions">
@@ -1403,6 +1442,23 @@ onMounted(() => {
 @media (max-width: 639px) {
   .wp-ai-chat__grip { display: none; }
 }
+/* The full page: up to three columns, the conversation in the middle one. */
+.wp-ai-chat[data-full] {
+  display: grid; background: var(--wp-bg-0, var(--wp-bg-1));
+  grid-template: "chats head changes" auto "chats note changes" auto "chats body changes" minmax(0, 1fr) "chats foot changes" auto / auto minmax(0, 1fr) auto;
+}
+.wp-ai-chat[data-full] > .wp-ai-chat__head { grid-area: head; }
+.wp-ai-chat[data-full] > .wp-ai-chat__model-note { grid-area: note; }
+.wp-ai-chat[data-full] > .wp-ai-chat__body { grid-area: body; }
+.wp-ai-chat[data-full] > .wp-ai-chat__foot { grid-area: foot; border-top: 0; padding-bottom: 16px; }
+.wp-ai-chat[data-full] > .wp-ai-chat__body, .wp-ai-chat[data-full] > .wp-ai-chat__foot { padding-inline: max(16px, calc((100% - 800px) / 2)); }
+.wp-ai-chat__chats { grid-area: chats; width: 280px; min-height: 0; overflow-y: auto; padding: 12px 14px; border-right: 1px solid var(--wp-border); background: var(--wp-bg-1); }
+.wp-ai-chat__chats-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wp-ai-chat__chats-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.wp-ai-chat__changes { grid-area: changes; width: clamp(340px, 27vw, 460px); border-left: 1px solid var(--wp-border); background: var(--wp-bg-1); }
+.wp-ai-chat__reply .wp-ai-chat__line { width: 100%; padding: 10px 12px; border: 1px solid var(--wp-border); border-radius: min(8px, var(--wp-radius-cap, 999px)); }
+.wp-ai-chat__line span { color: var(--wp-text-muted); margin-left: 6px; }
+.wp-ai-chat__line .wp-ai-chat__line-end { font-size: 12px; white-space: nowrap; }
 .wp-ai-chat__head {
   display: flex; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   padding: 10px 12px; border-bottom: 1px solid var(--wp-border);
@@ -1460,15 +1516,6 @@ onMounted(() => {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
   padding: 14px 12px; display: flex; flex-direction: column; gap: 20px;
 }
-.wp-ai-chat__empty { display: flex; flex-direction: column; gap: 8px; color: var(--wp-text-muted); font-size: 13px; }
-.wp-ai-chat__empty p { margin: 0 0 4px; }
-/* Starter questions: ListRows drawn as bordered cards, wrapping long text. */
-.wp-ai-chat__empty .wp-ai-chat__suggestion {
-  padding: 8px 10px; border-radius: min(8px, var(--wp-radius-cap, 999px)); font-size: 13px;
-  border: 1px solid var(--wp-border); background: var(--wp-bg-2); color: var(--wp-text);
-}
-.wp-ai-chat__empty .wp-ai-chat__suggestion:hover { border-color: var(--wp-accent-400); background: var(--wp-bg-2); }
-.wp-ai-chat__suggestion :deep(.wp-list-row__label) { white-space: normal; overflow-wrap: anywhere; }
 .wp-ai-chat__user {
   align-self: flex-end; max-width: 85%; padding: 8px 11px; border-radius: min(10px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px)) min(2px, var(--wp-radius-cap, 999px)) min(10px, var(--wp-radius-cap, 999px));
   background: color-mix(in oklab, var(--wp-accent-500) 18%, var(--wp-bg-2));
@@ -1524,24 +1571,9 @@ onMounted(() => {
 }
 .wp-ai-chat .wp-ai-chat__more { align-self: flex-start; padding: 2px 0; margin: 2px 0 0; font-size: 12px; }
 .wp-ai-chat__opts .wp-ai-chat__more { margin: 0 8px 4px; }
-.wp-ai-chat__warning-text { display: inline; }
-.wp-ai-chat__warning-text :deep(p) { display: inline; margin: 0; }
 /* One line beside a taller button: keep the icon and text level with it. */
 .wp-ai-chat__stopped { align-items: center; }
 .wp-ai-chat__note { margin: 0; font-size: 12px; color: var(--wp-text-muted); display: flex; align-items: baseline; gap: 6px; }
-.wp-ai-chat__warnings { list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--wp-warn); display: flex; flex-direction: column; gap: 2px; }
-.wp-ai-chat__warnings li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
-.wp-ai-chat__warning-body { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
-.wp-ai-chat__warnings li[data-note="true"] { color: var(--wp-text-muted); }
-.wp-ai-chat__warn-more { justify-content: flex-end; }
-/* Fix it: a small outlined action in the warning's tone, at the end of its line. */
-.wp-ai-chat__warnings .wp-ai-chat__fix {
-  flex: none; margin-left: auto; font-size: 11.5px;
-  border-color: color-mix(in srgb, var(--wp-warn) 45%, transparent);
-  background: color-mix(in srgb, var(--wp-warn) 10%, transparent);
-}
-.wp-ai-chat__warnings .wp-ai-chat__fix:hover:not(:disabled) { background: color-mix(in srgb, var(--wp-warn) 22%, transparent); }
-.wp-ai-chat__fix :deep(.pi) { font-size: 10px; color: var(--wp-warn); }
 .wp-ai-chat__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 .wp-ai-chat__done { font-size: 12px; color: var(--wp-success); margin-right: auto; display: inline-flex; gap: 5px; align-items: center; }
 .wp-ai-chat__dismissed, .wp-ai-chat__blocked { font-size: 12px; color: var(--wp-text-muted); margin-right: auto; }
@@ -1583,6 +1615,8 @@ onMounted(() => {
  * resize grip hangs past its left edge, so nothing clips it). A phone-wide
  * page gives the chat the whole width. */
 .wp-drawer:has(> .wp-drawer__body > .wp-ai-chat) { top: var(--wp-topbar-h, 48px); z-index: 50; }
+.wp-drawer:has(> .wp-drawer__body > .wp-ai-chat[data-full]) { --wp-ai-chat-drawer-w: calc(100vw - var(--wp-sidebar-w, 232px)); box-shadow: none; border-left: 0; }
+.wp-drawer:has(> .wp-drawer__body > .wp-ai-chat[data-full][data-rail]) { --wp-ai-chat-drawer-w: calc(100vw - 56px); }
 .wp-drawer__body:has(> .wp-ai-chat) { display: flex; flex-direction: column; padding: 0; overflow: visible; }
 @media (max-width: 639px) {
   .wp-drawer:has(> .wp-drawer__body > .wp-ai-chat) { --wp-ai-chat-drawer-w: 100vw; }
