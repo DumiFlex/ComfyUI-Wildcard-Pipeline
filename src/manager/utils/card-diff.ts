@@ -97,8 +97,11 @@ const MAX_CELLS = 250_000;
  * reading order (a removed run before the added run that replaced it).
  * Very long texts with little in common come back as all-removed then
  * all-added, which reads the same.
+ *
+ * `inline: false` is for old and new shown side by side: a space both have
+ * stays in both.
  */
-export function diffWords(before: string, after: string): TextPart[] {
+export function diffWords(before: string, after: string, { inline = true } = {}): TextPart[] {
   if (before === after) return before ? [{ text: before, change: "same" }] : [];
   const a = tokens(before);
   const b = tokens(after);
@@ -136,6 +139,7 @@ export function diffWords(before: string, after: string): TextPart[] {
   }
   while (i < a.length) push(a[i++], "removed");
   while (j < b.length) push(b[j++], "added");
+  if (!inline) return out;
   // A bare space kept between two changes reads as part of the new words
   // ("$mood, night" rather than "$mood," · " " · "night").
   const tidy: TextPart[] = [];

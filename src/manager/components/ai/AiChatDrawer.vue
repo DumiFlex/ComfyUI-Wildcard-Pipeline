@@ -56,6 +56,8 @@ import AiCardGroup from "./AiCardGroup.vue";
 import { cardGroups, groupOf, type CardGroup } from "../../utils/card-groups";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
+import AiReviewModal from "./AiReviewModal.vue";
+import { reviewable } from "../../utils/review";
 import AiPointer from "./AiPointer.vue";
 import AiChatList from "./AiChatList.vue";
 import AiActivity from "./AiActivity.vue";
@@ -105,6 +107,24 @@ const bundleStore = useBundleStore();
 /** Items picked with `@` show as chips in the user's own bubble. */
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
 const expanded = ref(new Set<string>());
+
+/* ── The review window: an answer's changes one by one ── */
+
+const reviewing = ref<{ i: number; pid?: string } | null>(null);
+const reviewCards = computed(() => {
+  const entry = reviewing.value ? chat.entries.value[reviewing.value.i] : undefined;
+  if (entry?.role !== "assistant") return [];
+  const by = new Map(reviewable(entry.result.proposals).map((p) => [p.pid, p]));
+  // In the plan card's order, so the numbers match its steps.
+  const order = cardGroups(entry.result.proposals)[0]?.pids ?? [...by.keys()];
+  return order.map((pid) => by.get(pid)).filter((p): p is AiChatProposal => !!p).map((p) => ({ entry, p }));
+});
+
+/** The magnifier: in a plan it opens the review at that change. */
+function openZoom(i: number, entry: ChatAssistantEntry, p: AiChatProposal): void {
+  if (groupFor(entry, p) && !entry.status[p.pid]) reviewing.value = { i, pid: p.pid };
+  else zoom.value = { i, pid: p.pid };
+}
 
 /* ── The magnifier: a card or test run shown whole in a modal ── */
 
@@ -695,7 +715,7 @@ watch(() => chat.loading.value, () => scrollDown());
  *  before). Esc with the card preview open closes only the preview, and a
  *  chat that is still answering stays open. */
 function onDrawerOpen(open: boolean): void {
-  if (open || zoom.value || zoomTest.value) return;
+  if (open || zoom.value || zoomTest.value || reviewing.value) return;
   if (chat.open.value && !chat.loading.value) chat.open.value = false;
 }
 /** The chat draws its own header, so the Drawer has no title to name its
@@ -909,6 +929,7 @@ onMounted(() => {
               :skip="{ ...entry.skip }"
               :body-id="(pid) => bodyId(i, pid)"
               @toggle="(pid) => toggleIn(i, pid)"
+              @review="reviewing = { i }"
             />
             <Teleport defer :to="`#${bodyId(i, p.pid)}`" :disabled="!groupFor(entry, p)">
             <article
@@ -932,7 +953,7 @@ onMounted(() => {
                   class="wp-ai-chat__zoom"
                   aria-label="Show the whole card"
                   data-test="ai-chat-zoom"
-                  @click="zoom = { i, pid: p.pid }"
+                  @click="openZoom(i, entry, p)"
                 />
                 <Button
                   v-if="!groupFor(entry, p)"
@@ -1311,6 +1332,7 @@ onMounted(() => {
           >Send</Button>
         </div>
       </footer>
+      <AiReviewModal :cards="reviewCards" :start="reviewing?.pid" @close="reviewing = null" />
       <AiCardPreview
         :proposal="zoomed?.p ?? null"
         :test="zoomTest"

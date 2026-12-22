@@ -82,6 +82,7 @@ from wp_api._ai_common import (
     _body,
     _enabled_cfg,
 )
+from wp_api._ai_compare import post_compare
 from wp_api._ai_context import (
     _LIBRARY_HEAD,
     _decls,
@@ -321,6 +322,7 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/organize", post_organize)
     add("POST", "/wp/api/ai/library-note/suggest", post_library_note)
     add("POST", "/wp/api/ai/chat", post_chat)
+    add("POST", "/wp/api/ai/compare", post_compare)
     add("GET", "/wp/api/ai/vision", get_vision)
     add("GET", "/wp/api/ai/context", get_context)
     add("GET", "/wp/api/ai/parallel", get_parallel)

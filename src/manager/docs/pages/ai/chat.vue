@@ -76,7 +76,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Dismiss', desc: 'Tells the assistant you said no.' },
           { term: 'Open in editor', desc: 'On a new item: fills the editor with it so you can change things before you save.' },
           { term: 'Apply all', desc: 'On a card that needs others first (a constraint between two new wildcards): applies them in order.' },
-          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply.' },
+          { term: 'Magnifier', desc: 'Opens the whole card in a larger window, with every option. Its ticks are the card\'s: untick options, items or new categories there, then Apply. In a plan card it opens the review window at that change.' },
           { term: 'Fold', desc: 'The arrow beside the magnifier folds a card to its title line and buttons. Applied and dismissed cards start folded; the arrow opens them again.' },
         ]"
       />
@@ -107,6 +107,21 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         own tick ticks or unticks all its changes. <b>Apply all</b> (or <b>Apply N</b>) applies
         what is ticked in order, <b>Dismiss the other N</b> drops the rest, and <b>Undo all</b>
         takes them all back. A bulk or Categories card on its own has the same ticks.
+      </p>
+      <p>
+        <b>Review</b> on a plan card opens its changes in a window, one at a time. The list on the
+        left says what you decided about each; the right side shows the selected change, either
+        <b>Changes only</b> or the <b>Whole item</b>. Below it, <b>What it does to a prompt</b> runs
+        your items on one seed as they are now and with the change (plus the ones you accepted),
+        and marks the words that differ. It picks a seed where the change shows, and
+        <b>Another seed</b> finds the next one. It reads the prompt through the template that uses
+        these items, saves nothing and doesn't ask the model.
+      </p>
+      <p>
+        Accepting and skipping only mark a change. <b>Apply N accepted</b> applies the accepted ones
+        in order and dismisses the skipped ones; anything you didn't decide on keeps waiting, and
+        closing the window keeps your marks. Accepting a change also accepts what it needs. Keys:
+        <b>J</b> / <b>K</b> move, <b>Space</b> accepts, <b>X</b> skips, <b>Enter</b> applies.
       </p>
       <p>
         Every card is checked before you see it, and warns about things like a wildcard that mixes

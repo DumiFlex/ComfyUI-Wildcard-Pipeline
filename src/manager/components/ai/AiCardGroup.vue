@@ -38,7 +38,7 @@ const props = defineProps<{
   /** `entry.skip` copied, so a row's "2 of 4" follows its inner ticks. */
   skip?: Record<string, string[]> | undefined;
 }>();
-const emit = defineEmits<{ toggle: [pid: string] }>();
+const emit = defineEmits<{ toggle: [pid: string]; review: [] }>();
 const chat = useAiChat();
 
 const byPid = computed(() => new Map(props.proposals.map((p) => [p.pid, p])));
@@ -108,16 +108,7 @@ async function run(fn: () => Promise<void>): Promise<void> {
 /** Apply the ticked rows in order; one that waits on another card applies
  *  that one first, as its own "Apply all" would. */
 function applyTicked(): Promise<void> {
-  return run(async () => {
-    for (const p of ticked.value) {
-      if (props.entry.status[p.pid]) continue;
-      if (chat.blockedReason(props.entry, p) && chat.chainOf(props.entry, p).length) {
-        await chat.applyAll(props.entry, p);
-      } else if (!chat.blockedReason(props.entry, p)) {
-        await chat.apply(props.entry, p);
-      }
-    }
-  });
+  return run(() => chat.applyMany(props.entry, ticked.value));
 }
 
 /** Dismiss what the user unticked: unticking means "not these". */
@@ -153,6 +144,7 @@ const STATE: Record<string, string> = {
 <template>
   <article class="wp-ai-group" data-test="ai-chat-group" :data-key="group.key">
     <div class="wp-ai-group__head">
+      <Button v-if="pending.length" variant="outline" size="sm" icon="pi-window-maximize" class="wp-ai-group__review" hint="Go through the changes one by one in a window" data-test="ai-group-review" @click="emit('review')">Review</Button>
       <span class="wp-ai-group__name">{{ cards.length }} changes{{ steps.length > 1 ? ` in ${steps.length} steps` : "" }}</span>
       <span class="wp-ai-group__counts" data-test="ai-group-counts">
         {{ applied.length ? `${applied.length} applied · ` : "" }}{{ failed.length ? `${failed.length} failed (show it to see why and retry) · ` : "" }}{{ pending.length }} to review{{ warned ? ` · ${warned} with warnings` : "" }}
@@ -225,7 +217,9 @@ const STATE: Record<string, string> = {
   border-radius: min(8px, var(--wp-radius-cap, 999px)); padding: 10px; display: flex; flex-direction: column; gap: 6px;
   background: color-mix(in oklab, var(--wp-accent-500) 4%, var(--wp-bg-2));
 }
-.wp-ai-group__head { display: flex; flex-direction: column; gap: 1px; }
+.wp-ai-group__head { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.wp-ai-group__head:has(.wp-ai-group__review) { padding-right: 92px; }
+.wp-ai-group__review { position: absolute; top: 0; right: 0; }
 .wp-ai-group__name { font-weight: 600; font-size: 13px; overflow-wrap: anywhere; }
 .wp-ai-group__counts { font-size: 12px; color: var(--wp-text-muted); }
 .wp-ai-group__actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }

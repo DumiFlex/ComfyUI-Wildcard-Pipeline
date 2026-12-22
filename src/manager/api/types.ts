@@ -1832,6 +1832,30 @@ export interface AiChatProposal {
   fixes?: AiCardFix[];
 }
 
+/** A proposed change as the before/after run takes it: what Apply would
+ *  write (`body`), and the open editor's unsaved version (`was`) when the
+ *  card was built on that. */
+export interface AiCompareChange {
+  kind: "module" | "bundle" | "template";
+  id: string;
+  type?: string;
+  body: Record<string, unknown>;
+  was?: Record<string, unknown>;
+}
+
+/** One prompt on one seed, without and with the changes. `now` is null when
+ *  everything that ran is new; `same`: none of `tried` seeds shows them. */
+export interface AiCompareResult {
+  seed: number;
+  now: { prompt: string; negative: string } | null;
+  with: { prompt: string; negative: string };
+  same: boolean;
+  tried: number;
+  /** The library template it was read through ("" = the values, joined). */
+  template: string;
+  items: string[];
+}
+
 export interface AiCardFix {
   /** The warning (one of `warnings`) this fixes. */
   warning: string;

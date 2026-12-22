@@ -623,3 +623,17 @@ async def test_a_streamed_call_goes_in_the_debug_log_assembled(streamer):
     assert call["streamed"] is True and call["request"]["stream"] is True
     assert call["response"]["choices"][0]["message"]["content"] == "Hello"
     debug_log.clear()
+
+
+async def test_compare_runs_a_change_without_saving_it(wp_client):
+    src, _tgt = await _two_wildcards(wp_client)
+    row = await _json(await wp_client.get(f"/wp/api/modules/{src}"))
+    payload = {**row["payload"], "options": [{"id": "z", "value": "brand new", "weight": 1,
+                                              "sub_categories": []}]}
+    change = {"kind": "module", "id": src, "type": "wildcard", "body": {"payload": payload}}
+    out = await _json(await wp_client.post("/wp/api/ai/compare", json={"changes": [change]}))
+    assert "brand new" in out["with"]["prompt"] and "brand new" not in out["now"]["prompt"]
+    assert await _json(await wp_client.get(f"/wp/api/modules/{src}")) == row
+    for bad in ({}, {"changes": [change], "seed": 0}, {"changes": [change], "seed": "x"},
+                {"changes": [{"kind": "module", "id": "../etc", "body": {}}]}):
+        await _json(await wp_client.post("/wp/api/ai/compare", json=bad), 400)

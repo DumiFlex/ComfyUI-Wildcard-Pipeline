@@ -87,6 +87,8 @@ export type CardView =
       kind: "derivation"; rules: BranchView[][];
       /** On a change card: what happened to each rule. */
       ruleChanges?: Change[];
+      /** Each rule's number in the item, when some rules are left out. */
+      numbers?: number[];
     }
   | { kind: "bundle"; rows: BundleRowView[]; same: number; before: number; after: number }
   | {

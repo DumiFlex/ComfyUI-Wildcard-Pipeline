@@ -2277,8 +2277,9 @@ class Library(MoreTools, ManageTools):
         payload = copy.deepcopy(old)
         payload["rules"] = [*old_rules, *(x["rule"] for x in compiled["rules"])]
         DerivationHandler.validate_payload(payload)
+        n = len(compiled["rules"])
         return {
-            "title": f"Add {len(compiled['rules'])} rules to {r.get('name')}",
+            "title": f"Add {n} rule{'s' if n != 1 else ''} to {r.get('name')}",
             "summary": f"{len(old_rules)} → {len(payload['rules'])} rules",
             "preview": [self._show(ai_derivation.describe_rule(x["rule"]))
                         for x in compiled["rules"]],
