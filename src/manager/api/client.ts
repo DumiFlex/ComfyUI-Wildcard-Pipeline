@@ -29,6 +29,8 @@ import type {
   AiChatContext,
   AiChatRating,
   AiChatDetail,
+  AiCompareChange,
+  AiCompareResult,
   AiChatEvent,
   AiChatStreamEvent,
   AiChatSummary,
@@ -665,6 +667,10 @@ export const api = {
         `/wp/api/ai/chats/${encodeURIComponent(id)}`,
         { method: "PATCH", body: JSON.stringify(body) },
       );
+    },
+    /** One prompt before and after proposed changes; no model call. */
+    compare(body: { changes: AiCompareChange[]; seed?: number; focus?: string }) {
+      return request<AiCompareResult>("/wp/api/ai/compare", { method: "POST", body: JSON.stringify(body) });
     },
     deleteChat(id: string) {
       return request<{ deleted: true }>(`/wp/api/ai/chats/${encodeURIComponent(id)}`, {

@@ -901,6 +901,16 @@ async function applyAll(entry: ChatAssistantEntry, p: AiChatProposal): Promise<v
   await apply(entry, p);
 }
 
+/** Apply several cards of one answer in order; one that waits on another
+ *  applies that one first. A card that can't go yet is left waiting. */
+async function applyMany(entry: ChatAssistantEntry, cards: AiChatProposal[]): Promise<void> {
+  for (const p of cards) {
+    if (entry.status[p.pid]) continue;
+    if (!blockedReason(entry, p)) await apply(entry, p);
+    else if (chainOf(entry, p).length) await applyAll(entry, p);
+  }
+}
+
 /** The id of the category called `name`, made (with the card's icon and
  *  color) when there is none. */
 async function categoryId(name: string | undefined,
@@ -1302,7 +1312,7 @@ export function useAiChat() {
   return {
     open, input, entries, loading, error, started, queued, chatId, asking, running, live, startNew,
     context, compacting, editing,
-    send, stop, reset, apply, applyAll, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, ask, answerSearch, attach,
+    send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
     retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
     askCalls, answerAsk, editLast, editBlocked, cancelEdit,

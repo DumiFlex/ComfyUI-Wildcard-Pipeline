@@ -28,7 +28,7 @@ function more(list: unknown[], n: number): number {
 const rules = computed(() => {
   const changes = props.view.ruleChanges;
   return props.view.rules
-    .map((branches, i) => ({ branches, n: i + 1, change: changes?.[i] }))
+    .map((branches, i) => ({ branches, n: props.view.numbers?.[i] ?? i + 1, change: changes?.[i] }))
     .filter((r) => props.full || !changes || r.change !== "same");
 });
 const folded = computed(() => (props.full ? 0 : (props.view.ruleChanges ?? []).filter((c) => c === "same").length));

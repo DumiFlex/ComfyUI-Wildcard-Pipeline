@@ -67,3 +67,12 @@ describe("readVars", () => {
     expect(readVars("$a, $b.0 and $a.neg, $$ cost")).toEqual(["a", "b"]);
   });
 });
+
+describe("diffWords side by side", () => {
+  it("keeps a space both texts have on both sides", () => {
+    const parts = diffWords("overcast sky, dim", "low sun, dim", { inline: false });
+    const side = (drop: string) => parts.filter((p) => p.change !== drop).map((p) => p.text).join("");
+    expect(side("added")).toBe("overcast sky, dim");
+    expect(side("removed")).toBe("low sun, dim");
+  });
+});
