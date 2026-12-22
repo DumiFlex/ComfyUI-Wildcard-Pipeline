@@ -27,6 +27,13 @@ const actionModes = [
   { term: "Replace negative", desc: "Like Add to negative, but the words replace whatever negative the variable had." },
 ];
 
+const keepWriters = [
+  { term: "A row above, in the same node", desc: "It runs on every frame and replaces the kept value before your rule reads it. A wildcard that rolls $count does this, so a counter on it never climbs." },
+  { term: "A row below, in the same node", desc: "Its value is the one the next frame starts with." },
+  { term: "A node above", desc: "From the second frame on, the kept value wins, unless that node keeps the variable as well." },
+  { term: "A node below", desc: "Changes the variable from there on, but isn't carried back to the next frame." },
+];
+
 const exampleRules = [
   { term: "Add a detail that fits a pick", desc: "If $season is winter, append a scarf to $outfit; if summer, sunglasses." },
   { term: "Only when two things match", desc: "If $time is night AND $weather is rain, append neon reflections to $lighting." },
@@ -164,6 +171,12 @@ const instanceOptions = [
         node, kept or not: <code>was $mood.prev, now $mood</code>. It is empty on the first frame,
         and the previews show it as written because only a run has a previous frame.
       </p>
+      <p>
+        <b>Set a kept variable only here.</b> The keep belongs to the variable, not to the rule: the
+        next frame starts with whatever the variable holds when this node finishes. If something
+        else writes it too:
+      </p>
+      <DocKeyList :items="keepWriters" />
       <DocDetails title="Good to know">
         <ul>
           <li>Without a Loop, Keep across frames is a plain write.</li>

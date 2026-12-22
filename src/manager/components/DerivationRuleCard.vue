@@ -194,7 +194,7 @@ const SUPPORTED_SYNTAX_HINT = "Supports $var · @{wildcard} · {a|b|c} · $$ · 
 const KEEP_HINT =
   "For a WP Context Loop. On: the next frame starts with the value written here, "
   + "so a rule can build on it (a counter: 1, 2, 3). Off: the next frame starts fresh. "
-  + "Changes nothing without a Loop.";
+  + "Another row in this node that sets the same variable replaces the kept value, so set it only here.";
 
 /** Set or clear `keep` on an action. Stored only as `true`. */
 function setKeep(key: ClauseKey, ai: number, on: boolean): void {
