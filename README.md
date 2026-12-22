@@ -199,6 +199,14 @@ Chain more Contexts, lock individual seeds, or add a Context Loop to sweep combi
   <img src="docs/marketing/pipeline-flow.svg" alt="Modules resolve named variables in WP Context, WP Prompt Assembler fills the template, then CLIP Text Encode converts the prompt to conditioning" width="100%" />
 </p>
 
+### Handy setups people ask for
+
+| You want | How to do it |
+| --- | --- |
+| **A random picture size** | Make a `size` wildcard with options such as `832x1216` and `1216x832`. Two [WP Var → Int](docs/help/WP_VarToInt.md) nodes read `$size`, one with index 0 for the width and one with index 1 for the height. Wire both into Empty Latent Image. |
+| **A face detailer that matches the random face** | Connect a second [WP Prompt Assembler](docs/help/WP_PromptAssembler.md) to the same Context and write only `close-up portrait, $face`. Both prompts describe the same rolled face on every run. |
+| **Settings that follow the checkpoint** | [WP Model Info](docs/help/WP_ModelInfo.md) recognizes the model, and a rule picks the size, CFG and sampler for it. Open the [One image](example_workflows/1%20-%20One%20image.json) workflow to see it wired up. |
+
 ## Use the nodes you need — with or without a pipeline
 
 Wildcard Pipeline also includes a set of customizable tools for building better ComfyUI workflows. You can connect them to a Context or use their ordinary inputs and outputs on their own.
