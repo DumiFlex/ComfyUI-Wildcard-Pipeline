@@ -1,8 +1,6 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
-import { createPinia, setActivePinia } from "pinia";
-import { useCategoryStore } from "../../../stores/categoryStore";
 import AiMessage from "../AiMessage.vue";
 
 const push = vi.fn();
@@ -64,20 +62,6 @@ describe("AiMessage", () => {
     expect(rows[2].find(".wp-ai-msg__item-rest").exists()).toBe(false);
   });
 
-  it("shows each listed item's category chip", () => {
-    setActivePinia(createPinia());
-    useCategoryStore().items = [{ id: "c1", name: "Clothes", color: "#f00", icon: null, sort_order: 1 }];
-    const refs = {
-      a: { id: "aaaa0001", type: "wildcard", name: "Hat", category: "c1" },
-      b: { id: "aaaa0002", type: "wildcard", name: "Shoes", category: "c1" },
-      c: { id: "aaaa0003", type: "wildcard", name: "Mood" },
-    };
-    const w = mount(AiMessage, { props: { text: "1. [[a]]\n2. [[b]]\n3. [[c]]", refs } });
-    const rows = w.findAll("[data-test='ai-msg-items'] li");
-    expect(rows.map((r) => r.find(".wp-ai-msg__item-cat").exists())).toEqual([true, true, false]);
-    expect(rows[0].text()).toContain("Clothes");
-  });
-
   it("keeps a list a list when an item isn't a mention or there are only two", () => {
     const refs = { a: { id: "aaaa0001", type: "wildcard", name: "Hair" }, b: { id: "aaaa0002", type: "wildcard", name: "Eyes" } };
     const two = mount(AiMessage, { props: { text: "- [[a]]\n- [[b]]", refs } });
@@ -90,7 +74,15 @@ describe("AiMessage", () => {
     const w = mount(AiMessage, { props: { text: "Tip: keep names short.\n\nWarning: this replaces Pose." } });
     const callouts = w.findAll(".wp-ai-msg__callout");
     expect(callouts.map((c) => c.attributes("data-tone"))).toEqual(["tip", "warn"]);
-    expect(callouts[0].text()).toBe("keep names short.");
+    expect(callouts.map((c) => c.text())).toEqual(["Tip: keep names short.", "Warning: this replaces Pose."]);
+    const bold = mount(AiMessage, { props: { text: "**note**: apply it first.\n\n💡 or don't." } });
+    expect(bold.findAll(".wp-ai-msg__callout").map((c) => c.text())).toEqual(["Note: apply it first.", "or don't."]);
+  });
+
+  it("heads a block of prompt text Prompt, other plain text Text", () => {
+    const head = (text: string) => mount(AiMessage, { props: { text } }).find(".wp-ai-msg__codehead").text();
+    expect(head("```text\n$quality, 1girl, {wet|dry} street\n```")).toBe("Prompt");
+    expect(head("```\none\ntwo\n```")).toBe("Text");
   });
 
   it("opens the item from its chip", async () => {

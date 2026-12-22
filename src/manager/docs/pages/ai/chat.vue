@@ -317,10 +317,12 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           and a variable the run sets (<code>$iteration</code>, <code>$model_family</code> and the
           other WP Model Info ones) underlined dotted, since rules can read it but nothing writes it.
           Every item it mentions is a chip you can click, also when the model wrote the name in
-          backticks, and a list of three or more items shows as an item list with each item's
-          category. Lines starting "Tip:" or "Warning:" (or a GitHub-style
-          <code>[!NOTE]</code> alert) stand out. Links show as text and are never opened. Code blocks
-          over 20 lines are folded.
+          backticks, and a list of three or more items shows as a compact item list. Lines
+          starting "Tip:" or "Warning:" (or a GitHub-style <code>[!NOTE]</code> alert) stand out.
+          Links show as text and are never opened. Code blocks over 20 lines are folded, and one
+          that holds prompt text is headed "Prompt". The copy, rating and time row closes the
+          answer, below its cards. Text you put in backticks shows as code in your own message
+          too.
         </p>
         <p>
           <b>Finding the right item.</b> Before the model answers, the chat searches your library

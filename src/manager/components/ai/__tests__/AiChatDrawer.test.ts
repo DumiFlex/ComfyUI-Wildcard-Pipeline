@@ -568,6 +568,19 @@ describe("AiChatDrawer", () => {
     w.unmount();
   });
 
+  it("closes an answer with its button row, after the cards", async () => {
+    const { w } = await mountIt();
+    await w.get('[data-test="ai-chat-input"]').setValue("say `$hair` twice");
+    await w.get('[data-test="ai-chat-send"]').trigger("click");
+    await flushPromises();
+    expect(w.get('[data-test="ai-chat-user"] code').text()).toBe("$hair");
+    const bar = w.get('[data-test="ai-chat-copy"]').element;
+    const cards = w.findAll('.wp-ai-chat__card, [data-test="ai-chat-group"]');
+    expect(cards.length).toBeGreaterThan(0);
+    for (const c of cards) expect(c.element.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    w.unmount();
+  });
+
   it("says when an item an answer points at was deleted after it", async () => {
     vi.mocked(api.ai.chat).mockResolvedValueOnce({
       chat_id: "c1", message: "[[Shirt]] already does that.", model: "m", steps: [], proposals: [],
