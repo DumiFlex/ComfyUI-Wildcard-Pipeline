@@ -132,6 +132,44 @@ def test_two_nodes_keep_their_own_variables():
         ("1", "1"), ("2", "2"), ("3", "4"), ("4", "8")]
 
 
+# ── something else writes the kept variable ─────────────────────────────────
+# The keep goes by variable name and carries what the variable holds when the
+# node's frame ends. The docs and the editor's tooltip promise these four.
+
+
+def _writes(name: str, *rules: dict) -> str:
+    return context_value(Bundle(name, "#888888", [derivation(name, list(rules))]))
+
+
+_COUNT = rule("count", [branch(is_set("count"), keep("count", "{= $count + 1}"))],
+              keep("count", "1"))
+_TEN = rule("ten", [branch(is_set("iteration"), put("count", "10"))])
+_SEEN = rule("seen", [branch(is_set("count"), put("seen", "$count"))])
+
+
+def test_a_later_write_in_the_node_is_what_the_next_frame_starts_with():
+    out = chain([("A", _writes("After", _COUNT, _SEEN, _TEN))], loop(3))
+    assert [p.context["count"] for p in out] == ["10", "10", "10"]
+    assert [p.context["seen"] for p in out] == ["1", "11", "11"]
+
+
+def test_an_earlier_write_in_the_node_replaces_the_kept_value():
+    out = chain([("A", _writes("Before", _TEN, _COUNT))], loop(3))
+    assert [p.context["count"] for p in out] == ["11", "11", "11"]
+
+
+def test_a_kept_value_beats_a_plain_write_in_a_node_above():
+    out = chain([("A", _writes("Up", _TEN)), ("B", _writes("Count", _COUNT))], loop(3))
+    assert [p.context["count"] for p in out] == ["11", "12", "13"]
+
+
+def test_a_plain_write_in_a_node_below_is_not_carried_back():
+    ups = chain([("A", _writes("Count", _COUNT))], loop(3))
+    assert [p.context["count"] for p in ups] == ["1", "2", "3"]
+    down = chain([("B", _writes("Down", _TEN))], ups)
+    assert [p.context["count"] for p in down] == ["10", "10", "10"]
+
+
 def test_reading_a_value_only_a_later_node_keeps_sees_nothing():
     # The one real circle: A reads $count, which only B keeps. A runs every
     # frame before B runs any, so A never sees it (the scanner warns).

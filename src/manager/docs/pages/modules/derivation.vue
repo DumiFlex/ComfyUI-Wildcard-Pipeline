@@ -27,6 +27,26 @@ const actionModes = [
   { term: "Replace negative", desc: "Like Add to negative, but the words replace whatever negative the variable had." },
 ];
 
+const keepWriters = [
+  { term: "A row above, in the same node", desc: "It runs on every frame and replaces the kept value before your rule reads it. A wildcard that rolls $count does this, so a counter on it never climbs." },
+  { term: "A row below, in the same node", desc: "Its value is the one the next frame starts with." },
+  { term: "A node above", desc: "From the second frame on, the kept value wins, unless that node keeps the variable as well." },
+  { term: "A node below", desc: "Changes the variable from there on, but isn't carried back to the next frame." },
+];
+
+const exampleRules = [
+  { term: "Add a detail that fits a pick", desc: "If $season is winter, append a scarf to $outfit; if summer, sunglasses." },
+  { term: "Only when two things match", desc: "If $time is night AND $weather is rain, append neon reflections to $lighting." },
+  { term: "Fill in when nothing was picked", desc: "If $background is missing or empty, write a plain background." },
+  { term: "Keep things out of the picture", desc: "If $place contains indoors, add sky and trees to its negative." },
+  { term: "Character LoRA replaces the subject", desc: "If $lora_character is true, write $lora_character_words over $subject. Switched off, the rolled subject stays." },
+  { term: "Outfit LoRA replaces the outfit", desc: "The same for $lora_outfit, $lora_outfit_words and $outfit." },
+  { term: "Style LoRA adds to the style", desc: "If $lora_style is true, append $lora_style_words after the rolled $style, so both print." },
+  { term: "LoRA by model", desc: "For WP Model Info: sets $loras to a Pony or Illustrious LoRA tag by $model_variant, otherwise nothing. Put your LoRA names in, add a branch per model you use, and write $loras in your template." },
+  { term: "Quality words by model", desc: "For WP Model Info: sets $quality to the words Pony or Illustrious knows, and plain ones for the rest." },
+  { term: "Count the frames", desc: "For WP Context Loop: $count goes 1, 2, 3 with Keep across frames." },
+];
+
 const instanceOptions = [
   { term: "Switch off a rule or branch", desc: "Skip one rule, or one IF, ELIF or ELSE, on this node only." },
   { term: "Change a value", desc: "Change what an action writes, or the text a test compares with, on this node only." },
@@ -151,6 +171,12 @@ const instanceOptions = [
         node, kept or not: <code>was $mood.prev, now $mood</code>. It is empty on the first frame,
         and the previews show it as written because only a run has a previous frame.
       </p>
+      <p>
+        <b>Set a kept variable only here.</b> The keep belongs to the variable, not to the rule: the
+        next frame starts with whatever the variable holds when this node finishes. If something
+        else writes it too:
+      </p>
+      <DocKeyList :items="keepWriters" />
       <DocDetails title="Good to know">
         <ul>
           <li>Without a Loop, Keep across frames is a plain write.</li>
@@ -164,12 +190,19 @@ const instanceOptions = [
       </DocDetails>
     </DocSection>
 
-    <DocSection title="LoRA by model">
+    <DocSection title="Start from an example">
       <p>
-        <b>LoRA by model</b> in the editor adds a ready-made rule for WP Model Info: if
-        <VarToken>$model_variant</VarToken> is pony, <VarToken>$loras</VarToken> gets a Pony LoRA
-        tag; if illustrious, an Illustrious one; otherwise nothing. Put your LoRA names in, add a
-        branch per model you use, and write <VarToken>$loras</VarToken> in your template.
+        <b>Examples</b>, beside <b>Add rule</b> in the editor, adds a ready-made rule under the
+        ones you have. Swap its variables and words for your own.
+      </p>
+      <DocKeyList :items="exampleRules" />
+      <p>
+        The LoRA rules read two variables. <VarToken>$lora_character</VarToken> is the switch:
+        a toggle in WP Toggles, or a Boolean wired into a WP Context Injector.
+        <VarToken>$lora_character_words</VarToken> holds the LoRA's trigger words, wired into the
+        Injector. Put both nodes above the derivation. If the toggle writes its own text, test
+        <VarToken>$lora_character.bool</VarToken> instead. To keep part of the rolled text, write
+        it after the words: <code>$lora_outfit_words, $accessories</code>.
       </p>
     </DocSection>
 
