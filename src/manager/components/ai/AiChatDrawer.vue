@@ -926,7 +926,7 @@ onMounted(() => {
         />
 
         <template v-for="(entry, i) in chat.entries.value" :key="i">
-          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__mine', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="entry.reaction ? 'true' : undefined" :data-last="i === lastUserAt || undefined">
+          <div v-if="entry.role === 'user'" :class="['wp-ai-chat__mine', { 'wp-enter-grow': chat.loading.value && i === chat.entries.value.length - 1 }]" data-test="ai-chat-user" :data-reacted="chat.reactionAt(i) ? 'true' : undefined" :data-last="i === lastUserAt || undefined">
             <div class="wp-ai-chat__user">
               <ImageGrid
                 v-if="entry.images?.length"
@@ -952,13 +952,14 @@ onMounted(() => {
                 </Disclosure>
               </template>
               <span
-                v-if="entry.reaction"
+                v-if="chat.reactionAt(i)"
+                :key="chat.reactionAt(i)"
                 class="wp-ai-chat__reaction wp-enter-pop"
                 role="img"
-                :aria-label="`Reacted ${entry.reaction}`"
-                :title="entry.aside ? 'Reacted instead of answering' : 'Reacted to your message'"
+                :aria-label="entry.reaction ? `Reacted ${entry.reaction}` : 'Working on it'"
+                :title="entry.aside ? 'Reacted instead of answering' : entry.reaction ? 'Reacted to your message' : 'Working on it'"
                 data-test="ai-chat-reaction"
-              >{{ entry.reaction }}</span>
+              >{{ chat.reactionAt(i) }}</span>
             </div>
             <div class="wp-ai-chat__mine-tools">
               <Button
