@@ -34,6 +34,7 @@ import type {
   AiChatEvent,
   AiChatStreamEvent,
   AiChatSummary,
+  AiSavedRequest,
   AiBundleSplitGroup,
   AiPackBuilt,
   AiPackChangeResult,
@@ -688,6 +689,24 @@ export const api = {
         `/wp/api/ai/chats/${encodeURIComponent(id)}/turns/${encodeURIComponent(at)}`,
         { method: "DELETE" },
       );
+    },
+    /** A new chat that starts as this one was after the answer at `at`. */
+    branchChat(id: string, at: string) {
+      return request<{ id: string; title: string }>(
+        `/wp/api/ai/chats/${encodeURIComponent(id)}/branch`, { method: "POST", body: JSON.stringify({ at }) },
+      );
+    },
+    requests() {
+      return request<{ requests: AiSavedRequest[] }>("/wp/api/ai/requests", { method: "GET" });
+    },
+    addRequest(body: { name: string; text: string }) {
+      return request<AiSavedRequest>("/wp/api/ai/requests", { method: "POST", body: JSON.stringify(body) });
+    },
+    putRequest(id: string, body: { name: string; text: string }) {
+      return request<AiSavedRequest>(`/wp/api/ai/requests/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(body) });
+    },
+    deleteRequest(id: string) {
+      return request<{ deleted: true }>(`/wp/api/ai/requests/${encodeURIComponent(id)}`, { method: "DELETE" });
     },
     compactChat(id: string) {
       return request<{ compacted: true; context: AiChatContext }>(

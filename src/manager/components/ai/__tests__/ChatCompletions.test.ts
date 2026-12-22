@@ -5,6 +5,7 @@ import { defineComponent, h, nextTick, ref } from "vue";
 import ChatCompletions from "../ChatCompletions.vue";
 import { useModuleStore } from "../../../stores/moduleStore";
 import { useBundleStore } from "../../../stores/bundleStore";
+import { _resetSavedRequestsForTests, useSavedRequests } from "../../../composables/useSavedRequests";
 import type { BundleRow, ModuleRow } from "../../../api/types";
 
 /** A chat-like box: a v-model textarea whose Enter "sends", plus the menu. */
@@ -45,6 +46,47 @@ describe("ChatCompletions", () => {
     ] as unknown as ModuleRow[];
     useBundleStore().catalog = [] as unknown as BundleRow[];
     document.body.innerHTML = "";
+  });
+
+  it("picks a saved request and Tab goes through its blanks", async () => {
+    _resetSavedRequestsForTests([{ id: "r1", name: "restyle", text: "Restyle [item] as [style]" }]);
+    const w = mount(Box, { attachTo: document.body });
+    await nextTick();
+    const box = w.get('[data-test="box"]').element as HTMLTextAreaElement;
+    box.focus();
+    const picked = (): string => box.value.slice(box.selectionStart, box.selectionEnd);
+    const key = async (k: string): Promise<KeyboardEvent> => {
+      const ev = new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true });
+      box.dispatchEvent(ev);
+      await nextTick();
+      return ev;
+    };
+    await type(box, "/res");
+    await key("Enter");
+    expect(w.get('[data-test="text"]').text()).toBe("Restyle [item] as [style]");
+    expect(w.get('[data-test="sent"]').text()).toBe("");
+    expect(picked()).toBe("[item]");
+    expect((await key("Tab")).defaultPrevented).toBe(true);
+    expect(picked()).toBe("[style]");
+    // Nothing left to fill in: Tab leaves the box as usual.
+    await type(box, "Restyle hair as noir");
+    await key("Escape");
+    expect((await key("Tab")).defaultPrevented).toBe(false);
+    w.unmount();
+  });
+
+  it("a bare slash offers the saved requests' window", async () => {
+    _resetSavedRequestsForTests([{ id: "r1", name: "restyle", text: "x" }]);
+    const w = mount(Box, { attachTo: document.body });
+    await nextTick();
+    const box = w.get('[data-test="box"]').element as HTMLTextAreaElement;
+    box.focus();
+    await type(box, "/");
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(useSavedRequests().editing.value).toEqual({});
+    w.unmount();
   });
 
   it("offers @ items and Enter inserts a mention instead of sending", async () => {

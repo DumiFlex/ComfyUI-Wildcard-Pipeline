@@ -42,7 +42,9 @@ import { useAiConfig } from "./useAiConfig";
 import { applyManage, isManageOp, undoManage, type ManageOp } from "./aiManageOps";
 import { EDIT_ROUTES, runCall, type AiActionHost } from "./useAiActions";
 import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
-import { MAX_IMAGES, prepareImage, type ChatImage } from "../utils/chat-image";
+import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../utils/chat-image";
+import { droppedList, droppedPrompt, isTextFile, withDropped, type DroppedText } from "../utils/dropped-text";
+import { pngPrompt } from "../utils/png-text";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
 import { chatInput, chatLive, chatLoading, chatOpen, EMPTY_LIVE } from "./aiChatShell";
@@ -159,6 +161,8 @@ const context = ref<AiChatContext | null>(null);
 const compacting = ref(false);
 /** Images waiting to go with the next message. */
 const attachments = shallowRef<ChatImage[]>([]);
+/** Text from a dropped file that goes with the next message. */
+const dropped = shallowRef<DroppedText | null>(null);
 /** Whether the chosen model sees images (null: the server didn't say). */
 const vision = ref<boolean | null>(null);
 const visionModel = ref("");
@@ -326,7 +330,9 @@ function editorJson(): { id: string; json: string } | undefined {
 
 async function send(page?: AiChatPage): Promise<void> {
   // `@Name` picked from the menu goes as its `[[id#Name]]` mention.
-  const text = withMentionIds(input.value.trim());
+  const typed = withMentionIds(input.value.trim());
+  const extra = dropped.value;
+  const text = withDropped(typed, extra);
   const pics = attachments.value;
   if ((!text && !pics.length) || loading.value) return;
   if (editing.value && text) {
@@ -335,6 +341,7 @@ async function send(page?: AiChatPage): Promise<void> {
       error.value = why;
       return;
     }
+    dropped.value = null;
     await retry(page, text);
     return;
   }
@@ -350,6 +357,7 @@ async function send(page?: AiChatPage): Promise<void> {
   entries.value = next;
   input.value = "";
   attachments.value = [];
+  dropped.value = null;
   error.value = "";
   const mine = new AbortController();
   controller = mine;
@@ -372,7 +380,8 @@ async function send(page?: AiChatPage): Promise<void> {
     await pushAnswer(result, snap);
     await carryOn(result, mine.signal);
   } catch (err) {
-    unsent(next, text, pics);
+    unsent(next, typed, pics);
+    if (input.value || attachments.value.length) dropped.value = extra;
     if (waiting) {
       for (const c of waiting.calls) delete waiting.entry.answered?.[c.id];
       touch();
@@ -545,6 +554,20 @@ async function load(id: string): Promise<void> {
       });
 }
 
+/** A new chat that starts as this one was right after answer `i`; this one
+ *  stays. Returns an error message, or "". */
+async function branch(i: number): Promise<string> {
+  const e = entries.value[i];
+  const id = chatId.value;
+  if (e?.role !== "assistant" || !e.result.at || !id || loading.value) return "Older answers can't start a new chat";
+  try {
+    await load((await api.ai.branchChat(id, e.result.at)).id);
+    return "";
+  } catch (err) {
+    return err instanceof Error ? err.message : String(err);
+  }
+}
+
 /** Summarise this chat's older turns now. Returns an error message, or "". */
 async function compact(): Promise<string> {
   const id = chatId.value;
@@ -569,12 +592,32 @@ function unsent(next: ChatEntry[], text: string, pics: ChatImage[] = []): void {
   }
 }
 
-/** Shrink and attach image files (dropped, pasted or picked). Returns
- *  what went wrong, or "". */
+/** Attach files (dropped, pasted or picked): images are shrunk, the prompt
+ *  a PNG was made from and a `.txt` list go along as text, which works with
+ *  any model. Returns what went wrong, or "". */
 async function addFiles(files: Iterable<File>): Promise<string> {
-  const list = [...files].filter((f) => f.type.startsWith("image/"));
-  if (!list.length) return "Only images can be attached";
+  const all = [...files];
+  const list = all.filter((f) => f.type.startsWith("image/"));
+  const lists = all.filter(isTextFile);
+  if (!list.length && !lists.length) return "Only images and .txt lists can be attached";
+  if (lists[0]) {
+    const got = droppedList(lists[0].name, await lists[0].text());
+    if (typeof got === "string") return got;
+    dropped.value = got;
+    if (!list.length) return "";
+  }
+  let onlyGraph = "";
+  for (const f of lists.length ? [] : list) {
+    const got = f.type === "image/png" && f.size <= MAX_SOURCE_BYTES ? await pngPrompt(f).catch(() => null) : null;
+    if (got === "workflow") onlyGraph = f.name;
+    else if (got) {
+      dropped.value = droppedPrompt(f.name || "the image", got);
+      break;
+    }
+  }
   if (vision.value === false) {
+    if (dropped.value) return "";
+    if (onlyGraph) return `${onlyGraph} holds its workflow but not its final prompt, which was put together while it ran, and ${visionModel.value || "this model"} can't see images.`;
     return `${visionModel.value || "This model"} can't see images. Pick a vision model (Gemma 3, Qwen2.5-VL, Llama 3.2 Vision, …) to send one.`;
   }
   const room = MAX_IMAGES - attachments.value.length;
@@ -804,6 +847,7 @@ function reset(): void {
   context.value = null;
   live.value = EMPTY_LIVE;
   attachments.value = [];
+  dropped.value = null;
 }
 
 /** New chat: an empty log and an empty box (reset alone keeps the draft). */
@@ -1379,6 +1423,7 @@ export function useAiChat() {
     send, stop, reset, apply, applyAll, applyMany, fix, fixAll, askFix, chainOf, linkWarnings, undo, dismiss, blockedReason, waitsFor, settlePage, categoryId, touch, ask, answerSearch, attach,
     toggleOption, setAllOptions, openInEditor, openTest,
     retry, retryBlocked, load, compact, rate, deleteTurn, deleteBlocked,
+    branch, dropped,
     askCalls, answerAsk, editLast, editBlocked, cancelEdit,
     attachments, vision, visionModel, addFiles, removeAttachment, checkVision,
   };

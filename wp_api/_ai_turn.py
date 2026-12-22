@@ -516,24 +516,10 @@ def _rewind(
     if not ask.edited:
         ask.text = str(log[retried_from].get("text") or "")
     ask.images = list(log[retried_from].get("images") or [])
-    log_cut = log[retried_from:]
+    # Pids and call ids get reused by the new turn, so what the old one left
+    # behind goes, and masking keeps out of it.
+    m = ai_chatlog.cut_meta(chat["meta"], log, retried_from)
     log = log[:retried_from]
-    m = dict(chat["meta"])
-    m.pop("pending", None)
-    m["proposals"] = {k: v for k, v in (m.get("proposals") or {}).items()
-                      if k not in turn_pids}
-    m["shown_status"] = {k: v for k, v in shown_status.items() if k not in turn_pids}
-    # Pids and call ids get reused by the new turn: drop what the old one
-    # left behind (card fixes, answered asks), and keep masking out of it.
-    turn_calls = {c.get("id") for e in log_cut for c in e.get("calls") or []
-                  if isinstance(c, dict)}
-    m["fixes"] = {k: v for k, v in (m.get("fixes") or {}).items() if k not in turn_pids}
-    m["asked"] = {k: v for k, v in (m.get("asked") or {}).items() if k not in turn_calls}
-    m["decisions"] = [d for d in m.get("decisions") or []
-                      if not (isinstance(d, dict) and d.get("call") in turn_calls)]
-    for key in ("masked_before", "dropped_before"):
-        if int(m.get(key) or 0) > retried_from:
-            m[key] = retried_from
     return {**chat, "meta": m}, log, retried_from
 
 
@@ -646,6 +632,8 @@ async def _prepare(
     lib.request_frame = frame
     perms = _permission_notes(meta, cfg, body, vocab_kinds, fmt, ask, check)
     meta, since = ai_chatlog.apply_events(meta, body.get("events"))
+    branched = str(meta.pop("branch_note", "") or "")
+    since = "\n\n".join(x for x in (branched, since) if x)
     route = str(ask.page.get("route") or "") if ask.page else ""
     if ask.page and route != meta.get("page_route"):
         # Another page: anchors read on the last one don't point here.

@@ -75,6 +75,7 @@ from wp_api._ai_chats import (
     get_parallel,
     get_vision,
     patch_chat,
+    post_branch,
     post_compact,
     put_rating,
 )
@@ -118,6 +119,12 @@ from wp_api._ai_pack import (
     post_pack_review,
     post_pack_search,
     post_pack_spec,
+)
+from wp_api._ai_requests import (
+    delete_request,
+    get_requests,
+    post_request,
+    put_request,
 )
 from wp_api._ai_turn import (
     post_chat,
@@ -334,6 +341,11 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/chats/{chat_id}/compact", post_compact)
     add("PUT", "/wp/api/ai/chats/{chat_id}/rating", put_rating, cut_short=False)
     add("DELETE", "/wp/api/ai/chats/{chat_id}/turns/{at}", delete_turn, cut_short=False)
+    add("POST", "/wp/api/ai/chats/{chat_id}/branch", post_branch, cut_short=False)
+    add("GET", "/wp/api/ai/requests", get_requests, cut_short=False)
+    add("POST", "/wp/api/ai/requests", post_request, cut_short=False)
+    add("PUT", "/wp/api/ai/requests/{request_id}", put_request, cut_short=False)
+    add("DELETE", "/wp/api/ai/requests/{request_id}", delete_request, cut_short=False)
     add("POST", "/wp/api/ai/pack/plan", post_pack_plan)
     add("POST", "/wp/api/ai/pack/change", post_pack_change)
     add("POST", "/wp/api/ai/pack/images", post_pack_images)

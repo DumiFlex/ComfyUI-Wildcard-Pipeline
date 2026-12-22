@@ -145,7 +145,7 @@ async def patch_chat(request: web.Request) -> web.Response:
                         bodies[ev["pid"][:12]] = fixed
                     continue
                 if ev.get("status") not in ("applied", "editor", "dismissed", "failed", "undone",
-                                            "opened"):
+                                            "opened", "replaced"):
                     continue
                 entry = {"status": ev["status"]}
                 left = ev.get("left_out")
@@ -248,6 +248,31 @@ async def delete_turn(request: web.Request) -> web.Response:
         meta["ratings"] = {k: v for k, v in (meta.get("ratings") or {}).items() if k != at}
         repo.drop(chat["id"], span[0], span[1], meta=meta)
     return json_ok({"deleted": True})
+
+
+async def post_branch(request: web.Request) -> web.Response:
+    """Body: {at}. A new chat that starts as this one was right after the
+    answer stamped `at`. This chat stays as it is."""
+    body = await _body(request)
+    if isinstance(body, web.Response):
+        return body
+    at = str(body.get("at") or "")[:40]
+    with db_session(request) as conn:
+        repo = ChatRepository(conn)
+        try:
+            chat = repo.get(_chat_id(request))
+        except ChatNotFound:
+            return json_error("that chat is gone", status=404)
+        log = repo.messages(chat["id"])
+        span = ai_chatlog.turn_span(log, at)
+        if span is None:
+            return json_error("that answer is gone", status=404)
+        if chat["meta"].get("pending") and span[1] == len(log):
+            return json_error("this chat is waiting for an answer", status=409)
+        meta = ai_chatlog.branch_meta(chat["meta"], log, span[1])
+        new = repo.create(title=chat["title"], snapshot=chat["snapshot"], meta=meta)
+        repo.append(new["id"], log[: span[1]], meta=meta)
+    return json_ok({"id": new["id"], "title": new["title"]})
 
 
 async def delete_chat(request: web.Request) -> web.Response:

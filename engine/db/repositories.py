@@ -1560,3 +1560,34 @@ class ChatRepository:
             cur = self._conn.execute("DELETE FROM ai_chats WHERE id = ?;", (chat_id,))
         if cur.rowcount == 0:
             raise ChatNotFound(chat_id)
+
+
+class SavedRequestRepository:
+    """The AI assistant's saved requests (migration 025), by name."""
+
+    def __init__(self, conn: sqlite3.Connection) -> None:
+        self._conn = conn
+
+    def list(self) -> list[dict[str, Any]]:
+        return [dict(r) for r in self._conn.execute(
+            "SELECT id, name, text, updated_at FROM ai_requests ORDER BY name;").fetchall()]
+
+    def save(self, request_id: str | None, name: str, text: str) -> dict[str, Any] | None:
+        """Add a request, or change the one with that id. None when another
+        one has the name."""
+        now = _now()
+        rid = request_id or secrets.token_hex(_ID_HEX_LEN // 2)
+        try:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT INTO ai_requests(id, name, text, created_at, updated_at) "
+                    "VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET "
+                    "name = excluded.name, text = excluded.text, updated_at = excluded.updated_at;",
+                    (rid, name, text, now, now))
+        except sqlite3.IntegrityError:
+            return None
+        return {"id": rid, "name": name, "text": text, "updated_at": now}
+
+    def delete(self, request_id: str) -> None:
+        with self._conn:
+            self._conn.execute("DELETE FROM ai_requests WHERE id = ?;", (request_id,))

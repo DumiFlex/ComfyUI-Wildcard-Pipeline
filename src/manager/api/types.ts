@@ -1914,6 +1914,15 @@ export interface AiChatContext {
   compactions: number;
 }
 
+/** A message kept under a short name, picked with "/" in the AI boxes. */
+export interface AiSavedRequest {
+  id: string;
+  name: string;
+  /** May hold blanks to fill in: "Restyle [item]". */
+  text: string;
+  updated_at?: string;
+}
+
 /** A stored chat in the list. Times are ISO strings. */
 export interface AiChatSummary {
   id: string;
