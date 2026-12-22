@@ -102,6 +102,22 @@ describe("PackBuilder on a graph plan", () => {
     return { w, pb };
   }
 
+  it("shows the plan as a map, whose boxes and lines open the item's editor", async () => {
+    localStorage.removeItem("wp-pack-plan-view");
+    const { w } = await start();
+    await w.get("[data-test='pack-view-map']").trigger("click");
+    expect(w.find("[data-test='pack-plan-list']").exists()).toBe(false);
+    expect(w.findAll("[data-test='pack-plan-map'] [data-node]").map((n) => n.attributes("data-node"))).toEqual(["i1", "i2", "i4"]);
+    await w.get("[data-edge='i1>i2']").trigger("click");
+    expect(w.get("[data-test='pack-map-edit']").text()).toContain("Race → Weapon");
+    await w.get("[data-node='i2']").trigger("click");
+    expect((w.get("[data-test='pack-edit-var']").element as HTMLInputElement).value).toBe("weapon");
+    expect(w.get("[data-test='pack-map-outline']").text()).toContain("elf race");
+    expect(localStorage.getItem("wp-pack-plan-view")).toBe("map");
+    await w.get("[data-test='pack-view-list']").trigger("click");
+    expect(w.find("[data-test='pack-plan-list']").exists()).toBe(true);
+  });
+
   it("edits the graph behind an item and leaves items out through the graph", async () => {
     const { w, pb } = await start();
     expect(pb.draft.value?.graph?.slots.length).toBe(2);

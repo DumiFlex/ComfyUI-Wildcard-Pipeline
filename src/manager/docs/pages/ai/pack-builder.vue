@@ -88,6 +88,11 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <li><b>Edit an item.</b> Click it to change it by hand, ask the AI to change just that item,
           or remove it. <b>Add an item</b>, <b>Add a slot</b> or <b>Add a relation</b> adds your own.
           What you edit by hand is marked "yours" and kept through every update.</li>
+        <li><b>List or Map.</b> <b>Map</b> draws the items as boxes and the rules between them as lines
+          that say what each rule does, such as <em>elven never gun</em>. Click a box or a line to edit
+          that item under the map. Items no rule touches are listed below as <b>On their own</b>.
+          <b>One prompt in outline</b> shows the kinds one image could combine under those rules;
+          <b>Another</b> picks again.</li>
         <li><b>Change the plan.</b> Type what to change and press <b>Update plan</b>. Each item then
           says whether it's new or what changed. <b>Plan 2 of 3</b> flips between versions, and
           nothing is overwritten.</li>
