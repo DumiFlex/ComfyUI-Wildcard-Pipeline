@@ -316,7 +316,9 @@ def test_stalls_spots_asking_leave_and_repeats():
     assert chat.unfinished("Sure! I'll look at the backups page first.")
     assert chat.unfinished("The user wants to fix a broken reference. I need to read Hat phrase "
                            "to see where it sits.")
-    for whole in ("The user wants a wildcard's name on the node.",
+    assert chat.unfinished("The user wants a shared vocabulary wildcard for 6 colours, so other "
+                           "wildcards can reference it.")
+    for whole in ("A row shows the name the user wants on the node.",
                   "Let me know if you want another one.",
                   "Backups are on the Backups page. Let me know what you find.",
                   "I'll read the picture once you attach it."):

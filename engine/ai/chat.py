@@ -177,8 +177,8 @@ _WILL_LOOK = re.compile(
 _LOOK_CHARS = 240
 #: The model's own notes sent as the answer: "The user wants to fix a broken
 #: reference. … I need to read Hat phrase to see …".
-_OWN_NOTES = re.compile(r"^the user (?:wants|wants? to|asks|asked|is asking|needs|would like)\b"
-                        r".*\b(?:I need to|I should|I(?:'ll|’ll| will)|let me)\b", re.I | re.S)
+_OWN_NOTES = re.compile(r"^the user (?:wants|wants? to|asks|asked|is asking|needs|would like)\b",
+                        re.I)
 
 
 def unfinished(said: str) -> bool:

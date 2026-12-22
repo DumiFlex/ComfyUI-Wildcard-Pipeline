@@ -1715,7 +1715,7 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
             t.message = t.set_aside
             return _STOP
         if cut or t.empty_nudged:
-            t.message = t.message or t.interim or (
+            t.message = t.message or t.interim or (CARDS_READY if t.all_cards() else "") or (
                 "(The model used up its output limit before answering; thinking "
                 "models do this. Try again, raise the output limit, or turn its "
                 "thinking off.)" if cut else _done_line(t.steps, t.first_done))

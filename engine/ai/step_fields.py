@@ -36,8 +36,10 @@ _JSON_FIELD = (r"\"(?:(?:plan|say)\"\s*:\s*(?:" + _STR + "|" + _NONE
 _JSON_TAIL = re.compile(
     r"(?:[\"\s,]*|\s*\{\s*)" + _JSON_FIELD + r"(?:\s*,\s*" + _JSON_FIELD + r")*\s*,?\s*\}?\s*$",
     re.I)
-#: A step that was started again and cut right there: a last line of "{".
-_OPEN_TAIL = re.compile(r"\n[ \t]*[{\[][ \t]*$")
+#: A step or call started again as a last line of its own: cut right there
+#: ("{"), empty ("{}") or whole (`{"id": "Hair", "var": "hair_color"}`).
+_OPEN_TAIL = re.compile(
+    r"\n[ \t]*(?:[{\[]|\{[ \t]*\}|\{[ \t]*\"(?:id|tool|args|calls|plan)\"[^\n]*)[ \t]*$")
 _CALL_KEYS = {"calls", "tool_calls", "function_calls"}
 
 

@@ -190,6 +190,21 @@
       "a bracket in an open code block stays",
       "Like this:\n\n```json\n{",
       "Like this:\n\n```json\n{"
+    ],
+    [
+      "a call's arguments as the last line",
+      "Renamed to `$hair_color`.\n\n{\"id\": \"Hair\", \"var\": \"hair_color\"}",
+      "Renamed to `$hair_color`."
+    ],
+    [
+      "an empty step as the last line",
+      "Renamed to `$hair_color`.\n\n{}",
+      "Renamed to `$hair_color`."
+    ],
+    [
+      "a JSON prompt as the last line stays",
+      "Your template:\n\n{\"subject\": \"$subject\"}",
+      "Your template:\n\n{\"subject\": \"$subject\"}"
     ]
   ]
 }
