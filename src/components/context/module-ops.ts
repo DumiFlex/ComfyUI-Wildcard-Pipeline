@@ -21,7 +21,7 @@ import {
   withEnterAnimation,
   withLeaveAnimation,
 } from "./bundles/flip";
-import { collectInContextBindings, extractPrimaryBinding, isHoldable, isNoRepeat, withNoRepeat, withSeedScope } from "./module-state";
+import { collectInContextBindings, extractPrimaryBinding, isHoldable, isInOrder, isNoRepeat, withInOrder, withNoRepeat, withSeedScope } from "./module-state";
 import type { WidgetState } from "./widget-state";
 import type { ModuleRowCtx } from "./module-row-ctx";
 
@@ -602,6 +602,15 @@ export function createModuleOps(
     commitModules(value.value.modules.map((m, i) => (i === idx ? { ...m, instance: next } : m)));
   }
 
+  /** Quick "Roll in order" toggle from the row context menu (wildcards). */
+  function toggleInOrder(idx: number): void {
+    if (viewFrame() != null) return;
+    const target = value.value.modules[idx];
+    if (target?.type !== "wildcard") return;
+    const next = withInOrder(target.instance ?? {}, !isInOrder(target));
+    commitModules(value.value.modules.map((m, i) => (i === idx ? { ...m, instance: next } : m)));
+  }
+
   /** Bulk collapse/expand. Used by the section-header chevron — one
    *  click flips every card to the same state. Idempotent if all
    *  cards already match the target state (the deep watcher will
@@ -812,7 +821,7 @@ export function createModuleOps(
     moveToEdge,
     toggleEnabled,
     toggleCollapsed,
-    toggleHold, toggleNoRepeat,
+    toggleHold, toggleInOrder, toggleNoRepeat,
     collapseAll,
     expandAll,
     toggleAllEnabled,

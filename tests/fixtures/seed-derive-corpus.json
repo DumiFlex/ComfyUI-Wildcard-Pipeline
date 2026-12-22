@@ -365,5 +365,49 @@
       9,
       547418473581964
     ]
-  }
+  },
+  "order": [
+    {
+      "base": 0,
+      "count": 1,
+      "index": 0,
+      "position": 0
+    },
+    {
+      "base": 7,
+      "count": 1,
+      "index": 0,
+      "position": 7
+    },
+    {
+      "base": 0,
+      "count": 4,
+      "index": 3,
+      "position": 3
+    },
+    {
+      "base": 1,
+      "count": 4,
+      "index": 0,
+      "position": 4
+    },
+    {
+      "base": 123456789012345,
+      "count": 64,
+      "index": 63,
+      "position": 19935148891775
+    },
+    {
+      "base": 1125899906842623,
+      "count": 8,
+      "index": 7,
+      "position": 1125899906842623
+    },
+    {
+      "base": 3,
+      "count": 0,
+      "index": 0,
+      "position": 3
+    }
+  ]
 }

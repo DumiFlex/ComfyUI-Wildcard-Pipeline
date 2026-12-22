@@ -43,7 +43,7 @@ def test_without_upstream_is_frame_zero():
     payload, *ints = out.values
     assert len(ints) == 16 and ints[:3] == [1234, 5, 0]
     rows = payload.internals[seeds.ROWS_KEY]
-    assert rows["sampler"] == {"seed": 1234, "frame0": 1234}
+    assert rows["sampler"] == {"seed": 1234, "frame0": 1234, "order": 1234, "order0": 1234}
     assert rows["direction"]["seed"] == seeds.named_seed(42, "Direction")
     assert payload.context == {}
     assert out.ui["seed_frames"][0]["frame"] == 0

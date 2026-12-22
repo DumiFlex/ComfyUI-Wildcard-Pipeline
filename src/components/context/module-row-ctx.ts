@@ -69,6 +69,9 @@ export interface ModuleRowCtx {
   /** True for a wildcard whose loop frames never reuse a pick while another
    *  option is left (`instance.no_repeat`). */
   isNoRepeat: (m: ModuleEntry) => boolean;
+  /** True for a wildcard that takes the next option instead of rolling
+   *  (`instance.in_order`). */
+  isInOrder: (m: ModuleEntry) => boolean;
   /** True when the module has an override entry for `currentFrame`. */
   isOverriddenOnFrame: (m: ModuleEntry) => boolean;
   /** The effective locked_seed for this module at `currentFrame` (or base when

@@ -25,6 +25,7 @@ import {
   upstreamLoopSweep,
   type LiteGraphLike,
   type LiteNodeLike,
+  type OrderSeeds,
 } from "../extension/graph";
 import { reactiveFromGraph } from "../extension/reactive";
 import type { NegativesTable } from "../extension/negatives";
@@ -68,6 +69,8 @@ export interface UpstreamSnapshot {
   seeds: (number | null)[];
   /** Each step's frame-0 seed, what its held rows roll on (null: none). */
   holds: (number | null)[];
+  /** Where each step's rows in order stand (null: no Context step). */
+  orders: (OrderSeeds | null)[];
   /** What the Loop writes on the frame shown (`$iteration` …), which the
    *  preview run starts from. Null without a Loop. */
   start: { vars: Record<string, string>; internal: string[] } | null;
@@ -111,6 +114,7 @@ export interface UpstreamSnapshot {
  *  `history`). */
 interface PreviewFrame {
   seeds: (number | null)[];
+  orders: (OrderSeeds | null)[];
   start: { vars: Record<string, string>; internal: string[] } | null;
   chain?: unknown[][];
 }
@@ -180,6 +184,7 @@ const RELEVANT_INSTANCE_KEYS = new Set([
   "pick_max",
   "pick_separator",
   "pick_independent",
+  "in_order",
   "no_repeat",
   "mode",
   "pinned_option_id",
@@ -355,7 +360,8 @@ export function useUpstreamPreview(
       // and the run starts from the Loop's `$iteration` for the frame.
       const seeds: (number | null)[] = [];
       const holds: (number | null)[] = [];
-      const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, frame });
+      const orders: (OrderSeeds | null)[] = [];
+      const chain = collectUpstreamChain(g, node, { modelSteps: true, seeds, holds, orders, frame });
       const start = frame == null ? null : loopFrameVars(g, node, frame);
       const { template, negativeTemplate = "" } = opts.texts();
       // Keep across frames / `$name.prev`: a later frame starts from what
@@ -369,13 +375,15 @@ export function useUpstreamPreview(
         for (let f = 0; f < frame; f++) {
           const fs: (number | null)[] = [];
           const fh: (number | null)[] = [];
-          const own = collectUpstreamChain(g, node, { modelSteps: true, seeds: fs, holds: fh, frame: f });
+          const fo: (OrderSeeds | null)[] = [];
+          const own = collectUpstreamChain(g, node, { modelSteps: true, seeds: fs, holds: fh, orders: fo, frame: f });
           history.push({
             seeds: fs,
+            orders: fo,
             start: loopFrameVars(g, node, f),
             ...(hashChain(own, node) === here ? {} : { chain: own }),
           });
-          historyKey += `${fs.join(",")}|${hashChain(own, node)};`;
+          historyKey += `${fs.join(",")}|${fo.join(";")}|${hashChain(own, node)};`;
         }
       }
       const sweep = frame == null ? null : upstreamLoopSweep(g, node);
@@ -410,10 +418,11 @@ export function useUpstreamPreview(
         }
       }
       return {
-        chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}:${history ? historyKey : "-"}:${JSON.stringify(sweep)}`,
+        chainKey: `${hashChain(chain, node)}:${seeds.join(",")}:${orders.join(";")}:${frame ?? ""}:${holds.join(",")}:${JSON.stringify(start)}:${history ? historyKey : "-"}:${JSON.stringify(sweep)}`,
         chain,
         seeds,
         holds,
+        orders,
         start,
         history,
         sweep,
@@ -468,6 +477,7 @@ export function useUpstreamPreview(
         chain,
         seed: PREVIEW_SEED,
         seeds: snapshot.value.seeds,
+        orders: snapshot.value.orders,
         ...(opts.internal ? { internal: true } : {}),
         ...(snapshot.value.loop ? {
           frame: snapshot.value.loop.frame,

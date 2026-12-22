@@ -25,7 +25,7 @@ import {
   FOREIGN_POOL_LOOKUP_KEY,
   buildContextPools,
 } from "../../extension/context-pools";
-import { LockSeedKey } from "./lock-seed-ctx";
+import { IncrementSeedKey, LockSeedKey } from "./lock-seed-ctx";
 import { reconcileBundleRanges } from "./bundles/drag";
 import { bundleSnapshotModified, ensureBundleFingerprints } from "./bundles/bundle-fingerprint";
 import { createBundleOps } from "./bundles/bundle-ops";
@@ -61,6 +61,7 @@ import {
   frameEnableOverride,
   isCollapsed,
   isHeld,
+  isInOrder,
   isNoRepeat,
   isInternal,
   isLocked,
@@ -159,6 +160,12 @@ const props = withDefaults(defineProps<{
   /** Variables a downstream Context keeps across loop frames
    *  (`collectDownstreamKeptVars`), for the `keep_set_later` warning. */
   downstreamKeptVars?: string[];
+  /** The seed this node runs on is random after each run: by its control
+   *  setting (`"control"`, `onIncrementSeed` settles it) or a WP Seeds row on
+   *  Random (`"row"`). Rows in order warn about it. */
+  randomSeed?: "control" | "row" | null;
+  /** Set that seed to increment. */
+  onIncrementSeed?: () => void;
   /** Cross-node pairing badge map. Computed at the mount layer
    *  (`widgets/context.ts`) by walking upstream + own + downstream
    *  WP_Context modules into a flat chain. Keys are
@@ -808,8 +815,13 @@ const {
   onPickerAdd, collapseAll, expandAll, toggleAllEnabled,
   saveEditedModule, revertEditingFrame, rowCtx: opsRowCtx,
 } = moduleOps;
+// Rows in order count by the seed: offered on them while it is random.
+const incrementSeed = computed(() =>
+  props.randomSeed === "control" && props.onIncrementSeed ? props.onIncrementSeed : null);
+provide(IncrementSeedKey, incrementSeed);
 const { ctxMenu, openContextMenu, openBundleContextMenu } = useContextMenus(widgetState, {
   ...moduleOps, ...librarySync, ...bundleOps, ...bundleEdit,
+  incrementSeed,
   conflictTooltip: conflictRowCtx.conflictTooltip,
   warningReport: (m, warning) => warningReport(m, warning, value.value.modules, props.upstreamVars, props.chainModules),
 });
@@ -835,6 +847,7 @@ const moduleRowCtx: ModuleRowCtx = {
   openContextMenu,
   currentFrame: viewFrame,
   isHeld,
+  isInOrder,
   isNoRepeat,
   isOverriddenOnFrame: (m: ModuleEntry) => isOverriddenOnFrame(m, viewFrame.value),
   effectiveLockedSeed: (m: ModuleEntry) => effectiveLockedSeed(m, viewFrame.value),

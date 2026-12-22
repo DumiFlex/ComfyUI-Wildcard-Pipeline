@@ -13,7 +13,7 @@ export const KIND_TITLE: Record<string, string> = {
 export type InstanceFieldKey =
   | "variable_binding" | "enabled_options" | "option_weights" | "category_filter"
   | "exclude_null"
-  | "pick_min" | "pick_max" | "pick_separator" | "pick_independent" | "no_repeat"
+  | "pick_min" | "pick_max" | "pick_separator" | "pick_independent" | "no_repeat" | "in_order"
   | "mode" | "pinned_option_id" | "match_variable" | "locked_seed" | "locked_option_id" | "locked_option_ids" | "locked_refs" | "seed_scope" | "internal" | "values_overrides"
   | "template_override" | "negative_override"
   | "disabled_rule_ids"
@@ -52,6 +52,8 @@ export const INSTANCE_FIELDS_PER_KIND: Record<ModuleEntryKind, readonly Instance
     "pick_min", "pick_max", "pick_separator", "pick_independent",
     // Loop frames skip the options earlier frames took (run-level, like hold).
     "no_repeat",
+    // Take the option at the seed's position instead of rolling (run-level).
+    "in_order",
     // Model-aware pipelines: pick the option equal to `$<match_variable>`.
     "match_variable",
   ],
@@ -92,7 +94,7 @@ export const INSTANCE_FIELDS_PER_KIND: Record<ModuleEntryKind, readonly Instance
 };
 
 // Subset of INSTANCE_FIELDS_PER_KIND that is meaningful to override PER-FRAME.
-// Excludes run-level (seed_scope, no_repeat), structural/reference (variable_binding), and
+// Excludes run-level (seed_scope, no_repeat, in_order), structural/reference (variable_binding), and
 // internal (base-only; per-frame visibility unsupported in v1). Used only by the
 // per-frame save-diff so toggling Hold/binding/Hide on a frame records no override.
 export const FRAME_OVERRIDABLE_FIELDS: Record<ModuleEntryKind, readonly InstanceFieldKey[]> = {

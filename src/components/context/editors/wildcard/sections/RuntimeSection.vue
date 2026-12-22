@@ -8,11 +8,13 @@
  * inline alongside two verbatim copies for combine + fixed_values.
  */
 import Input from "@/kit/Input.vue";
-import { computed } from "vue";
+import Button from "@/kit/Button.vue";
+import { computed, inject } from "vue";
 import type { ModuleEntry } from "../../../../../widgets/_shared";
 import SeedLockControls from "../../_shared/SeedLockControls.vue";
 import { lockedOptionIds, lockedText } from "../../../lock-cycle";
-import { isNoRepeat, withNoRepeat, withSeedScope } from "../../../module-state";
+import { IncrementSeedKey } from "../../../lock-seed-ctx";
+import { isInOrder, isNoRepeat, withInOrder, withNoRepeat, withSeedScope } from "../../../module-state";
 import WpSwitch from "@/kit/WpSwitch.vue";
 
 const props = defineProps<{ module: ModuleEntry; frameActive?: boolean }>();
@@ -34,6 +36,13 @@ const noRepeat = computed(() => isNoRepeat(props.module));
 function onNoRepeatClick(): void {
   emit("update", { instance: withNoRepeat(instance.value, !noRepeat.value) });
 }
+
+const inOrder = computed(() => isInOrder(props.module));
+function onInOrderClick(): void {
+  emit("update", { instance: withInOrder(instance.value, !inOrder.value) });
+}
+// The seed counts the place in the list, so on randomize it jumps about.
+const incrementSeed = inject(IncrementSeedKey, null);
 
 // Value lock (the row lock's third state): shown only while set, so it can
 // be turned off here too. Turning it on happens on the row, after a run.
@@ -102,6 +111,15 @@ function onMatchInput(e: Event): void {
       :disabled="frameActive"
       @update:model-value="onNoRepeatClick"
     />
+    <WpSwitch
+      variant="chip"
+      icon="pi-sort-amount-down-alt"
+      label="In order"
+      data-test="runtime-in-order"
+      :model-value="inOrder"
+      :disabled="frameActive"
+      @update:model-value="onInOrderClick"
+    />
     <label class="match" :class="{ 'match--on': matchVar }" data-test="runtime-match">
       <i class="pi pi-equals" aria-hidden="true" />
       <span>Match variable</span>
@@ -124,6 +142,22 @@ function onMatchInput(e: Event): void {
       data-test="runtime-no-repeat-hint"
     >In a WP Context Loop, each frame takes an option the frames before it didn't, then starts over once all are used. A single image rolls as usual.</p>
     <p
+      v-if="inOrder && !frameActive"
+      class="runtime__frame-hint"
+      data-test="runtime-in-order-hint"
+    >
+      Takes the next option each time you run, and starts over at the end of the list.
+      Weights don't count, except that 0 leaves an option out.
+      {{ held ? "With Hold, a loop's frames share one option." : "In a WP Context Loop, each frame takes the next one." }}
+      The seed counts the place, so set its control after generate to increment.
+      <Button
+        v-if="incrementSeed"
+        size="sm"
+        data-test="runtime-increment-seed"
+        @click="incrementSeed?.()"
+      >Set the seed to increment</Button>
+    </p>
+    <p
       v-if="matchVar"
       class="runtime__frame-hint"
       data-test="runtime-match-hint"
@@ -132,7 +166,7 @@ function onMatchInput(e: Event): void {
       v-if="frameActive"
       class="runtime__frame-hint"
       data-test="runtime-frame-hint"
-    >Hide from prompt, Hold across run, No repeats and Match variable apply to every frame — switch to base to change.</p>
+    >Hide from prompt, Hold across run, No repeats, In order and Match variable apply to every frame — switch to base to change.</p>
   </section>
 </template>
 

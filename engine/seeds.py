@@ -27,7 +27,7 @@ Each row is a label (``{"id", "kind": "label", "name", "color"}``) or a seed::
 
 A pinned row (``pin``) has an INT output; ``out`` is its slot (1-based, slot 0
 is the context). Every row files its seed per frame in the context internals
-under :data:`ROWS_KEY` (``{name_key: {"seed", "frame0"}}``), which a WP Context
+under :data:`ROWS_KEY` (``{name_key: {"seed", "frame0", …}}``), which a WP Context
 set to "Seed from: <row>" reads.
 
 Mirrored in TS at ``src/extension/seeds.ts`` via the shared
@@ -177,15 +177,33 @@ def row_seed(row: SeedRow, base: int, index: int) -> int:
     return frame_seed(start, index)
 
 
-def resolve(cfg: SeedsConfig, base: int, index: int) -> dict[str, dict[str, int]]:
-    """``{name_key: {"seed", "frame0"}}`` for every row. A name two rows share
-    keeps the first."""
+def row_order(row: SeedRow, base: int, index: int, count: int = 1) -> int:
+    """Where frame ``index`` of ``count`` stands for a wildcard row in order
+    (``engine/modules/_in_order.py``): counted from the number the user turns
+    up by one (the node's base seed, or the row's own value), since the row's
+    seed is hashed from it. A locked frame's seed is its position."""
+    if index in row.locks:
+        return row.locks[index]
+    start = (int(base) if row.mode == "follow" else row.value) & MAX_SAFE_SEED
+    if row.per_frame == "same":
+        return start
+    return seed_derive.order_position(start, count, index)
+
+
+def resolve(
+    cfg: SeedsConfig, base: int, index: int, count: int = 1,
+) -> dict[str, dict[str, int]]:
+    """``{name_key: {"seed", "frame0", "order", "order0"}}`` for every row
+    (``order``: :func:`row_order`). A name two rows share keeps the first."""
     out: dict[str, dict[str, int]] = {}
     for row in cfg.rows:
         key = name_key(row.name)
         if key in out:
             continue
-        out[key] = {"seed": row_seed(row, base, index), "frame0": row_seed(row, base, 0)}
+        out[key] = {
+            "seed": row_seed(row, base, index), "frame0": row_seed(row, base, 0),
+            "order": row_order(row, base, index, count), "order0": row_order(row, base, 0),
+        }
     return out
 
 

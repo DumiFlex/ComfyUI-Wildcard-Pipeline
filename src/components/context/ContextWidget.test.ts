@@ -987,6 +987,40 @@ describe("ContextWidget Hold toggle via ctxmenu", () => {
     wrapper.unmount();
   });
 
+  it("Roll in order replaces No repeats, and offers to fix a random seed", async () => {
+    resetDriftStore();
+    const onChange = vi.fn();
+    const onIncrementSeed = vi.fn();
+    const wrapper = mount(ContextWidget, {
+      attachTo: document.body,
+      props: {
+        nodeId: 414, upstreamVars: [], onChange, onIncrementSeed, randomSeed: "control",
+        initialJson: JSON.stringify({ version: 1, modules: [{
+          id: "aaaaaaaa", type: "wildcard", enabled: true, meta: { name: "hat" }, entries: [],
+          payload: { options: [], var_binding: "hat" }, instance: { no_repeat: true },
+        }] }),
+      },
+    });
+    await flushPromises();
+    const item = async (label: string) => {
+      await wrapper.find('[data-module-id="aaaaaaaa"]').trigger("contextmenu");
+      await flushPromises();
+      return Array.from(document.querySelectorAll<HTMLElement>(".wp-ctxmenu__item"))
+        .find((el) => el.textContent?.includes(label));
+    };
+    expect(await item("Set the seed to increment")).toBeUndefined();
+    (await item("Roll in order"))?.click();
+    await flushPromises();
+    const saved = JSON.parse(onChange.mock.calls.at(-1)?.[0] as string).modules[0].instance;
+    expect(saved).toEqual({ in_order: true });
+    (await item("Set the seed to increment"))?.click();
+    expect(onIncrementSeed).toHaveBeenCalledOnce();
+    await wrapper.setProps({ randomSeed: null });
+    expect(await item("Set the seed to increment")).toBeUndefined();
+    expect(await item("Roll at random")).toBeDefined();
+    wrapper.unmount();
+  });
+
   it("disables the Hold item when a loop edit-frame is active (hold is base-only)", async () => {
     resetDriftStore();
     const initialJson = JSON.stringify({

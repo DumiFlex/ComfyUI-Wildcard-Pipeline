@@ -81,6 +81,8 @@ export interface RawDetail {
   /** No repeats: options no earlier frame took (`left`) out of those this
    *  frame allowed, and whether the first roll had to be thrown away. */
   no_repeat?: { left: number; of: number; rerolled: boolean };
+  /** In order: the option's place in the list this use could take. */
+  in_order?: { at: number; of: number };
   held?: boolean;
   /** Schema v9: nothing else was left, so the fallback option was used. */
   fallback?: boolean;

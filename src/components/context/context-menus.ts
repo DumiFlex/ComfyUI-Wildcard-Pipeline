@@ -10,7 +10,7 @@ import { kindIcon } from "../shared/kind-icons";
 import { KIND_TITLE } from "./editors/_shell";
 import { currentFrame } from "../context-loop/frame-cursor";
 import { bundleSnapshotModified } from "./bundles/bundle-fingerprint";
-import { isHeld, isHoldable, isModified, isNoRepeat, kindChipModifier } from "./module-state";
+import { isHeld, isHoldable, isInOrder, isModified, isNoRepeat, kindChipModifier } from "./module-state";
 import {
   isBundleLibraryDrifted,
   isBundleMissingFromLibrary,
@@ -25,6 +25,10 @@ export interface ContextMenuActions {
   openEditModal(idx: number): void;
   toggleHold(idx: number): void;
   toggleNoRepeat(idx: number): void;
+  toggleInOrder(idx: number): void;
+  /** Sets the seed the node runs on to increment, or null when it already
+   *  isn't random (or can't be set from here). */
+  readonly incrementSeed: { readonly value: (() => void) | null };
   refreshOne(idx: number): Promise<void>;
   openPushToLibrary(idx: number): void;
   resetChildToBundleSnapshot(idx: number): Promise<void>;
@@ -57,7 +61,7 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
   const { value } = state;
   const assistantReady = useAssistantReady();
   const {
-    openEditModal, toggleHold, toggleNoRepeat, refreshOne, openPushToLibrary,
+    openEditModal, toggleHold, toggleInOrder, toggleNoRepeat, refreshOne, openPushToLibrary,
     resetChildToBundleSnapshot, toggleEnabled, toggleCollapsed, duplicateModule,
     wrapIntoNewBundle, moveToEdge, removeModule,
     openBundleEditModal, toggleBundleCollapsed, toggleBundleEnabled,
@@ -241,6 +245,27 @@ export function useContextMenus(state: WidgetState, actions: ContextMenuActions)
               : "Each loop frame takes an option the others haven't",
           onSelect: () => toggleNoRepeat(idx),
         });
+        const ordered = isInOrder(m);
+        items.push({
+          label: ordered ? "Roll at random" : "Roll in order",
+          icon: "pi-sort-amount-down-alt",
+          disabled: frameActive,
+          subtitle: frameActive
+            ? "Applies to every frame — switch to base to change"
+            : ordered
+              ? undefined
+              : "Each run takes the next option",
+          onSelect: () => toggleInOrder(idx),
+        });
+        const fixSeed = actions.incrementSeed.value;
+        if (ordered && fixSeed) {
+          items.push({
+            label: "Set the seed to increment",
+            icon: "pi-angle-double-up",
+            subtitle: "On randomize, the order jumps about",
+            onSelect: fixSeed,
+          });
+        }
       }
     }
     // Refresh + Save are mutually exclusive in normal use (a module is

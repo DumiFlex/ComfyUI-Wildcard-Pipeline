@@ -126,6 +126,13 @@
     "h": 1625
   },
   {
+    "id": "roll-in-order",
+    "label": "Roll in order",
+    "file": "docs/roll-in-order.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "spa-manager",
     "label": "The library manager",
     "file": "docs/spa_manager.png",

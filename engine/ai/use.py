@@ -18,6 +18,8 @@ line of ``;``-separated clauses, which this module turns into instance keys:
     hold                  seed_scope "hold" (same pick for a whole Loop run)
     no repeats            no_repeat (a Loop run's frames don't reuse a pick until
                           every option was used; replaces hold)
+    in order              in_order (no dice: the next option on every queue press,
+                          the seed being the position; replaces no repeats)
     internal              hidden from the prompt, still readable by rules
     as $hat               variable_binding (bind it to another variable)
     only options 1,3,"red"  enabled_options (option ids; the rest are off)
@@ -61,6 +63,7 @@ _KINDS = {
     "no empty": ("wildcard",), "match": ("wildcard",),
     "hold": ("wildcard", "combine", "fixed_values", "derivation"),
     "no repeats": ("wildcard",),
+    "in order": ("wildcard",),
     "internal": ("wildcard", "combine", "derivation"),
     "as": ("wildcard", "combine"),
     "only options": ("wildcard",), "off options": ("wildcard",),
@@ -77,6 +80,7 @@ _ALIASES = {
     "lock seed": "seed", "locked seed": "seed", "rule off": "rules off",
     "branch off": "branches off",
     "no repeat": "no repeats", "no_repeat": "no repeats",
+    "in_order": "in order", "sequential": "in order", "one after another": "in order",
 }
 #: Other ways a model writes "no empty".
 _NO_EMPTY = {"exclude null", "exclude_null", "!null", "never empty", "not empty", "non empty",
@@ -191,6 +195,10 @@ def _apply(word: str, rest: str, out: dict[str, Any], tags: list[str] | None) ->
     elif word == "no repeats":
         out["no_repeat"] = True
         out.pop("seed_scope", None)
+        out.pop("in_order", None)
+    elif word == "in order":
+        out["in_order"] = True
+        out.pop("no_repeat", None)
     elif word == "internal":
         out["internal"] = True
     elif word == "as":
@@ -643,6 +651,8 @@ def describe(instance: Any, payload: dict[str, Any] | None = None) -> str:
         bits.append("hold")
     if instance.get("no_repeat"):
         bits.append("no repeats")
+    if instance.get("in_order"):
+        bits.append("in order")
     if instance.get("internal"):
         bits.append("internal")
     if isinstance(instance.get("variable_binding"), str) and instance["variable_binding"]:
@@ -662,9 +672,10 @@ same one twice; sep " and " changes the joiner), "filter warm and not wet" \
 $model_variant" (take the option whose text equals that variable), "hold" \
 (the same pick for a whole WP Context Loop run, like a character that \
 stays), "no repeats" (the opposite: the run's frames never reuse an option \
-until all were used, like eight images with eight different hats), \
-"internal" (rules can read it, the prompt doesn't show it), "as \
-$other" (bind it to another variable). Wildcard options, by their number in \
+until all were used, like eight images with eight different hats), "in \
+order" (no dice: every queue press takes the next option in the list, with \
+the node's seed on increment), "internal" (rules can read it, the prompt \
+doesn't show it), "as $other" (bind it to another variable). Wildcard options, by their number in \
 read (or "quoted text", or #id): "only options 1,3" (the rest off here), \
 "off options 2,4", "weight 3=2.5, 4=0" (this use's weights; a tag in place \
 of a number weights every option carrying it), "pin 2" (always \

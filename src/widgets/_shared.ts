@@ -1414,6 +1414,10 @@ export interface ModuleEntry {
      *  frames took until every allowed one has been used
      *  (engine/modules/_no_repeat.py). Stored only as `true`. */
     no_repeat?: boolean;
+    /** Roll in order: take the option at the seed's position in the list
+     *  instead of rolling, so each run takes the next one
+     *  (engine/modules/_in_order.py). Stored only as `true`. */
+    in_order?: boolean;
     /**
      * Pick mode for this instance:
      *   - `random` / unset — weighted RNG (library default).

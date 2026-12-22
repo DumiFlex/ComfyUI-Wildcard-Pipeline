@@ -229,6 +229,8 @@ CARDS: dict[str, dict[str, Any]] = {
             "instance={\"seed_scope\": \"hold\"}, or set_instance on a row already there). "
             "no_repeat: true on a wildcard row's instance does the opposite: no frame reuses an "
             "option until every one has been used (a single image rolls as usual). "
+            "in_order: true takes the option at the seed's position in the list instead of "
+            "rolling: with the seed on increment each queue press (and each frame) takes the next. "
             "WP Seeds names seeds a Context can take ('Seed from: <row>'). Toggles and "
             "Sliders can hold a value per frame. A derivation action with keep: true carries its "
             "value to the next frame; $name.prev reads the previous frame's value. A WP Prompt "

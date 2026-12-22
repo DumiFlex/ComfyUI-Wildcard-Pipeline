@@ -45,6 +45,16 @@ import VarToken from "../../../components/docs/VarToken.vue";
       </p>
     </DocSection>
 
+    <DocSection title="The next option on every Generate">
+      <p>
+        To work through a list from the first option to the last, right-click the wildcard's row →
+        <b>Roll in order</b>, and set the WP Context's <b>control after generate</b> to
+        <b>increment</b>. Every press of Generate then takes the next option, and after the last one
+        it starts over. Set ComfyUI's batch count to the number of options to get them all in one
+        go. See <DocRef id="seeds-and-loops" />.
+      </p>
+    </DocSection>
+
     <DocSection title="A different pick in every image">
       <p>
         Frames roll on their own, so two of them can land on the same option. Switch on

@@ -155,6 +155,9 @@ export type ConflictType =
   // same node writes: the loop's base pass copies the held value after the
   // rewrite, so the change sticks to every frame. Write a copy instead.
   | "held_rewritten"
+  // A row rolls in order, but the seed that counts its place is random after
+  // each run (`randomSeedSource`), so it jumps about instead.
+  | "in_order_random_seed"
   | "constraint_source_missing"
   | "constraint_target_missing"
   | "constraint_orphan_source"   // no source instance upstream
@@ -208,6 +211,7 @@ export function labelFor(type: ConflictType): string {
   if (type === "variable_set_later") return "set only by a later row — move that row above this one";
   if (type === "keep_set_later") return "kept only by a later node, which runs after this one on every frame — keep it here or above";
   if (type === "held_rewritten") return "rewrites a held pick: the change sticks to every loop frame — write a copy to another variable instead";
+  if (type === "in_order_random_seed") return "rolls in order, but the seed is random after each run — set the seed's control after generate to increment";
   if (type === "constraint_source_missing") return "source missing";
   if (type === "constraint_target_missing") return "target missing";
   if (type === "constraint_orphan_source") return "source missing — no upstream instance";
@@ -234,6 +238,7 @@ export function shortConflictLabel(type: ConflictType): string {
     case "variable_set_later":          return "set later";
     case "keep_set_later":              return "kept later";
     case "held_rewritten":              return "held rewrite";
+    case "in_order_random_seed":        return "seed is random";
     case "constraint_source_missing":   return "src missing";
     case "constraint_target_missing":   return "tgt missing";
     case "constraint_orphan_source":    return "no src upstream";
@@ -563,6 +568,9 @@ export function scanConflicts(
   // Variables a DOWNSTREAM Context keeps across frames
   // (`collectDownstreamKeptVars`). Feeds `keep_set_later`.
   downstreamKeptVars: readonly string[] = [],
+  // The seed this node runs on is random after each run
+  // (`randomSeedSource`). Feeds `in_order_random_seed`.
+  randomSeed = false,
 ): Conflict[] {
   const upstream = new Set(upstreamVars);
   const downstreamKept = new Set(downstreamKeptVars);
@@ -785,6 +793,13 @@ export function scanConflicts(
   for (let i = 0; i < value.modules.length; i++) {
     const m = value.modules[i];
     if (!isModuleEffectivelyEnabled(m, bundleEnabled)) continue;
+
+    if (randomSeed && m.type === "wildcard" && m.instance?.in_order === true) {
+      out.push({
+        moduleId: m._uid ?? m.id, variable: bindingNameOf(m),
+        type: "in_order_random_seed", severity: "warning",
+      });
+    }
 
     // 1. Var references — bare reads (`derivation.condition.var`) and
     //    `$var` tokens inside templates (`combine.template`,
