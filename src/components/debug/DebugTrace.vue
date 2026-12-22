@@ -165,55 +165,57 @@ function groupTooltip(g: TraceGroup): string {
           @contextmenu="(ev) => emit('row-menu', ev, s)"
         >
           <span class="wp-dbg-step__order">{{ s.order }}</span>
-          <span class="wp-kind-chip wp-dbg-step__kind" :class="`wp-kind-chip--${s.kind === 'unknown' ? 'unknown' : s.kind}`"><i :class="KIND_ICONS[s.kind]" aria-hidden="true" />{{ s.kindLabel }}</span>
+          <span class="wp-kind-chip wp-dbg-step__kind" :class="`wp-kind-chip--${s.kind === 'unknown' ? 'unknown' : s.kind}`" :title="s.kindLabel"><i :class="KIND_ICONS[s.kind]" aria-hidden="true" /><span class="wp-dbg-step__kind-label">{{ s.kindLabel }}</span></span>
           <span class="wp-dbg-step__title" :title="title(s)">
             <i v-if="pinned.has(s.key)" class="pi pi-star-fill wp-dbg-pin" aria-label="pinned" />
             <span class="wp-dbg-step__title-text">{{ title(s) }}</span>
             <i v-if="s.internal" class="pi pi-eye-slash wp-dbg-flag" title="Internal: kept out of the prompt" />
             <i v-if="s.seedLocked" class="pi pi-lock wp-dbg-flag" title="Rolled with a locked seed" />
           </span>
-          <span class="wp-dbg-step__sum">
-            <template v-if="s.constraint">
-              <code>${{ refName(s.constraint.source) }}</code>
-              <span class="wp-dbg-step__arrow">→</span>
-              <code>${{ refName(s.constraint.target) }}</code>
-            </template>
-            <template v-else-if="s.writes.length">
-              <code class="wp-dbg-step__var" :title="`$${s.writes[0].variable}`">${{ s.writes[0].variable }}</code>
-              <span class="wp-dbg-step__arrow">=</span>
-              <span class="wp-dbg-step__val">
-                <RichTextPreview
-                  v-if="s.writes[0].value"
-                  :value="s.writes[0].value"
-                  :uuid-to-name="uuidToName"
-                  :uuid-to-kind="uuidToKind"
-                  surface="wildcard"
-                />
-                <span v-else class="wp-dbg-step__empty">empty</span>
-              </span>
-              <span v-if="s.writes.length > 1" class="wp-dbg-step__more">+{{ s.writes.length - 1 }}</span>
-            </template>
-            <template v-else-if="s.bindings.length && s.status !== 'ok'">
-              <code>${{ s.bindings.join(", $") }}</code>
-            </template>
-          </span>
-          <span class="wp-dbg-step__badges">
-            <span v-if="s.source" class="wp-dbg-badge wp-dbg-badge--kind" data-test="dbg-step-source" title="Where this value came from">{{ s.source }}</span>
-            <span
-              v-if="s.valueType"
-              class="wp-dbg-badge wp-dbg-badge--type"
-              :style="{ '--wp-dbg-type': typeLook(s).color }"
-              :title="s.isTemplate ? 'Template rendered from $slot values' : 'Value type on the wire'"
-            ><i :class="['pi', typeLook(s).icon]" aria-hidden="true" />{{ s.isTemplate ? "TPL" : s.valueType }}</span>
-            <span
-              v-if="typeof s.detail?.chance === 'number' && s.detail.chance < 0.995"
-              class="wp-dbg-badge"
-              title="Odds of the option that was picked"
-            >{{ Math.round(s.detail.chance * 100) }}%</span>
-            <span v-if="s.warningCount" class="wp-dbg-badge wp-dbg-badge--warn" :title="`${s.warningCount} warning${s.warningCount === 1 ? '' : 's'}`">
-              <i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ s.warningCount }}
+          <span class="wp-dbg-step__main">
+            <span class="wp-dbg-step__sum">
+              <template v-if="s.constraint">
+                <code>${{ refName(s.constraint.source) }}</code>
+                <span class="wp-dbg-step__arrow">→</span>
+                <code>${{ refName(s.constraint.target) }}</code>
+              </template>
+              <template v-else-if="s.writes.length">
+                <code class="wp-dbg-step__var" :title="`$${s.writes[0].variable}`">${{ s.writes[0].variable }}</code>
+                <span class="wp-dbg-step__arrow">=</span>
+                <span class="wp-dbg-step__val">
+                  <RichTextPreview
+                    v-if="s.writes[0].value"
+                    :value="s.writes[0].value"
+                    :uuid-to-name="uuidToName"
+                    :uuid-to-kind="uuidToKind"
+                    surface="wildcard"
+                  />
+                  <span v-else class="wp-dbg-step__empty">empty</span>
+                </span>
+                <span v-if="s.writes.length > 1" class="wp-dbg-step__more">+{{ s.writes.length - 1 }}</span>
+              </template>
+              <template v-else-if="s.bindings.length && s.status !== 'ok'">
+                <code>${{ s.bindings.join(", $") }}</code>
+              </template>
             </span>
-            <span v-if="s.status !== 'ok'" class="wp-dbg-status" :class="`is-${s.status}`" data-test="dbg-status">{{ s.statusLabel }}</span>
+            <span class="wp-dbg-step__badges">
+              <span v-if="s.source" class="wp-dbg-badge wp-dbg-badge--kind" data-test="dbg-step-source" title="Where this value came from">{{ s.source }}</span>
+              <span
+                v-if="s.valueType"
+                class="wp-dbg-badge wp-dbg-badge--type"
+                :style="{ '--wp-dbg-type': typeLook(s).color }"
+                :title="s.isTemplate ? 'Template rendered from $slot values' : 'Value type on the wire'"
+              ><i :class="['pi', typeLook(s).icon]" aria-hidden="true" />{{ s.isTemplate ? "TPL" : s.valueType }}</span>
+              <span
+                v-if="typeof s.detail?.chance === 'number' && s.detail.chance < 0.995"
+                class="wp-dbg-badge"
+                title="Odds of the option that was picked"
+              >{{ Math.round(s.detail.chance * 100) }}%</span>
+              <span v-if="s.warningCount" class="wp-dbg-badge wp-dbg-badge--warn" :title="`${s.warningCount} warning${s.warningCount === 1 ? '' : 's'}`">
+                <i class="pi pi-exclamation-triangle" aria-hidden="true" /> {{ s.warningCount }}
+              </span>
+              <span v-if="s.status !== 'ok'" class="wp-dbg-status" :class="`is-${s.status}`" data-test="dbg-status">{{ s.statusLabel }}</span>
+            </span>
           </span>
           <i class="pi pi-chevron-right wp-dbg-step__chev" aria-hidden="true" />
         </div>
@@ -276,8 +278,21 @@ function groupTooltip(g: TraceGroup): string {
   background: color-mix(in oklab, var(--wp-dbg-type) 16%, transparent);
 }
 .wp-dbg-badge--type .pi { font-size: 8px; }
-.wp-dbg-trace { display: flex; flex-direction: column; gap: 8px; }
-.wp-dbg-group { display: flex; flex-direction: column; }
+/* One grid for the whole trace: rows sit on its columns (subgrid), so the
+   type and name columns are exactly as wide as their longest entry (a name
+   is capped at a share of the node) and the value takes all that is left. */
+.wp-dbg-trace {
+  display: grid;
+  grid-template-columns: 18px max-content fit-content(40%) minmax(0, 1fr) 12px;
+  column-gap: 8px;
+  row-gap: 8px;
+}
+.wp-dbg-group, .wp-dbg-step, .wp-dbg-step__row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.wp-dbg-group__head, .wp-dbg-step__detail { grid-column: 1 / -1; min-width: 0; }
 .wp-dbg-group__head {
   display: flex;
   align-items: center;
@@ -306,14 +321,24 @@ function groupTooltip(g: TraceGroup): string {
 .wp-dbg-step.is-open { background: color-mix(in oklab, var(--wp-bg-deep, var(--wp-bg)) 70%, transparent); }
 .wp-dbg-step.is-ctx .wp-dbg-step__row { outline: 1px solid var(--wp-accent); outline-offset: -1px; }
 .wp-dbg-step__row {
-  display: grid;
-  grid-template-columns: 18px 82px minmax(70px, 130px) minmax(0, 1fr) auto 12px;
   align-items: center;
-  column-gap: 8px;
   padding: 5px 6px;
   cursor: pointer;
   min-height: 26px;
 }
+/* A narrow node keeps only the type's icon, so the value still shows. */
+@container wp-dbg-body (max-width: 440px) {
+  .wp-dbg-trace { grid-template-columns: 18px max-content fit-content(32%) minmax(0, 1fr) 12px; }
+  .wp-dbg-step__kind-label { display: none; }
+}
+/* Placed by number, so a hidden cell can't shift the ones after it. */
+.wp-dbg-step__row > .wp-dbg-step__order { grid-column: 1; }
+.wp-dbg-step__row > .wp-dbg-step__kind { grid-column: 2; }
+.wp-dbg-step__row > .wp-dbg-step__title { grid-column: 3; }
+.wp-dbg-step__row > .wp-dbg-step__main { grid-column: 4; }
+.wp-dbg-step__row > .wp-dbg-step__chev { grid-column: 5; }
+.wp-dbg-step__row > * { grid-row: 1; }
+.wp-dbg-step__main { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .wp-dbg-step__row:hover { background: var(--wp-row-hover, var(--wp-bg2)); }
 .wp-dbg-step__row:focus-visible { outline: 1px solid var(--wp-accent); outline-offset: -1px; }
 .wp-dbg-step__order { font: 500 9px/1 var(--wp-font-mono); color: var(--wp-text-dim); text-align: right; }
@@ -336,6 +361,7 @@ function groupTooltip(g: TraceGroup): string {
 .wp-dbg-flag { font-size: 9px; color: var(--wp-text-dim); }
 .wp-dbg-pin { font-size: 9px; color: var(--wp-amber, var(--wp-warn)); }
 .wp-dbg-step__sum {
+  flex: 1;
   display: flex;
   align-items: baseline;
   gap: 5px;
@@ -358,7 +384,8 @@ function groupTooltip(g: TraceGroup): string {
 .wp-dbg-step__val :deep(*) { white-space: nowrap; }
 .wp-dbg-step__empty { font-style: italic; color: var(--wp-text-dim); }
 .wp-dbg-step__more { font: 500 9px/1 var(--wp-font-mono); color: var(--wp-text-dim); flex: none; }
-.wp-dbg-step__badges { display: inline-flex; align-items: center; gap: 4px; }
+.wp-dbg-step__badges:empty { display: none; }
+.wp-dbg-step__badges { flex: none; display: inline-flex; align-items: center; gap: 4px; }
 .wp-dbg-badge {
   font: 600 9px/1 var(--wp-font-mono);
   padding: 3px 5px;
