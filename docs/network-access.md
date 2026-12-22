@@ -47,8 +47,9 @@ browser:
   `WP_AI_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`. No route returns
   it; Settings only shows whether one is set.
 - **Callers can't choose the address.** Requests carry a task, never a URL.
-  The address comes from your saved settings and must be a plain `http(s)`
-  address with no user name, password, query or fragment.
+  The address comes from your saved settings, must be a plain `http(s)`
+  address with no user name, password, query or fragment, and must be one you
+  allowed (see [Allowed servers](#allowed-servers)).
 - **Nothing is saved for you.** Drafts come back to the editor, and only your
   own **Save** writes them to the library. A chat change to the item open in
   an editor goes into that editor, to keep with Save. Organize and other chat
@@ -68,6 +69,42 @@ it off on a ComfyUI you expose to other people.
 The reasoning is kept next to the code in
 [`wp_api/_ai_client.py`](../wp_api/_ai_client.py), with tests in
 [`tests/wp_api/test_ai_api.py`](../tests/wp_api/test_ai_api.py).
+
+## Allowed servers
+
+The model server, embedding server, SearXNG and page reader addresses can be
+changed by anyone who can reach ComfyUI's port, because ComfyUI has no login.
+So the assistant only calls addresses approved in a place no request can
+change. These work without any setup:
+
+- the built-in services: Claude, OpenAI, OpenRouter, Brave Search, Tavily,
+  Kagi and Firecrawl, over https
+- this PC (`localhost`, `127.0.0.1`, `[::1]`) on the default ports of Ollama
+  (11434), LM Studio (1234) and llama.cpp (8080), at the root or `/v1`
+
+Anything else, such as another port or a second PC, goes on your list:
+
+- `ai-allowed-servers.txt` next to `ai.json`, in the `wildcard-pipeline`
+  folder of ComfyUI's user directory. One address per line, `#` starts a
+  comment. Changes count at once.
+- or the `WP_AI_ALLOWED_URLS` environment variable, with commas between
+  addresses, set before ComfyUI starts.
+
+```text
+# my other PC
+http://192.168.1.20:11434
+http://127.0.0.1:18080
+```
+
+An entry allows that scheme, host and port. The check runs when an address is
+saved and again before every request, so an address saved earlier isn't called
+until it is on the list. Link-local and cloud metadata addresses
+(`169.254.x.x`, `metadata.google.internal`) are refused even when listed, also
+when a listed name leads to one. Redirects are never followed. Nothing in this
+pack writes the file; Settings only shows the line to add.
+
+The code is [`engine/ai/addresses.py`](../engine/ai/addresses.py), with tests
+in [`tests/wp_api/test_ai_allowed_servers.py`](../tests/wp_api/test_ai_allowed_servers.py).
 
 ## How the AI's web tools are locked down
 

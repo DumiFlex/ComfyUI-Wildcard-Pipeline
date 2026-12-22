@@ -104,6 +104,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           the case.
         </p>
         <p>
+          The assistant only calls servers you allowed. The built-in services and Ollama, LM Studio
+          and llama.cpp on their default ports on this PC work right away. Any other address (another
+          port, a second PC, SearXNG, Crawl4AI) goes on its own line in
+          <code>ai-allowed-servers.txt</code>, in the <code>wildcard-pipeline</code> folder of
+          ComfyUI's user directory, or in the <code>WP_AI_ALLOWED_URLS</code> environment variable
+          (comma-separated). No request can change that list, so nobody on your network can point
+          ComfyUI at another machine. Settings shows the exact line when an address is missing.
+        </p>
+        <p>
           API keys are only sent to the address they were saved for. Each answer stops after its time
           limit, and Stop ends the model's work straight away.
         </p>
