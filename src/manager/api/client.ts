@@ -62,7 +62,9 @@ import type {
 } from "./types";
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  /** `blockedServer`: the line that approves the server address this request
+   *  tried to save ("" when nothing would). */
+  constructor(public status: number, message: string, public blockedServer?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -128,7 +130,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!resp.ok) {
     const message = (body as { error?: string } | null)?.error
       ?? `request failed (${resp.status})`;
-    throw new ApiError(resp.status, message);
+    throw new ApiError(resp.status, message,
+      (body as { blocked_server?: string } | null)?.blocked_server);
   }
   return body as T;
 }

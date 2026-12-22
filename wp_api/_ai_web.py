@@ -167,6 +167,7 @@ async def _post_json(url: str, body: dict[str, Any], key: str) -> Any:
 
 
 async def _crawl4ai(reader: dict[str, Any], url: str) -> tuple[str, str]:
+    client.require_allowed(reader["base_url"])
     data = await _post_json(reader["base_url"].rstrip("/") + "/md",
                             {"url": url, "f": "fit"}, reader.get("api_key", ""))
     md = data.get("markdown") if isinstance(data, dict) else None
@@ -178,6 +179,7 @@ async def _crawl4ai(reader: dict[str, Any], url: str) -> tuple[str, str]:
 
 
 async def _firecrawl(reader: dict[str, Any], url: str) -> tuple[str, str]:
+    client.require_allowed(reader["base_url"])
     data = await _post_json(reader["base_url"].rstrip("/") + "/v1/scrape",
                             {"url": url, "formats": ["markdown"], "onlyMainContent": True},
                             reader.get("api_key", ""))

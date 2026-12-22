@@ -8,6 +8,7 @@
  */
 import { modelState } from "../../../utils/ai-models";
 import Banner from "@/kit/Banner.vue";
+import CopyButton from "@/kit/CopyButton.vue";
 import WpNumber from "@/kit/WpNumber.vue";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { aiDebugEnabled, setAiDebug } from "../../../api/ai-debug";
@@ -22,7 +23,7 @@ import type { SelectOption } from "@/kit/select-types";
 import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
 import LibraryNoteGroup from "../LibraryNoteGroup.vue";
-import { api } from "../../../api/client";
+import { api, ApiError } from "../../../api/client";
 import type { AiConfigPatch, AiEmbedApi, AiThinkingHandLevel, AiThinkingTemplate, AiIndexStatus, AiModelSize, AiProviderId, AiRequestLanguage, AiSamplerId, AiTestResult, AiToolFormat } from "../../../api/types";
 import { useAiConfig } from "../../../composables/useAiConfig";
 import { SUGGESTIONS_SOURCE_NOTE, suggestionsFor } from "../ai-models";
@@ -48,7 +49,7 @@ const FIRECRAWL_PLACEHOLDER = "https://api.firecrawl.dev";
 const CRAWL4AI_HINT = "Your Crawl4AI server, e.g. http://127.0.0.1:11235.";
 const EMBED_SERVER_HINT =
   "Where the embedding model runs. Leave empty to use the chat server above. For another server, type its address: an Ollama address (http://host:11434), or an OpenAI-style one ending in /v1, like llama.cpp started with --embeddings, https://api.openai.com/v1 or https://openrouter.ai/api/v1.";
-const { config, error, save } = useAiConfig();
+const { config, error, save, reload } = useAiConfig();
 
 const PROVIDER_ORDER: AiProviderId[] = ["anthropic", "openai", "openrouter", "ollama", "lmstudio", "llamacpp", "custom"];
 
@@ -77,12 +78,36 @@ const isLocal = computed(() => config.value?.local ?? preset.value?.local ?? tru
 const suggestions = computed(() => (config.value ? suggestionsFor(config.value.provider, isLocal.value) : null));
 
 const saveError = ref("");
+/* ── Allowed servers ────────────────────────────────────────────────────
+ * The assistant only calls servers the machine's owner approved, in a file
+ * no request can change (`engine/ai/addresses.py`). An address that isn't
+ * there stays in its box, with the line to add. */
+const refused = ref<{ patch: AiConfigPatch; line: string } | null>(null);
+const blockedServers = computed(() =>
+  [...new Set([...(refused.value ? [refused.value.line] : []), ...(config.value?.blocked_servers ?? [])])]);
+const checkingServers = ref(false);
+async function recheckServers(): Promise<void> {
+  checkingServers.value = true;
+  try {
+    if (refused.value) await patch(refused.value.patch);
+    else await reload();
+    if (!blockedServers.value.length) void refreshModels();
+  } finally {
+    checkingServers.value = false;
+  }
+}
 async function patch(p: Parameters<typeof save>[0]): Promise<boolean> {
   saveError.value = "";
+  refused.value = null;
   try {
     await save(p);
     return true;
   } catch (err) {
+    if (err instanceof ApiError && err.blockedServer) {
+      refused.value = { patch: p, line: err.blockedServer };
+      error.value = null;
+      return false;
+    }
     saveError.value = err instanceof Error ? err.message : "Could not save";
     return false;
   }
@@ -171,8 +196,9 @@ const addressDraft = ref("");
 watch(() => config.value?.base_url, (v) => { addressDraft.value = v ?? ""; }, { immediate: true });
 async function commitAddress(): Promise<void> {
   if (!config.value || addressDraft.value.trim() === config.value.base_url) return;
-  if (!(await patch({ base_url: addressDraft.value }))) addressDraft.value = config.value.base_url;
-  else {
+  if (!(await patch({ base_url: addressDraft.value }))) {
+    if (!refused.value) addressDraft.value = config.value.base_url;
+  } else {
     void refreshModels();
     if (!config.value.embed_base_url) void refreshEmbedModels();
   }
@@ -508,7 +534,7 @@ watch(() => config.value?.embed_base_url, (v) => { embedAddressDraft.value = v ?
 async function commitEmbedAddress(): Promise<void> {
   if (!config.value || embedAddressDraft.value.trim() === config.value.embed_base_url) return;
   if (!(await patch({ embed_base_url: embedAddressDraft.value.trim() }))) {
-    embedAddressDraft.value = config.value.embed_base_url;
+    if (!refused.value) embedAddressDraft.value = config.value.embed_base_url;
   } else {
     test.value = null;
     void refreshEmbedModels();
@@ -568,7 +594,7 @@ watch(() => config.value?.search_url, (v) => { searchUrlDraft.value = v ?? ""; }
 async function commitSearchUrl(): Promise<void> {
   if (!config.value || searchUrlDraft.value.trim() === config.value.search_url) return;
   if (!(await patch({ search_url: searchUrlDraft.value.trim() }))) {
-    searchUrlDraft.value = config.value.search_url;
+    if (!refused.value) searchUrlDraft.value = config.value.search_url;
   }
 }
 const searchKeyDraft = ref("");
@@ -604,7 +630,7 @@ watch(() => config.value?.reader_url, (v) => { readerUrlDraft.value = v ?? ""; }
 async function commitReaderUrl(): Promise<void> {
   if (!config.value || readerUrlDraft.value.trim() === config.value.reader_url) return;
   if (!(await patch({ reader_url: readerUrlDraft.value.trim() }))) {
-    readerUrlDraft.value = config.value.reader_url;
+    if (!refused.value) readerUrlDraft.value = config.value.reader_url;
   }
 }
 const readerKeyDraft = ref("");
@@ -779,6 +805,29 @@ const off = computed(() => !config.value?.enabled);
 <template>
   <Banner v-if="error" tone="danger" size="sm" class="wp-set-error">{{ error }}</Banner>
   <Banner v-if="saveError" tone="danger" size="sm" class="wp-set-error" data-test="ai-save-error">{{ saveError }}</Banner>
+  <Banner
+    v-if="blockedServers.length"
+    tone="warn"
+    class="wp-set-error"
+    :title="blockedServers.length === 1 ? 'This server isn\'t on your allowed list' : 'These servers aren\'t on your allowed list'"
+    data-test="ai-blocked-servers"
+  >
+    <p class="wp-ai-set__allow">
+      The assistant only calls servers you approved, so nobody on your network can point it somewhere
+      else. Add {{ blockedServers.length === 1 ? "this line" : "these lines" }} to the file below
+      (create it if it isn't there), save it, then press Check again. No restart needed.
+    </p>
+    <p v-for="line in blockedServers" :key="line" class="wp-ai-set__allow">
+      <code>{{ line }}</code> <CopyButton :text="line" :label="`Copy ${line}`" size="sm" />
+    </p>
+    <p v-if="config?.allowed_servers_file" class="wp-ai-set__allow">
+      File: <code>{{ config.allowed_servers_file }}</code>
+      <CopyButton :text="config.allowed_servers_file" label="Copy the file's path" size="sm" />
+    </p>
+    <template #actions>
+      <Button size="sm" :loading="checkingServers" data-test="ai-blocked-recheck" @click="recheckServers">Check again</Button>
+    </template>
+  </Banner>
 
   <div v-if="config" class="wp-ai-set-wrap">
     <div class="wp-ai-set">
@@ -843,7 +892,7 @@ const off = computed(() => !config.value?.enabled);
           <SettingRow
             form
             label="Server address"
-            :hint="`Leave empty for the usual address: ${preset?.base_url || 'none for this provider, so type one'}. Looked up from the machine running ComfyUI.`"
+            :hint="`Leave empty for the usual address: ${preset?.base_url || 'none for this provider, so type one'}. Looked up from the machine running ComfyUI. Another port or machine has to be on your allowed list.`"
             setting-key="ai-address"
             for="ai-address"
           >
@@ -1721,6 +1770,8 @@ const off = computed(() => !config.value?.enabled);
 }
 .wp-ai-set__result[data-tone="warn"] { color: var(--wp-warn); }
 .wp-ai-set__result i { font-size: 12px; flex: none; }
+.wp-ai-set__allow { margin: 0 0 var(--wp-space-2); overflow-wrap: anywhere; }
+.wp-ai-set__allow code { font-family: var(--wp-font-mono); font-size: 12px; }
 .wp-ai-set__ctx code { font-family: var(--wp-font-mono); font-size: 12px; }
 /* What the chosen model takes for Thinking: under the hint, like
  * SettingRow's "Recommended" line. */
