@@ -129,6 +129,13 @@ from wp_api._ai_requests import (
 from wp_api._ai_turn import (
     post_chat,
 )
+from wp_api._ai_version import (
+    post_version_check,
+    post_version_item,
+    post_version_plan,
+    post_version_prompt,
+    post_version_save,
+)
 from wp_api._helpers import cancel_on_disconnect, in_db_thread, json_error, json_ok
 
 
@@ -330,6 +337,11 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/library-note/suggest", post_library_note)
     add("POST", "/wp/api/ai/chat", post_chat)
     add("POST", "/wp/api/ai/compare", post_compare)
+    add("POST", "/wp/api/ai/version/plan", post_version_plan)
+    add("POST", "/wp/api/ai/version/item", post_version_item)
+    add("POST", "/wp/api/ai/version/check", post_version_check)
+    add("POST", "/wp/api/ai/version/prompt", post_version_prompt)
+    add("POST", "/wp/api/ai/version/save", post_version_save, cut_short=False)
     add("GET", "/wp/api/ai/vision", get_vision)
     add("GET", "/wp/api/ai/context", get_context)
     add("GET", "/wp/api/ai/parallel", get_parallel)

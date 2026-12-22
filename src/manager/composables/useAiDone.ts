@@ -15,7 +15,7 @@ import { ref } from "vue";
 import type { Router, RouteLocationRaw } from "vue-router";
 import { useToast, type ToastSeverity } from "@/kit/useToast";
 
-export type AiJob = "pack" | "chat";
+export type AiJob = "pack" | "chat" | "version";
 
 export interface AiDoneNotice {
   /** One kind per job: a new notice replaces the old one of its kind. */

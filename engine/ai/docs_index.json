@@ -798,7 +798,7 @@
     },
     {
      "title": "More ways to start",
-     "text": "- Start from a prompt you like. Paste a prompt and the planner splits it into parts, one wildcard each, to make more like it.\n- Extend with AI in a bundle's editor opens the Pack builder on that bundle: describe what to add (\"a weather wildcard the outfits follow\"). New items are installed where they belong, and Undo puts the bundle back. Add to the bundle waits until at least one new item (not just the template) has built.\n- Make sub-bundles in a bundle's editor groups its children by a name you type, pick or let Suggest with AI choose. The AI only groups children that sit next to each other, so the run order stays the same.\n- Open in Pack builder on a chat card hands a pack the chat suggested to the Pack builder, with the settings the chat recommends. It doesn't plan yet, so you can add reference images and check the settings first.\nThe planner first reads your library's style (tags or sentences, your tags, variables and standing negatives) so the pack matches what you have."
+     "text": "- Start from a prompt you like. Paste a prompt and the planner splits it into parts, one wildcard each, to make more like it.\n- Extend with AI in a bundle's editor opens the Pack builder on that bundle: describe what to add (\"a weather wildcard the outfits follow\"). New items are installed where they belong, and Undo puts the bundle back. Add to the bundle waits until at least one new item (not just the template) has built.\n- Make a version in a bundle's editor rewords all of it for another model, season or style, as a copy. See Organize and import.\n- Make sub-bundles in a bundle's editor groups its children by a name you type, pick or let Suggest with AI choose. The AI only groups children that sit next to each other, so the run order stays the same.\n- Open in Pack builder on a chat card hands a pack the chat suggested to the Pack builder, with the settings the chat recommends. It doesn't plan yet, so you can add reference images and check the settings first.\nThe planner first reads your library's style (tags or sentences, your tags, variables and standing negatives) so the pack matches what you have."
     },
     {
      "title": "Leaving the page while it works",
@@ -818,7 +818,7 @@
    "id": "ai-library",
    "title": "Organize and import",
    "group": "ai",
-   "blurb": "Sort the library with AI, tidy an imported pack, and the delete permission.",
+   "blurb": "Sort the library with AI, reword a whole bundle, tidy an imported pack, and the delete permission.",
    "keywords": [
     "ai",
     "organize",
@@ -828,12 +828,20 @@
     "import",
     "delete",
     "permissions",
-    "automatically"
+    "automatically",
+    "version",
+    "bundle",
+    "flux",
+    "reword"
    ],
    "sections": [
     {
      "title": "Organize the library",
      "text": "- Select up to 60 modules or bundles in any library list.\n- Press Organize with AI in the selection bar. Type a note first to steer it if you like (\"one category per subject\").\n- Review the suggestions: a category, tags to add or remove, and a content rating change (Safe or NSFW) where the content calls for it. Each comes with a short reason.\n- Click a chip to leave that change out, or untick an item. Apply saves right away, and the toast that follows has Undo.\nIt reuses your categories and tags where they fit; new ones are dashed and created when you apply. Bundles have no category. Only items that would change are listed.\nA note that names what to change keeps it to that: \"organize these with categories\" only moves categories, \"retag these\" only changes tags, \"fix the ratings\" only ratings, and \"no tags\" leaves tags alone. Describe reads its note the same way: \"just a description\" leaves the tags, \"retag it\" the description.\nIn the chat you can also ask for this directly: \"make a Weather category\", \"rename Clothes to Outfits\", \"rename #warm to #cozy\". Renaming a tag to one you already have merges the two."
+    },
+    {
+     "title": "Make a version of a bundle",
+     "text": "Make a version in a saved bundle's editor rewords the whole bundle at once: \"For Flux: plain phrases instead of tags\", \"Make it all winter\". You can also ask for it in the chat.\n- Say how it should differ and press Plan it. The plan names the version, sets a guide for every item and ticks the items that need new words. Change any of it.\n- Write goes through the ticked items, several at once when the server can. Each text shows old and new; untick one to keep the old wording, or write an item again with a note. You can close the window while it writes.\n- Rules and test lists the rules that moved along, runs both versions on 60 seeds and shows one prompt before and after.\n- Save a copy makes a new bundle and new items for what changed; the rest stays shared with the original. Change this bundle rewrites the items in place, also in other bundles that hold them, which it names. The toast has Undo.\n- Only wording changes: options, weights, tags, variables, references and the run order stay. A new text that drops or adds a $variable or @ reference is asked for once more, then the old wording stays and the item says why.\n- A constraint rule or derivation test that names an option follows its new text without the AI. A test no wording can keep (\"contains red\" over texts that no longer share a word) is split up or listed as a note.\n- The wildcards a bundle reaches through @ and the template that prints it are part of the plan too.\n- On some seeds a reference may roll another option, because its roll depends on the words beside it. The odds are the same."
     },
     {
      "title": "Tidy up an imported wildcard pack",
@@ -913,7 +921,7 @@
     },
     {
      "title": "What each feature sends",
-     "text": "Wildcard drafts\nYour request and the wildcard's name, options and tags.\nRules\nDerivations: the variables your library sets, with the first options of each wildcard. Constraints: the two wildcards' options and tags.\nValues, combines, templates\nThe item and the variables your library sets.\nDescribe / Organize\nWhat each item holds and the tags your library uses; Organize adds your category names.\nChat\nA list of your items (names, types, variables), the conversation so far, the items and docs it reads, results of stacks it runs (they run on your PC), and a short note of what your page shows.\nPack builder\nYour description, settings and answers, a sample prompt if given, a summary of your library's style, the bundle's modules when extending, and what the pack has built so far.\nSub-bundle suggestions\nThe children's names, types and variables.\nImages\nGo to the model with their message, shrunk and re-saved first, which drops camera details and location.\nMeaning search\nEach item's name, variable, tags, description and first options, and your search phrases, go to the embedding server.\nWeb\nA search sends only its words to your search engine; a page read fetches that page; a Danbooru lookup sends one tag.\nEach chat message sends the chat so far again; the provider may cache it for a few minutes to charge less. The full list of outbound requests is in docs/network-access.md in the repository."
+     "text": "Wildcard drafts\nYour request and the wildcard's name, options and tags.\nRules\nDerivations: the variables your library sets, with the first options of each wildcard. Constraints: the two wildcards' options and tags.\nValues, combines, templates\nThe item and the variables your library sets.\nDescribe / Organize\nWhat each item holds and the tags your library uses; Organize adds your category names.\nChat\nA list of your items (names, types, variables), the conversation so far, the items and docs it reads, results of stacks it runs (they run on your PC), and a short note of what your page shows.\nMake a version\nYour request, the bundle's names, variables and texts, those of the wildcards it points at, and the template that prints it.\nPack builder\nYour description, settings and answers, a sample prompt if given, a summary of your library's style, the bundle's modules when extending, and what the pack has built so far.\nSub-bundle suggestions\nThe children's names, types and variables.\nImages\nGo to the model with their message, shrunk and re-saved first, which drops camera details and location.\nMeaning search\nEach item's name, variable, tags, description and first options, and your search phrases, go to the embedding server.\nWeb\nA search sends only its words to your search engine; a page read fetches that page; a Danbooru lookup sends one tag.\nEach chat message sends the chat so far again; the provider may cache it for a few minutes to charge less. The full list of outbound requests is in docs/network-access.md in the repository."
     },
     {
      "title": "What it can and can't do",

@@ -2519,6 +2519,82 @@ export interface AiPackInstallResult {
   notes: string[];
 }
 
+/** An item of a bundle a version can change (`POST /ai/version/plan`). */
+export interface AiVersionItem {
+  /** Names the item in every later request. */
+  key: string;
+  kind: ModuleType | "template";
+  name: string;
+  /** The variables it sets. */
+  vars: string[];
+  /** The sub-bundle it sits in ("" = the bundle itself). */
+  section: string;
+  /** A wildcard the bundle only reaches by `@{…}`. */
+  nested: boolean;
+  texts: number;
+  /** Requests it takes to write (a long wildcard is written in parts). */
+  calls: number;
+  change: boolean;
+  how: string;
+}
+
+export interface AiVersionPlan {
+  label: string;
+  guide: string;
+  items: AiVersionItem[];
+  /** Constraints of the bundle, by name: they follow by themselves. */
+  rules: string[];
+  notes: string[];
+  model: string;
+}
+
+/** One text of an item, old and new. `text` goes back to the server. */
+export interface AiVersionRow {
+  slot: string;
+  label: string;
+  negative: boolean;
+  before: string;
+  after: string;
+  text: string;
+}
+
+export interface AiVersionWritten {
+  rows: AiVersionRow[];
+  /** Texts that keep their wording, and why. */
+  kept: Array<{ before: string; why: string }>;
+  model: string;
+}
+
+/** The accepted texts: item key → slot → text. */
+export type AiVersionTexts = Record<string, Record<string, string>>;
+
+export interface AiVersionCheck {
+  refused: string[];
+  rules: {
+    changes: Array<{ key: string; name: string; kind: string; where: string; before: string; after: string }>;
+    warnings: Array<{ key: string; name: string; text: string }>;
+  };
+  /** Old and new on the same seeds; `same` counts the seeds on which they
+   *  took the same options and fired the same rules. `anew`: seeds left out
+   *  because a reference rolled anew beside its new words. */
+  test: { runs: number; same: number; failed: number; anew: number; problems: Array<{ name: string; text: string }> };
+  copies: number;
+  shared: number;
+  /** Items whose library version is newer than the bundle's. */
+  blocked: string[];
+  /** Constraints outside the bundle that name an old option. */
+  outside: string[];
+  /** Other bundles that hold an item that changes. */
+  also_in: string[];
+}
+
+export interface AiVersionSaved {
+  bundle_id: string;
+  template_id: string;
+  copied: number;
+  undo_entry_id: string;
+}
+
 /** One sub-bundle the AI suggests: children `start`..`end` (inclusive,
  *  neighbours, so the run order never changes). */
 export interface AiBundleSplitGroup {

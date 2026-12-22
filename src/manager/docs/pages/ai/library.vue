@@ -11,7 +11,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
     title="Organize and import"
     icon="pi pi-folder"
     tone="neutral"
-    blurb="Sort your library into categories, tags and ratings, tidy an imported wildcard pack, and decide whether the assistant may delete."
+    blurb="Sort your library into categories, tags and ratings, reword a whole bundle, tidy an imported wildcard pack, and decide whether the assistant may delete."
   >
     <DocSection title="Organize the library">
       <ol>
@@ -38,6 +38,37 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         In the chat you can also ask for this directly: "make a Weather category", "rename Clothes to
         Outfits", "rename #warm to #cozy". Renaming a tag to one you already have merges the two.
       </p>
+    </DocSection>
+
+    <DocSection title="Make a version of a bundle">
+      <p>
+        <b>Make a version</b> in a saved bundle's editor rewords the whole bundle at once: "For Flux:
+        plain phrases instead of tags", "Make it all winter". You can also ask for it in the chat.
+      </p>
+      <ol>
+        <li><b>Say how it should differ</b> and press <b>Plan it</b>. The plan names the version, sets
+          a guide for every item and ticks the items that need new words. Change any of it.</li>
+        <li><b>Write</b> goes through the ticked items, several at once when the server can. Each text
+          shows old and new; untick one to keep the old wording, or write an item again with a note.
+          You can close the window while it writes.</li>
+        <li><b>Rules and test</b> lists the rules that moved along, runs both versions on 60 seeds and
+          shows one prompt before and after.</li>
+        <li><b>Save a copy</b> makes a new bundle and new items for what changed; the rest stays shared
+          with the original. <b>Change this bundle</b> rewrites the items in place, also in other
+          bundles that hold them, which it names. The toast has <b>Undo</b>.</li>
+      </ol>
+      <ul>
+        <li>Only wording changes: options, weights, tags, variables, references and the run order stay.
+          A new text that drops or adds a <code>$variable</code> or <code>@</code> reference is asked
+          for once more, then the old wording stays and the item says why.</li>
+        <li>A constraint rule or derivation test that names an option follows its new text without the
+          AI. A test no wording can keep ("contains red" over texts that no longer share a word) is
+          split up or listed as a note.</li>
+        <li>The wildcards a bundle reaches through <code>@</code> and the template that prints it are
+          part of the plan too.</li>
+        <li>On some seeds a reference may roll another option, because its roll depends on the words
+          beside it. The odds are the same.</li>
+      </ul>
     </DocSection>
 
     <DocSection title="Tidy up an imported wildcard pack">

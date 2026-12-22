@@ -162,6 +162,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           describe what to add ("a weather wildcard the outfits follow"). New items are installed
           where they belong, and Undo puts the bundle back. <b>Add to the bundle</b> waits until at
           least one new item (not just the template) has built.</li>
+        <li><b>Make a version</b> in a bundle's editor rewords all of it for another model, season
+          or style, as a copy. See <DocRef id="ai-library" />.</li>
         <li><b>Make sub-bundles</b> in a bundle's editor groups its children by a name you type, pick
           or let <b>Suggest with AI</b> choose. The AI only groups children that sit next to each
           other, so the run order stays the same.</li>

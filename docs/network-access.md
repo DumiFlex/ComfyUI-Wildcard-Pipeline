@@ -29,6 +29,8 @@ the conversation so far, the items and docs pages the assistant reads to
 answer, and a short note of what your page shows (the open editor's item with
 its unsaved changes, a list's filters and selection, the Test Runner's last
 results, the Pack builder's plan).
+**Make a version** in a bundle's editor sends your request and the bundle's
+texts, with those of the wildcards it points at and the template that prints it.
 The pack builder sends your description, a sample prompt if you gave one, a
 short summary of your library's conventions (option style, the tags and
 variables you use, standing negatives in your templates, and the names, variables

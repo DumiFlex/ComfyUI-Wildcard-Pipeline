@@ -186,7 +186,7 @@ def _choose(lib: Library, changes: list[dict[str, Any]],
     return bundles + [m["id"] for m in lib._order(modules)], template
 
 
-def _shown_vars(lib: Library, ids: list[str]) -> list[str]:
+def shown_vars(lib: Library, ids: list[str]) -> list[str]:
     """What prints when no template reads the items: each variable they set,
     in run order, without the ones another item reads for its own text."""
     out: list[str] = []
@@ -197,7 +197,7 @@ def _shown_vars(lib: Library, ids: list[str]) -> list[str]:
     return [v for v in out if v not in read] or out
 
 
-class _Side:
+class Side:
     """One version of the library, ready to run on any seed."""
 
     def __init__(self, lib: Library, ids: list[str], template: dict[str, Any] | None,
@@ -212,11 +212,14 @@ class _Side:
         self.negative = str((template or {}).get("negative_template") or "")
         self.shown = shown if template is None else []
 
-    def prompt(self, seed: int) -> dict[str, str]:
+    def run(self, seed: int, ctx: dict[str, Any] | None = None) -> dict[str, Any]:
         from engine.pipeline import PipelineEngine
 
-        ctx = PipelineEngine().run(copy.deepcopy(self.modules),
-                                   ctx={"__wp_catalog__": self.catalog}, seed=seed)
+        return PipelineEngine().run(copy.deepcopy(self.modules),
+                                    ctx={**(ctx or {}), "__wp_catalog__": self.catalog}, seed=seed)
+
+    def prompt(self, seed: int) -> dict[str, str]:
+        ctx = self.run(seed)
         text = self.text
         if self.shown:
             text = ", ".join(f"${v}" for v in self.shown if str(ctx.get(v) or "").strip())
@@ -244,13 +247,13 @@ def compare(modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
     if not ids:
         raise CompareError("these changes don't write any prompt text")
     tid = template["id"] if template is not None else ""
-    new_side = _Side(after, ids, template, _shown_vars(after, ids))
+    new_side = Side(after, ids, template, shown_vars(after, ids))
 
-    def earlier(lib: Library) -> _Side | None:
+    def earlier(lib: Library) -> Side | None:
         have = [i for i in ids if i in lib.modules or i in lib.bundles]
         if not have or (tid and tid not in lib.templates):
             return None
-        return _Side(lib, ids, lib.templates.get(tid), _shown_vars(lib, have))
+        return Side(lib, ids, lib.templates.get(tid), shown_vars(lib, have))
 
     old_side = earlier(library(drafts))
     others = [c for c in changes if c["id"] != focus]

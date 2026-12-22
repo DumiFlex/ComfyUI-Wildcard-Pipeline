@@ -11,6 +11,7 @@ vi.mock("../api/client", () => ({
     },
     categories: { list: vi.fn().mockResolvedValue({ items: [] }) },
     modules: { list: vi.fn().mockResolvedValue({ items: [] }) },
+    importExport: { undo: vi.fn().mockResolvedValue({}) },
     ai: {
       config: vi.fn().mockResolvedValue({ enabled: true, model: "m", provider: "ollama", presets: {} }),
       bundleSplit: vi.fn(),
@@ -23,6 +24,8 @@ vi.mock("../api/client", () => ({
 
 import { api } from "../api/client";
 import BundleEditor from "../views/BundleEditor.vue";
+import AiVersionModal from "../components/ai/AiVersionModal.vue";
+import { useToast } from "@/kit/useToast";
 import { _resetAiConfigForTests } from "../composables/useAiConfig";
 import { usePackBuilder, _resetPackBuilderForTests } from "../composables/usePackBuilder";
 
@@ -64,6 +67,21 @@ describe("BundleEditor sub-bundles and Extend with AI", () => {
     await flushPromises();
     return { w, router };
   }
+
+  it("opens a saved version's copy, and Undo comes back to this bundle", async () => {
+    const { w, router } = await mountIt();
+    await w.get('[data-test="bd-version-ai"]').trigger("click");
+    const win = w.getComponent(AiVersionModal);
+    expect(win.props()).toMatchObject({ open: true, bundleId: "bn000001", bundleName: "Look" });
+    win.vm.$emit("saved", { bundle_id: "bn000002", template_id: "", copied: 2, undo_entry_id: "u1" }, "copy", "Look (Winter)");
+    await flushPromises();
+    expect(win.props("open")).toBe(false);
+    expect(router.currentRoute.value.path).toBe("/bundles/bn000002/edit");
+    await useToast().toasts.value.at(-1)?.action?.run();
+    await flushPromises();
+    expect(api.importExport.undo).toHaveBeenCalledWith("u1");
+    expect(router.currentRoute.value.path).toBe("/bundles/bn000001/edit");
+  });
 
   it("groups children by name into sub-bundles placed where the first one was", async () => {
     vi.mocked(api.ai.bundleSplit).mockResolvedValue({
