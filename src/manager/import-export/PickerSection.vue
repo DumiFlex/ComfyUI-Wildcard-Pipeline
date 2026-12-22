@@ -125,7 +125,7 @@ function toggleOpen(): void {
           <i :class="iconClass" />
         </span>
         <span class="wp-picker-section__title">{{ title }}</span>
-        <span class="wp-picker-section__count">{{ totalCount }} items</span>
+        <span class="wp-picker-section__count">{{ totalCount }} {{ totalCount === 1 ? "item" : "items" }}</span>
         <span
           class="wp-picker-section__sel-pill"
           :data-empty="selectedCount === 0 ? 'true' : 'false'"

@@ -1,21 +1,16 @@
 import { defineStore } from "pinia";
 import { ref } from "vue";
 
-import { MANAGER_ROUTES, type ManagerFlavor } from "../utils/comfy-manager-api";
+import { detectManager, MANAGER_ROUTES, type ManagerFlavor } from "../utils/comfy-manager-api";
 
 /**
  * Detects + drives the ComfyUI Manager reboot endpoint: `/manager/reboot`
  * on the legacy custom node, `/v2/manager/reboot` on the Manager built into
  * ComfyUI (see `utils/comfy-manager-api.ts`).
  *
- * Detection: a single GET probe at `/manager/version` (a harmless
- * read-only endpoint Manager exposes for build identification). Used
- * instead of HEAD'ing `/manager/reboot` directly because the reboot
- * route is registered POST-only — aiohttp's response to HEAD on a
- * POST-only path is server/middleware-dependent (404 in our setup).
- * `version` is always there when Manager is, and harmless either way.
- * The resulting status is cached in `canRestart` for the rest of the
- * session.
+ * Detection: `detectManager` (our server reads the Manager routes off
+ * its own router, so an install without a Manager logs no 404s). The
+ * result is cached in `canRestart` for the rest of the session.
  *
  * Restart flow:
  *   1. Set `restarting = true`.
@@ -39,21 +34,18 @@ export const useSystemStore = defineStore("system", () => {
   /** Which Manager answered the probe; picks the reboot route. */
   let flavor: ManagerFlavor = "v3";
 
-  async function detectRestartCapability(): Promise<void> {
-    if (canRestart.value !== null) return;  // probe once per session
-    for (const f of ["v3", "v4"] as const) {
-      try {
-        const resp = await fetch(MANAGER_ROUTES[f].version, { method: "GET" });
-        if (resp.ok) {
-          flavor = f;
-          canRestart.value = true;
-          return;
-        }
-      } catch {
-        /* try the next Manager */
-      }
-    }
-    canRestart.value = false;
+  let probing: Promise<void> | null = null;
+
+  /** Probe once per session; callers that ask while it runs share it (the
+   *  layout and the Backups panel both ask on load). */
+  function detectRestartCapability(): Promise<void> {
+    if (canRestart.value !== null) return Promise.resolve();
+    probing ??= (async () => {
+      const found = await detectManager();
+      if (found) flavor = found;
+      canRestart.value = found !== null;
+    })();
+    return probing;
   }
 
   const RESTART_HEAD_START_MS = 2000;

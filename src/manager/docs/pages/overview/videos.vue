@@ -82,6 +82,7 @@ function docFor(code: string): { id: string; title: string } | undefined {
             variant="link"
             icon="pi-play"
             class="wp-doc-vids__title"
+            :title="v.title"
             data-test="doc-video-row"
           >{{ v.title }}</Button>
           <RouterLink v-if="docFor(v.code)" :to="`/docs/${docFor(v.code)?.id}`" class="wp-doc-vids__doc">
@@ -103,6 +104,9 @@ function docFor(code: string): { id: string; title: string } | undefined {
 .wp-doc-vids__row:hover { background: var(--wp-bg-3); }
 .wp-doc-vids__code { flex: 0 0 auto; min-width: 42px; justify-content: center; font-family: var(--wp-font-mono); }
 .wp-doc-vids__title { min-width: 0; }
+/* A narrow page cuts a long title with an ellipsis instead of letting it
+   (and the play icon) run out of the link. */
+.wp-doc-vids__title :deep(.wp-btn__label) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-doc-vids__doc { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--wp-text-muted); text-decoration: none; white-space: nowrap; }
 .wp-doc-vids__doc:hover { color: var(--wp-text); text-decoration: underline; }
 .wp-doc-vids__doc .pi { font-size: 11px; }

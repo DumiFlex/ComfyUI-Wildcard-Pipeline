@@ -125,7 +125,7 @@ describe("ImportPicker.vue", () => {
     });
     const wrap = mountPicker({ payload });
     await flushPromises();
-    // Phase-4: title and count are separate nodes ("Bundles" + "1 items").
+    // Phase-4: title and count are separate nodes ("Bundles" + "1 item").
     // Read the section header's text directly per bucket.
     const sections: Array<[string, string, number]> = [
       ["bundles",      "Bundles",      1],
@@ -139,7 +139,7 @@ describe("ImportPicker.vue", () => {
     for (const [key, title, count] of sections) {
       const section = wrap.get(`[data-test="import-picker-section-${key}"]`);
       expect(section.get(".wp-picker-section__title").text()).toBe(title);
-      expect(section.get(".wp-picker-section__count").text()).toBe(`${count} items`);
+      expect(section.get(".wp-picker-section__count").text()).toBe(`${count} ${count === 1 ? "item" : "items"}`);
     }
   });
 

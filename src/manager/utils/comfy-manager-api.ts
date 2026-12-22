@@ -51,10 +51,32 @@ async function isOk(url: string): Promise<boolean> {
   }
 }
 
+/** Which Managers have routes on this server, as our own server reads them
+ *  off its router (`GET /wp/api/system/manager`); null when it can't say.
+ *  Asking our server first keeps a 404 per missing Manager out of the
+ *  browser console on every page. */
+async function managersOnServer(): Promise<{ v3: boolean; v4: boolean } | null> {
+  try {
+    const res = await fetch("/wp/api/system/manager", { method: "GET" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { v3?: unknown; v4?: unknown };
+    if (typeof body.v3 !== "boolean" || typeof body.v4 !== "boolean") return null;
+    return { v3: body.v3, v4: body.v4 };
+  } catch {
+    return null;
+  }
+}
+
 /** Which Manager answers on this server, or null when none does. */
 export async function detectManager(): Promise<ManagerFlavor | null> {
-  if (await isOk(MANAGER_ROUTES.v3.status)) return "v3";
-  if (!(await isOk(MANAGER_ROUTES.v4.status))) return null;
+  const known = await managersOnServer();
+  if (known) {
+    if (known.v3) return "v3";
+    if (!known.v4) return null;
+  } else {
+    if (await isOk(MANAGER_ROUTES.v3.status)) return "v3";
+    if (!(await isOk(MANAGER_ROUTES.v4.status))) return null;
+  }
   try {
     const res = await fetch("/v2/manager/is_legacy_manager_ui", { method: "GET" });
     if (res.ok) {

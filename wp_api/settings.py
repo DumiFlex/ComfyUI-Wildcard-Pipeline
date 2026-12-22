@@ -52,7 +52,32 @@ async def get_agent_setup(request: web.Request) -> web.Response:
     return json_ok(agent_setup())
 
 
+#: The routes each ComfyUI Manager registers (see the SPA's
+#: `utils/comfy-manager-api.ts`): the custom node under `/manager`, the
+#: Manager built into ComfyUI under `/v2/manager`.
+MANAGER_PROBES = {"v3": "/manager/queue/status", "v4": "/v2/manager/queue/status"}
+
+
+def manager_routes(app: web.Application) -> dict[str, bool]:
+    """Which Managers have their routes on this server, read off the router.
+
+    The SPA used to find out by fetching each Manager's routes, which left a
+    404 in the browser console on every page of an install without one."""
+    paths: set[str] = set()
+    for resource in app.router.resources():
+        info = resource.get_info()
+        path = info.get("path") or info.get("formatter")
+        if isinstance(path, str):
+            paths.add(path)
+    return {flavor: route in paths for flavor, route in MANAGER_PROBES.items()}
+
+
+async def get_manager(request: web.Request) -> web.Response:
+    return json_ok(manager_routes(request.app))
+
+
 def register(router: web.UrlDispatcher) -> None:
     router.add_get("/wp/api/settings", get_settings)
     router.add_put("/wp/api/settings", put_settings)
     router.add_get("/wp/api/agent/setup", get_agent_setup)
+    router.add_get("/wp/api/system/manager", get_manager)
