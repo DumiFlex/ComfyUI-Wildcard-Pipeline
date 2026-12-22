@@ -41,6 +41,17 @@ describe("runReport", () => {
     expect(text).not.toContain("Other warnings");
   });
 
+  it("says what a constraint did to the odds, and when it did nothing", () => {
+    const run = (weight: number) => runReport(buildModel({ __wp_trace__: [wc("aaaa1111", "class", "mage", {
+      detail: {
+        pool: 2, live: 2, options: [{ id: "a", value: "mage", base: 1, weight }, { id: "b", value: "monk", base: 1, weight: 1 }],
+        constraints: [{ id: "cccc3333", name: "Race to class", source: "race", source_value: "halfling" }],
+      },
+    })] }));
+    expect(run(1)).toContain('reached by Race to class while race was "halfling"; that changed no option\'s odds');
+    expect(run(3)).toContain('that changed "mage" weight 1 to 3');
+  });
+
   it("stays inside one message on a long run and says what it left out", () => {
     const steps = Array.from({ length: 300 }, (_, i) => wc(i.toString(16).padStart(8, "0"), `v${i}`, "x".repeat(200)));
     const text = runReport(buildModel({ __wp_trace__: steps }));

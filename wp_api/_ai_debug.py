@@ -69,8 +69,12 @@ def env_on() -> bool:
 
 
 def folder() -> Path | None:
+    """`ai-debug` in our data folder, or beside the library `WP_DB_PATH`
+    names: a scratch server must not push the user's own records out."""
     from engine.db.connection import wp_data_dir
 
+    if own := os.environ.get("WP_DB_PATH"):
+        return Path(own).parent / "ai-debug"
     base = wp_data_dir()
     return base / "ai-debug" if base is not None else None
 

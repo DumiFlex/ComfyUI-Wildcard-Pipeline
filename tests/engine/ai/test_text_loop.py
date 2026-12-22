@@ -116,3 +116,106 @@ def test_passages_that_only_open_alike_are_left_alone():
     assert text_loop.restated(two) == two
     rows = "\n".join(f"- a wildcard with the option number {i} in it" for i in range(20))
     assert text_loop.restated(rows) == rows
+
+
+_A = ("I've proposed adding a negative to both dark options in [[d1d66341#Lighting]]:\n\n"
+      "- **dim candlelight** → negative: `bright, overexposed`\n"
+      "- **moonlit shadows** → negative: `bright, overexposed`\n\n"
+      "The test confirms the picks are unchanged. Apply the card to keep the change.\n\n"
+      "The negatives reach the sampler when your template's negative prompt includes "
+      "`$negatives`, which collects them from the used variables.")
+_B = ("I've proposed adding `bright, overexposed` as a negative on both dark options in "
+      "[[d1d66341#Lighting]]:\n\n- dim candlelight\n- moonlit shadows\n\n"
+      "The test confirms picks are unchanged. Apply the card to keep the change.\n\n"
+      "> [!NOTE]\n> The negatives only reach the sampler when your template's negative prompt "
+      "includes `$negatives`.")
+
+
+def test_an_answer_started_over_and_over_keeps_its_first_version():
+    """Qwen 4 on 22/12/2026 wrote one answer 13 times, two openings in turn."""
+    text = "\n\n".join([_A, _B, _A.replace("confirms", "shows"), _B, _B])
+    assert len(text_loop.reworded(text)) == 4
+    assert text_loop.restated(text) == _A
+    # Also while the last one is still being written.
+    assert text_loop.reworded(text[:len(_A) + len(_B) + 60])
+
+
+def test_one_paragraph_per_item_is_no_repeat():
+    def made(name, options):
+        return (f"I've proposed a new wildcard {name} with five options:\n\n"
+                + "\n".join(f"- {o}" for o in options)
+                + "\n\nEach has weight 1. The test confirms every option comes up about as "
+                "often. Apply the card to add it to your library.")
+    items = {"Hair": ["red hair", "blonde", "brown curls", "black bob", "silver braid"],
+             "Eyes": ["green eyes", "blue eyes", "amber", "grey", "violet"],
+             "Mood": ["calm", "angry", "sad", "joyful", "shy"]}
+    for shape in ("{}", "**{}**", "[[aaaa0001#{}]]"):
+        text = "\n\n".join(made(shape.format(n), o) for n, o in items.items())
+        assert text_loop.reworded(text) == []
+        assert text_loop.restated(text) == text
+
+
+def test_what_comes_after_an_answers_own_end_is_dropped():
+    good = "I've proposed Sky with five options.\n\nApply the card to add it."
+    for tail in ("No more tool calls needed for this request; the card is ready.\n\nTip: more.",
+                 "(End of answer.)\n\n```json\n{}\n```", "(Done.)\n\n(OK.)\n\n(Final.)",
+                 '{"calls": []} is not needed as text.', "End of answer. No more to do."):
+        assert text_loop.restated(f"{good}\n\n{tail}") == good
+    for whole in ("(complete)", "Done.", f"{good}\n\nDone, all in one card.",
+                  'The step looks like this:\n\n```json\n{"calls": []}\n```',
+                  "End the list with a (stop) sign."):
+        assert text_loop.restated(whole) == whole
+
+
+def test_closing_notes_that_take_turns_are_kept_once():
+    good = _A + "\n\n"
+    notes = ("Note: the negatives will only land in the prompt once the template reads them, so "
+             "check {} first.\n\nThe card's warning about the variable name is just "
+             "informational and {} safe to ignore.\n\n")
+    turns = [notes.format(*x) for x in (("it", "is"), ("that", "stays"), ("yours", "quite"),
+                                        ("this", "really"), ("the box", "is"))]
+    assert text_loop.restated(good + "".join(turns)) == (good + turns[0]).rstrip()
+
+
+def test_last_sentences_that_take_turns_are_kept_once():
+    said = "I've proposed a fix for [[6f765dca#Hat phrase]]: the reference is taken out."
+    turn = ("Apply the proposal to fix [[6f765dca#Hat phrase]]. The dead reference was replaced, "
+            "so the combine prints cleanly and the health warning clears.\n\nApply the card when "
+            "you're ready. You could also recreate the wildcard first and point the combine at "
+            "it.\n\nApply the card when ready and the broken-reference warning will go away.")
+    assert text_loop.restated("\n\n".join([said, *[turn] * 3])) == f"{said}\n\n{turn}"
+
+
+CARD = ("I've proposed three cards:\n\n- [[aaaaaaaa#Hair]]: 6 colours, `$hair`\n"
+        "- [[bbbbbbbb#Mood]]: warm and cold\n\nApply them when you're ready.")
+
+
+@pytest.mark.parametrize("tail", [
+    "\n\n".join(["Ready for the next step whenever you are.", "Standing by.", "All set.",
+                 "Over to you.", "Consider it handled.", "Yep.", "Nice.", "Done here."] * 8),
+    "\n\n".join(["Warning: Not saved yet, apply the card first.", "(Tip: Click Apply.)",
+                 "Note: Your proposal is waiting on the library page."] * 9),
+    " If you need anything else just ask." + " I am always happy to help. Have fun building"
+    " your prompts! Good luck and talk soon. Bye for now. Peace out." * 8,
+])
+def test_an_answer_that_only_keeps_talking_ends_at_its_last_new_thing(tail):
+    joined = CARD + (tail if tail[0] == " " else "\n\n" + tail)
+    kept = text_loop.restated(joined, settled=True)
+    assert kept.startswith(CARD) and len(kept) < len(CARD) + 220
+    # Without cards nothing is cut on this ground: a long explanation is one.
+    assert text_loop.idle(CARD) == -1
+
+
+def test_a_long_answer_that_keeps_naming_new_things_stays():
+    said = CARD + "".join(f"\n\n`option_{chr(97 + i)}` " + "stays a calm choice here. " * 6
+                          for i in range(9))
+    assert text_loop.idle(said) == -1
+
+
+def test_thinking_and_calls_in_the_answer_end_it():
+    good = "`$sky` now shows warm colours only."
+    for more in ("Wait — actually, looking at the test, `$sky` shows more.", "Hmm.\n\nSTOP.",
+                 "Plan: Report it. Nothing else reads $sky.\n\nCalls: a test run on Sky",
+                 "Calls: []"):
+        assert text_loop.restated(f"{good}\n\n{more}") == good
+    assert text_loop.over(f"{good}\n\nWait for the run to finish.") == -1

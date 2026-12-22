@@ -83,3 +83,10 @@ async def test_an_answer_links_the_docs_it_names_and_read(wp_client, fake_llm):
     # The model's own log keeps its words.
     again = await wp_client.get(f"/wp/api/ai/chats/{body['chat_id']}")
     assert "(docs:test-runner)" in json.dumps(await again.json())
+
+
+def test_an_item_written_out_instead_of_proposed_is_noticed():
+    said = "Here's the Weather wildcard with 5 options and clear sky as the fallback:\n- rain"
+    assert _ai_turn._item_as_text(said, "make a weather wildcard with 5 options")
+    assert not _ai_turn._item_as_text(said, "what is in my weather wildcard?")
+    assert not _ai_turn._item_as_text("The Weather wildcard has 5 options.", "make one more")

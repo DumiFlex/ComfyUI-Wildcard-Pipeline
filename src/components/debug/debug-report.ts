@@ -56,6 +56,21 @@ function facts(d: RawDetail, full: boolean): string[] {
   return out;
 }
 
+/** What the constraints that reached a wildcard did to its odds: reaching it
+ *  changes nothing when no rule names the source's pick, and a model that
+ *  isn't told so makes a boost up. "" when the run kept no weights. */
+function reweighted(d: RawDetail | null): string {
+  if (!d?.options?.length) return "";
+  const moved = d.options.flatMap((o) => {
+    const was = o.override ?? o.base;
+    if (o.cut === "constraint") return [`${quote(o.value ?? "", 40)} ruled out`];
+    if (o.cut || o.weight == null || was == null || o.weight === was) return [];
+    return [`${quote(o.value ?? "", 40)} weight ${was} to ${+o.weight.toFixed(3)}`];
+  });
+  if (moved.length) return `that changed ${moved.slice(0, 8).join(", ")}${moved.length > 8 ? ` and ${moved.length - 8} more` : ""}`;
+  return d.options_more ? "" : "that changed no option's odds, so no rule fits this pick";
+}
+
 function rules(d: RawDetail, full: boolean): string[] {
   return (d.rules ?? []).flatMap((r, i) => {
     if (r.disabled) return full ? [`rule ${i + 1} is off`] : [];
@@ -73,7 +88,8 @@ function stepLine(s: TraceStep, full = false): string {
     ...(s.error ? [`error: ${cut(s.error, 200)}`] : []),
     ...(s.detail ? [...facts(s.detail, full), ...rules(s.detail, full)] : []),
     ...(s.constraint ? [`${s.constraint.source} to ${s.constraint.target}, reached ${s.constraint.hits ?? 0} (${s.constraint.reach})`] : []),
-    ...s.appliedBy.map((a) => `re-weighted by ${a.name || "a constraint"} because ${a.source} was ${quote(a.sourceValue, 50)}`),
+    ...s.appliedBy.map((a) => `reached by ${a.name || "a constraint"} while ${a.source} was ${quote(a.sourceValue, 50)}`),
+    ...(s.appliedBy.length ? [reweighted(s.detail)].filter(Boolean) : []),
   ];
   return `${s.order}. ${stepName(s)}${wrote.length ? ` → ${wrote.join(", ")}` : ""}${why.length ? `. ${why.join("; ")}` : ""}`;
 }

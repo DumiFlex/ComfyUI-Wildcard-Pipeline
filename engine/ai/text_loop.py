@@ -4,7 +4,8 @@ streams (research note: `/pr-drafts/ai-loop-breaker-2026-12-22.md`).
 Lists, tables and prompts repeat words on purpose, so a reply only counts
 as looping when it ends in several exact copies of one passage back to
 back. Thinking is also stopped for near copies (a counter, a reworded
-sentence): nobody reads it, and the step is asked again without it.
+sentence): nobody reads it, and the step is asked again without it. A reply
+that starts itself over in other words (`reworded`) keeps its first version.
 """
 from __future__ import annotations
 
@@ -95,11 +96,43 @@ def _grams(text: str) -> set[str]:
     return {kept[i:i + 12] for i in range(len(kept) - 11)}
 
 
-def restated(text: str) -> str:
+#: A line that says the answer is over, or that starts the step's JSON again:
+#: a model that never closes its message goes on after it ("(End of answer.)",
+#: "(Final.)", "{"calls": []}", "(Sayonara.)", Qwen 4 on 22/12/2026).
+_OVER = re.compile(
+    r"^[ \t]*(?:\((?:the )?(?:end(?: of (?:the |this )?(?:answer|message|reply|response))?|final|"
+    r"finished|(?:all )?done|(?:answer )?complete|stop|ok|no (?:more|further) (?:tool )?calls?"
+    r"[^)\n]{0,80})[ \t]*[.!]?\)[.]?[ \t]*$"
+    r"|end of (?:the |this )?(?:answer|message|reply|response)\b"
+    r"|no (?:more|further) (?:tool )?calls? (?:are |is )?(?:needed|required|necessary)\b"
+    r"|\{\s*\"(?:calls|message|plan)\"\s*:"
+    # Its next step in words, or thinking on inside the answer.
+    r"|(?:plan:[^\n]*\n\s*)?calls:"
+    r"|(?:wait|hmm+)\b[ \t]*(?:[—–,.!:…-]|$))", re.I | re.M)
+
+
+def over(text: str) -> int:
+    """Where the answer in `text` ended although it goes on, -1 when it
+    doesn't. What is in a code block doesn't count."""
+    for m in _OVER.finditer(text):
+        before = text[:m.start()]
+        if before.strip() and before.count("```") % 2 == 0:
+            return m.start()
+    return -1
+
+
+def restated(text: str, settled: bool = False) -> str:
     """`text` without the passages that say its answer again in slightly
     other words. Only a run of them up to the end goes: each opens with the
     words the first one opened with (a line that isn't a list item, heading
-    or table row) and shares most of its wording."""
+    or table row) and shares most of its wording. `settled`: the cards are
+    there, so words that add nothing go too (`idle`)."""
+    if (end := over(text)) >= 0:
+        text = text[:end].rstrip()
+    if settled and (end := idle(text)) >= 0:
+        text = text[:end].rstrip()
+    if again := reworded(text):
+        text = text[:again[0]].rstrip()
     if "```" in text or len(text) < 2 * MIN_RESTATED:
         return text
     at = 0
@@ -118,9 +151,118 @@ def restated(text: str) -> str:
         first = _grams(parts[0])
         if len(parts[0]) >= MIN_RESTATED and all(
                 len(p) >= MIN_RESTATED and (g := _grams(p))
-                and len(g & first) >= _ALIKE * len(g) for p in parts[1:]):
+                and len(g & first) >= _ALIKE * len(g)
+                and not _new_subject(p, _plain(parts[0])) for p in parts[1:]):
             return text[:marks[1]].rstrip()
     return text
+
+
+#: Three passages or more: how much of each one was said before it, and how
+#: alike the lines they open with are ("I've proposed adding a negative to
+#: both…" / "I've proposed adding `bright` as a negative on both…").
+_SAID_BEFORE = 0.5
+_ALIKE_OPENING = 0.5
+#: From this many passages on, single sentences count too.
+_MANY = 6
+#: Paragraphs looked at as the start of such a run.
+_OPENINGS = 40
+_PARAGRAPH = re.compile(r"(?:\A|\n[ \t]*\n)[ \t]*(?=\S)")
+_LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.+)$", re.M)
+_ITEM_NAME = re.compile(r"(.+?)(?:\s*(?:→|->|—|:|\()|$)")
+_MARKED = re.compile(r"\[\[(.+?)\]\]|`([^`\n]+)`|\*\*([^*\n]+)\*\*")
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[*_`\s]+", " ", text).strip().lower()
+
+
+def _new_subject(passage: str, before: str) -> bool:
+    """Whether a passage is about something else than the text before it: its
+    first line marks a name (a chip, code, bold) not said yet, or most of its
+    list items are new ones."""
+    opening = passage.strip().split("\n", 1)[0]
+    if any(_plain(next(filter(None, m.groups()))) not in before
+           for m in _MARKED.finditer(opening)):
+        return True
+    items = [_plain(m.group(1)) for raw in _LIST_ITEM.findall(passage)
+             if (m := _ITEM_NAME.match(raw.replace("**", "")))]
+    return sum(i not in before for i in items) * 2 > len(items)
+
+
+def reworded(text: str) -> list[int]:
+    """Where `text` starts its answer over in other words, again and again:
+    the places from the second passage on, up to the end; [] unless there are
+    at least two (three passages). Seen with Qwen 4 on 22/12/2026: one answer
+    written 13 times, two openings taking turns."""
+    if "```" in text or len(text) < 3 * MIN_RESTATED:
+        return []
+    starts = [m.end() for m in _PARAGRAPH.finditer(text) if not _ITEM.match(text, m.end())]
+    lines = [text[a:].split("\n", 1)[0] for a in starts]
+    for n, first in enumerate(lines[:_OPENINGS]):
+        if n and text.count(lines[n - 1][:_OPENING]) > 1:
+            break  # the passage starts earlier, and that one was no repeat
+        # Behind a few words of hello, or after a good answer (then once more).
+        least = 3 if starts[n] < MIN_RESTATED else 4
+        words, grams = _plain(first).split()[:2], _grams(first)
+        if len(words) < 2 or not grams:
+            continue
+        marks = [starts[n]] + [
+            a for a, line in zip(starts[n + 1:], lines[n + 1:], strict=True)
+            if _plain(line).split()[:2] == words and (g := _grams(line))
+            and len(g & grams) >= _ALIKE_OPENING * min(len(g), len(grams))]
+        if len(marks) < least:
+            continue
+        said: set[str] = set()
+        for k, (a, b) in enumerate(zip(marks, [*marks[1:], len(text)], strict=True)):
+            part, g = text[a:b], _grams(text[a:b])
+            # The last one may still be on its way.
+            last = k == len(marks) - 1
+            short = len(part) < (MIN_RESTATED if len(marks) < _MANY else _OPENING)
+            if (short and not last) or k and (
+                    len(g & said) < _SAID_BEFORE * len(g)
+                    or _new_subject(part, _plain(text[:a]))):
+                break
+            said |= g
+        else:
+            return marks[1:]
+    return []
+
+
+#: Once the cards or a test are there: characters without anything new that
+#: mean the model only keeps talking, and how much of that stays.
+IDLE = 700
+_IDLE_KEPT = 200
+_FACT = re.compile(r"\[\[(?:.+?)\]\]|`[^`\n]+`|\*\*[^*\n]+\*\*|\]\([^)\n]+\)"
+                   r"|\$[A-Za-z_]\w*|\d+(?:[.,]\d+)?%|\d{2,}(?:[.,]\d+)?")
+_SENTENCE = re.compile(r".+?(?:[.!?…]+[\"')*_]*(?=\s|$)|$)", re.S)
+
+
+def idle(text: str) -> int:
+    """Where an answer whose cards are there stops saying anything new, -1
+    when it doesn't: from there on, at least `IDLE` characters name no item,
+    variable, code, number or list entry that wasn't named before ("Ready."
+    "Standing by." "Over to you." for 8,000 tokens, Qwen 4 on 22/12/2026)."""
+    if len(text) < IDLE or "```" in text:
+        return -1
+    seen: set[str] = set()
+    last = 0
+    found = [(m.end(), _plain(m.group(0))) for m in _FACT.finditer(text)]
+    found += [(m.end(), _plain(n.group(1))) for m in _LIST_ITEM.finditer(text)
+              if (n := _ITEM_NAME.match(m.group(1).replace("**", "")))]
+    for end, name in sorted(found):
+        if name not in seen:
+            seen.add(name)
+            last = end
+    if len(text) - last < IDLE:
+        return -1
+    # The sentence of the last new thing, then a closing sentence or two.
+    at = last
+    for n, m in enumerate(_SENTENCE.finditer(text, last)):
+        said = m.group(0).strip()
+        if n and (len(said) < _OPENING or m.end() - last > _IDLE_KEPT):
+            break
+        at = m.end()
+    return at
 
 
 @dataclass
@@ -132,9 +274,13 @@ class Watch:
     _tails: dict[str, str] = field(default_factory=dict)
     _new: dict[str, int] = field(default_factory=dict)
     _near: dict[str, int] = field(default_factory=dict)
+    _size: dict[str, int] = field(default_factory=dict)
 
     def text(self, channel: str) -> str:
         return "".join(self.parts.get(channel, []))
+
+    def size(self, channel: str) -> int:
+        return self._size.get(channel, 0)
 
     def feed(self, channel: str, delta: str) -> bool:
         """Add `delta`; whether the channel is repeating itself now."""
@@ -142,6 +288,7 @@ class Watch:
         tail = self._tails[channel] = (self._tails.get(channel, "") + delta)[
             -max(_TAIL, 2 * NEAR_WINDOW):]
         self._new[channel] = self._new.get(channel, 0) + len(delta)
+        self._size[channel] = self._size.get(channel, 0) + len(delta)
         if self._new[channel] < CHECK_EVERY:
             return False
         self._near[channel] = self._near.get(channel, 0) + self._new[channel]

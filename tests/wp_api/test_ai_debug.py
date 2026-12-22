@@ -94,3 +94,11 @@ async def test_unknown_id_is_404_and_clear_empties(wp_client, fake_llm):
                          headers={"X-WP-Debug": "dbg00002"})
     assert (await wp_client.delete("/wp/api/ai/debug")).status == 200
     assert (await (await wp_client.get("/wp/api/ai/debug")).json())["records"] == []
+
+
+def test_a_library_of_its_own_keeps_its_own_records(monkeypatch, tmp_path):
+    from wp_api import _ai_debug
+
+    monkeypatch.undo()
+    monkeypatch.setenv("WP_DB_PATH", str(tmp_path / "scratch" / "library.db"))
+    assert _ai_debug.folder() == tmp_path / "scratch" / "ai-debug"

@@ -92,3 +92,17 @@ def test_a_small_model_gets_them_when_the_message_asks():
     assert "note" in catalog.groups_for("From now on, no watermarks please")
     assert "lists" in catalog.groups_for("What's wrong with my library?")
     assert catalog.looks("library_health") and not catalog.looks("remember")
+
+
+def test_a_line_the_user_never_said_is_refused():
+    lib = _lib()
+    lib.user_text = "The pictures from this bundle came out amazing, my best set so far!"
+    for line in ("I prefer Danbooru-style tags for anime models",
+                 "Bench character bundle produced my best images so far"):
+        with pytest.raises(ValueError, match="didn't say"):
+            lib.remember({"line": line})
+    # Said without the word "remember", or asked about something earlier.
+    lib.user_text = "No, I never put artist names in my prompts."
+    assert lib.remember({"line": "I never put artist names in prompts"})["preview"]
+    lib.user_text = "yes, remember that"
+    assert lib.remember({"line": "Options are lowercase"})["preview"]

@@ -48,5 +48,9 @@ describe("start page", () => {
     expect(many.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(12);
     expect(many).toContain("3 more");
     expect(fixAsk([], "x")).toBe("");
+    // A new wildcard gets a new id, so making one doesn't mend a reference.
+    const gone = { ...finding("problem", "g"), check: "missing_ref" };
+    expect(fixAsk([gone], "Points at a wildcard that's gone")).toContain("take the reference out");
+    expect(fixAsk([gone, gone], "Points at a wildcard that's gone").split("\n").at(-1)).toContain("would not fix it");
   });
 });

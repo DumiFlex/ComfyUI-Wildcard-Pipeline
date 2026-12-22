@@ -8,6 +8,7 @@ import pytest
 
 from engine.ai import version as v
 from engine.ai.version import ask
+from engine.ai.version.tree import Slot
 from engine.modules._keys import encode_key
 from engine.modules.snapshot import payload_hash
 
@@ -394,3 +395,43 @@ def test_rules_outside_the_bundle_on_an_old_option_are_named():
     tree = _tree(_bundle(_child(OUTFIT), _child(WEATHER)))
     _write(tree, texts={"sun": "pale light"})
     assert v.outside_rules(tree) == ["Outfit to weather"]
+
+
+def test_a_text_that_no_longer_fits_its_place_is_asked_again():
+    """A Flux version by Qwen 4 (22/12/2026) read "captured with framed in a
+    cowboy shot", "no harsh sunlight" and "Avoid $negatives and do not …"."""
+    tree = _tree()
+    part, shown = tree.parts["aaaa0001"], ask.Shown(tree)
+    slots, around = ask.chunk(part, 0), ask.places(tree, part)
+    assert around == [("wearing $outfit", True)]
+    assert 'Where it goes: "wearing $outfit"' in ask.item_prompt(
+        tree, part, slots, request="flux", guide="", shown=shown)
+    texts, problems = ask.read_item({"texts": [
+        {"id": "1", "text": "dressed in a leather jacket"}, {"id": "2", "text": "no long coat"},
+        {"id": "3", "text": "flowing @{Color} dress"},
+        {"id": "4", "text": "a yellow raincoat"}]}, slots, shown, around)
+    assert list(texts) == ["o:outfit2", "o:outfit3"]
+    assert "can't start with \"dressed\"" in problems["o:outfit0"]
+    assert "opposite" in problems["o:outfit1"]
+    style = tree.parts["aaaa0006"]
+    slots = ask.chunk(style, 0)
+    assert ask.places(tree, style) == [("$style, $look, $weather, $light, $shine", False)]
+    texts, problems = ask.read_item({"texts": [
+        {"id": "1", "text": "one girl alone"}, {"id": "2", "text": "avoid blurry pictures"},
+    ]}, slots, shown, [])
+    assert len(texts) == 1 and "unwanted things" in next(iter(problems.values()))
+    # A guide that says to drop negatives empties nothing, the user can.
+    blank = {"texts": [{"id": "1", "text": "a girl"}, {"id": "2", "text": ""}]}
+    assert "must not show" in next(iter(ask.read_item(blank, slots, shown, [])[1].values()))
+    assert not ask.read_item(blank, slots, shown, [], "drop the negatives")[1]
+
+
+def test_a_template_puts_no_word_in_front_of_a_text_that_brings_its_own():
+    # Qwen 4 on 22/12/2026: "composed from framed as a cowboy shot with a
+    # captured with a 50mm lens", and "with a and" for an empty $accessory.
+    slot = Slot("t", "prompt", {}, "template_string", "template",
+                was="$quality, $character, wearing $outfit, $accessory, $lens")
+    good = "$quality. $character, wearing $outfit, $accessory, $lens, crisp light"
+    bad = "A $quality image of $character wearing $outfit with a $accessory, $lens"
+    assert ask.drifted(slot, good, []) == ""
+    assert "$accessory" in ask.drifted(slot, bad, [])
