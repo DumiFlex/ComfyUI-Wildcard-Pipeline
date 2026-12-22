@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json as _json
+import re
 import sqlite3
 import threading
 from typing import Any
@@ -34,6 +35,10 @@ from wp_api import (
     _ai_vocab,
     _ai_web,
 )
+
+#: That line read back at the start of a reply or on a line of its own.
+ECHOED = re.compile(r"^[ \t]*The user's message you are answering:[ \t]*\"[^\n]*\"?[ \t]*\n*",
+                    re.M)
 
 
 def _results_tail(question: str, *, last: bool, native: bool, split: bool = False) -> str:

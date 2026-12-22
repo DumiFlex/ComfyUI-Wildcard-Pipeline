@@ -227,3 +227,10 @@ def test_an_answer_with_cards_that_never_ends_keeps_its_first_part():
     kept = text_loop.restated(CARD + more, settled=True)
     assert kept.startswith(CARD) and len(kept) <= 2500 and kept.endswith("apply it.")
     assert text_loop.restated(CARD + more) == CARD + more
+
+
+def test_a_call_written_as_tags_ends_the_answer():
+    said = "Let me check that the stack runs before you apply it."
+    call = '<calls> <call tool="a test run"> <args>{"stack": ["Eyes"]}</args> </call> </calls>'
+    assert text_loop.restated(f"{said} {call}") == said
+    assert text_loop.over("Use `a < b` here, and call it done.") == -1

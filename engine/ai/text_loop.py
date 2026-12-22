@@ -107,7 +107,7 @@ _OVER = re.compile(
     r"|no (?:more|further) (?:tool )?calls? (?:are |is )?(?:needed|required|necessary)\b"
     r"|\{\s*\"(?:calls|message|plan)\"\s*:"
     # Its next step in words, or thinking on inside the answer.
-    r"|(?:plan:[^\n]*\n\s*)?calls:"
+    r"|(?:plan:[^\n]*\n\s*)?calls:|[^<\n]*(?P<tag></?(?:calls|call tool)\b)"
     r"|(?:wait|hmm+)\b[ \t]*(?:[—–,.!:…-]|$))", re.I | re.M)
 
 
@@ -115,9 +115,10 @@ def over(text: str) -> int:
     """Where the answer in `text` ended although it goes on, -1 when it
     doesn't. What is in a code block doesn't count."""
     for m in _OVER.finditer(text):
-        before = text[:m.start()]
+        at = m.start("tag") if m.group("tag") else m.start()
+        before = text[:at]
         if before.strip() and before.count("```") % 2 == 0:
-            return m.start()
+            return at
     return -1
 
 

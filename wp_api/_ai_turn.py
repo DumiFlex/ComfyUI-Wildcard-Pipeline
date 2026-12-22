@@ -56,6 +56,7 @@ from wp_api._ai_common import (
     _web_result,
 )
 from wp_api._ai_context import (
+    ECHOED,
     _canvas_note,
     _chat_profile,
     _chat_step,
@@ -307,6 +308,9 @@ class _Turn:
     think_off: bool = False
     #: The answer a nudge set aside: shown if the nudged step comes back empty.
     set_aside: str = ""
+    #: The answer as it stood when a test of its cards was asked for: kept
+    #: when the reply only announces that test.
+    before_check: str = ""
     #: A cut answer waiting for the step that continues it, and how many
     #: continuations this answer had.
     carry: str = ""
@@ -1112,8 +1116,10 @@ CARDS_READY = "The changes are on the cards above. Check them and apply what you
 def _said(t: _Turn, st: dict[str, Any], calls: list[dict[str, Any]]) -> str:
     """The step's words: its message, or the plan / native text a small
     model wrote them into instead."""
-    # A JSON step's other fields written into its message ("calls: []").
-    said = strip_step_fields(ai_safety.strip_invisible(st["message"]))[:ai_chat.MAX_MESSAGE]
+    # A JSON step's other fields written into its message ("calls: []"), and
+    # our own line above the request read back.
+    said = strip_step_fields(ECHOED.sub("", ai_safety.strip_invisible(st["message"])))[
+        :ai_chat.MAX_MESSAGE]
     plan_text = (st.get("answer") or {}).get("plan") if isinstance(
         st.get("answer"), dict) else ""
     if not said and not calls and isinstance(plan_text, str) \
@@ -1224,6 +1230,8 @@ async def _step(t: _Turn) -> str | web.Response:
     # A message sent along with calls is usually "I'll search…": keep it
     # only as a fallback, so the answer is the step that stops calling.
     if said and not calls:
+        if t.before_check and ai_chat.unfinished(said):
+            said, cut = t.before_check, False
         t.message = said
         if cut:
             t.message += "\n\n*(Cut off: the model stopped before finishing.)*"
@@ -1795,7 +1803,7 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     # before the answer stands, so "done" means it ran.
     if (not t.checked and t.step < t.cap
             and any(p["tool"] in ai_chat.CHECKABLE_TOOLS for p in proposals)):
-        t.checked = True
+        t.checked, t.before_check = True, t.message
         nudge = ai_chat.CHECK_NUDGE + _check_call(proposals)
         if items:
             t.new.append(ai_chatlog.results_entry(items, "\n\n" + nudge))
