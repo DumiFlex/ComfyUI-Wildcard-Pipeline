@@ -223,3 +223,13 @@ async def test_an_answer_that_starts_over_reworded_is_finished_at_its_first(
     assert out["message"].count("goes with roses") == 1
     assert "stopped" not in out
     assert not any(s["tool"] == "retry" for s in out["steps"])
+
+
+async def test_a_step_that_goes_on_after_its_end_is_stopped_there(wp_client, fake_llm):
+    _on(fake_llm, model_size="large", tool_format="json")
+    good = "Red goes with roses and blue goes with the sea."
+    ends = "\n\n".join(f"({w}.)" for w in ("Done", "OK", "Final", "Stop", "Halt", "Ciao") * 90)
+    fake_llm.overrides["_stream"] = [_text(json.dumps(
+        {"plan": "", "message": f"{good}\n\n{ends}", "calls": []}))]
+    out = await _chat(wp_client, "what goes with what?")
+    assert out["message"] == good and "stopped" not in out

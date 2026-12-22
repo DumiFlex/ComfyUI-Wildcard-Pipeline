@@ -153,3 +153,25 @@ def test_one_paragraph_per_item_is_no_repeat():
         text = "\n\n".join(made(shape.format(n), o) for n, o in items.items())
         assert text_loop.reworded(text) == []
         assert text_loop.restated(text) == text
+
+
+def test_what_comes_after_an_answers_own_end_is_dropped():
+    good = "I've proposed Sky with five options.\n\nApply the card to add it."
+    for tail in ("No more tool calls needed for this request; the card is ready.\n\nTip: more.",
+                 "(End of answer.)\n\n```json\n{}\n```", "(Done.)\n\n(OK.)\n\n(Final.)",
+                 '{"calls": []} is not needed as text.', "End of answer. No more to do."):
+        assert text_loop.restated(f"{good}\n\n{tail}") == good
+    for whole in ("(complete)", "Done.", f"{good}\n\nDone, all in one card.",
+                  'The step looks like this:\n\n```json\n{"calls": []}\n```',
+                  "End the list with a (stop) sign."):
+        assert text_loop.restated(whole) == whole
+
+
+def test_closing_notes_that_take_turns_are_kept_once():
+    good = _A + "\n\n"
+    notes = ("Note: the negatives will only land in the prompt once the template reads them, so "
+             "check {} first.\n\nThe card's warning about the variable name is just "
+             "informational and {} safe to ignore.\n\n")
+    turns = [notes.format(*x) for x in (("it", "is"), ("that", "stays"), ("yours", "quite"),
+                                        ("this", "really"), ("the box", "is"))]
+    assert text_loop.restated(good + "".join(turns)) == (good + turns[0]).rstrip()

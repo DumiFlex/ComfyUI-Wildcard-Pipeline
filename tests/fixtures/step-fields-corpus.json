@@ -127,9 +127,9 @@
       "Done."
     ],
     [
-      "a brace that belongs to the words",
+      "a pick's braces stay, a lone last one goes",
       "Use {a|b} here.\n\n{",
-      "Use {a|b} here.\n\n{"
+      "Use {a|b} here."
     ],
     [
       "the step again, with a plan",
@@ -180,6 +180,16 @@
       "a message with words in it stays",
       "{\"message\": \"Hello there.\"}",
       "{\"message\": \"Hello there.\"}"
+    ],
+    [
+      "a step cut at its first bracket",
+      "The fallback ensures it is never empty.\n\n{",
+      "The fallback ensures it is never empty."
+    ],
+    [
+      "a bracket in an open code block stays",
+      "Like this:\n\n```json\n{",
+      "Like this:\n\n```json\n{"
     ]
   ]
 }

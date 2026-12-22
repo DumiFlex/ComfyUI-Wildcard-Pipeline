@@ -36,6 +36,8 @@ _JSON_FIELD = (r"\"(?:(?:plan|say)\"\s*:\s*(?:" + _STR + "|" + _NONE
 _JSON_TAIL = re.compile(
     r"(?:[\"\s,]*|\s*\{\s*)" + _JSON_FIELD + r"(?:\s*,\s*" + _JSON_FIELD + r")*\s*,?\s*\}?\s*$",
     re.I)
+#: A step that was started again and cut right there: a last line of "{".
+_OPEN_TAIL = re.compile(r"\n[ \t]*[{\[][ \t]*$")
 _CALL_KEYS = {"calls", "tool_calls", "function_calls"}
 
 
@@ -104,6 +106,8 @@ def strip_step_fields(text: str) -> str:
     out = text.rstrip()
     while True:
         cut = _JSON_TAIL.sub("", out).rstrip()
+        if cut.count("```") % 2 == 0:
+            cut = _OPEN_TAIL.sub("", cut).rstrip()
         if cut == out:
             break
         out = cut

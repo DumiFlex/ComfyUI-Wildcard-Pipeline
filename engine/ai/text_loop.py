@@ -96,11 +96,35 @@ def _grams(text: str) -> set[str]:
     return {kept[i:i + 12] for i in range(len(kept) - 11)}
 
 
+#: A line that says the answer is over, or that starts the step's JSON again:
+#: a model that never closes its message goes on after it ("(End of answer.)",
+#: "(Final.)", "{"calls": []}", "(Sayonara.)", Qwen 4 on 22/12/2026).
+_OVER = re.compile(
+    r"^[ \t]*(?:\((?:the )?(?:end(?: of (?:the |this )?(?:answer|message|reply|response))?|final|"
+    r"finished|(?:all )?done|(?:answer )?complete|stop|ok|no (?:more|further) (?:tool )?calls?"
+    r"[^)\n]{0,80})[ \t]*[.!]?\)[.]?[ \t]*$"
+    r"|end of (?:the |this )?(?:answer|message|reply|response)\b"
+    r"|no (?:more|further) (?:tool )?calls? (?:are |is )?(?:needed|required|necessary)\b"
+    r"|\{\s*\"(?:calls|message|plan)\"\s*:)", re.I | re.M)
+
+
+def over(text: str) -> int:
+    """Where the answer in `text` ended although it goes on, -1 when it
+    doesn't. What is in a code block doesn't count."""
+    for m in _OVER.finditer(text):
+        before = text[:m.start()]
+        if before.strip() and before.count("```") % 2 == 0:
+            return m.start()
+    return -1
+
+
 def restated(text: str) -> str:
     """`text` without the passages that say its answer again in slightly
     other words. Only a run of them up to the end goes: each opens with the
     words the first one opened with (a line that isn't a list item, heading
     or table row) and shares most of its wording."""
+    if (end := over(text)) >= 0:
+        text = text[:end].rstrip()
     if again := reworded(text):
         text = text[:again[0]].rstrip()
     if "```" in text or len(text) < 2 * MIN_RESTATED:
@@ -132,6 +156,8 @@ def restated(text: str) -> str:
 #: both…" / "I've proposed adding `bright` as a negative on both…").
 _SAID_BEFORE = 0.5
 _ALIKE_OPENING = 0.5
+#: Paragraphs looked at as the start of such a run.
+_OPENINGS = 40
 _PARAGRAPH = re.compile(r"(?:\A|\n[ \t]*\n)[ \t]*(?=\S)")
 _LIST_ITEM = re.compile(r"^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.+)$", re.M)
 _ITEM_NAME = re.compile(r"(.+?)(?:\s*(?:→|->|—|:|\()|$)")
@@ -164,9 +190,11 @@ def reworded(text: str) -> list[int]:
         return []
     starts = [m.end() for m in _PARAGRAPH.finditer(text) if not _ITEM.match(text, m.end())]
     lines = [text[a:].split("\n", 1)[0] for a in starts]
-    for n, first in enumerate(lines[:3]):
-        if starts[n] >= MIN_RESTATED or n and text.count(lines[n - 1][:_OPENING]) > 1:
-            break  # only a few words of hello, said once, may come before
+    for n, first in enumerate(lines[:_OPENINGS]):
+        if n and text.count(lines[n - 1][:_OPENING]) > 1:
+            break  # the passage starts earlier, and that one was no repeat
+        # Behind a few words of hello, or after a good answer (then once more).
+        least = 3 if starts[n] < MIN_RESTATED else 4
         words, grams = _plain(first).split()[:2], _grams(first)
         if len(words) < 2 or not grams:
             continue
@@ -174,7 +202,7 @@ def reworded(text: str) -> list[int]:
             a for a, line in zip(starts[n + 1:], lines[n + 1:], strict=True)
             if _plain(line).split()[:2] == words and (g := _grams(line))
             and len(g & grams) >= _ALIKE_OPENING * min(len(g), len(grams))]
-        if len(marks) < 3:
+        if len(marks) < least:
             continue
         said: set[str] = set()
         for k, (a, b) in enumerate(zip(marks, [*marks[1:], len(text)], strict=True)):

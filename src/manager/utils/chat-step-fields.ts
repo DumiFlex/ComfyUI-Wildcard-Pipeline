@@ -32,6 +32,8 @@ const NONE = String.raw`\[\s*\]|\{\s*\}|null|""|$`;
 const JSON_FIELD = String.raw`"(?:(?:plan|say)"\s*:\s*(?:${STR}|${NONE})|(?:calls|tool_calls|message)"\s*:\s*(?:${NONE}|"$))`;
 const JSON_TAIL = new RegExp(
   String.raw`(?:["\s,]*|\s*\{\s*)${JSON_FIELD}(?:\s*,\s*${JSON_FIELD})*\s*,?\s*\}?\s*$`, "i");
+/** A step that was started again and cut right there: a last line of "{". */
+const OPEN_TAIL = /\n[ \t]*[{[][ \t]*$/;
 const CALL_KEYS = new Set(["calls", "tool_calls", "function_calls"]);
 
 /** Where the JSON value at the start of `text` ends, or -1. */
@@ -118,7 +120,8 @@ export function stripStepFields(text: string): string {
   if (!text.trim()) return text;
   let out = text.trimEnd();
   for (;;) {
-    const cut = out.replace(JSON_TAIL, "").trimEnd();
+    let cut = out.replace(JSON_TAIL, "").trimEnd();
+    if ((cut.split("```").length - 1) % 2 === 0) cut = cut.replace(OPEN_TAIL, "").trimEnd();
     if (cut === out) break;
     out = cut;
   }

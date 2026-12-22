@@ -1748,7 +1748,7 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     # Runner is now open" with no run).
     organize = bool(_ORGANIZE_ASK.search(t.check))
     if can_nudge and not cards and (ai_chat.claims_change(said) or _card_as_text(said)
-                                        or organize):
+                                    or _item_as_text(said, t.check) or organize):
         if not organize or ai_chat.claims_change(said):
             # The 9B met the claim nudge with the same claim again (smoke
             # s-negatives, empty library): the next step offers only the
@@ -2117,6 +2117,18 @@ _ORGANIZE_ASK = re.compile(r"\b(?:organi[sz]e|tidy(?: up)?|clean(?: ?up)?|sort|f
 _CARD_WORDS = re.compile(r"\bhere(?:'s| is| are)\s+the\s+cards?\b|\bapply\s+(?:the|this|these|"
                          r"that|those)\s+cards?\b|\bcards?\s+(?:below|above)\b|"
                          r"\b(?:the|this)\s+cards?\s+(?:to\s+apply|shows?|is\s+ready)\b", re.I)
+
+
+#: "Here's the Weather wildcard with 5 options …" to a request to make one:
+#: written out instead of proposed (Qwen 4 on 22/12/2026, after a loop).
+_ITEM_AS_TEXT = re.compile(r"\bhere(?:'s|’s| is) (?:the|your|a|an)\b[^.?!\n]{0,60}\b(?:wildcard|"
+                           r"combine|derivation|constraint|bundle|template|fixed values)\b", re.I)
+_MAKE_ASK = re.compile(r"^\W*(?:(?:please|can you|could you|now|then|also)\s+)*(?:make|create|"
+                       r"build|add|write|give me|set up)\b", re.I)
+
+
+def _item_as_text(message: str, ask: str) -> bool:
+    return bool(_MAKE_ASK.match(ask or "") and _ITEM_AS_TEXT.search(message or ""))
 
 
 def _card_as_text(message: str) -> bool:

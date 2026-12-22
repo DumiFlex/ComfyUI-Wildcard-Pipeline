@@ -896,6 +896,10 @@ def partial_field(text: str, name: str = "message") -> str:
     return ""
 
 
+#: Characters a reply may still write after a line that ends it.
+OVER_MARGIN = 200
+
+
 class _Repeating(Exception):
     """Raised from the stream: the model writes the same passage over and
     over (`engine/ai/text_loop.py`). `channel` says where."""
@@ -941,10 +945,18 @@ class _Live:
     async def add(self, delta: str) -> None:
         if delta and self.first is None:
             self.first = time.monotonic()
-        self.heard("text", delta)
+        try:
+            self.heard("text", delta)
+        except _Repeating:
+            # "(Done.) (OK.) (Final.)" on repeat after a whole answer.
+            if text_loop.over(_visible(self.watch.text("text"), self.field)) >= 0:
+                raise _Repeating("reworded") from None
+            raise
         if self.watch.size("text") - self.checked >= text_loop.NEAR_EVERY:
             self.checked = self.watch.size("text")
-            if text_loop.reworded(_visible(self.watch.text("text"), self.field)):
+            said = _visible(self.watch.text("text"), self.field)
+            end = text_loop.over(said)
+            if 0 <= end < len(said) - OVER_MARGIN or text_loop.reworded(said):
                 raise _Repeating("reworded")
         if not delta or self.emit is None:
             return
@@ -1250,9 +1262,9 @@ def _visible(text: str, field: str | None) -> str:
 
 
 def _keep_first(data: dict[str, Any], kind: str, live: _Live) -> str:
-    """Make a stream stopped because the reply started over in other words a
-    finished answer: its first version, returned as the stream's text.
-    Nothing is asked again, since that version is whole."""
+    """Make a stream stopped because the reply started over in other words,
+    or went on after its own end, a finished answer: its first version,
+    returned as the stream's text. Nothing is asked again, since that version is whole."""
     said = text_loop.restated(_visible(live.watch.text("text"), live.field))
     step = {"plan": "", "message": said, "calls": []}
     text = chatlog.dumps(step) if live.field else said
