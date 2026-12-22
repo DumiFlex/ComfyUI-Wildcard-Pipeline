@@ -38,6 +38,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Values, combines, templates', desc: 'The item and the variables your library sets.' },
           { term: 'Describe / Organize', desc: 'What each item holds and the tags your library uses; Organize adds your category names.' },
           { term: 'Chat', desc: 'A list of your items (names, types, variables), the conversation so far, the items and docs it reads, results of stacks it runs (they run on your PC), and a short note of what your page shows.' },
+          { term: 'Make a version', desc: 'Your request, the bundle\'s names, variables and texts, those of the wildcards it points at, and the template that prints it.' },
           { term: 'Pack builder', desc: 'Your description, settings and answers, a sample prompt if given, a summary of your library\'s style, the bundle\'s modules when extending, and what the pack has built so far.' },
           { term: 'Sub-bundle suggestions', desc: 'The children\'s names, types and variables.' },
           { term: 'Images', desc: 'Go to the model with their message, shrunk and re-saved first, which drops camera details and location.' },

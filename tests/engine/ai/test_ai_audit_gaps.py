@@ -129,6 +129,10 @@ def test_use_panel_checks_the_panel_fits_the_item():
     assert client_tools.prepare(lib, "use_panel", {
         "id": "Look", "panel": "draft", "request": "warmer words"})[1] == \
         "Asked Draft with AI in Look"
+    with pytest.raises(ValueError, match="no version panel"):
+        client_tools.prepare(lib, "use_panel", {"id": "Look", "panel": "version",
+                                                "request": "all winter"})
+    assert "version" in client_tools.PANELS["bundle"]
     with pytest.raises(ValueError, match="no add panel"):
         client_tools.prepare(lib, "use_panel", {"id": "Look", "panel": "add",
                                                 "request": "more"})

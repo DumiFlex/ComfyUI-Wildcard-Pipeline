@@ -19,6 +19,9 @@ const props = defineProps<{
   focus: string;
   /** What the "with" side holds, in words ("this change and 2 accepted"). */
   what: string;
+  /** Runs the comparison instead of `/ai/compare` on `changes` (a version of
+   *  a bundle); asked again when `focus` changes. */
+  runner?: ((seed: number) => Promise<AiCompareResult>) | undefined;
 }>();
 
 const result = ref<AiCompareResult | null>(null);
@@ -31,7 +34,9 @@ async function run(seed: number): Promise<void> {
   const mine = ++turn;
   loading.value = true;
   try {
-    const got = await api.ai.compare({ changes: props.changes, seed, focus: props.focus });
+    const got = props.runner
+      ? await props.runner(seed)
+      : await api.ai.compare({ changes: props.changes, seed, focus: props.focus });
     if (mine !== turn) return;
     result.value = got;
     error.value = "";

@@ -222,10 +222,11 @@ CARDS: tuple[Card, ...] = (
          "create_bundle saves a stack in running order (\"order\": \"auto\" puts producers "
          "first, each constraint before its target, rules, combines last). Sub-bundles go one "
          "level deep. A constraint goes in the same sub-bundle as its target, just before it; "
-         "its source runs earlier. Per-use settings go on the items: {\"item\", \"use\"}.",
+         "its source runs earlier. Per-use settings go on the items: {\"item\", \"use\"}. "
+         "To reword a whole bundle (another model, season, style): use_panel, panel version.",
          _w(r"\bbundles?\b|\bsub-?bundles?\b|\bstack\b|\bgroup (?:them|these|it)\b"),
          kinds=("bundle",), routes=("bundles",), tools=("create_bundle",),
-         offers=("create_bundle", "edit_bundle")),
+         offers=("create_bundle", "edit_bundle", "use_panel")),
     Card("template", "Template",
          "The template is the final prompt the WP Prompt Assembler writes: $variables only, "
          "no {a|b} picks and no @{…} (it has no seed). Order it the way the image model reads "

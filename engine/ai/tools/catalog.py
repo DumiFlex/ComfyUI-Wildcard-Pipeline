@@ -678,15 +678,18 @@ TOOLS: list[Tool] = [
         "use_panel", "client",
         "Open an item's editor and ask one of its AI panels, as if the user typed it there "
         "(Describe for name, description and tags; a wildcard's add / remove / rewrite / "
-        "retag / reweight tabs; Draft with AI in the other editors). The user reviews the "
-        "answer in the panel and applies it.",
+        "retag / reweight tabs; Draft with AI in the other editors; a bundle's version, which "
+        "rewrites all its items at once as a copy). The user reviews the answer in the panel "
+        "and applies it.",
         '{"id": item, "panel": "describe" | "add" | "remove" | "rewrite" | "retag" | '
         '"reweight" (wildcards) | "draft" (fixed values, combines, templates, derivations, '
-        'constraints), "request": what to ask}: opens the item and asks that panel. Use it '
-        "when the user asks for this on the page, or wants to look before anything changes; "
-        "a wildcard edit works on the options the user selected, else all.",
+        'constraints) | "version" (bundles), "request": what to ask}: opens the item and asks '
+        "that panel. Use it when the user asks for this on the page, or wants to look before "
+        "anything changes; a wildcard edit works on the options the user selected, else all. "
+        "To change the wording of a WHOLE bundle (another model, season, style or language), "
+        "always use the bundle's version panel, never edits item by item.",
         obj({"id": s("item id or name"),
-             "panel": s("describe, add, remove, rewrite, retag, reweight or draft"),
+             "panel": s("describe, add, remove, rewrite, retag, reweight, draft or version"),
              "request": s("what to ask the panel")}, ("id", "panel", "request")),
         ("wildcards", "text", "rules", "bundles"),
     ),
@@ -831,8 +834,10 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
                       "add_options.", None),
     "show_test": ("the user wants to see a run on the Test Runner page; to check results "
                   "yourself, run_test.", {"stack": ["Weather"], "seeds": 20}),
-    "use_panel": ("the user asks for an editor's AI panel, or wants to look before anything "
-                  "changes; otherwise propose with the change tools.", None),
+    "use_panel": ("the user wants a whole bundle reworded (a version for another model, "
+                  "season or style: panel version), asks for an editor's AI panel, or wants to "
+                  "look before anything changes; otherwise propose with the change tools.",
+                  None),
     "ask": ("the answer changes what you build and you can't read it anywhere; never for "
             "permission.", None),
 }

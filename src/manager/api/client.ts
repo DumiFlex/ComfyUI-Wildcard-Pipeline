@@ -36,6 +36,11 @@ import type {
   AiChatSummary,
   AiSavedRequest,
   AiBundleSplitGroup,
+  AiVersionCheck,
+  AiVersionPlan,
+  AiVersionSaved,
+  AiVersionTexts,
+  AiVersionWritten,
   AiPackBuilt,
   AiPackChangeResult,
   AiPackCheck,
@@ -743,6 +748,33 @@ export const api = {
       return request<{ groups: AiBundleSplitGroup[]; model: string }>("/wp/api/ai/bundle/split", {
         method: "POST", body: JSON.stringify(body), signal,
       });
+    },
+    /** A version of a whole bundle: what changes, and the shared guide. */
+    versionPlan(body: { id: string; instruction: string }, signal?: AbortSignal) {
+      return request<AiVersionPlan>("/wp/api/ai/version/plan", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** One request's worth of an item's texts (`at` counts from 0). */
+    versionItem(
+      body: { id: string; key: string; at: number; instruction: string; guide: string; how?: string; note?: string },
+      signal?: AbortSignal,
+    ) {
+      return request<AiVersionWritten>("/wp/api/ai/version/item", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** The rules moved along and both versions run; no model call. */
+    versionCheck(body: { id: string; texts: AiVersionTexts }, signal?: AbortSignal) {
+      return request<AiVersionCheck>("/wp/api/ai/version/check", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    versionPrompt(body: { id: string; texts: AiVersionTexts; seed?: number }) {
+      return request<AiCompareResult>("/wp/api/ai/version/prompt", { method: "POST", body: JSON.stringify(body) });
+    },
+    versionSave(body: { id: string; texts: AiVersionTexts; mode: "copy" | "replace"; label: string; name: string }) {
+      return request<AiVersionSaved>("/wp/api/ai/version/save", { method: "POST", body: JSON.stringify(body) });
     },
     async packChange(
       body: { plan: AiPackPlan; key?: string; instruction: string; request?: string },
