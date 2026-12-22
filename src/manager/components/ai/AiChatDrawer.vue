@@ -666,6 +666,9 @@ function toEditor(p: AiChatProposal): boolean {
   return p.op.op === "update" && p.op.basis === "editor";
 }
 
+/** Your own message is drawn as text unless it names an item or holds `code`. */
+const USER_MARKUP = /\[\[|`[^`\n]+`/;
+
 /** Whether the view sits at the bottom: text typing out only follows it
  *  down from there, so scrolling up to read stays put. */
 const STICK_PX = 48;
@@ -805,7 +808,7 @@ onMounted(() => {
               data-test="ai-chat-user-image"
             />
             <AiMessage
-              v-if="entry.text && entry.text.includes('[[')"
+              v-if="entry.text && USER_MARKUP.test(entry.text)"
               class="wp-ai-chat__user-text"
               :text="entry.text"
               :refs="mentionRefs(entry.text, libraryItems)"
@@ -860,7 +863,7 @@ onMounted(() => {
               @zoom="zoomTest = card"
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
-            <AiMessage :text="entry.result.message" :refs="entry.result.refs" />
+            <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
             <p v-if="goneNames(entry).length" class="wp-ai-chat__note" data-test="ai-chat-gone">
               <i class="pi pi-info-circle" aria-hidden="true" />
               {{ goneNames(entry).join(", ") }} {{ goneNames(entry).length === 1 ? "was" : "were" }} deleted after this answer, so what it says about {{ goneNames(entry).length === 1 ? "it" : "them" }} no longer holds. Your next message tells the assistant.
@@ -873,86 +876,6 @@ onMounted(() => {
               :disabled="chat.loading.value"
               @answer="(a) => chat.answerAsk(c.id, a)"
             />
-            <div
-              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
-              class="wp-ai-chat__msg-tools"
-            >
-              <Button
-                v-if="entry.result.message.trim()"
-                variant="ghost"
-                size="sm"
-                :icon="copied === i ? 'pi-check' : 'pi-copy'"
-                :aria-label="copied === i ? 'Copied' : 'Copy this answer'"
-                data-test="ai-chat-copy"
-                @click="copyAnswer(i, entry.result.message, entry.result.refs)"
-              />
-              <Button
-                v-if="canRetry && i === chat.entries.value.length - 1"
-                variant="ghost"
-                size="sm"
-                icon="pi-refresh"
-                :disabled="!!chat.retryBlocked()"
-                aria-label="Try again"
-                :title="chat.retryBlocked() || undefined"
-                :hint="chat.retryBlocked() || 'Try again: ask the same message again for a new answer'"
-                data-test="ai-chat-retry"
-                @click="retry"
-              />
-              <template v-if="entry.result.at">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-thumbs-up"
-                  :pressed="entry.rating === 'up'"
-                  aria-label="Good answer"
-                  hint="Good answer (kept with this chat)"
-                  data-test="ai-chat-rate-up"
-                  @click="chat.rate(i, 'up')"
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-thumbs-down"
-                  :pressed="entry.rating === 'down'"
-                  aria-label="Bad answer"
-                  hint="Bad answer (kept with this chat)"
-                  data-test="ai-chat-rate-down"
-                  @click="chat.rate(i, 'down')"
-                />
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon="pi-trash"
-                  :disabled="!!chat.deleteBlocked(i)"
-                  aria-label="Delete this turn"
-                  :hint="chat.deleteBlocked(i) || 'Delete this turn'"
-                  data-test="ai-chat-delete-turn"
-                  @click="deleting = i"
-                />
-              </template>
-              <span class="wp-ai-chat__turn-meta">
-                <span
-                  v-if="tookLabel(entry.result.elapsed_ms)"
-                  class="wp-ai-chat__took"
-                  title="How long this answer took (time waiting on you left out)"
-                  data-test="ai-chat-took"
-                ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
-                <AiUsage
-                  v-if="spentLabel(entry.result.spent)"
-                  :spent="entry.result.spent"
-                  :elapsed-ms="entry.result.elapsed_ms"
-                  :context="entry.result.context"
-                />
-                <time
-                  v-if="entry.result.at"
-                  class="wp-ai-chat__took"
-                  :datetime="entry.result.at"
-                  :title="fullTime(entry.result.at)"
-                  data-test="ai-chat-at"
-                >{{ shortTime(entry.result.at) }}</time>
-              </span>
-            </div>
-
             <article
               v-for="c in searches(entry)"
               :key="c.id"
@@ -1217,6 +1140,87 @@ onMounted(() => {
             </article>
             </Teleport>
             </template>
+
+            <!-- Last, so an answer's cards are never cut off from it. -->
+            <div
+              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
+              class="wp-ai-chat__msg-tools"
+            >
+              <Button
+                v-if="entry.result.message.trim()"
+                variant="ghost"
+                size="sm"
+                :icon="copied === i ? 'pi-check' : 'pi-copy'"
+                :aria-label="copied === i ? 'Copied' : 'Copy this answer'"
+                data-test="ai-chat-copy"
+                @click="copyAnswer(i, entry.result.message, entry.result.refs)"
+              />
+              <Button
+                v-if="canRetry && i === chat.entries.value.length - 1"
+                variant="ghost"
+                size="sm"
+                icon="pi-refresh"
+                :disabled="!!chat.retryBlocked()"
+                aria-label="Try again"
+                :title="chat.retryBlocked() || undefined"
+                :hint="chat.retryBlocked() || 'Try again: ask the same message again for a new answer'"
+                data-test="ai-chat-retry"
+                @click="retry"
+              />
+              <template v-if="entry.result.at">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-up"
+                  :pressed="entry.rating === 'up'"
+                  aria-label="Good answer"
+                  hint="Good answer (kept with this chat)"
+                  data-test="ai-chat-rate-up"
+                  @click="chat.rate(i, 'up')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-thumbs-down"
+                  :pressed="entry.rating === 'down'"
+                  aria-label="Bad answer"
+                  hint="Bad answer (kept with this chat)"
+                  data-test="ai-chat-rate-down"
+                  @click="chat.rate(i, 'down')"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="pi-trash"
+                  :disabled="!!chat.deleteBlocked(i)"
+                  aria-label="Delete this turn"
+                  :hint="chat.deleteBlocked(i) || 'Delete this turn'"
+                  data-test="ai-chat-delete-turn"
+                  @click="deleting = i"
+                />
+              </template>
+              <span class="wp-ai-chat__turn-meta">
+                <span
+                  v-if="tookLabel(entry.result.elapsed_ms)"
+                  class="wp-ai-chat__took"
+                  title="How long this answer took (time waiting on you left out)"
+                  data-test="ai-chat-took"
+                ><i class="pi pi-clock" aria-hidden="true" /> {{ tookLabel(entry.result.elapsed_ms) }}</span>
+                <AiUsage
+                  v-if="spentLabel(entry.result.spent)"
+                  :spent="entry.result.spent"
+                  :elapsed-ms="entry.result.elapsed_ms"
+                  :context="entry.result.context"
+                />
+                <time
+                  v-if="entry.result.at"
+                  class="wp-ai-chat__took"
+                  :datetime="entry.result.at"
+                  :title="fullTime(entry.result.at)"
+                  data-test="ai-chat-at"
+                >{{ shortTime(entry.result.at) }}</time>
+              </span>
+            </div>
           </div>
         </template>
 
@@ -1419,7 +1423,7 @@ onMounted(() => {
 }
 .wp-ai-chat__body {
   flex: 1; overflow-y: auto; overscroll-behavior: contain;
-  padding: 14px 12px; display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 12px; display: flex; flex-direction: column; gap: 20px;
 }
 .wp-ai-chat__empty { display: flex; flex-direction: column; gap: 8px; color: var(--wp-text-muted); font-size: 13px; }
 .wp-ai-chat__empty p { margin: 0 0 4px; }
@@ -1442,7 +1446,7 @@ onMounted(() => {
   font-size: 13px; line-height: 1; background: var(--wp-bg-1);
   border: 1px solid var(--wp-border); box-shadow: var(--wp-shadow-sm);
 }
-.wp-ai-chat__reply { display: flex; flex-direction: column; gap: 8px; }
+.wp-ai-chat__reply { display: flex; flex-direction: column; gap: 10px; }
 .wp-ai-chat__card {
   border: 1px solid color-mix(in oklab, var(--wp-accent-500) 35%, var(--wp-border));
   border-radius: min(8px, var(--wp-radius-cap, 999px)); padding: 10px; display: flex; flex-direction: column; gap: 6px;
@@ -1464,7 +1468,7 @@ onMounted(() => {
 .wp-ai-chat__edit { position: absolute; left: -28px; bottom: 2px; opacity: 0.5; }
 .wp-ai-chat__user:hover .wp-ai-chat__edit, .wp-ai-chat__edit:focus-visible { opacity: 1; }
 .wp-ai-chat__editing { margin: 0 0 4px; font-size: 12px; color: var(--wp-text-muted); display: flex; gap: 8px; }
-.wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: -4px; }
+.wp-ai-chat__msg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -2px 0 0 -6px; }
 .wp-ai-chat__took { display: inline-flex; align-items: center; gap: 4px; margin-left: 4px; font-size: 11px; color: var(--wp-text-dim); white-space: nowrap; }
 /* Actions on the left; how long, tokens and when at the right end. */
 .wp-ai-chat__turn-meta { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
