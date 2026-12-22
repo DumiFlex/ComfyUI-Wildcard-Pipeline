@@ -414,7 +414,6 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
         return json_error("this chat is long; start a new one to keep it focused", status=400)
     if lib.index is not None and _ai_embed.enabled(cfg):
         lib.embed_model = cfg["embed_model"]
-        _ai_embed.fill_in_background(cfg, lib.index)
     prof = ai_budget.profile(cfg)
     rows = [*lib.modules.values(), *lib.bundles.values(), *lib.templates.values()]
     fp_now = ai_chatlog.fingerprint(rows, lib._kind)
@@ -433,6 +432,10 @@ async def _chat_turn(request: web.Request, body: dict[str, Any], emit: Any) -> w
     lib.vocab, lib.vocab_kinds = _ai_vocab.lookup, vocab_kinds
     t = await _prepare(request, body, emit, cfg, ask, lib, chat, log, meta, snapshot, fmt,
                        prof, fp_now, retried_from, paused, vocab_kinds)
+    if lib.index is not None and lib.embed_model:
+        # After the message's own search, which would otherwise queue behind
+        # the fill's first batch on the embedding server.
+        _ai_embed.fill_in_background(cfg, lib.index)
     if not ask.resume and ask.text:
         # "perfect, now add boots": its reaction shows as the message is
         # sent, not once the answer is done (Dumi, 2026-10-22).

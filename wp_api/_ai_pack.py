@@ -718,7 +718,13 @@ async def post_pack_review(request: web.Request) -> web.Response:
 
 async def post_pack_item(request: web.Request) -> web.Response:
     """Body: {plan, built, key, note?}. Builds one item with the model.
-    A rebuild keeps the item's id, so constraints keep pointing at it."""
+    A rebuild keeps the item's id, so constraints keep pointing at it.
+
+    Items are written side by side (`parallel_limit`), so an item's own
+    clean-up may have missed what a neighbour finished meanwhile.
+    `keep_answer` hands the model's answer back, and a second request with
+    it as `answer` checks it again against what is built now, with no
+    model call."""
     cfg = _enabled_cfg()
     if isinstance(cfg, web.Response):
         return cfg
@@ -779,9 +785,11 @@ async def post_pack_item(request: web.Request) -> web.Response:
     last_try = next(i for i in plan["items"] if i["key"] == key)["kind"] == "template" \
         and note.startswith("your last answer failed")
     old = built.get(key)
+    answer: Any = None
     try:
         try:
-            answer = await _ai_client.complete_json(cfg, **req)
+            answer = body["answer"] if body.get("answer") is not None \
+                else await _ai_client.complete_json(cfg, **req)
         except _ai_client.AIError as e:
             # An answer that ran into the output limit is most often a
             # model repeating itself: one more sample, asked for less
@@ -822,6 +830,8 @@ async def post_pack_item(request: web.Request) -> web.Response:
     thought = _ai_client.last_thinking()
     if thought:
         out["thinking"] = thought
+    if body.get("keep_answer"):
+        out["answer"] = answer
     return json_ok(out)
 
 

@@ -737,6 +737,37 @@ def build_order(plan: dict[str, Any]) -> list[str]:
     return [i["key"] for _, i in items]
 
 
+def build_waits(plan: dict[str, Any], order: list[str]) -> dict[str, set[str]]:
+    """The items each item is written after when items are written side by
+    side: every earlier kind, and for a wildcard the ones a rule or a draw
+    ties it to (its prompt reads their options). Rules and combines read
+    each other's variables, so those go one at a time. Mirrored in
+    `usePackBuilder.ts` (`buildWaits`, `runItems`)."""
+    items = {i["key"]: i for i in plan["items"]}
+    rank = {k: 0 if _vocab(i) else _BUILD_RANK[i["kind"]] for k, i in items.items()}
+    var = {i["var"]: k for k, i in items.items() if i["kind"] == "wildcard" and i.get("var")}
+    ties: set[frozenset[str]] = set()
+
+    def tie(a: str | None, b: str | None) -> None:
+        if a and b and a != b:
+            ties.add(frozenset((a, b)))
+
+    graph = plan.get("graph")
+    if isinstance(graph, dict):
+        slot = {s["name"]: var.get(s["var"]) for s in graph["slots"] if s.get("var")}
+        for r in graph["relations"]:
+            tie(slot.get(r["from"]["slot"]), slot.get((r.get("to") or {}).get("slot") or ""))
+    for i in items.values():
+        if i["kind"] == "constraint":
+            tie(var.get(i.get("source") or ""), var.get(i.get("target") or ""))
+    waits: dict[str, set[str]] = {}
+    for n, key in enumerate(order):
+        alone = items[key]["kind"] in ("derivation", "combine")
+        waits[key] = {b for b in order[:n]
+                      if rank[b] < rank[key] or alone or frozenset((b, key)) in ties}
+    return waits
+
+
 def _walk_reads(node: Any, out: list[str]) -> None:
     if isinstance(node, str):
         out.extend(_VAR_READ.findall(node))

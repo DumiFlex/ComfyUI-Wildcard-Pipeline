@@ -177,3 +177,66 @@ async def test_a_new_message_logs_again(embed_server, caplog):
     _ai_embed._failed(cfg, "down")
     _ai_embed._failed(cfg, "model not loaded")
     assert [r.levelno for r in caplog.records] == [logging.WARNING, logging.WARNING]
+
+
+@pytest.fixture
+async def slow_embeddings(aiohttp_server, monkeypatch):
+    """A server that answers one request at a time, each `state["wait"]` s."""
+    monkeypatch.setattr(_ai_embed, "QUERY_WAIT_S", 0.1)
+    monkeypatch.setattr(_ai_embed, "_HOLD_S", 0.01)
+    _ai_embed._QUERY_CACHE.clear()
+    one = asyncio.Lock()
+    state: dict = {"wait": 0.3, "seen": []}
+
+    async def answer(request):
+        body = await request.json()
+        async with one:
+            state["seen"].append(body["input"])
+            await asyncio.sleep(state["wait"])
+        return web.json_response({"data": [{"index": i, "embedding": [1.0]}
+                                           for i in range(len(body["input"]))]})
+
+    app = web.Application()
+    app.router.add_post("/v1/embeddings", answer)
+    state["server"] = await aiohttp_server(app)
+    return state
+
+
+async def test_a_slow_query_is_let_go_and_kept_for_later(slow_embeddings):
+    cfg = _cfg(slow_embeddings["server"], "openai")
+    assert await _ai_embed.query_vector(cfg, "warm colors") is None
+    # Slow isn't broken: nothing backs off, and the vector is there next time.
+    assert not _ai_embed.waiting(cfg)
+    await asyncio.sleep(0.3)
+    assert await _ai_embed.query_vector(cfg, "warm colors") == [1.0]
+    assert len(slow_embeddings["seen"]) == 1
+
+
+async def test_the_fill_lets_a_query_go_first(slow_embeddings, monkeypatch):
+    slow_embeddings["wait"] = 0.05
+    monkeypatch.setattr(_ai_embed, "QUERY_WAIT_S", 5)
+    cfg = _cfg(slow_embeddings["server"], "openai")
+    idx = _Idx(_ai_embed.BATCH * 4)
+    assert _ai_embed.fill_in_background(cfg, idx)
+    await asyncio.sleep(0.02)
+    assert await _ai_embed.query_vector(cfg, "warm colors") == [1.0]
+    # Behind the batch that was already running, ahead of all the others.
+    assert slow_embeddings["seen"][1] == ["warm colors"]
+    await _settle()
+    assert not idx.todo
+
+
+async def test_the_fill_waits_for_the_chat_model_on_the_same_server(slow_embeddings):
+    slow_embeddings["wait"] = 0
+    cfg = _cfg(slow_embeddings["server"], "openai")
+    idx = _Idx(2)
+    with _ai_client.call_slot(cfg):
+        assert _ai_embed.fill_in_background(cfg, idx)
+        await asyncio.sleep(0.05)
+        assert not slow_embeddings["seen"]
+        # Another server's embeddings don't compete with the chat.
+        other = _cfg(slow_embeddings["server"], "openai", base_url="http://127.0.0.1:9/v1",
+                     embed_base_url=cfg["base_url"])
+        assert not _ai_embed._held(other)
+    await _settle()
+    assert not idx.todo

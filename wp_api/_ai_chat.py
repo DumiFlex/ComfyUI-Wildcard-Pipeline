@@ -1341,8 +1341,6 @@ async def step(
     client._require_model(cfg)
     cfg = await _ai_thinking.fitted(cfg)
     allowed = set(names)
-    if client._semaphore.locked():
-        raise AIError("the assistant is already busy with two requests", status=429)
     async def ask(c: dict[str, Any]) -> dict[str, Any]:
         if c["api"] == "anthropic":
             return await _step_anthropic(c, system, log, fmt, tools, schema, temperature,
@@ -1356,7 +1354,7 @@ async def step(
         return await _step_openai(c, system, log, fmt, tools, schema, temperature,
                                   max_tokens, cache_key, allowed, emit, tool_choice)
 
-    async with client._semaphore:
+    with client.call_slot(cfg):
         try:
             try:
                 st = await ask(cfg)

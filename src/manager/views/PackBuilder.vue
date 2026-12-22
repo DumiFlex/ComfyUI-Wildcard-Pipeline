@@ -53,6 +53,8 @@ import type { AiPackItem, AiPackRun, AiPackSpecKind } from "../api/types";
 import LoadingMark from "@/kit/LoadingMark.vue";
 
 const pb = usePackBuilder();
+/** The one item being written, or "": with several, each row has its own Skip. */
+const onlyRunning = computed(() => (pb.running.value.size === 1 ? [...pb.running.value.keys()][0] : ""));
 
 // Tell the AI chat which pack is being built, so it can help with the plan.
 registerPageNote(() => {
@@ -880,14 +882,14 @@ function stopExtending(): void {
               </ListRow>
               <span class="wp-pack__item-meta">{{ builtMeta(i) }}</span>
               <Button
-                v-if="pb.current.value === i.key"
+                v-if="pb.running.value.has(i.key)"
                 variant="ghost"
                 size="sm"
                 icon="pi-forward"
                 :aria-label="`Skip ${i.name}`"
                 hint="Skip this item"
                 data-test="pack-skip-current"
-                @click="pb.skipCurrent"
+                @click="pb.skipRunning(i.key)"
               />
               <template v-else-if="!pb.working.value && pb.phase.value === 'build' && i.kind !== 'library'">
                 <Button
@@ -967,7 +969,7 @@ function stopExtending(): void {
         </ul>
         <p v-if="pb.working.value" class="wp-pack__status" role="status" data-test="pack-stage">
           <AiWorking :label="pb.stage.value" />
-          <Button v-if="pb.current.value" size="sm" variant="ghost" icon="pi-forward" data-test="pack-skip-stage" @click="pb.skipCurrent">Skip this item</Button>
+          <Button v-if="onlyRunning" size="sm" variant="ghost" icon="pi-forward" data-test="pack-skip-stage" @click="pb.skipRunning(onlyRunning)">Skip this item</Button>
           <Button size="sm" variant="ghost" icon="pi-stop" @click="pb.stop">Stop</Button>
         </p>
         <p v-else-if="pb.phase.value === 'build'" class="wp-pack__summary" data-test="pack-summary">

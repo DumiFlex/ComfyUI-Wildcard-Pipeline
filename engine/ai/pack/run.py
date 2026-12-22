@@ -2,6 +2,7 @@
 repairs a pack the way the manager does."""
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 from engine.ai import adult as ai_adult
@@ -24,7 +25,7 @@ from engine.ai.pack.graph import (
     with_refs,
 )
 from engine.ai.pack.owners import split as split_owners
-from engine.ai.pack.plan import build_order, compile_plan
+from engine.ai.pack.plan import build_order, build_waits, compile_plan
 from engine.ai.pack.plan_ops import applied_note, check_plan, plan_loop
 from engine.ai.pack.prompts import plan_prompt, refine_text
 from engine.ai.pack.review import review_note, review_plan
@@ -96,14 +97,15 @@ def changed_items(old: dict[str, Any], new: dict[str, Any]) -> set[str]:
 
 async def run_pack(
     complete: Complete, instruction: str, *, seeds: int = 100, repairs: int = 2,
-    library: list[dict[str, Any]] | None = None, settings: Any = None,
+    library: list[dict[str, Any]] | None = None, settings: Any = None, parallel: int = 1,
 ) -> dict[str, Any]:
     """Plan, build, check and repair a pack the way the manager does, for
     the eval script. Questions in the first plan are all left to the model
     ("Decide for me") and the plan is refined once, as a user who clicks
     "Decide the rest" would. Returns ``{plan, built, check, log, failed}``;
-    ``failed`` lists the items that never built. Raises PlanError when the
-    plan fails."""
+    ``failed`` lists the items that never built. ``parallel`` is how many
+    items the first build writes at once. Raises PlanError when the plan
+    fails."""
     refused = ai_adult.refused_request(instruction)
     if refused:
         raise PlanError(refused)
@@ -275,9 +277,9 @@ async def run_pack(
 
     from engine.ai import pack_tidy
 
-    for key in build_order(plan):
+    async def build_first(key: str) -> None:
         if await build(key):
-            continue
+            return
         if _item(plan, key)["kind"] == "template":
             # As the manager does on the template's second failure.
             try:
@@ -288,8 +290,26 @@ async def run_pack(
             else:
                 built[key] = {"id": out["id"], "payload": out["payload"]}
                 log.append(f"{key}: wrote a plain template")
-                continue
+                return
         failed.append(key)
+
+    order = build_order(plan)
+    waits = build_waits(plan, order)
+    ready = {key: asyncio.Event() for key in order}
+    places = asyncio.Semaphore(max(1, parallel))
+
+    async def in_turn(key: str) -> None:
+        for other in waits[key]:
+            await ready[other].wait()
+        async with places:
+            await build_first(key)
+        ready[key].set()
+
+    if parallel > 1:
+        await asyncio.gather(*(in_turn(key) for key in order))
+    else:
+        for key in order:
+            await build_first(key)
 
     def checked() -> dict[str, Any] | None:
         nonlocal built

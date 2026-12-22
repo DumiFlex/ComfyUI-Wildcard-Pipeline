@@ -257,7 +257,9 @@ const onPage = ref(false);
 const working = ref(false);
 const stage = ref("");
 /** The item building now (the one Skip stops), or "". */
-const current = ref("");
+/** The items the model is writing now, in the order they started, each
+ *  with what is done to it ("Building", "Fixing" …). */
+const running = shallowRef(new Map<string, string>());
 const check = shallowRef<AiPackCheck | null>(null);
 const installed = shallowRef<AiPackInstallResult | null>(null);
 const error = ref("");
@@ -308,8 +310,12 @@ const selected = ref(new Set<string>());
 /** Check problems and variety notes the user dismissed, as "key:text". */
 const dismissedNotes = ref(new Set<string>());
 let controller: AbortController | null = null;
-/** The running item's own controller and why it was stopped. */
-let itemCtl: { ctl: AbortController; why: "" | "skip" | "timeout" } | null = null;
+/** Each running item's own controller and why it was stopped. */
+const itemCtls = new Map<string, { ctl: AbortController; why: "" | "skip" | "timeout" }>();
+/** Items the model writes at once in this build (`GET /ai/parallel`). */
+let atOnce = 1;
+/** Counts every item that lands, so one written meanwhile is noticed. */
+let landed = 0;
 /** The plan the next request sends as `previous`. */
 let sendPrevious: AiPackPlan | undefined;
 /** "Fix in the plan": the findings the next update sends, so the planner
@@ -1395,17 +1401,27 @@ async function callItem(
   p: AiPackPlan, key: string, note: string, signal: AbortSignal,
 ): Promise<AiPackItemResult> {
   const own = { ctl: new AbortController(), why: "" as "" | "skip" | "timeout" };
-  itemCtl = own;
+  itemCtls.set(key, own);
   const stopAll = () => own.ctl.abort();
   signal.addEventListener("abort", stopAll);
   const timer = setTimeout(() => {
     own.why = "timeout";
     own.ctl.abort();
   }, ITEM_TIME_LIMIT_MS);
+  const asked = note ? { note } : {};
+  const before = landed;
   try {
-    return await api.ai.packItem(
-      withTarget({ plan: p, built: built(), key, ...(note ? { note } : {}) }), own.ctl.signal,
+    const { answer, ...res } = await api.ai.packItem(
+      withTarget({ plan: p, built: built(), key, ...asked, ...(atOnce > 1 ? { keep_answer: true } : {}) }),
+      own.ctl.signal,
     );
+    if (answer === undefined || landed === before) return res;
+    // A neighbour landed while this one was written: the code reads the
+    // same answer again against it (an option both have goes), no model
+    // call. An answer it leaves nothing of fails, and is asked again.
+    const again = await api.ai.packItem(
+      withTarget({ plan: p, built: built(), key, ...asked, answer }), own.ctl.signal);
+    return { ...again, ...(res.thinking ? { thinking: res.thinking } : {}) };
   } catch (err) {
     if (signal.aborted) throw new DOMException("stopped", "AbortError");
     if (own.why === "skip") throw new SkipError();
@@ -1416,7 +1432,7 @@ async function callItem(
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", stopAll);
-    if (itemCtl === own) itemCtl = null;
+    if (itemCtls.get(key) === own) itemCtls.delete(key);
   }
 }
 
@@ -1426,9 +1442,9 @@ class SkipError extends Error {}
 async function buildOne(
   p: AiPackPlan, key: string, note: string, signal: AbortSignal,
 ): Promise<boolean> {
-  current.value = key;
   try {
     const res = await callItem(p, key, note, signal);
+    landed += 1;
     setState(key, { status: "built", result: res, error: undefined });
     return true;
   } catch (err) {
@@ -1439,8 +1455,83 @@ async function buildOne(
     }
     setState(key, { status: states.value[key]?.result ? "built" : "failed", error: message(err) });
     return false;
-  } finally {
-    current.value = "";
+  }
+}
+
+/** Say what is being done to an item, or (no verb) that it's finished. */
+function doing(p: AiPackPlan, key: string, verb = ""): void {
+  const next = new Map(running.value);
+  if (verb) next.set(key, verb);
+  else next.delete(key);
+  running.value = next;
+  if (!next.size) return;
+  const verbs = new Set(next.values());
+  const names = [...next.keys()].map((k) => p.items.find((i) => i.key === k)?.name ?? k);
+  const last = names.pop() ?? "";
+  stage.value = `${verbs.size === 1 ? [...verbs][0] : "Working on"} ${
+    names.length ? `${names.join(", ")} and ${last}` : last}…`;
+}
+
+/** The items each item is written after, though its rank would let them run
+ *  together: a wildcard's prompt reads the options of the wildcards a rule
+ *  or a draw ties it to, so the later one waits. Mirrors
+ *  `engine/ai/pack/plan.py:build_waits`. */
+function buildWaits(p: AiPackPlan, items: AiPackItem[]): Map<string, Set<string>> {
+  const at = new Map(items.map((it, i) => [it.key, i]));
+  const waits = new Map(items.map((i) => [i.key, new Set<string>()]));
+  const tie = (a: string | undefined, b: string | undefined) => {
+    if (a === undefined || b === undefined) return;
+    const [ia, ib] = [at.get(a), at.get(b)];
+    if (ia === undefined || ib === undefined || ia === ib) return;
+    waits.get(ia < ib ? b : a)?.add(ia < ib ? a : b);
+  };
+  const byVar = (v: string) => (v ? p.items.find((i) => i.kind === "wildcard" && i.var === v)?.key : undefined);
+  const bySlot = (name: string | undefined) => {
+    const v = name ? p.graph?.slots.find((s) => s.name === name)?.var : "";
+    return v ? byVar(v) : undefined;
+  };
+  for (const r of p.graph?.relations ?? []) tie(bySlot(r.from.slot), bySlot(r.to?.slot));
+  for (const i of p.items) if (i.kind === "constraint") tie(byVar(i.source), byVar(i.target));
+  return waits;
+}
+
+/** Build items, up to `atOnce` side by side. A rank waits for the one
+ *  before it; rules and combines read each other's variables, so those are
+ *  written one at a time. */
+async function runItems(
+  p: AiPackPlan, items: AiPackItem[], work: (item: AiPackItem) => Promise<void>,
+): Promise<void> {
+  const waits = buildWaits(p, items);
+  for (const rank of new Set(items.map(buildRank))) {
+    const left = items.filter((i) => buildRank(i) === rank);
+    const inRank = new Set(left.map((i) => i.key));
+    const most = rank === BUILD_RANK.derivation || rank === BUILD_RANK.combine ? 1 : atOnce;
+    const busy = new Map<string, Promise<void>>();
+    while (left.length || busy.size) {
+      const next = busy.size < most
+        ? left.findIndex((i) => ![...(waits.get(i.key) ?? [])].some((k) => inRank.has(k)))
+        : -1;
+      const item = next < 0 ? undefined : left.splice(next, 1)[0];
+      if (item) {
+        busy.set(item.key, work(item).finally(() => {
+          doing(p, item.key);
+          busy.delete(item.key);
+          inRank.delete(item.key);
+        }));
+      } else {
+        await Promise.race(busy.values());
+      }
+    }
+  }
+}
+
+/** Ask how many items to write at once; one when an older server or a
+ *  failed request can't say. */
+async function askAtOnce(): Promise<void> {
+  try {
+    atOnce = Math.max(1, (await api.ai.parallel()).limit || 1);
+  } catch {
+    atOnce = 1;
   }
 }
 
@@ -1452,33 +1543,33 @@ async function buildItem(p: AiPackPlan, item: AiPackItem, signal: AbortSignal): 
     const s = states.value[item.key];
     if (s?.status === "skipped" || s?.error?.startsWith("took longer")) return;
     const why = s?.error ?? "";
-    stage.value = `Retrying ${item.name}…`;
+    doing(p, item.key, "Retrying");
     setState(item.key, { status: "retrying" });
     await buildOne(p, item.key, why ? `your last answer failed: ${why}` : "", signal);
   }
   const first = states.value[item.key]?.result;
   const repair = first?.repair;
   if (repair && states.value[item.key]?.status === "built") {
-    stage.value = `Fixing ${item.name}…`;
+    doing(p, item.key, "Fixing");
     setState(item.key, { status: "fixing", fixed: [repair] });
     await buildOne(p, item.key, repair, signal);
     // A rebuilt slot that still misses an axis value gets one fill: the
     // options stay and the missing ones are added (never after a fill).
     const again = states.value[item.key]?.result;
     if (again?.repair && again.fill && !first?.fill && states.value[item.key]?.status === "built") {
-      stage.value = `Filling ${item.name}…`;
+      doing(p, item.key, "Filling");
       setState(item.key, { status: "fixing", fixed: [repair, again.repair] });
       await buildOne(p, item.key, again.repair, signal);
     }
   }
 }
 
-/** Stop the item building now and move on. */
-function skipCurrent(): void {
-  if (itemCtl) {
-    itemCtl.why = "skip";
-    itemCtl.ctl.abort();
-  }
+/** Stop one item that is building now; the rest go on. */
+function skipRunning(key: string): void {
+  const own = itemCtls.get(key);
+  if (!own) return;
+  own.why = "skip";
+  own.ctl.abort();
 }
 
 /** Constraints built on a wildcard: its option ids change when it is
@@ -1534,11 +1625,12 @@ async function build(): Promise<void> {
   const order = buildOrder(p);
   states.value = Object.fromEntries(order.map((i) => [i.key, { status: "waiting" } as ItemState]));
   try {
-    for (const item of order) {
-      stage.value = `Building ${item.name}…`;
+    await askAtOnce();
+    await runItems(p, order, async (item) => {
+      doing(p, item.key, "Building");
       setState(item.key, { status: "building" });
       await buildItem(p, item, mine.signal);
-    }
+    });
     let report = await runCheck(p, mine.signal);
     // What each item was last asked to fix: the same problems back after a
     // rebuild means the model can't fix them that way, so they aren't
@@ -1558,12 +1650,12 @@ async function build(): Promise<void> {
       }
       // Wildcards first, so rebuilt constraints see their new options.
       const queue = order.filter((i) => notes.has(i.key));
-      for (const item of queue) {
+      await runItems(p, queue, async (item) => {
         const problems = notes.get(item.key) ?? [];
-        stage.value = `Fixing ${item.name}…`;
+        doing(p, item.key, "Fixing");
         setState(item.key, { status: "fixing", fixed: problems.length ? problems : undefined });
         await buildOne(p, item.key, problems.join("; "), mine.signal);
-      }
+      });
       report = await runCheck(p, mine.signal);
     }
   } catch (err) {
@@ -1587,14 +1679,15 @@ async function rebuild(key: string, note = ""): Promise<void> {
   working.value = true;
   error.value = "";
   try {
-    for (const k of [key, ...dependents(p, key)]) {
-      const item = p.items.find((i) => i.key === k);
-      stage.value = `Building ${item?.name ?? k}…`;
+    await askAtOnce();
+    const again = new Set([key, ...dependents(p, key)]);
+    await runItems(p, buildOrder(p).filter((i) => again.has(i.key)), async ({ key: k }) => {
+      doing(p, k, "Building");
       // A rebuild sent to fix a problem remembers it, so the list can say
       // whether it went ("fixed:") or stayed ("still:") once the check runs.
       setState(k, { status: "building", fixed: k === key && note ? [note] : undefined, error: undefined });
       await buildOne(p, k, k === key ? note : "", mine.signal);
-    }
+    });
     await runCheck(p, mine.signal);
   } catch (err) {
     if (!isAbort(err)) error.value = message(err);
@@ -1686,12 +1779,13 @@ async function fixAll(): Promise<void> {
   working.value = true;
   error.value = "";
   try {
-    for (const item of buildOrder(p).filter((i) => notes.has(i.key))) {
+    await askAtOnce();
+    await runItems(p, buildOrder(p).filter((i) => notes.has(i.key)), async (item) => {
       const problems = notes.get(item.key) ?? [];
-      stage.value = `Fixing ${item.name}…`;
+      doing(p, item.key, "Fixing");
       setState(item.key, { status: "fixing", fixed: problems.length ? problems : undefined, error: undefined });
       await buildOne(p, item.key, problems.join("; "), mine.signal);
-    }
+    });
     await runCheck(p, mine.signal);
   } catch (err) {
     if (!isAbort(err)) error.value = message(err);
@@ -1820,7 +1914,7 @@ const summary = computed(() => {
 
 export function usePackBuilder() {
   return {
-    convo, plan, draft, removed, edited, states, phase, working, stage, current, check,
+    convo, plan, draft, removed, edited, states, phase, working, stage, running, check,
     installed, error, builtCount, summary, askPlan, refinePlan, canRefine, awaitingSearch, removeItem, build,
     rebuild, fixAll, fixAllCount, ownerOf, planFixes, fixInPlan, stop, install, undoInstall, backToPlan, reset, sample, findings, reviewing,
     reviewPlan, fixFindings, unfixed, stuck, notice, settings, decisions, picks, questions, answeredCount, choose,
@@ -1828,7 +1922,7 @@ export function usePackBuilder() {
     addItem, editPlan, applyFinding, dismissFinding, selected, toggleSelected, changeItem,
     changing, research, allowResearch, skipResearch, searching, webResults, images, target,
     web, useFound, skipFound,
-    extendBundle, skipCurrent, skipItem, dismissNote, dismissedNotes, planThinking, activity, latestTrace,
+    extendBundle, skipRunning, skipItem, dismissNote, dismissedNotes, planThinking, activity, latestTrace,
     suggested, recommended, recommendedChanges, loadRecommended, takeRecommended,
     settingUp, onPage, spec, specChanged, setSpecLine, removeSpecLine, addSpecLine,
   };

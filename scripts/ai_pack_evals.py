@@ -24,6 +24,7 @@ USAGE
                                     [--planner graph|items] [--drafts auto|one|three]
                                     [--sampling name=value,…] [--save DIR]
                                     [--settings name=value,…] [--guess-off request,tidy,text]
+                                    [--parallel N]
 
 ``--set smoke`` runs a shorter set (plain packs, the feature requests and
 two packs with a rule on a drawn list / a multi-value accepts target).
@@ -465,7 +466,8 @@ def save_pack(folder: Path, n: int, request: str, result: dict[str, Any]) -> Pat
 
 async def evaluate(complete: Any, requests: list[Any], *, seeds: int = 100,
                    settings: dict | None = None, save: Path | None = None,
-                   only: set[int] | None = None, adult: bool = False) -> list[dict]:
+                   only: set[int] | None = None, adult: bool = False,
+                   parallel: int = 1) -> list[dict]:
     """``requests``: text, or ``(text, feature)`` to also score a feature.
     ``settings`` are the pack settings (``planner`` picks the graph or the
     item-list planner). With ``save``, every built pack is written there as
@@ -481,7 +483,7 @@ async def evaluate(complete: Any, requests: list[Any], *, seeds: int = 100,
         try:
             with _like_manager(save, n, req):
                 result = await pack.run_pack(log or complete, req, seeds=seeds,
-                                             settings=settings)
+                                             settings=settings, parallel=parallel)
         except Exception as e:  # noqa: BLE001 - every request is scored
             rows.append({"request": req, "plan": False, "feature": feature,
                          "error": f"{type(e).__name__}: {e}",
@@ -724,6 +726,9 @@ def main() -> int:
     ap.add_argument("--guess-off", default="",
                     help="switch off groups of the code's guessing layer, e.g. request,tidy,text "
                          "(engine/ai/pack/guess.py); compile, checks and repairs still run")
+    ap.add_argument("--parallel", type=int, default=1,
+                    help="items the first build writes at once (Settings › AI › Requests "
+                         "at once); 0 asks the server, as Automatic does")
     args = ap.parse_args()
     from engine.ai.pack import guess
     from wp_api import _ai_client
@@ -765,6 +770,9 @@ def main() -> int:
     # setting (Qwen 4 sweep, 2026-12-16: "off" thought on 45 of 125 calls).
     cfg = pack_cfg(cfg, chosen)
 
+    cfg = {**cfg, "parallel": max(0, args.parallel)}
+    cfg["parallel"] = asyncio.run(_ai_client.parallel_limit(cfg))
+
     async def complete(**kwargs: Any) -> Any:
         return await _ai_client.complete_json(cfg, **kwargs)
 
@@ -773,13 +781,13 @@ def main() -> int:
                                 settings={**chosen, "planner": args.planner, "drafts": args.drafts},
                                 save=Path(args.save) if args.save else None,
                                 only={int(x) for x in args.only.split(",") if x.strip().isdigit()},
-                                adult=args.set == "adult"))
+                                adult=args.set == "adult", parallel=cfg["parallel"]))
     title = f"{cfg['model']} ({args.planner} planner, drafts: {args.drafts}" + "".join(
         f", {k}: {v}" for k, v in chosen.items()) + (
         f", guessing off: {', '.join(sorted(off))})" if off else ")")
     print("Settings: " + json.dumps({k: cfg.get(k) for k in (
         "provider", "base_url", "model", "thinking", "sampling", "context_max",
-        "lean_prompt")}, default=str))
+        "lean_prompt", "parallel")}, default=str))
     Path(args.out).write_text(report(rows, title), encoding="utf-8")
     Path(args.out).with_suffix(".json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     print(f"Wrote {args.out}")

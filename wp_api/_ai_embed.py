@@ -28,7 +28,14 @@ from wp_api import _ai_client as client
 
 log = logging.getLogger(__name__)
 
-BATCH = 32
+#: Items per embedding request. Local servers answer one request at a time, so
+#: a chat's own query waits behind the batch that is running: keep it short.
+BATCH = 8
+#: How long a search waits for its query's vector before it goes on with
+#: keywords only. The vector still lands in the cache for the next search.
+QUERY_WAIT_S = 3.0
+#: How often a held background fill looks whether it may go on.
+_HOLD_S = 0.1
 _TIMEOUT = aiohttp.ClientTimeout(total=120, sock_connect=10)
 _SHORT = aiohttp.ClientTimeout(total=5, sock_connect=3)
 #: Recent query vectors, so a search repeated in one chat costs nothing.
@@ -43,6 +50,9 @@ _filling: set[int] = set()
 RETRY_FIRST_S = 30.0
 RETRY_MAX_S = 600.0
 _now = time.monotonic
+#: Searches waiting for their query's vector: the fill sends no batch while
+#: there are any.
+_asking = 0
 
 
 class _Failing:
@@ -197,16 +207,43 @@ async def query_vector(cfg: dict[str, Any], text: str) -> list[float] | None:
     # would cost the chat a connect timeout.
     if waiting(cfg):
         return None
+    task = _queries.get(key)
+    if task is None:
+        task = asyncio.ensure_future(_ask_vector(cfg, key))
+        _queries[key] = task
+        task.add_done_callback(lambda _t: _queries.pop(key, None))
+    done, _ = await asyncio.wait({task}, timeout=QUERY_WAIT_S)
+    return task.result() if done else None
+
+
+#: Query vectors being asked for, so a second search for the same words joins
+#: the first request.
+_queries: dict[tuple[str, str], asyncio.Task[list[float] | None]] = {}
+
+
+async def _ask_vector(cfg: dict[str, Any], key: tuple[str, str]) -> list[float] | None:
+    global _asking
+    _asking += 1
     try:
         vec = (await embed(cfg, [key[1]]))[0]
     except client.AIError as e:
         _failed(cfg, e.message)
         return None
+    finally:
+        _asking -= 1
     _worked(cfg)
     _QUERY_CACHE[key] = vec
     while len(_QUERY_CACHE) > _QUERY_CACHE_SIZE:
         _QUERY_CACHE.popitem(last=False)
     return vec
+
+
+def _held(cfg: dict[str, Any]) -> bool:
+    """Whether the fill waits: a search is asking for its vector, or the
+    chat model answers on the same server (Ollama would swap models, and
+    LM Studio shares the GPU between them)."""
+    return _asking > 0 or (client.running() > 0
+                           and _cfg(cfg)["base_url"] == cfg["base_url"])
 
 
 async def fill(cfg: dict[str, Any], idx: ai_index.Index, *, max_batches: int = 1000) -> int:
@@ -216,6 +253,8 @@ async def fill(cfg: dict[str, Any], idx: ai_index.Index, *, max_batches: int = 1
     model = cfg["embed_model"]
     done = 0
     for _ in range(max_batches):
+        while _held(cfg):
+            await asyncio.sleep(_HOLD_S)
         todo = idx.embed_todo(model, BATCH)
         if not todo:
             break
