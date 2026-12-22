@@ -1,5 +1,6 @@
 import { createApp, defineAsyncComponent, defineComponent, effectScope, h, type App, type Component, type EffectScope } from "vue";
 
+import { repairDuplicateOptionIds } from "./repair-option-ids";
 import { nodeCollapseAnimating, nodeWidgetHosts } from "../extension/_stashes";
 import { isVueNodes } from "../extension/renderer";
 import { installClipboardShield } from "./clipboard-shield";
@@ -1665,6 +1666,9 @@ export interface ParseRecovery<T> {
   error: string | null;
   /** Original raw input — preserved so a "View raw" UI can show the bad data. */
   raw: string;
+  /** Set when twin option ids were repaired: the caller writes the value back,
+   *  so the saved workflow and the run hold the same ids as the editors. */
+  repaired?: true;
 }
 
 /**
@@ -1701,6 +1705,8 @@ export function parseWidgetJsonWithRecovery<T>(raw: string, fallback: T): ParseR
       // Migrate legacy instance.last_locked_seed to instance._ui.last_locked_seed
       const parsedRecord = parsed as Record<string, unknown>;
       migrateLegacyLastLockedSeed(parsedRecord.modules);
+      // Twin option ids (an old example-pack build) fail save and publish.
+      const repaired = repairDuplicateOptionIds(parsedRecord.modules) > 0;
       // Backfill `bundles: []` so older workflows (saved before the
       // bundle system shipped) match the new ContextWidgetValue
       // shape. ContextWidget code consumes `value.bundles` directly;
@@ -1708,7 +1714,7 @@ export function parseWidgetJsonWithRecovery<T>(raw: string, fallback: T): ParseR
       if (parsedRecord.bundles === undefined) {
         parsedRecord.bundles = [];
       }
-      return { value: parsed as T, error: null, raw };
+      return { value: parsed as T, error: null, raw, ...(repaired ? { repaired: true as const } : {}) };
     }
     return { value: fallback, error: `Expected an object, got ${typeof parsed}.`, raw };
   } catch (e) {

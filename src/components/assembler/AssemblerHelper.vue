@@ -18,6 +18,7 @@ import {
 import Button from "@/kit/Button.vue";
 import { vTooltip } from "@/kit/tooltip";
 import { frameSentence, frameTag } from "./loop-frames";
+import { tidyPreviewPieces } from "./preview-tidy";
 
 const props = defineProps<{
   /** Flat array of upstream variable names. Primary prop shape. */
@@ -335,7 +336,8 @@ const previewTokens = computed<PreviewToken[]>(() => {
         varName: name,
       });
     }
-    return tokens;
+    // The engine tidies the commas empty variables leave; so does the preview.
+    return tidyPreviewPieces(tokens);
   }
 
   if (props.resolved !== undefined) {

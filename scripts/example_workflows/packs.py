@@ -120,9 +120,16 @@ def wildcard(
         payload["tag_groups"] = tag_groups
     if kinds:
         payload["tag_group_kinds"] = kinds
+    taken: set[str] = set()
     for i, o in enumerate(options):
+        oid = hid(scope, name, "opt", o.value or f"null{i}")
+        if oid in taken:
+            # Two options with the same text (different tags or weight) got
+            # the same id, which the engine refuses on save and publish.
+            oid = hid(scope, name, "opt", o.value, str(i))
+        taken.add(oid)
         row: dict[str, Any] = {
-            "id": hid(scope, name, "opt", o.value or f"null{i}"),
+            "id": oid,
             "value": o.value,
             "weight": o.w,
             "sub_categories": list(o.tags),
