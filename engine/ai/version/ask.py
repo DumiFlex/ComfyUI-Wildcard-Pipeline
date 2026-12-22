@@ -15,7 +15,7 @@ MAX_GUIDE = 700
 MAX_HOW = 160
 MAX_NOTE = 500
 _SAMPLES = 3
-_LABEL_BAD = re.compile(r"[{}:#@,!\"()\[\]]")
+_LABEL_BAD = re.compile(r"[\x00-\x1f\x7f{}:#@,!\"()\[\]]")
 
 KIND_WORDS = {"wildcard": "wildcard (one option is picked each run)",
               "fixed_values": "fixed values", "combine": "combine (joins variables)",

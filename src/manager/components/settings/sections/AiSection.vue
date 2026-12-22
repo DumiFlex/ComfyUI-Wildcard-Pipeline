@@ -969,7 +969,7 @@ const off = computed(() => !config.value?.enabled);
                 @keydown.enter="commitKey"
               />
               <Button size="sm" :disabled="!keyDraft.trim()" data-test="ai-key-save" @click="commitKey">Save</Button>
-              <Button v-if="config.key_set" size="sm" variant="ghost" data-test="ai-key-remove" @click="removeKey">Remove</Button>
+              <Button v-if="config.key_set || config.key_for_host" size="sm" variant="ghost" data-test="ai-key-remove" @click="removeKey">Remove</Button>
             </template>
             <span v-if="keySaved" class="wp-set-pill" data-tone="ok">Saved</span>
             <span v-else-if="config.key_set" class="wp-set-pill" data-tone="ok" data-test="ai-key-set">{{ config.key_from_env ? "From environment" : "Key saved" }}</span>
@@ -977,8 +977,8 @@ const off = computed(() => !config.value?.enabled);
           </SettingRow>
           <Banner v-if="config.key_for_host && !config.key_set" tone="warn" size="sm" class="wp-ai-set__ctx" data-test="ai-key-elsewhere-note">
             The key was saved for {{ config.key_for_host }}, so it isn't sent to this address. A key
-            only ever goes to the address it was given for; paste it again to use it here, or set
-            the address back.
+            only ever goes to the address it was given for; {{ preset?.needs_key ? "paste it again to use it here, set the address back" : "paste it again if this server asks for one, set the address back" }}, or
+            remove it.
           </Banner>
 
           <SettingRow form label="Test connection" hint="Lists the server's models, asks the chosen one for a tiny JSON answer, and says how much of the model's context a new chat's instructions, tools and library summary take before you type anything." setting-key="ai-test">
@@ -1156,7 +1156,7 @@ const off = computed(() => !config.value?.enabled);
           </SettingRow>
 
           <SettingRow
-            v-if="embedSeparate"
+            v-if="embedSeparate || config.embed_key_for_host"
             form
             label="Embedding server key"
             hint="Only needed if the embedding server asks for one. Saved on the ComfyUI machine, never shown again, and only sent to this embedding address."
@@ -1174,9 +1174,10 @@ const off = computed(() => !config.value?.enabled);
               @keydown.enter="commitEmbedKey"
             />
             <Button size="sm" :disabled="!embedKeyDraft.trim()" data-test="ai-embed-key-save" @click="commitEmbedKey">Save</Button>
-            <Button v-if="config.embed_key_own" size="sm" variant="ghost" data-test="ai-embed-key-remove" @click="removeEmbedKey">Remove</Button>
+            <Button v-if="config.embed_key_own || config.embed_key_for_host" size="sm" variant="ghost" data-test="ai-embed-key-remove" @click="removeEmbedKey">Remove</Button>
             <span v-if="embedKeySaved" class="wp-set-pill" data-tone="ok">Saved</span>
             <span v-else-if="config.embed_key_own" class="wp-set-pill" data-tone="ok" data-test="ai-embed-key-set">Key saved</span>
+            <span v-else-if="config.embed_key_for_host" class="wp-set-pill" data-tone="warn" data-test="ai-embed-key-elsewhere">Saved for {{ config.embed_key_for_host }}</span>
           </SettingRow>
 
           <SettingRow
@@ -1508,8 +1509,9 @@ const off = computed(() => !config.value?.enabled);
               @keydown.enter="commitReaderKey"
             />
             <Button size="sm" :disabled="!readerKeyDraft.trim()" data-test="ai-reader-key-save" @click="commitReaderKey">Save</Button>
-            <Button v-if="readerKeySet" size="sm" variant="ghost" data-test="ai-reader-key-remove" @click="removeReaderKey">Remove</Button>
+            <Button v-if="readerKeySet || config.reader_key_for_host" size="sm" variant="ghost" data-test="ai-reader-key-remove" @click="removeReaderKey">Remove</Button>
             <span v-if="readerKeySet" class="wp-set-pill" data-tone="ok">Key saved</span>
+            <span v-else-if="config.reader_key_for_host" class="wp-set-pill" data-tone="warn" data-test="ai-reader-key-elsewhere">Saved for {{ config.reader_key_for_host }}</span>
           </SettingRow>
 
           <SettingRow

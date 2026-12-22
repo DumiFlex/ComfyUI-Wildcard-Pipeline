@@ -557,6 +557,24 @@ describe("Settings › AI assistant", { timeout: 20_000 }, () => {
     expect(w.get('[data-test="ai-key-elsewhere"]').text()).toBe("Saved for api.anthropic.com");
     expect(w.get('[data-test="ai-key-elsewhere-note"]').text()).toContain("isn't sent to this address");
     expect(w.find('[data-test="ai-key-set"]').exists()).toBe(false);
+    vi.mocked(api.ai.saveConfig).mockResolvedValueOnce(cfg({ provider: "anthropic" }));
+    await w.get('[data-test="ai-key-remove"]').trigger("click");
+    await flushPromises();
+    expect(api.ai.saveConfig).toHaveBeenLastCalledWith({ api_key: "" });
+    expect(w.find('[data-test="ai-key-elsewhere"]').exists()).toBe(false);
+    expect(w.find('[data-test="ai-key-remove"]').exists()).toBe(false);
+  });
+
+  it("offers to remove an embedding or reader key saved for another address", async () => {
+    vi.mocked(api.ai.config).mockResolvedValue(cfg({
+      enabled: true, embed_key_for_host: "embed.example", reader_engine: "firecrawl", reader_key_for_host: "crawl.example",
+    }));
+    const w = mount(AiSection, { global: { plugins: [router] } });
+    await flushPromises();
+    expect(w.get('[data-test="ai-embed-key-elsewhere"]').text()).toBe("Saved for embed.example");
+    expect(w.find('[data-test="ai-embed-key-remove"]').exists()).toBe(true);
+    expect(w.get('[data-test="ai-reader-key-elsewhere"]').text()).toBe("Saved for crawl.example");
+    expect(w.find('[data-test="ai-reader-key-remove"]').exists()).toBe(true);
   });
 });
 

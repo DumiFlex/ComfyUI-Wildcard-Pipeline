@@ -177,7 +177,6 @@ CONTINUE_NUDGE = (
 )
 #: The reply to CONTINUE_NUDGE that means nothing was missing.
 COMPLETE_MARK = "(complete)"
-_ENDS = ".!?…)]}\"'`*>_~|"
 _BLOCK_LINE = re.compile(r"^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}\s|\||>)")
 
 
@@ -196,7 +195,9 @@ def looks_cut(text: str) -> bool:
         return True
     if _BLOCK_LINE.match(last) or t.endswith(":"):
         return False
-    return t[-1] not in _ENDS and len(last) > 25
+    # Only a word or a comma left hanging: an emoji, a "。" or a closing
+    # mark ends an answer too (Qwen 4 lost two complete answers to "🎉").
+    return (t[-1].isalnum() or t[-1] in ",;-–—/&+=$@#") and len(last) > 25
 
 
 def join_continuation(head: str, tail: str) -> str:

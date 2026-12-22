@@ -24,8 +24,9 @@ const FIELD = new RegExp(
 const EMPTY = new RegExp(
   "^" + WRAP + String.raw`[ \t]*(?:\[[ \t]*\]|\{[ \t]*\}|null|none|nil|n\/a|)?[ \t]*` + WRAP
   + String.raw`[ \t]*,?$`, "i");
-/** The JSON tail of a step glued to the last words: `…", "calls": []}`. */
-const JSON_TAIL = /["\s,]*"(?:calls|tool_calls|plan|say)"\s*:\s*(?:\[\s*\]|\{\s*\}|null|"")\s*\}?\s*$/i;
+/** The JSON tail of a step glued to the last words: `…", "calls": []}`, or
+ *  a whole empty step after them: `{"calls": []}`. */
+const JSON_TAIL = /(?:["\s,]*|\s*\{\s*)(?:"(?:calls|tool_calls|plan|say)"\s*:\s*(?:\[\s*\]|\{\s*\}|null|"")\s*,?\s*)+\}?\s*$/i;
 const CALL_KEYS = new Set(["calls", "tool_calls", "function_calls"]);
 
 /** Where the JSON value at the start of `text` ends, or -1. */

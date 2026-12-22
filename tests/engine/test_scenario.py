@@ -337,3 +337,13 @@ def test_trace_writes_pass_a_negative_through():
     ]}], {})
     assert rows[0]["writes"][0]["negative"] == "blonde"
     assert "negative" not in rows[0]["writes"][1]
+
+
+def test_a_variable_says_in_how_many_runs_it_was_set():
+    rule = {"id": "e0000009", "type": "derivation", "meta": {"name": "Cloak"}, "payload": {
+        "rules": [{"id": "r1", "branches": [{
+            "condition": {"var": "color", "op": "equals", "value": "red"},
+            "action": {"target_var": "cloak", "mode": "replace", "value": "fur cloak"}}]}]}}
+    out = run_scenario([COLOR, rule], seeds=list(range(40)))["variables"]
+    assert out["color"]["set"] == 40
+    assert 0 < out["cloak"]["set"] == sum(out["cloak"]["counts"].values()) < 40

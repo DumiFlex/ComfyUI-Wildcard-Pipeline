@@ -381,6 +381,7 @@ defineExpose({ run });
 .wp-ai-version__moved { display: flex; flex-direction: column; gap: 4px; }
 .wp-ai-version__again { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
 .wp-ai-version__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+.wp-ai-version__foot :deep(.wp-segmented) { align-self: center; }
 .wp-ai-version__space { flex: 1; }
 .wp-ai-version__bar { flex: 0 1 320px; }
 .wp-ai-version__copy { flex: 0 1 240px; }

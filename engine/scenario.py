@@ -522,6 +522,8 @@ def run_scenario(
         variables[name] = {
             "counts": dict(kept),
             "distinct": len(ranked),
+            # Runs that set it: a rule's variable is missing where it didn't hold.
+            "set": sum(counts.values()),
             "other": sum(n for _, n in ranked[value_limit:]),
             "internal": name in internal_vars,
         }

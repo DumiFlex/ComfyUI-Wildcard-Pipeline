@@ -246,9 +246,10 @@ const STATE: Record<string, string> = {
 .wp-ai-group__row[data-state="applied"] .wp-ai-group__state, .wp-ai-group__row[data-state="editor"] .wp-ai-group__state { color: var(--wp-success); }
 .wp-ai-group__row[data-state="failed"] .wp-ai-group__state { color: var(--wp-danger, var(--wp-warn)); }
 .wp-ai-group__open { flex: 1; min-width: 0; width: auto; min-height: 0; padding: 4px 6px; }
-.wp-ai-group__open :deep(.wp-list-row__label) { display: flex; align-items: baseline; gap: 8px; }
-.wp-ai-group__title { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.wp-ai-group__summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wp-text-muted); }
+.wp-ai-group__open :deep(.wp-list-row__label) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; white-space: normal; }
+/* The whole title, in the narrow drawer too: the summary goes under it when both don't fit. */
+.wp-ai-group__title { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.wp-ai-group__summary { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wp-text-muted); }
 .wp-ai-group__warn { flex: none; color: var(--wp-warn); font-size: 11.5px; }
 .wp-ai-group__err { flex: none; color: var(--wp-danger, var(--wp-warn)); font-size: 11.5px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-ai-group__show {

@@ -124,7 +124,15 @@ _REF = r"@\{{(?:[0-9a-f]{{8}}#)?{}"
 
 
 def _cards(tool: str, n: int) -> Callable[[dict[str, Any]], bool]:
-    return lambda out: sum(1 for p in out.get("proposals") or [] if p.get("tool") == tool) >= n
+    """At least `n` cards that create this kind. By what the card does: a
+    card touched up later carries the tool of the last change."""
+    kind = tool.removeprefix("create_")
+
+    def made(p: dict[str, Any]) -> bool:
+        op = p.get("op") or {}
+        return p.get("tool") == tool or (
+            op.get("op") == "create" and (op.get("body") or {}).get("type") == kind)
+    return lambda out: sum(1 for p in out.get("proposals") or [] if made(p)) >= n
 
 
 #: Small-model smoke set: one ask per feature. ``check`` per turn: a test of

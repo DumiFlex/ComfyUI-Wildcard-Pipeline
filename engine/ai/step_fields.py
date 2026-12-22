@@ -26,9 +26,11 @@ _FIELD = re.compile(
 #: A value that says nothing: empty, an empty list or object, null, "".
 _EMPTY = re.compile(r"^" + _WRAP + r"[ \t]*(?:\[[ \t]*\]|\{[ \t]*\}|null|none|nil|n/a|)?[ \t]*"
                     + _WRAP + r"[ \t]*,?$", re.I)
-#: The JSON tail of a step glued to the last words: `…", "calls": []}`.
+#: The JSON tail of a step glued to the last words: `…", "calls": []}`,
+#: or a whole empty step after them: `{"calls": []}`.
 _JSON_TAIL = re.compile(
-    r"[\"\s,]*\"(?:calls|tool_calls|plan|say)\"\s*:\s*(?:\[\s*\]|\{\s*\}|null|\"\")\s*\}?\s*$",
+    r"(?:[\"\s,]*|\s*\{\s*)(?:\"(?:calls|tool_calls|plan|say)\"\s*:\s*"
+    r"(?:\[\s*\]|\{\s*\}|null|\"\")\s*,?\s*)+\}?\s*$",
     re.I)
 _CALL_KEYS = {"calls", "tool_calls", "function_calls"}
 

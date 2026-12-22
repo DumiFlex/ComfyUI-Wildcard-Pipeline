@@ -101,6 +101,18 @@ def test_shared_variable():
     assert len(out) == 1 and out[0]["key"].endswith(":hair")
 
 
+def test_a_bundle_and_its_version_are_no_shared_variable():
+    a = wc("aaaa0012", "Hair A", "hair", [opt("o1", "x")])
+    kid = [{"id": w["id"], "type": "wildcard", "payload": w["payload"]} for w in (HAIR, a)]
+    one = {"id": "bbbb0010", "name": "One", "children": [kid[0]]}
+    two = {"id": "bbbb0011", "name": "Two", "children": [kid[1]]}
+    assert checks(scan([HAIR, a], [one, two]), "shared_variable") == []
+    # In one bundle, also through a sub-bundle, they do meet.
+    both = {"id": "bbbb0012", "name": "Both", "children": [
+        kid[0], {"id": "bbbb0011", "type": "bundle", "name": "Two"}]}
+    assert len(checks(scan([HAIR, a], [one, two, both]), "shared_variable")) == 1
+
+
 def test_unset_reads_skip_runtime_and_canvas_vars():
     combine = mod("bbbb0001", "combine", "Scene", {
         "template": "$hair $pose $iteration $model_family",

@@ -25,6 +25,24 @@ from wp_api import _ai_turn as ai_turn
 
 
 
+def test_a_key_saved_for_another_address_shows_and_can_be_removed():
+    ai_config.update({"enabled": True, "provider": "custom", "api_key": "sk-o",
+                      "base_url": "https://openrouter.ai/api/v1"})
+    view = ai_config.update({"base_url": "http://127.0.0.1:8080/v1"})
+    assert view["key_for_host"] == "openrouter.ai"
+    view = ai_config.update({"api_key": ""})
+    assert view["key_for_host"] is None and "custom" not in view["keys_saved"]
+    # The embedding server's key, and the page reader's.
+    ai_config.update({"embed_base_url": "https://embed.example/v1", "embed_api_key": "sk-e"})
+    view = ai_config.update({"embed_base_url": ""})
+    assert view["embed_key_own"] is False and view["embed_key_for_host"] == "embed.example"
+    assert ai_config.update({"embed_api_key": ""})["embed_key_for_host"] is None
+    ai_config.update({"reader_engine": "firecrawl", "reader_key": "fc"})
+    view = ai_config.update({"reader_url": "https://crawl.example"})
+    assert view["reader_keys_saved"] == [] and view["reader_key_for_host"] == "api.firecrawl.dev"
+    assert ai_config.update({"reader_key": ""})["reader_key_for_host"] is None
+
+
 def test_key_is_bound_to_its_address():
     ai_config.update({"enabled": True, "provider": "anthropic", "api_key": "sk-ant"})
     assert ai_config.load_effective()["api_key"] == "sk-ant"

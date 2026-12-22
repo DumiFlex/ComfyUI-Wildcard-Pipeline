@@ -77,7 +77,7 @@ export function fromParameters(raw: string): ImagePrompt | null {
   const neg = kept.findIndex((l) => /^Negative prompt:/i.test(l));
   const prompt = (neg < 0 ? kept : kept.slice(0, neg)).join("\n").trim();
   const negative = neg < 0 ? "" : kept.slice(neg).join("\n").replace(/^Negative prompt:\s*/i, "").trim();
-  return prompt && !prompt.startsWith("{") ? { prompt, negative } : null;
+  return prompt ? { prompt, negative } : null;
 }
 
 type Graph = Record<string, { class_type?: unknown; inputs?: Record<string, unknown> } | undefined>;
@@ -147,8 +147,15 @@ const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 export async function pngPrompt(file: Blob): Promise<PngPrompt> {
   const texts = await pngTexts(await file.arrayBuffer());
   const params = texts.get("parameters");
-  const a1111 = params ? fromParameters(params) : null;
-  if (a1111) return a1111;
+  // SwarmUI writes JSON under the same key as A1111's block.
+  const meta = json(params);
+  if (Object.keys(meta).length) {
+    const swarm = (meta.sui_image_params ?? {}) as Record<string, unknown>;
+    if (str(swarm.prompt)) return { prompt: str(swarm.prompt), negative: str(swarm.negativeprompt) };
+  } else {
+    const a1111 = params ? fromParameters(params) : null;
+    if (a1111) return a1111;
+  }
   const invoke = json(texts.get("invokeai_metadata"));
   if (str(invoke.positive_prompt)) return { prompt: str(invoke.positive_prompt), negative: str(invoke.negative_prompt) };
   const nai = json(texts.get("Comment"));

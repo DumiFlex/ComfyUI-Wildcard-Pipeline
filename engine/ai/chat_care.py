@@ -104,7 +104,8 @@ class CareTools:
                 name = safety.strip_invisible(item["name"])[:60] or "(unnamed)"
                 chip = (f"[[{item['id']}#{name}]]" if item["kind"] in
                         ("module", "bundle", "template") else f"{item['kind']} {name}")
-                also = ", ".join(f"[[{o['id']}#{o['name'][:60]}]]" for o in f.get("others") or []
+                also = ", ".join(f"[[{o['id']}#{safety.strip_invisible(o['name'])[:60]}]]"
+                                 for o in f.get("others") or []
                                  if o.get("kind") in ("module", "bundle"))
                 lines.append(f"- {chip}: {safety.strip_invisible(f['detail'])[:240]}"
                              + (f" With: {also}" if also else ""))
