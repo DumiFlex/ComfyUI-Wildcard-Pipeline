@@ -248,6 +248,20 @@ export const NODE_FIELDS = {
       { term: "negative (out)", sockets: ["out:negative"], desc: "The cleaned negative, using the negative column's rules. Wire it into your negative CLIP Text Encode." },
     ],
   },
+  WP_FileName: {
+    controls: [
+      { term: "context (in)", sockets: ["in:context"], desc: "Optional. The Context whose variables the name uses: wire in the last one before the Assembler. After WP Image Filter, use the Filter's own context output, so the names follow the images it kept." },
+      { term: "text (in)", sockets: ["in:text"], desc: "Optional. Any text from another node, such as a checkpoint's name. Write $text where it goes. With this the node needs no Context." },
+      { term: "Name", pin: "css:[data-test=file-name-template]", desc: "What the file is called. Type words, $variables (accessors such as $outfit.COLOR work too) and date words. A / makes a folder: $character/$outfit saves into a folder per character." },
+      { term: "Variable", pin: "css:[data-test=file-name-add-var]", desc: "Lists every variable this node can read and adds the one you pick. Typing $ in the name does the same." },
+      { term: "Date, seed", pin: "css:[data-test=file-name-add-word]", desc: "Adds the date, the time, the seed, the loop frame or the picture's size. Save Image fills in the size; this node fills in the rest." },
+      { term: "Words", pin: "css:[data-test=file-name-separator]", desc: "What joins the words of one value: red-coat, red_coat or red coat." },
+      { term: "Longest value", pin: "css:[data-test=file-name-max]", desc: "The most letters one value may add (5 to 200, 40 to start). A longer one is cut at a word." },
+      { term: "Preview", pin: "css:[data-test=file-name-preview]", desc: "The folders and the name the next run gives, worked out by the same code as the run. In a Context Loop it shows the frame picked under the Loop's Edit frame." },
+      { term: "Last run", pin: "css:[data-test=file-name-last]", desc: "The names the last run gave, one per loop frame." },
+      { term: "name (out)", sockets: ["out:name"], desc: "Wire it into Save Image's filename_prefix, or into any save node that takes a name as text. In a loop it gives one name per frame." },
+    ],
+  },
   WP_SeedList: {
     controls: [
       { term: "base_seed", sockets: ["in:base_seed"], desc: "Where the seed list starts. Same base, same seeds." },

@@ -339,6 +339,10 @@
      "text": "$iteration is the frame number and $iteration_total the count. They're hidden from the prompt until you click their globe and Σ buttons on the loop. A derivation can also test $iteration to tell a story over the frames."
     },
     {
+     "title": "Tell the files apart",
+     "text": "WP File Name names each frame's file after its picks: $outfit/%frame%_$light puts every outfit in its own folder. Wire its name into Save Image's filename_prefix."
+    },
+    {
      "title": "Related",
      "text": "WP Context Loop WP Seed List Per-iteration overrides"
     }
@@ -2333,7 +2337,7 @@
     },
     {
      "title": "Works with",
-     "text": "The $variable pipeline Negatives WP Context WP Prompt Cleaner"
+     "text": "The $variable pipeline Negatives WP Context WP Prompt Cleaner WP File Name"
     }
    ]
   },
@@ -2387,6 +2391,57 @@
     {
      "title": "Works with",
      "text": "WP Prompt Assembler Negatives"
+    }
+   ]
+  },
+  {
+   "id": "wp-file-name",
+   "title": "WP File Name",
+   "group": "nodes",
+   "blurb": "Name saved images after what the run picked, with folders, dates and seeds.",
+   "keywords": [
+    "file name",
+    "filename",
+    "save",
+    "folder",
+    "prefix",
+    "date",
+    "seed",
+    "output",
+    "rename"
+   ],
+   "sections": [
+    {
+     "title": "What it does",
+     "text": "Save Image calls everything ComfyUI_00001_. This node writes a name from your $variables instead, such as Mira/red-coat_film-noir. A picked value can hold commas, quotes, slashes and prompt weights that a file name can't, so each one is tidied first.\nGood for\n- Sorting images into folders by character, model or day\n- Seeing what a file is without opening it\n- Naming files without any other WP node, from one text input\nBetter with something else\n- Prompts: WP Prompt Assembler keeps the text as it is\n- Labels on the picture itself: WP Label & Grid\nFigure: Nine loop frames saved with a name each: the place is the folder, then the frame number, the time of day and the shot. Last run lists the names. Screenshot after a run. Folded WP Context Loop, Person and Scene Contexts and WP Prompt Assembler; the Scene Context's context goes into WP File Name and the prompt into a stand-in image node. The File Name node reads $place/%frame%_$time_$shot, with Variable and Date, seed buttons, Words set to red-coat and Longest value 40 letters. Its preview shows the folder on-a-subway-platform and the file 1_at-blue-hour_full-body for frame 1 of 9, and Last run lists nine names such as on-a-subway-platform/4_at-blue-hour_cowboy-shot. Its name output feeds Save Image's filename_prefix, which shows the nine landscapes.\n- context (in)Optional.\n- name (out)Wire it into Save Image's filename_prefix, or into any save node that takes a name as text.\n- text (in)Optional.\n- VariableLists every variable this node can read and adds the one you pick.\n- Date, seedAdds the date, the time, the seed, the loop frame or the picture's size.\n- NameWhat the file is called.\n- WordsWhat joins the words of one value: red-coat, red_coat or red coat.\n- Longest valueThe most letters one value may add (5 to 200, 40 to start).\n- PreviewThe folders and the name the next run gives, worked out by the same code as the run.\n- Last runThe names the last run gave, one per loop frame."
+    },
+    {
+     "title": "Set it up",
+     "text": "- Wire the last WP Context's context into WP File Name (it can also feed the Assembler).\n- Write the name. Type $ or press Variable for a variable, and / for a folder.\n- Wire name into Save Image's filename_prefix.\nThe preview shows the name the next run gives. Save Image adds the number (_00001_) itself, so nothing is ever overwritten."
+    },
+    {
+     "title": "The controls",
+     "text": "context (in)\nOptional. The Context whose variables the name uses: wire in the last one before the Assembler. After WP Image Filter, use the Filter's own context output, so the names follow the images it kept.\ntext (in)\nOptional. Any text from another node, such as a checkpoint's name. Write $text where it goes. With this the node needs no Context.\nName\nWhat the file is called. Type words, $variables (accessors such as $outfit.COLOR work too) and date words. A / makes a folder: $character/$outfit saves into a folder per character.\nVariable\nLists every variable this node can read and adds the one you pick. Typing $ in the name does the same.\nDate, seed\nAdds the date, the time, the seed, the loop frame or the picture's size. Save Image fills in the size; this node fills in the rest.\nWords\nWhat joins the words of one value: red-coat, red_coat or red coat.\nLongest value\nThe most letters one value may add (5 to 200, 40 to start). A longer one is cut at a word.\nPreview\nThe folders and the name the next run gives, worked out by the same code as the run. In a Context Loop it shows the frame picked under the Loop's Edit frame.\nLast run\nThe names the last run gave, one per loop frame.\nname (out)\nWire it into Save Image's filename_prefix, or into any save node that takes a name as text. In a loop it gives one name per frame."
+    },
+    {
+     "title": "Date, seed and size words",
+     "text": "%date%\nToday, as 2026-12-22. For another order write it out: %date:dd.MM.yyyy% (yyyy, MM, dd, hh, mm, ss).\n%time%\nWhen the name was made, as 14-03-59.\n%seed%\nThe seed the last WP Context rolled on, so a file tells you how to make it again.\n%frame%\nThe frame number in a WP Context Loop, with zeros in front once there are ten or more (01, 02 …). Outside a loop it leaves nothing.\n%width%, %height%\nThe picture's size. Save Image fills these in, so other save nodes may print them as written."
+    },
+    {
+     "title": "Names to start from",
+     "text": "$character/$outfit_$style\nOne folder per character, the rest in the name.\n%date%/%time%_$model_name\nOne folder per day, and which model made it.\n$scene/%frame%_$pose\nA loop's frames in order inside one folder.\n$text/%seed%\nNo Context at all: wire a checkpoint's name, or any text, into text."
+    },
+    {
+     "title": "How a value is tidied",
+     "text": "- Characters a file name can't hold, line breaks, prompt weights and LoRA tags go. A slash inside a value never makes a folder; only one you type does.\n- An empty value leaves together with its separator, so $character_$hat_$style without a hat is Mira_noir.\n- You can put _ right after a variable: $outfit_ reads $outfit, unless something sets a variable named with the underscore.\n- Names Windows keeps for itself (CON, NUL …) get a _ in front, and a name that comes out empty is ComfyUI.\n- Variables hidden from the prompt with the globe button can be used here."
+    },
+    {
+     "title": "In a loop",
+     "text": "In a WP Context Loop every frame gets its own name, in the frames' order. A sampler that makes several images per frame numbers them under that frame's name. Save before any node that joins the frames into one batch, or Save Image writes the whole batch once per name.\nAfter WP Image Filter, wire the Filter's context output into this node, not the one before it. Otherwise the names still count the images you dropped and no longer match."
+    },
+    {
+     "title": "Works with",
+     "text": "WP Context WP Prompt Assembler WP Image Filter WP Model Info"
     }
    ]
   },

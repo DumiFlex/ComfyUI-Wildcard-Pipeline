@@ -239,6 +239,7 @@ Wildcard Pipeline also includes a set of customizable tools for building better 
 | Node | What you can do |
 | --- | --- |
 | [WP Prompt Assembler](docs/help/WP_PromptAssembler.md) | Use it as your ordinary positive and negative prompt node, with or without Context. Save and reuse prompt templates as a personal prompt library. |
+| [WP File Name](docs/help/WP_FileName.md) | Name saved images after what was rolled, with folders, dates and seeds, and never a character your system refuses. |
 | [WP Image Filter](docs/help/WP_ImageFilter.md) | Select images in any image batch; preserve the corresponding optional latent, mask, conditioning and other connected data for subsequent passes. |
 | [WP Label Grid](docs/help/WP_LabelGrid.md) | Turn image batches into annotated contact sheets or labeled XY plots. |
 | [WP Prompt Cleaner](docs/help/WP_PromptCleaner.md) | Clean up prompt text without rebuilding your prompt workflow. |

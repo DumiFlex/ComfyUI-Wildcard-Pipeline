@@ -217,6 +217,13 @@
     "h": 860
   },
   {
+    "id": "wp-file-name",
+    "label": "WP File Name",
+    "file": "docs/wp-file-name.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "wp-image-filter-grid",
     "label": "Image Filter: table layout",
     "file": "docs/wp-image-filter-grid.png",

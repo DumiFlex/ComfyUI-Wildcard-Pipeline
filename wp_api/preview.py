@@ -15,7 +15,8 @@ Body shape:
       "holds": [<int | null per step>, ...],  (optional)
       "start": {"vars": {<name>: <text>}, "internal": [<name>, ...]},  (optional)
       "history": [{"seeds": [...], "start": {...}, "chain"?: [...]}, ...],  (optional)
-      "sweep": <the Loop config's `sweep` block>  (optional)
+      "sweep": <the Loop config's `sweep` block>,  (optional)
+      "internal": <true: keep variables marked internal>  (optional)
     }
 
 `seeds[i]` is step i's own seed (the Assembler sends each Context's seed
@@ -54,7 +55,7 @@ from typing import Any, cast
 from aiohttp import web
 
 from engine import frames as frames_mod
-from engine.context import strip_internals
+from engine.context import strip_engine_internals, strip_internals
 from engine.db.connection import get_connection
 from engine.db.migrations import migrate_once
 from engine.db.repositories import ModuleNotFound, ModuleRepository
@@ -237,6 +238,7 @@ async def resolve_preview(request: web.Request) -> web.Response:
     # loop, since previews run on every keystroke.
     return json_ok(await asyncio.to_thread(
         _resolve, chain, seed, step_seeds, frame, hold_seeds, start, history, sweep,
+        body.get("internal") is True,
     ))
 
 
@@ -360,6 +362,7 @@ def _resolve(
     start: tuple[dict[str, str], list[str]] = ({}, []),
     history: list[_FrameRun] | None = None,
     sweep: _Sweep = _NO_SWEEP,
+    keep_internal: bool = False,
 ) -> dict[str, Any]:
     """Resolve frame ``frame``. With ``history`` (frames 0..frame-1, sent
     when the chain keeps a variable across frames, reads `.prev` or has a No
@@ -387,7 +390,10 @@ def _resolve(
     # can build its negative locally from whatever its template uses.
     negs = ctx.get("__wp_negatives__")
     out: dict[str, Any] = {
-        "resolved": _jsonify_resolved(strip_internals(ctx)),
+        "resolved": _jsonify_resolved(
+            # A file name may use a variable that is only hidden from the prompt.
+            strip_engine_internals(ctx) if keep_internal else strip_internals(ctx),
+        ),
         "axes": axes if isinstance(axes, dict) else {},
         "negatives": negs if isinstance(negs, dict) else {},
     }

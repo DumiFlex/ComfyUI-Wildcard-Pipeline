@@ -162,7 +162,7 @@ def build(agent: Agent) -> Any:
                     "(null clears a field)\n"
                     "set_widget {node, widget, value}; set_title {node, title} renames a node\n"
                     "add_node {type: WP_Context|WP_ContextInjector|WP_Toggles|WP_Slider|WP_Seeds|"
-                    "WP_ModelInfo|WP_PromptAssembler|WP_Debug|WP_ContextLoop, "
+                    "WP_ModelInfo|WP_PromptAssembler|WP_FileName|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"
                     "wire {from:<node>, to:<node>} (context output → context input).\n"
                     "add_render {assembler?:<node>, checkpoint?, width?, height?, steps?, "

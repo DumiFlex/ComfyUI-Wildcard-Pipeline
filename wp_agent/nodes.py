@@ -18,7 +18,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 
 NODE_MODULES = (
-    "assembler_node", "context_loop", "context_node", "debug_node",
+    "assembler_node", "context_loop", "context_node", "debug_node", "file_name_node",
     "image_filter_node", "injector_node", "label_grid_node", "model_info_node",
     "prompt_cleaner", "seed_list", "seeds_node", "slider2d_node",
     "slider3d_node", "slider_node", "toggles_node", "var_to_bool",

@@ -51,11 +51,13 @@ class RunResult:
     needs: list[dict[str, Any]] = field(default_factory=list)
     skipped: list[dict[str, Any]] = field(default_factory=list)
     errors: list[dict[str, Any]] = field(default_factory=list)
+    #: What each WP File Name gave, one name per frame.
+    file_names: list[dict[str, Any]] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         return {
             "outputs": self.outputs, "contexts": self.contexts, "needs": self.needs,
-            "skipped": self.skipped, "errors": self.errors,
+            "skipped": self.skipped, "errors": self.errors, "file_names": self.file_names,
         }
 
 
@@ -361,6 +363,8 @@ class _Runner:
                     for i, p in enumerate(prompts)
                 ],
             })
+        elif node.type == "WP_FileName":
+            self.result.file_names.append({"node": node.label, "names": list(outs[0] or [])})
         elif node.type == "WP_PromptCleaner":
             negs = outs[1] if len(outs) > 1 and outs[1] else []
             self.result.outputs.append({

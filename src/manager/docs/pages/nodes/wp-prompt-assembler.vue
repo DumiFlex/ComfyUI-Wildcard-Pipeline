@@ -187,6 +187,7 @@ import VarToken from "../../../components/docs/VarToken.vue";
           { id: 'negatives', label: 'Negatives', icon: 'pi pi-minus-circle', tone: 'neutral' },
           { id: 'wp-context', label: 'WP Context', icon: 'pi pi-sitemap', tone: 'node' },
           { id: 'wp-prompt-cleaner', label: 'WP Prompt Cleaner', icon: 'pi pi-ban', tone: 'node' },
+          { id: 'wp-file-name', label: 'WP File Name', icon: 'pi pi-file-edit', tone: 'node' },
         ]"
       />
     </DocSection>

@@ -45,6 +45,7 @@ ADDABLE = (
     "WP_Seeds",
     "WP_ModelInfo",
     "WP_PromptAssembler",
+    "WP_FileName",
     "WP_Debug",
     "WP_ContextLoop",
 )
@@ -77,6 +78,7 @@ SIZES: dict[str, tuple[int, int]] = {
     "WP_Seeds": (420, 390),
     "WP_ModelInfo": (400, 320),
     "WP_PromptAssembler": (500, 640),
+    "WP_FileName": (420, 300),
     "WP_Debug": (1080, 320),
     "CheckpointLoaderSimple": (490, 100),
     "CLIPTextEncode": (400, 160),

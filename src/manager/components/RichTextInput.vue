@@ -163,6 +163,9 @@ interface Props {
    * to, which is exactly how the payload used to push the node taller.
    */
   fill?: boolean;
+  /** The value is a file name, not a prompt (WP File Name): no tag, LoRA or
+   *  embedding suggestions, and inserted text is set apart with `_`. */
+  fileName?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -194,6 +197,7 @@ const props = withDefaults(defineProps<Props>(), {
   graphAware: false,
   frameNotes: undefined,
   fill: false,
+  fileName: false,
 });
 
 // Lazy-pull store on first prop access — singleton so doesn't matter
@@ -379,7 +383,7 @@ const tagAutocompleteEnabled = computed(() => {
   // ComfyUI's settings store, which Vue cannot track, so without this the
   // result cached until the page reloaded.
   void completionSettingsVersion.value;
-  if (props.disabled) return false;
+  if (props.disabled || props.fileName) return false;
   // Tags need a downloaded list; the model sources read what ComfyUI already
   // enumerated, so for them "switched on" is the whole condition. Any one
   // source being usable is enough to arm the bare-word probe.
@@ -1602,7 +1606,9 @@ function insertTextAtCaret(text: string): void {
   // word `portrait` would otherwise yield `$moodportrait`, which re-parses as
   // a different variable. The caret sits after the token, before the
   // trailing space, so the user can keep typing the token.
-  const { text: next, caret } = spliceSpaced(readHostAsText(), currentCursorCharOffset(), text);
+  const { text: next, caret } = spliceSpaced(
+    readHostAsText(), currentCursorCharOffset(), text, props.fileName ? "_" : " ",
+  );
   applyAtoms(parseForSurface(next), { rebuild: true });
   emitValue(next);
   void nextTick(() => restoreCursorAtChar(caret));
