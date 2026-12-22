@@ -40,6 +40,19 @@ describe("derivation examples", () => {
     expect(example.rule.branches[0]?.action.value).toBe(", with a warm scarf");
   });
 
+  it.each([
+    ["lora-character", "subject", "replace", "$lora_character_words"],
+    ["lora-outfit", "outfit", "replace", "$lora_outfit_words"],
+    ["lora-style", "style", "append", ", $lora_style_words"],
+  ])("%s only acts when its switch is on", (id, target, mode, value) => {
+    const rule = exampleRule(byId(id), "r_1");
+    expect(rule.branches).toEqual([{
+      condition: { var: id.replace("-", "_"), op: "equals", value: "true" },
+      action: { target_var: target, mode, value },
+    }]);
+    expect(rule.else).toBeUndefined();
+  });
+
   it("LoRA by model branches on $model_variant and writes $loras", () => {
     const rule = exampleRule(byId("lora-by-model"), "r_1");
     expect(rule.branches.map((b) => b.condition)).toEqual([

@@ -90,6 +90,39 @@ export const DERIVATION_EXAMPLES: readonly DerivationExample[] = [
       ],
     },
   },
+  // `$lora_<slot>` is the switch ("true" / "false"), from a WP Toggles toggle
+  // or a Boolean wired into a WP Context Injector; `$lora_<slot>_words` are the
+  // LoRA's trigger words, from the Injector. Switched off, the pick stays.
+  {
+    id: "lora-character",
+    label: "Character LoRA replaces the subject",
+    about: "With $lora_character on, its trigger words become $subject",
+    icon: "pi-user",
+    group: "With a LoRA",
+    rule: {
+      branches: [when(test("lora_character", "equals", "true"), act("subject", "$lora_character_words"))],
+    },
+  },
+  {
+    id: "lora-outfit",
+    label: "Outfit LoRA replaces the outfit",
+    about: "With $lora_outfit on, its trigger words become $outfit",
+    icon: "pi-shopping-bag",
+    group: "With a LoRA",
+    rule: {
+      branches: [when(test("lora_outfit", "equals", "true"), act("outfit", "$lora_outfit_words"))],
+    },
+  },
+  {
+    id: "lora-style",
+    label: "Style LoRA adds to the style",
+    about: "With $lora_style on, its trigger words go after $style",
+    icon: "pi-palette",
+    group: "With a LoRA",
+    rule: {
+      branches: [when(test("lora_style", "equals", "true"), act("style", ", $lora_style_words", "append"))],
+    },
+  },
   {
     id: "lora-by-model",
     label: "LoRA by model",
