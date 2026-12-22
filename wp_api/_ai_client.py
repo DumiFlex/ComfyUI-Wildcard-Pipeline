@@ -52,14 +52,16 @@ import contextvars
 import ipaddress
 import json
 import re
+import socket
 import time
 import urllib.parse
 from collections.abc import Iterator
 from typing import Any
 
 import aiohttp
+from aiohttp.abc import AbstractResolver
 
-from engine.ai import budget
+from engine.ai import addresses, budget
 from wp_api import _ai_debug, _ai_progress
 
 _MAX_BODY = 4 * 1024 * 1024
@@ -136,8 +138,37 @@ def _is_loopback(url: str) -> bool:
         return False
 
 
-def _session(base_url: str, timeout: aiohttp.ClientTimeout) -> aiohttp.ClientSession:
-    return aiohttp.ClientSession(timeout=timeout, trust_env=not _is_loopback(base_url))
+def require_allowed(base_url: str) -> None:
+    """Raise unless the machine's owner approved this server address
+    (`engine/ai/addresses.py`). Every request to a saved address asks first."""
+    why = addresses.refusal(base_url)
+    if why:
+        raise AIError(why, status=400)
+
+
+class _Resolver(AbstractResolver):
+    """The default resolver, minus link-local and metadata answers, so an
+    approved name can't be pointed at one."""
+
+    def __init__(self) -> None:
+        self._inner = aiohttp.ThreadedResolver()
+
+    async def resolve(self, host: str, port: int = 0,
+                      family: socket.AddressFamily = socket.AF_INET) -> list[Any]:
+        found = await self._inner.resolve(host, port, family)
+        ok = [r for r in found if not addresses.forbidden_ip(str(r["host"]))]
+        if not ok:
+            raise OSError(f"{host} leads to a link-local or metadata address")
+        return ok
+
+    async def close(self) -> None:
+        await self._inner.close()
+
+
+def _session(url: str, timeout: aiohttp.ClientTimeout) -> aiohttp.ClientSession:
+    """A session for one address, which the caller has checked."""
+    return aiohttp.ClientSession(timeout=timeout, trust_env=not _is_loopback(url),
+                                 connector=aiohttp.TCPConnector(resolver=_Resolver()))
 
 
 def _headers(cfg: dict[str, Any]) -> dict[str, str]:
@@ -282,6 +313,7 @@ async def stream_request(
     stream, or the parsed body when the server answered with plain JSON
     instead (it ignored `stream`). Raises AIError like `_request`; the
     status is on the error for the caller's fallback."""
+    require_allowed(cfg["base_url"])
     url = _url(cfg, path)
     try:
         async with _session(url, _STREAM_TIMEOUT) as s:
@@ -365,6 +397,7 @@ async def _send(
     cfg: dict[str, Any], method: str, path: str, *,
     body: dict[str, Any] | None, timeout: aiohttp.ClientTimeout,
 ) -> Any:
+    require_allowed(cfg["base_url"])
     url = _url(cfg, path)
     try:
         async with _session(url, timeout) as s:

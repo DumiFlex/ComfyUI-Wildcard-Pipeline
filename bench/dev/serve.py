@@ -365,6 +365,8 @@ def main() -> int:
     os.environ["WP_DB_PATH"] = str(work / "library.db")
     os.environ["WP_AI_CONFIG_PATH"] = str(work / "ai.json")
     os.environ["WP_SETTINGS_PATH"] = str(work / "wp-settings.json")
+    # The fake model answers on this server's own port.
+    os.environ["WP_AI_ALLOWED_URLS"] = f"http://127.0.0.1:{args.port}"
 
     import wp_api  # after the environment, so it opens the work folder's files
     from engine.ai import config as ai_config

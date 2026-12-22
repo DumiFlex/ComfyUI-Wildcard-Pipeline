@@ -11,6 +11,7 @@ from engine.ai import config as ai_config
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("WP_AI_CONFIG_PATH", str(tmp_path / "ai.json"))
+    monkeypatch.setenv("WP_AI_ALLOWED_URLS", "https://example.test")
     for var in ("WP_AI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     return tmp_path / "ai.json"
