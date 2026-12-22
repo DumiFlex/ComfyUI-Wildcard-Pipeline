@@ -60,6 +60,17 @@ async def get_context(request: web.Request) -> web.Response:
                     "model": cfg.get("model")})
 
 
+async def get_parallel(request: web.Request) -> web.Response:
+    """How many pack items are written at once (`limit`), and what
+    Automatic comes to for the chosen model (`auto`)."""
+    cfg = _enabled_cfg()
+    if isinstance(cfg, web.Response):
+        return cfg
+    return json_ok({"limit": await _ai_client.parallel_limit(cfg),
+                    "auto": await _ai_client.parallel_limit({**cfg, "parallel": 0}),
+                    "model": cfg.get("model")})
+
+
 async def get_chats(request: web.Request) -> web.Response:
     """The stored chats, pinned first, then newest. `?q=` searches titles
     and what was said."""

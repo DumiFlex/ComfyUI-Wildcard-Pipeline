@@ -1059,6 +1059,8 @@ export interface AiConfig {
   choose_first?: boolean;
   /** Advanced: small models get one line per tool, its docs when first offered. */
   lean_prompt?: boolean;
+  /** Pack builder items written at once (1–8); 0 is Automatic. */
+  parallel?: number;
   /** Advanced: a local model of a family with published sampling gets it on
    *  JSON calls (on when absent). */
   /** Advanced: samplers sent to a local or OpenAI-compatible server for the
@@ -1152,6 +1154,8 @@ export interface AiConfigPatch {
   library_note?: string;
   choose_first?: boolean;
   lean_prompt?: boolean;
+  /** Pack builder items written at once (1–8); 0 is Automatic. */
+  parallel?: number;
   /** A partial update: `null` puts one sampler back to the server's setting. */
   sampling?: Partial<Record<AiSamplerId, number | null>>;
   allow_delete?: boolean;
@@ -2411,6 +2415,8 @@ export interface AiPackItemResult {
    *  a rebuilt slot gets one more round for it. */
   fill?: boolean;
   model: string;
+  /** The model's own answer, with `keep_answer`. */
+  answer?: unknown;
   /** What the model thought while building it, when its server sends it. */
   thinking?: string;
   /** The code writes this item from the plan (a graph plan's rules, presets

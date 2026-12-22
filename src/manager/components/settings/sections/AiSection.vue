@@ -105,7 +105,7 @@ const perModelNote = computed(() => {
  * and the Danbooru lookup (its recommendation depends on the image model). */
 const RECOMMENDED = {
   model_size: "auto", thinking: "auto", unload_after_s: 60, context_auto: true,
-  tool_format: "auto", choose_first: false, lean_prompt: false,
+  tool_format: "auto", choose_first: false, lean_prompt: false, parallel: 0,
   allow_delete: false,
   auto_apply: false, request_language: "auto",
   web_always_allow: false,
@@ -125,7 +125,7 @@ const DETAIL_OPTIONS: SelectOption[] = [
 const RESET_LABELS: Record<string, string> = {
   model_size: "Model size", context_auto: "Most context to use", thinking: "Thinking",
   unload_after_s: "Unload the model after", tool_format: "Tool format",
-  choose_first: "Choose the tool first", lean_prompt: "Short tool list",
+  choose_first: "Choose the tool first", lean_prompt: "Short tool list", parallel: "Requests at once",
   allow_delete: "Let the assistant delete items",
   auto_apply: "Apply small changes automatically", web_always_allow: "Don't ask before web calls",
   request_language: "Language you write in",
@@ -331,6 +331,24 @@ async function commitContext(): Promise<void> {
     await patch({ context_max: n, context_auto: false });
   }
 }
+
+/* ── Requests at once ─────────────────────────────────────────────────
+ * Pack items written side by side. 0 asks the server (`GET /ai/parallel`),
+ * read again when the server or model changes. */
+const parallelAuto = ref<number | null>(null);
+watch(() => [config.value?.enabled, config.value?.provider, config.value?.base_url, config.value?.model] as const,
+  async ([on]) => {
+    parallelAuto.value = null;
+    if (!on) return;
+    try { parallelAuto.value = (await api.ai.parallel()).auto; } catch { parallelAuto.value = null; }
+  }, { immediate: true });
+const parallelOptions = computed<SelectOption[]>(() => [
+  {
+    value: 0,
+    label: `Automatic${parallelAuto.value ? ` · ${parallelAuto.value} for this model` : ""} (recommended)`,
+  },
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: n, label: n === 1 ? "1 · one after the other" : String(n) })),
+]);
 
 /* ── Sampling ─────────────────────────────────────────────────────────
  * Optional samplers sent with each request to a local or OpenAI-compatible
@@ -1492,7 +1510,7 @@ const off = computed(() => !config.value?.enabled);
           </p>
         </SettingGroup>
 
-        <SettingGroup title="Advanced" note="Tool format, Sampling, Choose the tool first and Short tool list are kept for each model too, like the settings under How the model runs.">
+        <SettingGroup title="Advanced" note="Tool format, Sampling, Choose the tool first, Short tool list and Requests at once are kept for each model too, like the settings under How the model runs.">
           <SettingRow
             form
             label="Tool format"
@@ -1572,6 +1590,20 @@ const off = computed(() => !config.value?.enabled);
               aria-label="Short tool list"
               data-test="ai-lean-prompt"
               @update:model-value="(v: boolean) => patch({ lean_prompt: v })"
+            />
+          </SettingRow>
+          <SettingRow
+            label="Requests at once"
+            recommended="Automatic"
+            hint="How many items the Pack builder has the model write at the same time. Automatic asks the server: Basalt, llama.cpp and LM Studio say how many requests they answer side by side, cloud models get 3, and Ollama doesn't say, so it gets 1. A number above what the server allows only makes requests wait there."
+            setting-key="ai-parallel"
+          >
+            <Select
+              :model-value="config.parallel ?? 0"
+              :options="parallelOptions"
+              aria-label="Requests at once"
+              data-test="ai-parallel"
+              @update:model-value="(v) => patch({ parallel: Number(v) })"
             />
           </SettingRow>
           <SettingRow

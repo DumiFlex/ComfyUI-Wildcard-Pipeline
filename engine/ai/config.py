@@ -190,6 +190,10 @@ DEFAULTS: dict[str, Any] = {
     # line, and a tool's arguments and example come with the step that
     # first offers it (Settings › AI assistant › Advanced; off by default).
     "lean_prompt": False,
+    # Pack builder: how many items the model writes at once. 0 = Automatic,
+    # as many as the server says it answers side by side
+    # (`_ai_client.parallel_limit`).
+    "parallel": 0,
 }
 #: Optional samplers sent with every request to a local or
 #: OpenAI-compatible server (Settings › AI assistant › Advanced): name →
@@ -211,7 +215,8 @@ TOOL_FORMATS = ("auto", "native", "json")
 #: saved (levels set by hand belong to the model they were set for).
 MODEL_FIELDS = ("thinking", "thinking_levels", "thinking_template", "model_size", "context_max",
                 "context_auto",
-                "tool_format", "sampling", "choose_first", "lean_prompt")
+                "tool_format", "sampling", "choose_first", "lean_prompt", "parallel")
+PARALLEL_MAX = 8
 RESET_ON_NEW_MODEL = ("thinking", "thinking_levels", "thinking_template", "model_size")
 #: How many models per provider keep their own settings (the oldest go).
 MODELS_KEPT = 40
@@ -433,6 +438,8 @@ def _normalize_model_fields(src: dict[str, Any], fallback: dict[str, Any]) -> di
         "sampling": sampling,
         "choose_first": flag("choose_first"),
         "lean_prompt": flag("lean_prompt"),
+        "parallel": _clamp_int(src.get("parallel", fallback.get("parallel")),
+                               0, PARALLEL_MAX, 0),
     }
 
 
@@ -623,6 +630,7 @@ def _active(cfg: dict[str, Any]) -> dict[str, Any]:
         "library_note": cfg["library_note"],
         "choose_first": slot["choose_first"],
         "lean_prompt": slot["lean_prompt"],
+        "parallel": slot["parallel"],
         "embed_model": slot["embed_model"],
         "embed_base_url": slot["embed_base_url"],
         "embed_api": slot["embed_api"],
@@ -952,6 +960,8 @@ def update(patch: dict[str, Any]) -> dict[str, Any]:
             slot["context_max"] = _clamp_int(
                 patch["context_max"], CONTEXT_MIN, CONTEXT_MAX, slot["context_max"],
             )
+        if "parallel" in patch:
+            slot["parallel"] = _clamp_int(patch["parallel"], 0, PARALLEL_MAX, slot["parallel"])
         if "tool_format" in patch:
             if patch["tool_format"] not in TOOL_FORMATS:
                 raise ConfigError("tool_format must be auto, native or json")

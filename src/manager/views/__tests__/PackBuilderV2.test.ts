@@ -22,6 +22,7 @@ vi.mock("../../api/client", () => ({
       config: vi.fn(), packPlan: vi.fn(), packItem: vi.fn(), packCheck: vi.fn(), packInstall: vi.fn(),
       packReview: vi.fn(), packChange: vi.fn(), packSearch: vi.fn(),
       vision: vi.fn().mockResolvedValue({ vision: true, model: "m" }),
+      parallel: vi.fn().mockResolvedValue({ limit: 1, auto: 1, model: "m" }),
     },
     importExport: { undo: vi.fn() },
     modules: { list: vi.fn().mockResolvedValue([]) },
@@ -468,6 +469,39 @@ describe("PackBuilder v2", { timeout: 15_000 }, () => {
     expect(vi.mocked(api.ai.packItem).mock.calls.map((c) => c[0].key)).toEqual(["i1", "i2"]);
     expect(w.get('[data-test="pack-summary"]').text()).toContain("1 built, 1 skipped");
     expect(w.get('[data-test="pack-install"]').attributes("disabled")).toBeUndefined();
+  });
+
+  it("writes items side by side, and reads an answer again after a neighbour landed", async () => {
+    vi.mocked(api.ai.parallel).mockResolvedValueOnce({ limit: 2, auto: 2, model: "m" });
+    const done: Record<string, () => void> = {};
+    vi.mocked(api.ai.packItem).mockImplementation(({ key, answer }) => {
+      const res = {
+        key, id: key === "i1" ? "00000001" : "00000002", kind: "wildcard" as const,
+        payload: { options: [answer ? "again" : "first"] }, preview: [], warnings: [],
+        repair: "", model: "m",
+      };
+      if (answer) return Promise.resolve(res);
+      return new Promise((resolve) => { done[key] = () => resolve({ ...res, answer: { of: key } }); });
+    });
+    const w = await mountIt();
+    await w.get('[data-test="pack-build"]').trigger("click");
+    await flushPromises();
+    expect(Object.keys(done)).toEqual(["i1", "i2"]);
+    expect(w.get('[data-test="pack-stage"]').text()).toMatch(/Building Hair and \w+…/);
+    // Two at once: each row has its own Skip, the line under them has none.
+    expect(w.findAll('[data-test="pack-skip-current"]')).toHaveLength(2);
+    expect(w.find('[data-test="pack-skip-stage"]').exists()).toBe(false);
+    done.i2();
+    await flushPromises();
+    done.i1();
+    await flushPromises();
+    const calls = vi.mocked(api.ai.packItem).mock.calls.map((c) => c[0]);
+    expect(calls.map((c) => [c.key, c.answer])).toEqual([
+      ["i1", undefined], ["i2", undefined], ["i1", { of: "i1" }]]);
+    expect(Object.keys(calls[2].built)).toEqual(["i2"]);
+    expect(w.get('[data-test="pack-summary"]').text()).toContain("2 built");
+    const checked = vi.mocked(api.ai.packCheck).mock.calls[0][0].built;
+    expect([checked.i1.payload, checked.i2.payload]).toEqual([{ options: ["again"] }, { options: ["first"] }]);
   });
 
   it("takes the check's own fixes into the built items", async () => {

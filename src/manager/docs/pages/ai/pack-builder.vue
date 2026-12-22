@@ -43,8 +43,10 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           input. <b>Undo</b> removes all of it.</li>
       </ol>
       <Banner tone="info" note>
-        Building takes one request per item, so a local model needs a few minutes. Use a builder
-        model. If an item fails, you can retry it, rebuild it or leave it out.
+        Building takes one request per item, so a local model needs a few minutes. When the server
+        answers several requests side by side (Basalt, llama.cpp or LM Studio with parallel slots, a
+        cloud model), items that don't depend on each other are written at the same time; see
+        Requests at once under Settings › AI › Advanced. Use a builder model. If an item fails, you can retry it, rebuild it or leave it out.
       </Banner>
     </DocSection>
 

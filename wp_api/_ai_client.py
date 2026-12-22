@@ -47,12 +47,14 @@ users behind a corporate proxy can still reach a cloud provider.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import contextvars
 import ipaddress
 import json
 import re
 import time
 import urllib.parse
+from collections.abc import Iterator
 from typing import Any
 
 import aiohttp
@@ -67,7 +69,38 @@ _COMPLETE_TIMEOUT = aiohttp.ClientTimeout(total=300, sock_connect=10)
 _ANTHROPIC_VERSION = "2023-06-01"
 _TOOL_NAME = "submit"
 
-_semaphore = asyncio.Semaphore(2)
+#: Model calls running now (`call_slot`).
+_running = 0
+#: Most requests at once a server is sent, whatever it says it can take.
+MAX_PARALLEL = 8
+#: On Automatic: the most sent to a local server, and to a cloud one (which
+#: never says; more runs into rate limits on small plans).
+AUTO_PARALLEL = 4
+CLOUD_PARALLEL = 3
+#: Context one pack item needs. Servers that share their window between
+#: requests (llama.cpp's unified KV, LM Studio) get no more than fit in it.
+PARALLEL_ROOM = 8192
+
+
+def running() -> int:
+    """How many model calls are running now."""
+    return _running
+
+
+@contextlib.contextmanager
+def call_slot(cfg: dict[str, Any]) -> Iterator[None]:
+    """One model call's place. A server takes as many as it answers at once
+    (`parallel_limit`), plus one so a chat still works during a pack build,
+    and never fewer than two; past that the call is refused."""
+    global _running
+    most = max(2, _known_parallel(cfg) + 1)
+    if _running >= most:
+        raise AIError(f"the assistant is already busy with {_running} requests", status=429)
+    _running += 1
+    try:
+        yield
+    finally:
+        _running -= 1
 
 #: Claude models that answer 400 to `temperature` (removed, or only the
 #: default allowed) and models that answer 400 to a forced `tool_choice`
@@ -943,9 +976,7 @@ async def _complete_json(
 ) -> Any:
     _require_model(cfg)
     history = history or []
-    if _semaphore.locked():
-        raise AIError("the assistant is already busy with two requests", status=429)
-    async with _semaphore:
+    with call_slot(cfg):
         if cfg["api"] == "anthropic":
             async def send(body: dict[str, Any]) -> Any:
                 return await _answer(cfg, "/messages", body, "anthropic")
@@ -1269,6 +1300,89 @@ async def claude_context(cfg: dict[str, Any]) -> int | None:
 #: (api, address, model) → (when, window or None): asked again after this long.
 _CONTEXT_TTL_S = 600.0
 _found_context: dict[tuple[str, str, str], tuple[float, int | None]] = {}
+
+
+#: (api, address, model) → (when, requests the server answers at once).
+_found_parallel: dict[tuple[str, str, str], tuple[float, int]] = {}
+
+
+def _server_key(cfg: dict[str, Any]) -> tuple[str, str, str]:
+    return (str(cfg.get("api")), str(cfg.get("base_url") or ""), str(cfg.get("model") or ""))
+
+
+def _known_parallel(cfg: dict[str, Any]) -> int:
+    """`parallel_limit` without asking the server: what it said last."""
+    chosen = int(cfg.get("parallel") or 0)
+    if chosen > 0:
+        return min(chosen, MAX_PARALLEL)
+    hit = _found_parallel.get(_server_key(cfg))
+    return hit[1] if hit else 1
+
+
+def _count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
+
+
+async def _server_parallel(cfg: dict[str, Any]) -> int:
+    """How many requests a local OpenAI-compatible server answers at once,
+    where it says: Basalt (`/v1/status`), LM Studio (the loaded model's
+    `parallel`), llama.cpp (`/props`). 1 when nothing says."""
+    root = {**cfg, "base_url": re.sub(r"/v1$", "", cfg["base_url"].rstrip("/"))}
+
+    async def get(path: str) -> dict[str, Any]:
+        try:
+            data = await _request(root, "GET", path, timeout=_LIST_TIMEOUT)
+        except AIError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def fits(slots: int, window: Any) -> int:
+        room = _count(window)
+        return min(slots, max(1, room // PARALLEL_ROOM)) if room else slots
+
+    if cfg.get("provider") == "lmstudio":
+        model = cfg.get("model")
+        for m in (await get("/api/v1/models")).get("models") or []:
+            for run in (m.get("loaded_instances") or []) if isinstance(m, dict) else []:
+                if isinstance(run, dict) and model in (m.get("key"), run.get("id")):
+                    conf = run.get("config") if isinstance(run.get("config"), dict) else {}
+                    return fits(_count(conf.get("parallel")) or 1, conf.get("context_length"))
+        return 1
+    serving = (await get("/v1/status")).get("concurrency")
+    slots = _count(serving.get("serving")) if isinstance(serving, dict) else None
+    if slots:
+        # Every slot reaches the whole window from one pool; a request the
+        # pool can't hold waits on the server.
+        return slots
+    props = await get(props_path(cfg))
+    conf = props.get("default_generation_settings")
+    window = conf.get("n_ctx") if isinstance(conf, dict) else None
+    return fits(_count(props.get("total_slots")) or 1, window)
+
+
+async def parallel_limit(cfg: dict[str, Any]) -> int:
+    """How many pack items are written at once: the user's number, or on
+    Automatic what the server says it can answer side by side. Ollama
+    doesn't say, so it gets one. Remembered for a few minutes per model."""
+    chosen = int(cfg.get("parallel") or 0)
+    if chosen > 0:
+        return min(chosen, MAX_PARALLEL)
+    key = _server_key(cfg)
+    hit = _found_parallel.get(key)
+    if hit and time.monotonic() - hit[0] < _PARALLEL_TTL_S:
+        return hit[1]
+    if not cfg.get("local"):
+        found = CLOUD_PARALLEL
+    elif cfg["api"] == "openai":
+        found = min(AUTO_PARALLEL, await _server_parallel(cfg))
+    else:
+        found = 1
+    _found_parallel[key] = (time.monotonic(), found)
+    return found
+
+
+#: Short: a server restarted with more slots counts at the next build.
+_PARALLEL_TTL_S = 30.0
 
 
 def props_path(cfg: dict[str, Any]) -> str:

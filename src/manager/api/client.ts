@@ -643,6 +643,12 @@ export const api = {
       return request<{ detected: number | null; used: number; model: string }>(
         "/wp/api/ai/context", { method: "GET" });
     },
+    /** How many pack items the model writes at once: the user's number, or
+     *  what the server says it answers side by side. */
+    parallel() {
+      return request<{ limit: number; auto: number; model: string }>(
+        "/wp/api/ai/parallel", { method: "GET" });
+    },
     chats(q = "") {
       return request<{ chats: AiChatSummary[] }>(`/wp/api/ai/chats${qs({ q })}`, { method: "GET" });
     },
@@ -688,7 +694,13 @@ export const api = {
       });
     },
     async packItem(
-      body: { plan: AiPackPlan; built: AiPackBuilt; key: string; note?: string },
+      body: {
+        plan: AiPackPlan; built: AiPackBuilt; key: string; note?: string;
+        /** Send the model's answer back with the item … */
+        keep_answer?: boolean;
+        /** … to read it again against items built since, with no model call. */
+        answer?: unknown;
+      },
       signal?: AbortSignal,
     ) {
       return request<AiPackItemResult>("/wp/api/ai/pack/item", {
