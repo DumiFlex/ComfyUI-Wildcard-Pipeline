@@ -50,6 +50,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "start-page", section: "appearance", label: "Start page", hint: "What the manager opens to.", keywords: "home dashboard landing last page" },
   { key: "motion", section: "appearance", label: "Reduce motion", hint: "Turn animations and transitions off in the manager.", keywords: "animation accessibility a11y" },
 
+  { key: "editor-details", section: "editing", label: "Details at the top", hint: "Start name, category, tags and description folded to one line, or open, in every editor.", keywords: "identity collapse collapsed fold compact description" },
   { key: "keep-empty-groups", section: "editing", label: "Keep empty tag groups", hint: "Keep a tag group with no tags when saving a wildcard.", keywords: "axis subcategory" },
   { key: "subcat-panel", section: "editing", label: "Sub-categories panel", hint: "Whether the sub-categories panel opens on its own in the wildcard editor.", keywords: "axes groups" },
 

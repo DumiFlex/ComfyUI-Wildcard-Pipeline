@@ -2867,7 +2867,7 @@
     },
     {
      "title": "Make one",
-     "text": "- In the manager, use Quick create → Wildcard on the dashboard, or the new button on the Wildcards page.\n- Give it a name. The variable name follows it ($subject).\n- Add options, one per row, or paste a list with Bulk edit.\n- Save, then add it to a WP Context with Add module."
+     "text": "- In the manager, use Quick create → Wildcard on the dashboard, or the new button on the Wildcards page.\n- Give it a name. The variable name follows it ($subject).\n- Add options, one per row, or paste a list with Bulk edit.\n- Save, then add it to a WP Context with Add module.\nOpen a saved item of any kind and its details (name, category, tags and description) sit on one line, so the options are what you see first. Edit details opens them, Fold closes them again. The sub-categories fold the same way, and their line names each group with how many options carry each tag. To have them start open, set Details at the top and Sub-categories panel in Settings → Editing."
     },
     {
      "title": "Option fields",
@@ -3266,7 +3266,7 @@
     },
     {
      "title": "Editing",
-     "text": "How the module editors behave.\n- Keep empty tag groups: Keep a tag group with no tags when saving a wildcard.\n- Sub-categories panel: Whether the sub-categories panel opens on its own in the wildcard editor."
+     "text": "How the module editors behave.\n- Details at the top: Start name, category, tags and description folded to one line, or open, in every editor.\n- Keep empty tag groups: Keep a tag group with no tags when saving a wildcard.\n- Sub-categories panel: Whether the sub-categories panel opens on its own in the wildcard editor."
     },
     {
      "title": "Autocomplete",
