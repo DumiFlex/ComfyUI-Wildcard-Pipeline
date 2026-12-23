@@ -430,6 +430,30 @@ describe("Settings › Mascots", () => {
     expect(store.value.save.pets.gus.wear).toBe("bat");
   });
 
+  it("calls an empty hand the hat's own only where the hat brings a staff", async () => {
+    const w = show(MascotSettings);
+    await w.find('[data-test="mascot-pick-cobble"]').trigger("click");
+    expect(w.find('[aria-label="Cobble: in the hand"]').text()).toContain("The hat's own");
+    expect(w.find('[aria-label="Rollo: glasses"]').text()).not.toContain("The hat's own");
+  });
+
+  it("says whose characters they are drawn after", () => {
+    const text = show(MascotSettings).find('[data-test="mascots-credits"]').text();
+    expect(text).toContain("Cobble is a fan-made mascot based on the mascot of Basalt. Not affiliated with the Basalt project.");
+    expect(text).toContain("Some of Gus's tricks are inspired by Desktop Goose and Untitled Goose Game. Not affiliated with them.");
+  });
+
+  it("has sounds only when you switch them on, with a volume", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    expect(store.value.settings.sound).toBe(false);
+    const volume = () => w.find('[role="slider"][aria-label="Volume"]');
+    expect(volume().attributes("aria-disabled")).toBe("true");
+    await w.find('[data-test="mascots-sound"]').trigger("click");
+    expect(store.value.settings.sound).toBe(true);
+    expect(volume().attributes("aria-disabled")).not.toBe("true");
+  });
+
   it("starts one mascot's progress over, after asking", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();

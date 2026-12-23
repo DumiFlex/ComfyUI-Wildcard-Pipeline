@@ -44,7 +44,7 @@ const rails = computed<Rail[]>(() => {
       label: `${name}: ${title.toLowerCase()}`,
       now: ids.find((x) => store.value.isOn(pack.id, x)) ?? NONE,
       // What it wears from the start can be a hat of its own (Cobble's), which then stands for "nothing else".
-      options: ids.includes(bare.value) ? own : [{ value: NONE, label: id === "hand" ? "The hat's own" : "Nothing" }, ...own],
+      options: ids.includes(bare.value) ? own : [{ value: NONE, label: id === "hand" && title === usual ? "The hat's own" : "Nothing" }, ...own],
       shut: shut.filter((w) => ids.includes(w.id)),
     };
   }).filter((rail) => rail.options.length > 1 || rail.shut.length);

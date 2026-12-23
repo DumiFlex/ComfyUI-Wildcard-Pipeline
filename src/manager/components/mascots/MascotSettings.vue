@@ -11,9 +11,10 @@ import Slider from "@/kit/Slider.vue";
 import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import type { SelectOption } from "@/kit/select-types";
+import { MASCOT_CREDITS } from "../../config/links";
 import SettingRow from "../settings/SettingRow.vue";
 import {
-  MAX_HELPERS, MAX_THINGS,
+  MAX_HELPERS, MAX_THINGS, MAX_VOLUME,
   type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
 } from "../../mascots/player/pixel-mascots.mjs";
 import { PLACES, useMascots } from "../../mascots/store";
@@ -65,6 +66,11 @@ const HOURS: SelectOption[] = [
   }),
 ];
 
+/** Said for everybody the build brings, moved in or not: they are all shown when you choose. */
+const credits = computed(() => store.value.packs.flatMap((p) => [
+  p.basedOn && `${p.name} is a fan-made mascot based on ${p.basedOn.what}. Not affiliated with ${p.basedOn.owner}.`,
+  p.inspiredBy && `Some of ${p.name}'s tricks are inspired by ${p.inspiredBy}. Not affiliated with them.`,
+]).filter((line): line is string => !!line));
 const early = ref(false);
 
 function set(change: Partial<MascotSettings>): void {
@@ -231,6 +237,15 @@ function startOver(): void {
       </SettingRow>
     </SettingGroup>
 
+    <SettingGroup title="Sound">
+      <SettingRow label="Sounds, like an old handheld" hint="One at a time, and never while you type, in quiet mode or when you are in another window." setting-key="mascots-sound">
+        <WpSwitch :model-value="settings.sound" size="md" aria-label="Sounds" data-test="mascots-sound" @update:model-value="(sound) => set({ sound })" />
+      </SettingRow>
+      <SettingRow label="Volume" hint="You hear a sample when you move it." setting-key="mascots-volume">
+        <Slider :model-value="settings.volume" :min="0" :max="MAX_VOLUME" :disabled="!settings.sound" with-input aria-label="Volume" @update:model-value="(volume) => set({ volume })" />
+      </SettingRow>
+    </SettingGroup>
+
     <SettingGroup title="Quiet">
       <SettingRow label="Quiet mode" hint="Calm them down, or send them away for a while." setting-key="mascots-quiet">
         <WpSegmented :model-value="settings.quiet" :options="QUIET" aria-label="Quiet mode" test-prefix="mascots-quiet" @update:model-value="(quiet) => set({ quiet })" />
@@ -277,9 +292,14 @@ function startOver(): void {
       @cancel="asking = ''"
     />
 
-    <p class="wp-mascot-set__credit">
-      Settings and progress are kept in this browser. Cobble is fan art: the character belongs to the Basalt project.
-    </p>
+    <div class="wp-mascot-set__credit" data-test="mascots-credits">
+      <p>Settings and progress are kept in this browser.</p>
+      <p v-for="line in credits" :key="line">{{ line }}</p>
+      <p>
+        Many easter eggs and costumes are a nod to films, games and memes.
+        <a :href="MASCOT_CREDITS" target="_blank" rel="noopener">All credits</a>
+      </p>
+    </div>
   </div>
 </template>
 
@@ -299,5 +319,7 @@ function startOver(): void {
 .wp-mascot-set__choose { margin-bottom: var(--wp-space-7); }
 .wp-mascot-set__next { margin: 0; padding: var(--wp-space-4) var(--wp-space-6); font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
 .wp-mascot-set__buy { margin: 0 var(--wp-space-6) var(--wp-space-5); }
-.wp-mascot-set__credit { margin: 0; font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
+.wp-mascot-set__credit p { margin: 0 0 var(--wp-space-2); }
+.wp-mascot-set__credit a { color: var(--wp-accent-text, var(--wp-accent-500)); }
+.wp-mascot-set__credit { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
 </style>

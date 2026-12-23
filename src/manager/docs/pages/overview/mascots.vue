@@ -106,6 +106,7 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
+        <li><b>Sounds</b> (off at first): small bleeps like an old handheld, with a <b>Volume</b>. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>
@@ -122,7 +123,10 @@ import Banner from "@/kit/Banner.vue";
 
     <DocSection title="Credits">
       <p>
-        Cobble is fan art: the character belongs to the <b>Basalt</b> project. The drawings and the player live in
+        Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, and Moby one based on the <b>DeepSeek</b> whale.
+        Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
+        Docker's whale. None of them is affiliated with those projects. Many easter eggs and costumes are a nod to
+        films, games and memes. The drawings and the player live in
         the open <b>DumiFlex/pixel-mascots</b> repository on GitHub, with a page to see every animation.
       </p>
     </DocSection>

@@ -18,6 +18,10 @@ export interface Pack {
   id: string;
   name: string;
   about: string;
+  /** Whose character it is drawn after. */
+  basedOn?: { what: string; owner: string };
+  /** What some of its tricks come from. */
+  inspiredBy?: string;
   W: number;
   H: number;
   feet: { x: number; y: number };
@@ -65,6 +69,10 @@ export interface MascotSettings {
   bubbles: boolean;
   eyes: boolean;
   through: boolean;
+  /** Off by default. The player is silent in quiet mode, while you type and in a background window. */
+  sound: boolean;
+  /** 0 to MAX_VOLUME. */
+  volume: number;
   /** The page jumps when something heavy lands. */
   shake: boolean;
   snacks: boolean;
@@ -235,6 +243,7 @@ export const DEFAULTS: MascotSettings;
 export const MAX_HELPERS: number;
 export const MAX_LEVEL: number;
 export const MAX_THINGS: number;
+export const MAX_VOLUME: number;
 export const css: string;
 export const packs: Pack[];
 export function createMascots(options: {
