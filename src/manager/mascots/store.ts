@@ -9,11 +9,12 @@
  */
 import { computed, shallowRef, triggerRef, type ComputedRef, type ShallowRef } from "vue";
 import {
-  createMascots, levelOf, packs, reached,
+  bought, createMascots, levelOf, packs,
   type Look, type MascotSettings, type MascotStore, type Pack, type Progress,
 } from "./player/pixel-mascots.mjs";
 import { chatOpen } from "../composables/aiChatShell";
 import { useUiStore } from "../stores/uiStore";
+import type { Kind } from "./shop";
 import { say } from "./words";
 
 /** Where they may go, best first. `floor` and `ceiling` are the player's own. */
@@ -98,8 +99,8 @@ export interface Mascots {
   /** What a mascot has done so far. */
   own: (pack: Pack) => Progress;
   level: (pack: Pack) => number;
-  /** Whether a level (or "Everything from the start") opens this look or snack. */
-  opened: (thing: Look, pack: Pack) => boolean;
+  /** Whether it is theirs: free, bought, a present of the season, or "Everything from the start". */
+  opened: (thing: Look, pack: Pack, kind: Kind) => boolean;
   /** The colour it wears now. */
   coloured: (pack: Pack) => string;
 }
@@ -113,14 +114,14 @@ export function useMascots(): Mascots {
   const store = shared;
   const own = (pack: Pack): Progress => store.value.save.pets[pack.id];
   const level = (pack: Pack): number => levelOf(own(pack).xp);
-  const opened = (thing: Look, pack: Pack): boolean => reached(thing, own(pack), store.value.settings);
+  const opened = (thing: Look, pack: Pack, kind: Kind): boolean => bought(kind, thing, own(pack), store.value.settings);
   return {
     store,
     settings: computed(() => store.value.settings),
     own,
     level,
     opened,
-    coloured: (pack) => pack.colours.find((c) => c.id === own(pack).colour && opened(c, pack))?.id ?? pack.colours[0]?.id ?? "",
+    coloured: (pack) => pack.colours.find((c) => c.id === own(pack).colour && opened(c, pack, "colours"))?.id ?? pack.colours[0]?.id ?? "",
   };
 }
 

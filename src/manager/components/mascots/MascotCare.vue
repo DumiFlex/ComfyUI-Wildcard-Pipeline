@@ -14,6 +14,8 @@ import ProgressBar from "@/kit/ProgressBar.vue";
 import { useToast } from "@/kit/useToast";
 import { MAX_LEVEL, progress, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
+import { tierOf } from "../../mascots/shop";
+import MascotBuy from "./MascotBuy.vue";
 import MascotChoose from "./MascotChoose.vue";
 import MascotPicture from "./MascotPicture.vue";
 
@@ -85,20 +87,13 @@ const company = computed(() => {
 const levelLine = computed(() => (level.value >= MAX_LEVEL
   ? `Level ${level.value}, as high as it goes`
   : `Level ${level.value}, ${Math.floor(progress(own.value.xp) * 100)}% to the next`));
-/** What the next level brings, so there is a reason to get there. */
-const nextUp = computed(() => {
-  const { pack } = props;
-  if (settings.value.unlocked || level.value >= MAX_LEVEL) return "";
-  const news = [...pack.wear, ...pack.colours, ...pack.foods].filter((x) => x.level === level.value + 1).map((x) => x.name);
-  return news.length ? `Next: ${news.join(", ")}` : "";
-});
 const count = (key: string): number => own.value.n[key] ?? 0;
 
 function rename(name: string): void {
   store.value.edit((save) => { save.pets[props.pack.id].name = name.slice(0, 24); });
 }
 function snackLine(food: Food): string {
-  return opened(food, props.pack) ? `${own.value.snacks[food.id] ?? 0} left` : `Level ${food.level ?? 1}`;
+  return opened(food, props.pack, "foods") ? `${own.value.snacks[food.id] ?? 0} left` : tierOf(food)?.label ?? "";
 }
 function feed(food: Food): void {
   pet.value?.feed(food.id);
@@ -140,7 +135,6 @@ function ball(): void {
         />
         <ProgressBar :value="progress(own.xp) * 100" :label="levelLine" size="sm" />
         <p class="wp-mascot-care__line">{{ levelLine }}</p>
-        <p v-if="nextUp" class="wp-mascot-care__line" data-test="mascot-next-look">{{ nextUp }}</p>
         <p class="wp-mascot-care__line">
           Fed {{ count("feed") }} times, played {{ count("play") }} times, days in a row: {{ own.days || 1 }}
         </p>
@@ -173,17 +167,18 @@ function ball(): void {
         Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
       </p>
       <ul class="wp-mascot-care__snacks">
-        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack) || undefined">
+        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack, 'foods') || undefined">
           <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
           <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
           <Button
-            v-if="opened(food, pack)"
+            v-if="opened(food, pack, 'foods')"
             size="sm"
             :disabled="!own.snacks[food.id] || !free"
             :aria-label="`Give ${food.name}`"
             :data-test="`mascot-feed-${food.id}`"
             @click="feed(food)"
           >Give</Button>
+          <MascotBuy v-else :pack="pack" kind="foods" :thing="food" />
         </li>
       </ul>
     </section>

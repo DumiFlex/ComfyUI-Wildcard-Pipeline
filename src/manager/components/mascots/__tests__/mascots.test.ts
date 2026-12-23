@@ -170,9 +170,8 @@ describe("moving in", () => {
     await w.find('[data-test="mascot-choose-gus"]').trigger("click");
     await w.find('[data-test="mascot-take"]').trigger("click");
     expect(store.value.settings.pets).toEqual(["gus"]);
-    expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
     expect(w.find('[data-test="mascots-next"]').text()).toContain("3 levels together. Now: 1.");
-    expect(w.find('[data-test="mascot-later"]').text()).toContain("Level 2");
+    expect(w.find('[data-test="mascots-early"]').attributes("aria-expanded")).toBe("false");
 
     store.value.edit((save) => { save.pets.gus.xp = 60; }); // level 3
     await nextTick();
@@ -188,6 +187,65 @@ describe("moving in", () => {
     await w.find('[data-test="mascots-unlocked"]').trigger("click");
     expect(store.value.settings.pets).toEqual(["rollo"]);
     expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
+  });
+});
+
+describe("coins", () => {
+  const purse = (w: VueWrapper): string => w.find('[data-test="mascot-purse"]').text();
+  function poor(): ReturnType<typeof useMascots>["store"] {
+    const { store } = useMascots();
+    store.value.set({ unlocked: false });
+    store.value.choose("cobble");
+    return store;
+  }
+
+  it("shows every costume with its rarity and price, and buys on the second press", async () => {
+    const store = poor();
+    store.value.edit((save) => { save.pets.cobble.xp = 1200; }); // every level: enough for a costume
+    const coins = store.value.coins;
+    const w = show(MascotSettings);
+    expect(purse(w)).toBe(String(coins));
+    await w.find('[data-test="mascot-shop-wear-moss"]').trigger("click"); // Settings starts with them folded
+    const hero = w.find('[data-test="mascot-shut-clay"]');
+    expect(hero.text()).toContain("Rock hero");
+    expect(hero.text()).toContain("Legendary");
+    const buy = w.find('[data-test="mascot-buy-cobble-clay"]');
+    expect(buy.text()).toBe("8");
+    await buy.trigger("click");
+    expect(store.value.coins).toBe(coins);
+    expect(buy.text()).toBe("Buy?8");
+    await buy.trigger("click");
+    expect(purse(w)).toBe(String(coins - 8));
+    expect(store.value.save.pets.cobble.wear).toBe("clay");
+    expect(w.find('[data-test="mascot-shut-clay"]').exists()).toBe(false);
+  });
+
+  it("lets nobody buy what they can't pay for", async () => {
+    const store = poor();
+    const w = show(MascotSettings);
+    await w.find('[data-test="mascot-shop-wear-moss"]').trigger("click");
+    const buy = w.find('[data-test="mascot-buy-cobble-clay"]');
+    expect(buy.attributes("disabled")).toBeDefined();
+    expect(store.value.owns("cobble", "wear", "clay")).toBe(false);
+  });
+
+  it("lets the next mascot in early for coins", async () => {
+    const store = poor();
+    const w = show(MascotSettings);
+    await w.find('[data-test="mascots-early"]').trigger("click");
+    await w.find('[data-test="mascot-choose-gus"]').trigger("click");
+    expect(w.find('[data-test="mascot-take"]').attributes("disabled")).toBeDefined();
+    store.value.edit((save) => { (save as unknown as { purse: { found: number } }).purse.found += 5; });
+    await nextTick();
+    await w.find('[data-test="mascot-choose-moby"]').trigger("click");
+    await w.find('[data-test="mascot-take"]').trigger("click");
+    expect(store.value.met).toEqual(["cobble", "moby"]);
+  });
+
+  it("needs no purse and no prices when everything is open", () => {
+    const w = show(MascotSettings);
+    expect(w.find('[data-test="mascot-purse"]').exists()).toBe(false);
+    expect(w.find('[data-test^="mascot-buy-"]').exists()).toBe(false);
   });
 });
 
@@ -366,7 +424,7 @@ describe("Settings › Mascots", () => {
     await card("tophat").trigger("click");
     await card("bow").trigger("click");
     expect(store.value.save.pets.gus.wear).toBe("bow+tophat");
-    await card("-").trigger("click"); // the first row is the head
+    await w.find('[aria-label="Gus: on the head"] [data-test="mascot-wear-gus--"]').trigger("click");
     expect(store.value.save.pets.gus.wear).toBe("bow");
     await card("bat").trigger("click");
     expect(store.value.save.pets.gus.wear).toBe("bat");

@@ -1,24 +1,38 @@
 <script setup lang="ts">
 /**
  * Who moves in: your first mascot, and one more each time those you have
- * gained enough levels together. Shows nothing while there is no room.
+ * gained enough levels together. Without room, `buying` offers the next one
+ * for coins; otherwise it shows nothing then.
  */
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import ChoiceCards from "@/kit/ChoiceCards.vue";
 import { useMascots } from "../../mascots/store";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
+import MascotCoins from "./MascotCoins.vue";
 import MascotPicture from "./MascotPicture.vue";
 
+const props = withDefaults(defineProps<{ buying?: boolean }>(), { buying: false });
 const { store } = useMascots();
 const picked = ref("");
+const price = computed(() => store.value.roomPrice ?? 0);
+const short = computed(() => price.value - store.value.coins);
 const first = computed(() => !store.value.met.length);
-const waiting = computed(() => (store.value.room ? store.value.packs.filter((p) => !store.value.met.includes(p.id)) : []));
+const waiting = computed(() => (store.value.room || (props.buying && price.value) ? store.value.packs.filter((p) => !store.value.met.includes(p.id)) : []));
 const options = computed(() => waiting.value.map((p) => ({ value: p.id, label: p.name, hint: `${p.about}.` })));
 const pack = computed(() => waiting.value.find((p) => p.id === picked.value));
 
+const title = computed(() => {
+  if (first.value) return "Who moves in first?";
+  return price.value ? "Can't wait?" : "Somebody new can move in";
+});
+const line = computed(() => {
+  if (first.value) return "The others follow later, as the one you picked gains levels.";
+  return price.value ? `For ${price.value} coins the next one moves in now.` : "Pick who comes next.";
+});
+
 function take(): void {
-  if (!pack.value) return;
+  if (!pack.value || short.value > 0) return;
   store.value.choose(pack.value.id);
   picked.value = "";
   if (!mascotsOn.value) setMascotsOn(true);
@@ -27,9 +41,9 @@ function take(): void {
 
 <template>
   <section v-if="waiting.length" class="wp-mascot-choose" data-test="mascot-choose">
-    <h3 class="wp-mascot-choose__title">{{ first ? "Who moves in first?" : "Somebody new can move in" }}</h3>
+    <h3 class="wp-mascot-choose__title">{{ title }}</h3>
     <p class="wp-mascot-choose__line">
-      {{ first ? "The others follow later, as the one you picked gains levels." : "Pick who comes next." }}
+      {{ line }}
     </p>
     <ChoiceCards
       :model-value="picked"
@@ -49,8 +63,8 @@ function take(): void {
         /></span>
       </template>
     </ChoiceCards>
-    <Button variant="primary" :disabled="!pack" data-test="mascot-take" @click="take">
-      {{ pack ? `Take ${pack.name}` : "Pick one" }}
+    <Button variant="primary" :disabled="!pack || short > 0" :hint="short > 0 ? `${short} more to go` : undefined" data-test="mascot-take" @click="take">
+      {{ pack ? `Take ${pack.name}` : "Pick one" }}<MascotCoins v-if="price" :n="price" />
     </Button>
   </section>
 </template>

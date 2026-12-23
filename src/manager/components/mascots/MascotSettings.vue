@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import Checkbox from "@/kit/Checkbox.vue";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
+import Disclosure from "@/kit/Disclosure.vue";
 import Select from "@/kit/Select.vue";
 import SettingGroup from "@/kit/SettingGroup.vue";
 import Slider from "@/kit/Slider.vue";
@@ -21,6 +22,7 @@ import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import MascotChoose from "./MascotChoose.vue";
 import MascotLooks from "./MascotLooks.vue";
 import MascotPicture from "./MascotPicture.vue";
+import MascotPurse from "./MascotPurse.vue";
 
 withDefaults(defineProps<{
   /** In the panel, which has a Looks tab of its own. */
@@ -62,6 +64,8 @@ const HOURS: SelectOption[] = [
     return { value: at, label: at };
   }),
 ];
+
+const early = ref(false);
 
 function set(change: Partial<MascotSettings>): void {
   store.value.set(change);
@@ -131,6 +135,16 @@ function startOver(): void {
         </span>
       </SettingRow>
       <p v-if="nextLine" class="wp-mascot-set__next" data-test="mascots-next">{{ nextLine }}</p>
+      <Disclosure
+        v-if="nextLine && store.roomPrice"
+        v-model:open="early"
+        class="wp-mascot-set__buy"
+        size="sm"
+        label="Let the next one in early"
+        :trigger-attrs="{ 'data-test': 'mascots-early' }"
+      >
+        <MascotChoose buying />
+      </Disclosure>
       <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size">
         <WpSegmented :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })" />
       </SettingRow>
@@ -139,7 +153,7 @@ function startOver(): void {
     <SettingGroup title="Colours, hats and outfits">
       <SettingRow
         label="Everything from the start"
-        hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot and the rest comes with the levels."
+        hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot, buy looks with the coins they find, and the others move in with the levels."
         setting-key="mascots-unlocked"
       >
         <WpSwitch
@@ -152,13 +166,16 @@ function startOver(): void {
       </SettingRow>
       <SettingRow
         label="Dress for the season"
-        hint="Santa hats over Christmas and scarves in winter, unless you picked an outfit yourself."
+        hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself."
         setting-key="mascots-season"
       >
         <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
       </SettingRow>
+      <SettingRow v-if="!settings.unlocked && !inPanel" label="Coins" hint="All mascots share them. You get one for the first visit of a day and for every level, and now and then a mascot finds one." setting-key="mascots-coins">
+        <MascotPurse />
+      </SettingRow>
       <SettingRow v-for="pack in inPanel ? [] : out" :key="pack.id" :label="store.nameOf(pack.id)" stacked>
-        <MascotLooks :pack="pack" />
+        <MascotLooks :pack="pack" folded />
       </SettingRow>
     </SettingGroup>
 
@@ -281,5 +298,6 @@ function startOver(): void {
 .wp-mascot-set__places { display: flex; flex-wrap: wrap; gap: var(--wp-space-3) var(--wp-space-6); }
 .wp-mascot-set__choose { margin-bottom: var(--wp-space-7); }
 .wp-mascot-set__next { margin: 0; padding: var(--wp-space-4) var(--wp-space-6); font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
+.wp-mascot-set__buy { margin: 0 var(--wp-space-6) var(--wp-space-5); }
 .wp-mascot-set__credit { margin: 0; font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
 </style>

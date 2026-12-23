@@ -1,5 +1,6 @@
 /** The parts of the built mascot player (`pixel-mascots.mjs`) the manager uses. */
-export interface Look { id: string; name: string; level?: number; season?: string }
+export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
+export interface Look { id: string; name: string; rarity?: Rarity; season?: string }
 export interface Colour extends Look { swatch: string }
 export interface Food extends Look { eat: string }
 export interface Secret { id: string; name: string; hint: string; level?: number; wear?: string[]; on?: string }
@@ -69,7 +70,7 @@ export interface MascotSettings {
   snacks: boolean;
   hunger: boolean;
   season: boolean;
-  /** Every outfit, colour and snack from the start, without levels. */
+  /** Every outfit, colour and snack from the start, without coins. */
   unlocked: boolean;
   /** Found secrets that no longer play by themselves, as `bruno:flood`. */
   muted: string[];
@@ -196,6 +197,15 @@ export interface MascotStore {
   room: boolean;
   /** The levels there are together, and how many bring the next one. Null when all are here. */
   next: { n: number; of: number } | null;
+  /** What somebody new costs right now: 0 when there is room for one, null when all are here. */
+  roomPrice: number | null;
+  /** One purse for all mascots. */
+  coins: number;
+  priceOf(thing: Look): number;
+  owns(id: string, kind: "wear" | "colours" | "foods", thing: string): boolean;
+  /** False when it is theirs already, or there are not enough coins. */
+  buy(id: string, kind: "wear" | "colours" | "foods", thing: string): boolean;
+  /** Pays by itself when there is no room yet. */
   choose(id: string): void;
   mount(layer: HTMLElement): () => void;
   subscribe(fn: () => void): () => void;
@@ -244,9 +254,16 @@ export function createMascots(options: {
 }): MascotStore;
 export function achievementsOf(pack: Pack, own: Progress): AchievementState[];
 export function secretsOf(pack: Pack, own: Progress): SecretState[];
-/** Whether its level, or the `unlocked` setting, opens a look or a snack. */
-export function reached(thing: { level?: number }, own: Progress, settings: MascotSettings): boolean;
-export function inSeason(thing: Look, settings: MascotSettings, now: Date): boolean;
+/** Whether a look, colour or snack is theirs: free, bought, given by its season, or `unlocked`. */
+export function bought(kind: "wear" | "colours" | "foods", thing: Look, own: Progress, settings: MascotSettings): boolean;
+/** "common" as well for what is there from the start; `priceOf` is 0 then. */
+export function rarityOf(thing: Look): Rarity;
+export function priceOf(thing: Look): number;
+/** What is there from the start first, then from common to legendary. */
+export function byRarity<T extends Look>(list: T[]): T[];
+export const RARITY: Record<Rarity, { price: number; colour: string; ink: string }>;
+/** The coin as an image address. */
+export const coinIcon: string;
 export function levelOf(xp: number): number;
 export function progress(xp: number): number;
 export function paint(canvas: HTMLCanvasElement, w: number, h: number, px: Pixels): void;

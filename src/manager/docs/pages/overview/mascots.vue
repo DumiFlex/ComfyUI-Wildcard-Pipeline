@@ -73,15 +73,28 @@ import Banner from "@/kit/Banner.vue";
       <ul>
         <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene: the others come over from wherever they are. Under it is what the ones who are out get up to with each other.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
-        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; Cobble also has staffs to hold. A hat, a scarf and a staff go together; a costume is worn alone. What a higher level opens is shown below, with that level.</li>
+        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; some have more, such as Cobble's staffs. Those go together; a costume is worn alone. Under each group, <b>To collect</b> shows what it doesn't have yet, with its rarity and price. Press a price once to be asked, and again to buy.</li>
         <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
-        A mascot gains levels from your saves, snacks, games and secrets. Levels open colours, outfits, snacks
-        and moves, and make room for the next mascot. Don't want to wait? <b>Everything from the start</b> in the
+        A mascot gains levels from your saves, snacks, games and secrets. Levels make room for the next mascot
+        and bring coins. Don't want to wait? <b>Everything from the start</b> in the
         settings opens it all, the other mascots included. A mascot that hasn't
         eaten for a while only daydreams about food. Nothing is ever lost.
       </p>
+    </DocSection>
+
+    <DocSection title="Coins, rarity and seasons">
+      <p>
+        Colours, outfits and a few snacks cost coins. All mascots share one purse, shown at the top of the panel.
+        You get a coin for the first visit of a day, one for every level and three for every fifth; now and then
+        a mascot digs one up. What you buy belongs to the mascot you bought it for.
+      </p>
+      <ul>
+        <li><b>Common</b> costs 1 coin, <b>uncommon</b> 2, <b>rare</b> 3, <b>epic</b> 5 and <b>legendary</b> 8. Whole costumes are epic or legendary.</li>
+        <li><b>Clothes for the season</b> (New Year, Valentine's Day, spring, Easter, summer, autumn, Halloween, winter and Christmas) are a present: be there once while it lasts and they are yours for good. With coins you can have them earlier.</li>
+        <li><b>Let the next one in early</b> (Settings › Mascots) brings another mascot for 5 coins before there is room.</li>
+      </ul>
     </DocSection>
 
     <DocSection title="Where they go, and how much">

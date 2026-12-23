@@ -12,6 +12,7 @@ import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import MascotCare from "./MascotCare.vue";
 import MascotFinds from "./MascotFinds.vue";
 import MascotLooks from "./MascotLooks.vue";
+import MascotPurse from "./MascotPurse.vue";
 import MascotSettings from "./MascotSettings.vue";
 
 type Tab = "care" | "finds" | "looks" | "settings";
@@ -37,6 +38,7 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
     :modal="false"
     @update:open="store.show(null)"
   >
+    <template #header><MascotPurse /></template>
     <div v-if="pack" class="wp-mascot-panel">
       <WpSegmented
         v-if="out.length > 1 && tab !== 'settings'"
