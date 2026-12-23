@@ -25,6 +25,7 @@ from engine.db.repositories import (
     BundleRepository,
     CategoryRepository,
     ModuleRepository,
+    ScenarioRepository,
     TemplateRepository,
 )
 from wp_api import (
@@ -35,6 +36,7 @@ from wp_api import (
     _ai_vocab,
     _ai_web,
 )
+from wp_api.test_runner import node_args
 
 #: That line read back at the start of a reply or on a line of its own.
 ECHOED = re.compile(r"^[ \t]*The user's message you are answering:[ \t]*\"[^\n]*\"?[ \t]*\n*",
@@ -546,10 +548,13 @@ def _index_stamp(conn: Any) -> str | None:
 
 
 def load_library(conn: Any) -> ai_chat.Library:
-    return ai_chat.Library(
+    lib = ai_chat.Library(
         ModuleRepository(conn).list(), BundleRepository(conn).list(),
         CategoryRepository(conn).list(), TemplateRepository(conn).list(),
     )
+    lib.tests = ScenarioRepository(conn).list()
+    lib.nodes = node_args
+    return lib
 
 
 def _synced_index(conn: Any, lib: ai_chat.Library | None = None, *,

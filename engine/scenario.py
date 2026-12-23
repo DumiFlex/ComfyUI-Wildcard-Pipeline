@@ -28,7 +28,7 @@ import copy
 import random
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from engine import frames as frames_mod
@@ -371,6 +371,18 @@ def _frame_runs(
                 yield seed, index, ctx
             except Exception as exc:  # noqa: BLE001
                 yield seed, index, exc
+
+
+def scenario_contexts(
+    modules: list[dict[str, Any]], *, seeds: list[int], catalog: dict[str, Any],
+    pins: dict[str, str] | None = None, frames: list[dict[str, Any]] | None = None,
+    seed_from: str = "auto", stages: list[Stage] | None = None,
+) -> Iterator[Any]:
+    """Each run's context (or the exception it raised), in order: what a
+    template is rendered on. Same arguments as `run_scenario`."""
+    for _seed, _frame, ctx in _frame_runs(modules, seeds, frames, catalog, dict(pins or {}),
+                                          seed_from, stages):
+        yield ctx
 
 
 def run_scenario(

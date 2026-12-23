@@ -1672,7 +1672,7 @@ export interface AiChatStep {
   item?: { id: string; type: string; name: string };
   /** The docs page (and section) a step read, linked under the answer. */
   doc?: { page: string; title: string; section: string };
-  card?: AiTestCard;
+  card?: AiTestCard | AiSavedTestsCard;
 }
 
 /** A run_test as data (`chat_tools._test_card`). `was` is the share before
@@ -1686,12 +1686,38 @@ export interface AiTestCard {
   /** The saved items of the run, for "Open in Test Runner". */
   stack: Array<{ module: string } | { bundle: string }>;
   pins?: Record<string, string>;
+  /** The WP nodes it ran below. */
+  standins?: StandinSpec[];
   /** `set`: how many runs set it, when not all did (shares are of those). */
   vars: Array<{ name: string; distinct: number; internal?: boolean; set?: number;
     tops: Array<{ v: string; pct: number; was?: number }> }>;
   never: Array<{ name: string; values: string[]; more: number }>;
   warnings: Array<{ text: string; count: number }>;
   prompts: Array<{ p: string; n?: string }>;
+}
+
+/** One saved Test Runner scenario run again (`chat_tests.run_saved_test`).
+ *  `new` has no saved result to compare with; `failed` couldn't run. */
+export interface AiSavedTest {
+  id: string;
+  name: string;
+  status: "same" | "changed" | "new" | "failed";
+  runs?: number;
+  note?: string;
+  /** Seeds whose output differs, of those compared. */
+  changed?: number;
+  compared?: number;
+  /** What differs, one line per variable or warning. */
+  lines?: string[];
+  seeds?: Array<{ seed: number; was: string; now: string }>;
+}
+
+/** The chat's `run_saved_test` as data. */
+export interface AiSavedTestsCard {
+  kind: "saved_tests";
+  /** Ran with the chat's changes that are not applied yet. */
+  proposed: boolean;
+  tests: AiSavedTest[];
 }
 
 /** What the chat's `show_test` sets up in the Test Runner. Everything past
@@ -1703,6 +1729,8 @@ export interface AiShowTestArgs {
   from?: number;
   /** Variables set from outside, like an Injector. */
   pins?: Record<string, string>;
+  /** WP nodes above the stack. */
+  standins?: StandinSpec[];
   /** The variable the results show first. */
   output?: string;
   /** Save the scenario under this name after it runs. */

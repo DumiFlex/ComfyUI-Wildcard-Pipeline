@@ -134,6 +134,10 @@ import VarToken from "../../../components/docs/VarToken.vue";
         baseline in one go, and each row then reads <em>matches</em> or <em>N changed</em>. When the
         result is the new normal, <b>Use this run as baseline</b> replaces it.
       </p>
+      <p>
+        The assistant can do this for you: ask it "did my edit break anything?" in the chat and it
+        runs your saved scenarios against their baselines, also with a change that is still a card.
+      </p>
       <Banner tone="info" note>
         Compare needs the same seeds on both sides. A Range scenario always has them; for a Random
         one, <b>Run the baseline's seeds</b> reruns exactly the seeds the baseline used.
