@@ -2,7 +2,7 @@ import { aiRequestContext } from "../utils/ai-context";
 import type { CommitOk, CommitPayload } from "../import-export/commit";
 import { startDebug } from "./ai-debug";
 import { endAiRequest, startAiRequest, watchesProgress } from "./ai-progress";
-import type { WildcardFilesResult, WildcardFolder } from "../import-export/wildcard-files";
+import type { WildcardFilesResult, WildcardFixLine, WildcardFolder } from "../import-export/wildcard-files";
 import type {
   BundleCreateInput, BundleListResponse, BundleRow, BundleUpdateInput,
   CategoryCreateInput, CategoryRow,
@@ -36,7 +36,7 @@ import type {
   AiChatSummary,
   AiSavedRequest,
   AiBundleSplitGroup,
-  AiVersionCheck,
+  AiImportLines, AiImportPlan, AiImportRow, AiVersionCheck,
   AiVersionPlan,
   AiVersionSaved,
   AiVersionTexts,
@@ -746,6 +746,29 @@ export const api = {
       signal?: AbortSignal,
     ) {
       return request<{ groups: AiBundleSplitGroup[]; model: string }>("/wp/api/ai/bundle/split", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** Check with AI on a wildcard pack's review: repair lossy lines … */
+    importLines(
+      body: { lines: WildcardFixLine[]; wildcards: Array<{ id: string; name: string; tags: string[] }> },
+      signal?: AbortSignal,
+    ) {
+      return request<AiImportLines>("/wp/api/ai/import/lines", { method: "POST", body: JSON.stringify(body), signal });
+    },
+    /** … suggest names, tag groups and which lists belong together … */
+    importPlan(body: { pack: string; rows: AiImportRow[]; taken: string[] }, signal?: AbortSignal) {
+      return request<AiImportPlan>("/wp/api/ai/import/plan", { method: "POST", body: JSON.stringify(body), signal });
+    },
+    /** … and say what the pack makes. */
+    importSummary(
+      body: {
+        pack: string; counts: string; lost: string[];
+        rows: Array<{ id: string; name: string; role: string; samples: string[] }>;
+      },
+      signal?: AbortSignal,
+    ) {
+      return request<{ text: string; start: string[] }>("/wp/api/ai/import/summary", {
         method: "POST", body: JSON.stringify(body), signal,
       });
     },

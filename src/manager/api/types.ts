@@ -2624,6 +2624,39 @@ export interface AiPackInstallResult {
   notes: string[];
 }
 
+/** A lossy line **Check with AI** repaired; `text` null leaves it out. */
+export interface AiImportFix {
+  option: string;
+  wildcard: string;
+  name: string;
+  before: string;
+  after: string;
+  text: string | null;
+}
+
+export interface AiImportLines {
+  fixes: AiImportFix[];
+  /** Lines the model gave no usable answer for. */
+  left: Array<{ name: string; before: string; why: string }>;
+}
+
+export interface AiImportPlan {
+  names: Array<{ id: string; before: string; after: string }>;
+  groups: Array<{ id: string; wildcard: string; before: string; after: string; tags: string[] }>;
+  joins: Array<{ name: string; group: string; members: Record<string, string>; lists: string[]; why: string }>;
+  apart: Array<{ id: string; name: string; lists: string[]; why: string }>;
+}
+
+export interface AiImportRow {
+  id: string;
+  name: string;
+  options: number;
+  samples: string[];
+  lists?: string[];
+  single?: boolean;
+  groups?: Array<{ name: string; tags: string[] }>;
+}
+
 /** An item of a bundle a version can change (`POST /ai/version/plan`). */
 export interface AiVersionItem {
   /** Names the item in every later request. */
