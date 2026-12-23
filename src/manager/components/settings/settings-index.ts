@@ -10,7 +10,7 @@ import { CANVAS_SETTINGS } from "../../../extension/settings-catalog";
 
 export type SectionId =
   | "general" | "appearance" | "editing" | "autocomplete"
-  | "canvas" | "test-runner" | "ai" | "library" | "advanced" | "about";
+  | "canvas" | "test-runner" | "ai" | "mascots" | "library" | "advanced" | "about";
 
 export interface SectionDef { id: SectionId; label: string; icon: string; blurb: string }
 
@@ -22,6 +22,7 @@ export const SECTIONS: SectionDef[] = [
   { id: "canvas", label: "Canvas", icon: "pi-sitemap", blurb: "The nodes on the ComfyUI canvas, and how runs resolve." },
   { id: "test-runner", label: "Test Runner", icon: "pi-play", blurb: "What a new Test Runner scenario starts with." },
   { id: "ai", label: "AI assistant", icon: "pi-microchip-ai", blurb: "Use your own model (Claude, OpenAI or a local server) to draft modules." },
+  { id: "mascots", label: "Mascots", icon: "pi-face-smile", blurb: "Pixel characters that keep you company in the manager." },
   { id: "library", label: "Library & data", icon: "pi-database", blurb: "Your module database, backups and maintenance." },
   { id: "advanced", label: "Advanced", icon: "pi-cog", blurb: "Move settings between machines, start over, or open the component kit." },
   { id: "about", label: "About", icon: "pi-heart", blurb: "Version, who makes Wildcard Pipeline, and how to support it." },
@@ -110,6 +111,28 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "ai-danbooru", section: "ai", label: "Danbooru tag lookup", hint: "Let the chat look a tag up on Danbooru: wiki, aliases, implications and related tags. Each lookup asks first.", keywords: "danbooru tag wiki alias implication related booru" },
   { key: "ai-web-always", section: "ai", label: "Don't ask before web calls", hint: "Run web searches, page reads and Danbooru lookups without the Allow card.", keywords: "allow approve ask permission web search always" },
   { key: "ai-test", section: "ai", label: "Test connection", hint: "Check the server answers and the model returns JSON, and see how much context a chat takes before you type.", keywords: "check ping prefix tokens context" },
+  { key: "mascots-on", section: "mascots", label: "Show mascots", hint: "Small pixel characters that walk around the manager.", keywords: "mascot pixel pet rollo chameleon cobble wizard character companion fun turn off" },
+  { key: "mascots-size", section: "mascots", label: "Mascot size", hint: "How big they are drawn.", keywords: "mascot pet small large huge scale" },
+  { key: "mascots-unlocked", section: "mascots", label: "Everything from the start", hint: "Every colour, outfit and snack is open. Turn it off to earn them level by level.", keywords: "mascot pet unlock level colour color hat outfit costume" },
+  { key: "mascots-season", section: "mascots", label: "Dress for the season", hint: "Santa hats over Christmas and a scarf for the goose in winter, unless you picked an outfit yourself.", keywords: "mascot pet christmas santa hat holiday" },
+  { key: "mascots-places", section: "mascots", label: "Where they may go", hint: "Cards, the bottom of the window, the assistant's message box, under the top bar.", keywords: "mascot pet roam place floor ceiling hang" },
+  { key: "mascots-wander", section: "mascots", label: "How much they wander", hint: "How far they stroll, and how often.", keywords: "mascot pet roam walk stay" },
+  { key: "mascots-side", section: "mascots", label: "Home side", hint: "Where they rest.", keywords: "mascot pet left right middle corner" },
+  { key: "mascots-sleep", section: "mascots", label: "Fall asleep after", hint: "How long nothing happens before they doze off.", keywords: "mascot pet sleep idle" },
+  { key: "mascots-things", section: "mascots", label: "Things they may leave around", hint: "How many finds they bring you.", keywords: "mascot pet objects items props bring" },
+  { key: "mascots-tidy", section: "mascots", label: "Tidy things up after", hint: "They take back what nobody plays with.", keywords: "mascot pet objects clean" },
+  { key: "mascots-helpers", section: "mascots", label: "Little helpers", hint: "Small ones that show up while the Pack Builder writes several items at once.", keywords: "mascot pet subagents pack builder little" },
+  { key: "mascots-surprises", section: "mascots", label: "Surprises", hint: "How often a secret happens on its own.", keywords: "mascot pet easter egg secret" },
+  { key: "mascots-snacks", section: "mascots", label: "Earn snacks", hint: "A snack for every save, to feed them with.", keywords: "mascot pet feed food" },
+  { key: "mascots-hunger", section: "mascots", label: "Get peckish", hint: "They daydream about food now and then.", keywords: "mascot pet hungry food" },
+  { key: "mascots-quiet", section: "mascots", label: "Quiet mode", hint: "Calm them down, or send them away for a while.", keywords: "mascot pet hide peek still calm" },
+  { key: "mascots-typing", section: "mascots", label: "Hold still while I type", hint: "No walking or tricks until you pause.", keywords: "mascot pet typing distract" },
+  { key: "mascots-hours", section: "mascots", label: "Quiet hours", hint: "Between these times they only peek over the edge.", keywords: "mascot pet time night schedule" },
+  { key: "mascots-bubbles", section: "mascots", label: "Speech bubbles", hint: "News, secrets and snacks they tell you about.", keywords: "mascot pet talk text" },
+  { key: "mascots-eyes", section: "mascots", label: "Eyes follow the pointer", hint: "They watch where you go.", keywords: "mascot pet mouse cursor look" },
+  { key: "mascots-through", section: "mascots", label: "Clicks go through them", hint: "They are only to look at.", keywords: "mascot pet click ignore pointer" },
+  { key: "mascots-reset", section: "mascots", label: "Reset mascot settings", hint: "Puts their settings back. Levels, secrets and snacks stay.", keywords: "mascot pet default" },
+
   { key: "db-summary", section: "library", label: "Database", hint: "File, size and what is in it.", keywords: "sqlite file size rows" },
   { key: "backups-auto", section: "library", label: "Automatic backups", hint: "Copy the database before every migration and once a day.", keywords: "backup restore snapshot" },
   { key: "backups-keep", section: "library", label: "Backups to keep", hint: "The newest backups are kept, manual ones too; pinned ones are never deleted.", keywords: "backup retention pin bookmark prune" },

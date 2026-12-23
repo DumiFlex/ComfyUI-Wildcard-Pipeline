@@ -121,6 +121,10 @@ Open it from the ComfyUI sidebar. It's where your modules live between workflows
 - **Themes:** six colour themes (Orbit, Native, Nebula, Tide, Ember, High
   contrast) and seven looks (Orbit, Crisp, Soft, Terminal, Editorial, Compact,
   TUI) in **Settings › Appearance**. Mix any colours with any look, in dark or light.
+- **Mascots (optional, off by default):** pixel characters that walk around the
+  manager and react to saves, errors, test runs and the assistant. Pick who is out,
+  their colours, hats and outfits, how much they roam and when they keep quiet in
+  **Settings › Mascots**. They work without the AI assistant.
 - **Documentation:** the full guide, built into the app.
 
 ## AI agents

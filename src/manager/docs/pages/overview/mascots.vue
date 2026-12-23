@@ -1,0 +1,101 @@
+<script setup lang="ts">
+import DocPage from "../../../components/docs/DocPage.vue";
+import DocSection from "../../../components/docs/DocSection.vue";
+import DocImage from "../../../components/docs/DocImage.vue";
+import Banner from "@/kit/Banner.vue";
+</script>
+
+<template>
+  <DocPage
+    group="Overview"
+    title="Mascots"
+    icon="pi pi-face-smile"
+    tone="neutral"
+    blurb="Small pixel characters that walk around the manager, react to what you do, and can be fed, dressed and played with."
+  >
+    <p>
+      Mascots are off until you turn them on in <b>Settings › Mascots</b> with <b>Show mascots</b>. They
+      belong to the manager, not to the AI assistant: they work the same when the assistant is off. They
+      stay with you from page to page, and they change nothing in your library.
+    </p>
+    <DocImage
+      src="images/docs/mascots.png"
+      ratio="2 / 1"
+      caption="All four on the Dashboard, standing on the cards."
+    />
+
+    <DocSection title="Who there is">
+      <ul>
+        <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He comes in seven colours with seven hats, from a woolly one to a crown, and hangs under the top bar when he feels like it.</li>
+        <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
+        <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
+        <li><b>Gus</b>, a goose. He knows what he did.</li>
+      </ul>
+      <p>
+        Each has its own switch under <b>Who is out</b>, so you can have one, several or all of them.
+        Two of them on the same card may stop for a chat.
+      </p>
+    </DocSection>
+
+    <DocSection title="What they do">
+      <ul>
+        <li><b>You save something</b>: they celebrate, and one of them may get a snack out of it.</li>
+        <li><b>Something fails</b>: they take it harder than you do.</li>
+        <li><b>A test run or a library check is under way</b>: they work along.</li>
+        <li><b>The Pack Builder writes several items at once</b>: a little helper shows up for each.</li>
+        <li><b>The assistant thinks, writes or uses a tool</b>: they do too. When it has a question for you, a bubble says so, and a click on it opens the chat.</li>
+        <li><b>You type</b>: they hold still until you pause.</li>
+        <li><b>Nothing happens for a while</b>: they fall asleep.</li>
+      </ul>
+      <p>
+        In between they stroll, bring you things and now and then do something you haven't seen before.
+        Click a thing they brought to use it.
+      </p>
+    </DocSection>
+
+    <DocSection title="Feed, play and dress">
+      <p>
+        Click a mascot to say hello, drag it to put it somewhere else, or throw it. The <b>⋯</b> beside it
+        (or a right-click) opens its panel:
+      </p>
+      <ul>
+        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, and <b>Quiet for now</b>.</li>
+        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
+        <li><b>Looks</b>: its colour, hats and outfits.</li>
+      </ul>
+      <p>
+        A mascot gains levels from your saves, snacks, games and secrets. Every colour and outfit is open from
+        the start; turn <b>Everything from the start</b> off to earn them level by level. A mascot that hasn't
+        eaten for a while only daydreams about food. Nothing is ever lost.
+      </p>
+    </DocSection>
+
+    <DocSection title="Where they go, and how much">
+      <p>All of it is in <b>Settings › Mascots</b>:</p>
+      <ul>
+        <li><b>Where they may go</b>: on the page's cards, along the bottom of the window, on the assistant's message box, and under the top bar for those who can hang.</li>
+        <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
+        <li><b>Things they may leave around</b> (0 for none), and when they tidy up.</li>
+        <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
+        <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
+        <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
+      </ul>
+      <p>
+        A mascot in front of a button turns see-through as soon as your pointer gets there, and the click
+        reaches the button. With <b>Reduce motion</b> on (Settings › Appearance, or your system's setting)
+        they stay in one place and change poses without moving.
+      </p>
+      <Banner tone="info" note>
+        Settings, levels and finds are kept in this browser. <b>Export settings</b> (Settings › Advanced) takes
+        them to another one, and <b>Reset browser preferences</b> leaves the levels and finds alone.
+      </Banner>
+    </DocSection>
+
+    <DocSection title="Credits">
+      <p>
+        Cobble is fan art: the character belongs to the <b>Basalt</b> project. The drawings and the player live in
+        the open <b>DumiFlex/pixel-mascots</b> repository on GitHub, with a page to see every animation.
+      </p>
+    </DocSection>
+  </DocPage>
+</template>

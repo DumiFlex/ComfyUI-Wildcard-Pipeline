@@ -2,6 +2,7 @@ import { aiRequestContext } from "../utils/ai-context";
 import type { CommitOk, CommitPayload } from "../import-export/commit";
 import { startDebug } from "./ai-debug";
 import { endAiRequest, startAiRequest, watchesProgress } from "./ai-progress";
+import { watchRequest } from "../mascots/signals";
 import type { WildcardFilesResult, WildcardFixLine, WildcardFolder } from "../import-export/wildcard-files";
 import type {
   BundleCreateInput, BundleListResponse, BundleRow, BundleUpdateInput,
@@ -125,11 +126,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (progress) headers["X-WP-Progress"] = progress;
   const debug = startDebug(path, init.method);
   if (debug) headers["X-WP-Debug"] = debug;
-  let resp: Response;
+  const finished = watchRequest(path, init.method);
+  let resp: Response | undefined;
   try {
     resp = await fetch(path, { ...init, headers });
   } finally {
     if (progress) endAiRequest(progress);
+    finished(resp?.ok === true);
   }
   checkStartupId(resp);
   if (resp.status === 204) return undefined as T;

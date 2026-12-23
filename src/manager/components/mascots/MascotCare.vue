@@ -1,0 +1,126 @@
+<script setup lang="ts">
+/** Name, level, snacks and things to do together. */
+import { computed } from "vue";
+import Button from "@/kit/Button.vue";
+import Input from "@/kit/Input.vue";
+import ProgressBar from "@/kit/ProgressBar.vue";
+import { MAX_LEVEL, progress, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
+import { useMascots } from "../../mascots/store";
+import MascotPicture from "./MascotPicture.vue";
+
+const props = defineProps<{ pack: Pack }>();
+const { store, settings, own: ownOf, level: levelOf, opened, coloured } = useMascots();
+
+const own = computed(() => ownOf(props.pack));
+const level = computed(() => levelOf(props.pack));
+const pet = computed(() => store.value.pet(props.pack.id));
+const hidden = computed(() => store.value.world?.mode() === "hidden");
+const free = computed(() => !!pet.value && !hidden.value);
+const quiet = computed(() => settings.value.quiet !== "off");
+const HUNGRY_AFTER = 90;
+
+const levelLine = computed(() => (level.value >= MAX_LEVEL
+  ? `Level ${level.value}, as high as it goes`
+  : `Level ${level.value}, ${Math.floor(progress(own.value.xp) * 100)}% to the next`));
+const count = (key: string): number => own.value.n[key] ?? 0;
+
+function rename(name: string): void {
+  store.value.edit((save) => { save.pets[props.pack.id].name = name.slice(0, 24); });
+}
+function snackLine(food: Food): string {
+  return opened(food, props.pack) ? `${own.value.snacks[food.id] ?? 0} left` : `Level ${food.level ?? 1}`;
+}
+function feed(food: Food): void {
+  pet.value?.feed(food.id);
+  store.value.show(props.pack.id);
+}
+function ball(): void {
+  store.value.world?.ball(pet.value);
+  store.value.show(props.pack.id);
+}
+</script>
+
+<template>
+  <div class="wp-mascot-care">
+    <div class="wp-mascot-care__who">
+      <div class="wp-mascot-care__pic">
+        <MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="96" />
+      </div>
+      <div class="wp-mascot-care__facts">
+        <Input
+          :model-value="own.name"
+          :placeholder="pack.name"
+          aria-label="Name"
+          data-test="mascot-name"
+          @update:model-value="rename"
+        />
+        <ProgressBar :value="progress(own.xp) * 100" :label="levelLine" size="sm" />
+        <p class="wp-mascot-care__line">{{ levelLine }}</p>
+        <p class="wp-mascot-care__line">
+          Fed {{ count("feed") }} times, played {{ count("play") }} times, days in a row: {{ own.days || 1 }}
+        </p>
+        <p v-if="settings.hunger" class="wp-mascot-care__line">
+          {{ own.empty >= HUNGRY_AFTER ? "Could eat something" : "Well fed" }}
+        </p>
+      </div>
+    </div>
+
+    <p v-if="hidden" class="wp-mascot-care__line">Quiet mode is hiding them right now.</p>
+
+    <section>
+      <h4 class="wp-mascot-care__title">Together</h4>
+      <div class="wp-mascot-care__acts">
+        <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">
+          {{ store.world?.toy ? "Put the ball away" : "Play ball" }}
+        </Button>
+        <Button size="sm" :disabled="!free || !settings.things" @click="pet?.fetch()">Bring me something</Button>
+        <Button size="sm" :disabled="!free" @click="pet?.trick()">Show a trick</Button>
+        <Button size="sm" :pressed="quiet" data-test="mascot-quiet" @click="store.set({ quiet: quiet ? 'off' : 'peek' })">
+          {{ quiet ? "End quiet" : "Quiet for now" }}
+        </Button>
+      </div>
+    </section>
+
+    <section>
+      <h4 class="wp-mascot-care__title">Snacks</h4>
+      <p class="wp-mascot-care__line">
+        Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
+      </p>
+      <ul class="wp-mascot-care__snacks">
+        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack) || undefined">
+          <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
+          <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
+          <Button
+            size="sm"
+            :disabled="!opened(food, pack) || !own.snacks[food.id] || !free"
+            :aria-label="`Give ${food.name}`"
+            :data-test="`mascot-feed-${food.id}`"
+            @click="feed(food)"
+          >Give</Button>
+        </li>
+      </ul>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.wp-mascot-care { display: flex; flex-direction: column; gap: var(--wp-space-6); }
+.wp-mascot-care__who { display: flex; gap: var(--wp-space-5); align-items: center; }
+.wp-mascot-care__pic { flex: 0 0 104px; }
+.wp-mascot-care__facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--wp-space-3); }
+.wp-mascot-care__line { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
+.wp-mascot-care__title { margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
+.wp-mascot-care__acts { display: flex; flex-wrap: wrap; gap: var(--wp-space-3); }
+.wp-mascot-care__snacks { list-style: none; margin: var(--wp-space-3) 0 0; padding: 0; }
+.wp-mascot-care__snack {
+  display: flex;
+  align-items: center;
+  gap: var(--wp-space-4);
+  padding: var(--wp-space-3) 0;
+  border-top: 1px solid var(--wp-border);
+}
+.wp-mascot-care__snack[data-shut] .wp-mascot-care__food { opacity: 0.4; }
+.wp-mascot-care__food { flex: 0 0 40px; }
+.wp-mascot-care__name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); }
+.wp-mascot-care__name small { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
+</style>

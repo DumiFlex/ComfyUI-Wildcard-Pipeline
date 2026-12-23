@@ -101,6 +101,7 @@ const SCREENS = [
   { id: "settings-editing", path: "settings/editing" },
   { id: "settings-canvas", path: "settings/canvas" },
   { id: "settings-ai", path: "settings/ai" },
+  { id: "settings-mascots", path: "settings/mascots" },
   { id: "settings-library", path: "settings/library" },
   { id: "settings-advanced", path: "settings/advanced" },
   { id: "whats-new", path: "whats-new" },

@@ -24,7 +24,7 @@
  * (`retry`), and older turns summarised to make room (`compact`).
  */
 import { markLibraryChanged } from "./useLibraryChanged";
-import { computed, nextTick, ref, shallowRef, triggerRef } from "vue";
+import { computed, nextTick, ref, shallowRef, triggerRef, watch } from "vue";
 import { api, ApiError } from "../api/client";
 import { aiDone } from "./useAiDone";
 import type {
@@ -46,6 +46,7 @@ import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../u
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
 import { appendSnapshot } from "../utils/history";
+import { chatWaits, tellMascots } from "../mascots/signals";
 import { isCommunityCall, needsAllow, type AllowCall, type CommunityCall } from "../utils/web-calls";
 import { askCommunity } from "../utils/community-calls";
 import { askWorkflow } from "../utils/ai-context";
@@ -109,6 +110,7 @@ export type ChatEntry = ChatUserEntry | ChatAssistantEntry;
 /** Tell the user the chat answered while the drawer was closed or the tab
  *  hidden (`useAiDone`). */
 function chatDone(): void {
+  tellMascots(error.value ? "failed" : "done");
   if (error.value) {
     aiDone({ job: "chat", summary: "The AI chat stopped", detail: error.value, severity: "error", shown: () => open.value, open: openDrawer });
     return;
@@ -778,6 +780,9 @@ function openAsks(): { entry: ChatAssistantEntry; calls: AskCall[] } | null {
   const calls = askCalls(entry).filter((c) => !entry.answered?.[c.id]);
   return calls.length ? { entry, calls } : null;
 }
+
+// A mascot points at a question that waits, also while the chat is closed.
+watch(() => asking.value.size > 0 || openAsks() !== null, (waits) => { chatWaits.value = waits; });
 
 /** How answers read once sent, as the server words them for the model:
  *  "Style: Anime · Negatives: you decide". */

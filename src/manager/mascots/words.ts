@@ -1,0 +1,17 @@
+/** Every word the mascots say or show, except the names their packs bring. */
+const WORDS = {
+  found: "You found a secret: {name}",
+  badge: "Achievement: {name}",
+  snack: "I got a snack: {name}",
+  level: "Level {n}!",
+  levelWith: "Level {n}! New: {what}",
+  needsYou: "The assistant needs you",
+  ball: "Ball",
+  open: "Open {name}'s panel",
+} as const;
+
+/** The player's `t`. A key it asks for that isn't here shows as itself. */
+export function say(key: string, vars: Record<string, string | number> = {}): string {
+  const text = key in WORDS ? WORDS[key as keyof typeof WORDS] : key;
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? ""));
+}

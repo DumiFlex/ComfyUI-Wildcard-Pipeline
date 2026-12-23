@@ -1,0 +1,221 @@
+<script setup lang="ts">
+/** The mascots' settings (Settings › Mascots), under the on/off switch. */
+import { computed } from "vue";
+import Button from "@/kit/Button.vue";
+import Checkbox from "@/kit/Checkbox.vue";
+import Select from "@/kit/Select.vue";
+import SettingGroup from "@/kit/SettingGroup.vue";
+import Slider from "@/kit/Slider.vue";
+import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
+import WpSwitch from "@/kit/WpSwitch.vue";
+import type { SelectOption } from "@/kit/select-types";
+import SettingRow from "../settings/SettingRow.vue";
+import {
+  MAX_HELPERS, MAX_THINGS,
+  type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
+} from "../../mascots/player/pixel-mascots.mjs";
+import { PLACES, useMascots } from "../../mascots/store";
+import { mascotsOn, setMascotsOn } from "../../mascots/switch";
+import MascotLooks from "./MascotLooks.vue";
+import MascotPicture from "./MascotPicture.vue";
+
+const { store, settings, level, coloured } = useMascots();
+const out = computed(() => store.value.packs.filter((p) => settings.value.pets.includes(p.id)));
+
+const SIZES: SegmentedOption<Size>[] = [
+  { value: "small", label: "Small" }, { value: "medium", label: "Medium" },
+  { value: "large", label: "Large" }, { value: "huge", label: "Huge" },
+];
+const WANDER: SegmentedOption<Wander>[] = [
+  { value: "none", label: "Stay put" }, { value: "little", label: "A little" },
+  { value: "some", label: "Some" }, { value: "lots", label: "Everywhere" },
+];
+const SIDES: SegmentedOption<Side>[] = [
+  { value: "auto", label: "Automatic" }, { value: "left", label: "Left" },
+  { value: "middle", label: "Middle" }, { value: "right", label: "Right" },
+];
+const SURPRISES: SegmentedOption<Surprises>[] = [
+  { value: "never", label: "Never" }, { value: "rarely", label: "Rarely" },
+  { value: "sometimes", label: "Sometimes" }, { value: "often", label: "Often" },
+];
+const QUIET: SegmentedOption<Quiet>[] = [
+  { value: "off", label: "Off" }, { value: "calm", label: "Sit still" },
+  { value: "peek", label: "Peek over the edge" }, { value: "hidden", label: "Hide" },
+];
+type Minutes = "1" | "5" | "15" | "0";
+const MINUTES: SegmentedOption<Minutes>[] = [
+  { value: "1", label: "1 min" }, { value: "5", label: "5 min" },
+  { value: "15", label: "15 min" }, { value: "0", label: "Never" },
+];
+const HOURS: SelectOption[] = [
+  { value: "", label: "Not set" },
+  ...Array.from({ length: 48 }, (_, i) => {
+    const at = `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
+    return { value: at, label: at };
+  }),
+];
+
+function set(change: Partial<MascotSettings>): void {
+  store.value.set(change);
+}
+/** Keep the order the packs come in: the first one speaks for all of them. */
+function pick(pack: Pack, on: boolean): void {
+  const pets = store.value.packs.map((p) => p.id).filter((id) => (id === pack.id ? on : settings.value.pets.includes(id)));
+  set({ pets });
+  if (on && !mascotsOn.value) setMascotsOn(true);
+}
+function place(id: string, on: boolean): void {
+  set({ places: PLACES.map((p) => p.id).filter((p) => (p === id ? on : settings.value.places.includes(p))) });
+}
+/** The last place left stays ticked: they have to stand somewhere. */
+const lastPlace = (id: string): boolean => settings.value.places.length === 1 && settings.value.places[0] === id;
+</script>
+
+<template>
+  <SettingGroup title="Who is out">
+    <SettingRow
+      v-for="pack in store.packs"
+      :key="pack.id"
+      :label="store.nameOf(pack.id)"
+      :hint="`${pack.about}. Level ${level(pack)}.`"
+      :setting-key="`mascot-${pack.id}`"
+    >
+      <span class="wp-mascot-set__who">
+        <MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="56" />
+        <Button v-if="mascotsOn && settings.pets.includes(pack.id)" size="sm" :data-test="`mascot-open-${pack.id}`" @click="store.show(pack.id, 'care')">
+          Feed and play
+        </Button>
+        <WpSwitch
+          :model-value="settings.pets.includes(pack.id)"
+          size="md"
+          :aria-label="`Show ${store.nameOf(pack.id)}`"
+          :data-test="`mascot-pick-${pack.id}`"
+          @update:model-value="(on) => pick(pack, on)"
+        />
+      </span>
+    </SettingRow>
+    <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size">
+      <WpSegmented :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })" />
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup title="Colours, hats and outfits">
+    <SettingRow
+      label="Everything from the start"
+      hint="Every colour, outfit and snack is open. Turn it off to earn them level by level."
+      setting-key="mascots-unlocked"
+    >
+      <WpSwitch
+        :model-value="settings.unlocked"
+        size="md"
+        aria-label="Everything from the start"
+        data-test="mascots-unlocked"
+        @update:model-value="(unlocked) => set({ unlocked })"
+      />
+    </SettingRow>
+    <SettingRow
+      label="Dress for the season"
+      hint="Santa hats over Christmas and a scarf for the goose in winter, unless you picked an outfit yourself."
+      setting-key="mascots-season"
+    >
+      <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
+    </SettingRow>
+    <SettingRow v-for="pack in out" :key="pack.id" :label="store.nameOf(pack.id)" stacked>
+      <MascotLooks :pack="pack" />
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup title="Where and how much">
+    <SettingRow label="Where they may go" hint="A mascot steps aside when the pointer reaches a button behind it." setting-key="mascots-places" stacked>
+      <span class="wp-mascot-set__places">
+        <Checkbox
+          v-for="p in PLACES"
+          :key="p.id"
+          :model-value="settings.places.includes(p.id)"
+          :label="p.label"
+          :disabled="lastPlace(p.id)"
+          :data-test="`mascots-place-${p.id}`"
+          @update:model-value="(on) => place(p.id, on)"
+        />
+      </span>
+    </SettingRow>
+    <SettingRow label="How much they wander" hint="How far they stroll, and how often." setting-key="mascots-wander">
+      <WpSegmented :model-value="settings.wander" :options="WANDER" aria-label="How much they wander" test-prefix="mascots-wander" @update:model-value="(wander) => set({ wander })" />
+    </SettingRow>
+    <SettingRow label="Home side" hint="Where they rest. Drag a mascot to give it its own spot." setting-key="mascots-side">
+      <span class="wp-mascot-set__who">
+        <WpSegmented :model-value="settings.side" :options="SIDES" aria-label="Home side" test-prefix="mascots-side" @update:model-value="(side) => set({ side })" />
+        <Button size="sm" data-test="mascots-home" @click="store.goHome()">Send them home</Button>
+      </span>
+    </SettingRow>
+    <SettingRow label="Fall asleep after" hint="How long nothing happens before they doze off." setting-key="mascots-sleep">
+      <WpSegmented :model-value="(String(settings.sleep) as Minutes)" :options="MINUTES" aria-label="Fall asleep after" @update:model-value="(v) => set({ sleep: Number(v) })" />
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup title="Things and surprises">
+    <SettingRow label="Things they may leave around" hint="Books, balls and other finds they bring you. 0 keeps the page clean." setting-key="mascots-things">
+      <Slider :model-value="settings.things" :min="0" :max="MAX_THINGS" with-input aria-label="Things they may leave around" @update:model-value="(things) => set({ things })" />
+    </SettingRow>
+    <SettingRow label="Tidy things up after" hint="They take back what nobody plays with." setting-key="mascots-tidy">
+      <WpSegmented :model-value="(String(settings.tidy) as Minutes)" :options="MINUTES" aria-label="Tidy things up after" @update:model-value="(v) => set({ tidy: Number(v) })" />
+    </SettingRow>
+    <SettingRow label="Little helpers" hint="How many small ones show up while the Pack Builder writes several items at once." setting-key="mascots-helpers">
+      <Slider :model-value="settings.helpers" :min="0" :max="MAX_HELPERS" with-input aria-label="Little helpers" @update:model-value="(helpers) => set({ helpers })" />
+    </SettingRow>
+    <SettingRow label="Surprises" hint="How often a secret happens on its own." setting-key="mascots-surprises">
+      <WpSegmented :model-value="settings.surprises" :options="SURPRISES" aria-label="Surprises" test-prefix="mascots-surprises" @update:model-value="(surprises) => set({ surprises })" />
+    </SettingRow>
+    <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
+      <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
+    </SettingRow>
+    <SettingRow label="Get peckish" hint="They daydream about food now and then. They never starve." setting-key="mascots-hunger">
+      <WpSwitch :model-value="settings.hunger" size="md" aria-label="Get peckish" @update:model-value="(hunger) => set({ hunger })" />
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup title="Quiet">
+    <SettingRow label="Quiet mode" hint="Calm them down, or send them away for a while." setting-key="mascots-quiet">
+      <WpSegmented :model-value="settings.quiet" :options="QUIET" aria-label="Quiet mode" test-prefix="mascots-quiet" @update:model-value="(quiet) => set({ quiet })" />
+    </SettingRow>
+    <SettingRow label="Hold still while I type" hint="No walking or tricks until you pause." setting-key="mascots-typing">
+      <WpSwitch :model-value="settings.quietTyping" size="md" aria-label="Hold still while I type" @update:model-value="(quietTyping) => set({ quietTyping })" />
+    </SettingRow>
+    <SettingRow label="Quiet hours" hint="Between these times they only peek over the edge." setting-key="mascots-hours">
+      <span class="wp-mascot-set__hours">
+        <span class="wp-mascot-set__hour"><Select :model-value="settings.quietFrom" :options="HOURS" :filterable="false" aria-label="Quiet from" @update:model-value="(v) => set({ quietFrom: String(v) })" /></span>
+        <span>to</span>
+        <span class="wp-mascot-set__hour"><Select :model-value="settings.quietTo" :options="HOURS" :filterable="false" aria-label="Quiet until" @update:model-value="(v) => set({ quietTo: String(v) })" /></span>
+      </span>
+    </SettingRow>
+    <SettingRow label="Speech bubbles" hint="News, secrets and snacks they tell you about." setting-key="mascots-bubbles">
+      <WpSwitch :model-value="settings.bubbles" size="md" aria-label="Speech bubbles" @update:model-value="(bubbles) => set({ bubbles })" />
+    </SettingRow>
+    <SettingRow label="Eyes follow the pointer" hint="They watch where you go." setting-key="mascots-eyes">
+      <WpSwitch :model-value="settings.eyes" size="md" aria-label="Eyes follow the pointer" @update:model-value="(eyes) => set({ eyes })" />
+    </SettingRow>
+    <SettingRow label="Clicks go through them" hint="They are only to look at: you can't pick one up, and nothing is ever in the way." setting-key="mascots-through">
+      <WpSwitch :model-value="settings.through" size="md" aria-label="Clicks go through them" @update:model-value="(through) => set({ through })" />
+    </SettingRow>
+  </SettingGroup>
+
+  <SettingGroup title="Start over">
+    <SettingRow label="Reset mascot settings" hint="Puts everything above back. Levels, secrets and snacks stay." setting-key="mascots-reset">
+      <Button size="sm" data-test="mascots-reset" @click="store.reset()">Reset</Button>
+    </SettingRow>
+  </SettingGroup>
+
+  <p class="wp-mascot-set__credit">
+    Settings and progress are kept in this browser. Cobble is fan art: the character belongs to the Basalt project.
+  </p>
+</template>
+
+<style scoped>
+.wp-mascot-set__who { display: flex; align-items: center; gap: var(--wp-space-4); flex-wrap: wrap; }
+.wp-mascot-set__hours { display: flex; align-items: center; gap: var(--wp-space-4); }
+.wp-mascot-set__hour { display: block; width: 112px; }
+/* a setting row's Select is 200px wide at least; two of them stand side by side here */
+.wp-mascot-set__hours .wp-mascot-set__hour :deep(.wp-select) { min-width: 0; }
+.wp-mascot-set__places { display: flex; flex-wrap: wrap; gap: var(--wp-space-3) var(--wp-space-6); }
+.wp-mascot-set__credit { margin: 0; font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
+</style>

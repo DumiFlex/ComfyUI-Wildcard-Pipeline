@@ -1,0 +1,104 @@
+<script setup lang="ts">
+/**
+ * The mascots over the manager: one see-through layer between the top bar and
+ * the bottom of the window, above the page and the assistant, under every
+ * dialog, menu and toast. It mounts once in the app shell and stays through
+ * page changes; the player finds a mascot a new spot when the card under it
+ * goes away.
+ */
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useToast } from "@/kit/useToast";
+import { chatLive, chatLoading } from "../../composables/aiChatShell";
+import { css } from "../../mascots/player/pixel-mascots.mjs";
+import { chatWaits, hostState, onMoment, packItems, working, type Moment } from "../../mascots/signals";
+import { PANEL_WIDTH, useMascots } from "../../mascots/store";
+import MascotPanel from "./MascotPanel.vue";
+
+/** Several saves in a row are one piece of good news. */
+const CALM_MS: Record<Moment, number> = { done: 15_000, failed: 8_000, tool: 0 };
+
+const { store } = useMascots();
+const { toasts } = useToast();
+const layer = ref<HTMLElement | null>(null);
+const top = ref(48);
+const offs: (() => void)[] = [];
+const last: Record<Moment, number> = { done: -1e9, failed: -1e9, tool: -1e9 };
+
+function moment(kind: Moment): void {
+  const t = performance.now();
+  if (t - last[kind] < CALM_MS[kind]) return;
+  last[kind] = t;
+  store.value.world?.onMoment(kind);
+}
+
+/** The "update your tab" banner pushes the top bar down. */
+function measure(): void {
+  const bar = document.querySelector(".wp-topbar");
+  if (bar) top.value = Math.max(0, Math.round(bar.getBoundingClientRect().bottom));
+}
+
+onMounted(() => {
+  const el = layer.value;
+  if (!el) return;
+  const style = document.createElement("style");
+  style.dataset.wpMascots = "";
+  style.textContent = css;
+  document.head.append(style);
+  measure();
+  offs.push(() => style.remove(), store.value.mount(el), onMoment(moment));
+  const app = document.querySelector(".wp-app");
+  if (app && typeof MutationObserver !== "undefined") {
+    const seen = new MutationObserver(measure);
+    seen.observe(app, { childList: true });
+    offs.push(() => seen.disconnect());
+  }
+  window.addEventListener("resize", measure);
+  offs.push(() => window.removeEventListener("resize", measure));
+  let shown = "";
+  offs.push(watch(
+    () => hostState({
+      waits: chatWaits.value, packItems: packItems.value, working: working.value,
+      chatLoading: chatLoading.value, live: chatLive.value,
+    }),
+    (now) => {
+      // A streaming answer changes many times a second; the state rarely does.
+      const key = JSON.stringify(now);
+      if (key === shown) return;
+      shown = key;
+      store.value.world?.onState(now);
+    },
+    { immediate: true },
+  ));
+  offs.push(watch(
+    () => toasts.value.filter((x) => x.severity === "error").at(-1)?.id,
+    (id) => { if (id) moment("failed"); },
+  ));
+});
+
+onBeforeUnmount(() => {
+  store.value.show(null);
+  for (const off of offs.splice(0)) off();
+});
+</script>
+
+<template>
+  <div class="wp-mascots" :style="{ top: `${top}px`, right: store.open ? `min(${PANEL_WIDTH}, 100vw)` : '0' }" data-test="mascot-layer">
+    <div ref="layer" />
+  </div>
+  <MascotPanel />
+</template>
+
+<style scoped>
+.wp-mascots {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  --pxm-bg: var(--wp-bg-2);
+  --pxm-text: var(--wp-text);
+  --pxm-text-soft: var(--wp-text-muted);
+  --pxm-line: var(--wp-border-strong);
+  --pxm-accent: var(--wp-accent-500);
+  --pxm-font: var(--wp-font);
+}
+</style>

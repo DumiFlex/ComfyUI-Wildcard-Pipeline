@@ -23,6 +23,7 @@ const RESET_ITEMS: ResetItem[] = [
   { label: "List filters and sort",    hint: "Wildcards / Combines / etc." },
   { label: "Recently opened items",    hint: "sidebar recents" },
   { label: "Starter onboarding state", hint: "first-run helpers" },
+  { label: "Mascot settings",          hint: "their levels, secrets and snacks stay" },
   { label: "Release-check cache",      hint: "24h GitHub lookup cache" },
 ];
 
@@ -36,7 +37,8 @@ function doReset(): void {
   const toClear: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && (key.startsWith("wp-") || key.startsWith("wp."))) {
+    // A mascot's levels and secrets took weeks: they are progress, not a preference.
+    if (key && key !== "wp-mascots.save" && (key.startsWith("wp-") || key.startsWith("wp."))) {
       toClear.push(key);
     }
   }

@@ -186,7 +186,7 @@ files or copying prompts between workflows.
 | **Library health and debugging** | Find broken references, missing variables, duplicate or unused items, and see why a particular choice fired. |
 | **Import and export** | Move your library as JSON or import existing Dynamic Prompts, PPP, Impact Pack, and Umi AI wildcard packs, including supported TXT, YAML, JSON, and ZIP formats. Review the import before saving. |
 | **Community library** | Browse, install, and share reusable modules at [wp.dumiflex.dev](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme). |
-| **Customize the interface** | Choose light or dark mode and combine color themes with visual styles. |
+| **Customize the interface** | Choose light or dark mode and combine color themes with visual styles. Turn on a pixel mascot to keep you company. |
 
 [Explore the visual editor](public/images/docs/wildcard-editor.png) · [See the Test Runner](public/images/docs/test-runner.png)
 
