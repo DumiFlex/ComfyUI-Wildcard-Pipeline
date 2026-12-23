@@ -170,6 +170,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           sub-bundles.</li>
         <li>Change descriptions, tags, categories and ratings, find duplicates, and tell you what
           reads a variable before you rename it.</li>
+        <li>Tell you what changed in a module since an earlier save, and put that version back, or
+          only its content or its details (<DocRef id="howto-earlier-versions" />).</li>
         <li>Make or rename categories and rename library tags everywhere. Each is a card with Undo.</li>
         <li>Hand a whole new pack to the <DocRef id="ai-pack-builder" /> with <b>Open in Pack
           builder</b>. It fills in the description and the settings the chat recommends, then waits

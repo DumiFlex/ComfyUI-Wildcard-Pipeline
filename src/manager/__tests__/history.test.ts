@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   HISTORY_MAX,
+  HISTORY_MIN,
+  HISTORY_SIZE,
   appendSnapshot,
   readHistory,
   stripHistory,
@@ -90,27 +92,23 @@ describe("appendSnapshot", () => {
     expect(next[1].name).toBe("v2");
   });
 
-  it("trims to HISTORY_MAX (oldest dropped) after 4 saves", () => {
-    expect(HISTORY_MAX).toBe(3);
+  const saves = (n: number, big = ""): ModuleHistoryEntry[] => {
+    let history: ModuleHistoryEntry[] = [];
+    for (let i = 1; i <= n; i++) history = appendSnapshot(baseRecord({ name: `v${i}` }), { v: i, big, history });
+    return history;
+  };
 
-    // Save 1: payload starts with no history.
-    let payload: Record<string, unknown> = { v: 1 };
-    let history = appendSnapshot(baseRecord({ name: "v1" }), payload);
-    payload = { v: 2, history };
-
-    // Save 2.
-    history = appendSnapshot(baseRecord({ name: "v2" }), payload);
-    payload = { v: 3, history };
-
-    // Save 3.
-    history = appendSnapshot(baseRecord({ name: "v3" }), payload);
-    payload = { v: 4, history };
-
-    // Save 4 — pre-save record was "v4" with v=4, going to "v5".
-    history = appendSnapshot(baseRecord({ name: "v4" }), payload);
-
+  it("keeps the newest HISTORY_MAX, oldest dropped", () => {
+    const history = saves(HISTORY_MAX + 2);
     expect(history).toHaveLength(HISTORY_MAX);
-    expect(history.map((h) => h.name)).toEqual(["v2", "v3", "v4"]);
+    expect(history[0].name).toBe("v3");
+    expect(history.at(-1)?.name).toBe(`v${HISTORY_MAX + 2}`);
+  });
+
+  it("keeps fewer of a big item, but always HISTORY_MIN", () => {
+    expect(saves(8, "x".repeat(HISTORY_SIZE / 5))).toHaveLength(4);
+    expect(saves(8, "x".repeat(HISTORY_SIZE)).map((h) => h.name)).toEqual(["v6", "v7", "v8"]);
+    expect(HISTORY_MIN).toBe(3);
   });
 
   it("strips history from the snapshot's stored payload (no nesting)", () => {

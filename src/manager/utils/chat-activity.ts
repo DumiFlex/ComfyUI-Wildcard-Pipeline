@@ -18,7 +18,7 @@ export type ActivityCat = "read" | "search" | "docs" | "web" | "test" | "change"
 
 const CATS: Record<string, ActivityCat> = {
   read: "read", variables: "read", explain: "docs",
-  search: "search", lookup: "search", find_duplicates: "search", library_health: "read",
+  search: "search", lookup: "search", find_duplicates: "search", library_health: "read", versions: "read",
   docs_search: "docs", docs_read: "docs",
   web_search: "web", read_result: "web", danbooru: "web",
   run_test: "test",
@@ -30,7 +30,7 @@ const CATS: Record<string, ActivityCat> = {
 export function categoryOf(tool: string): ActivityCat {
   const c = CATS[tool];
   if (c) return c;
-  if (/^(create|edit|add|update|delete)_/.test(tool) || tool === "plan_pack" || tool === "remember") return "change";
+  if (/^(create|edit|add|update|delete|restore)_/.test(tool) || tool === "plan_pack" || tool === "remember") return "change";
   return "other";
 }
 

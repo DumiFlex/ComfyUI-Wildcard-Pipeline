@@ -84,6 +84,7 @@ MORE_GROUPS: dict[str, str] = {
              "categories",
     "test": "show a run in the Test Runner",
     "note": "remember a rule for every later chat",
+    "history": "an item's earlier versions: what changed, put one back",
     "pack": "the Pack builder",
     "web": "web search and reading result pages, when the user set it up",
     "danbooru": "Danbooru tag lookup, when the user turned it on",
@@ -521,6 +522,27 @@ TOOLS: list[Tool] = [
         ("note",),
     ),
     Tool(
+        "versions", "read",
+        "What changed in one item since each version of it that was saved before, newest "
+        "first.",
+        '{"id": item, "n"?: one version by its number, for its full list}: the item\'s earlier '
+        "versions (1 = the last one saved over) and what changed from each to now. Modules "
+        "only; bundles and templates keep none.",
+        obj({"id": s("item id or name"), "n": n("one version, 1 = newest", integer=True)},
+            ("id",)),
+        ("history",),
+    ),
+    Tool(
+        "restore_version", "change",
+        "Propose putting an earlier version of an item back.",
+        '{"id": item, "n": version number from versions, "only"?: "details" (name, '
+        'description, tags, category) or "content"}: a card that puts that version back. Use '
+        "versions first to pick the number.",
+        obj({"id": s("item id or name"), "n": n("version number, 1 = newest", integer=True),
+             "only": s("details or content; left out, both")}, ("id", "n")),
+        ("history",),
+    ),
+    Tool(
         "update_many", "change",
         "Propose one change to many items at once: move them into a category (or out of "
         "one), add or remove library tags, or set their rating.",
@@ -823,6 +845,10 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "remember": ("the user says to remember something or to do it that way from now on, or "
                  "corrects you with a rule that holds for every chat; not for facts about one "
                  "item (update_info).", {"line": "I never want text or watermarks in options"}),
+    "versions": ("the user asks what changed in an item, or wants an older version; not for "
+                 "its content now (read).", {"id": "Weather"}),
+    "restore_version": ("the user wants an item back the way it was; never rebuild an old "
+                        "version by hand with edit tools.", {"id": "Weather", "n": 1}),
     "update_many": ("one change (category, tags, rating) to many items at once.", None),
     "plan_pack": ("a whole pack or a set of modules for one subject; one to a few items: "
                   "the create tools.", None),
@@ -891,6 +917,9 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
                          r"|\b(?:broken|wrong)\b.*\bmy library\b")),
     ("note", re.compile(r"\bremember\b|\bfrom now on\b|\bkeep in mind\b|\bdon'?t forget\b"
                         r"|\babout my library\b")),
+    ("history", re.compile(r"\bversions?\b(?!\s+(?:for|of)\b)|\bhistory\b|\brestore\b|\brevert\b"
+                           r"|\b(?:put|get|bring|roll)\b.{0,40}\bback\b|\bwhat (?:did i|have i|has|"
+                           r"was|i) changed?\b|\bundo\b|\bearlier\b|\byesterday\b")),
     ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b")),
 )
 

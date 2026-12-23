@@ -13,6 +13,7 @@ import AiOptionRow from "./AiOptionRow.vue";
 
 type View = Extract<CardView, { kind: "options" }>;
 const props = defineProps<{ view: View; full?: boolean }>();
+defineSlots<{ "row-end"?(p: { row: OptionDiffRow }): unknown }>();
 
 /** Changed rows the chat card shows before "+N more". */
 const CAP = 8;
@@ -37,6 +38,7 @@ const more = computed(() => (props.full ? 0 : Math.max(0, changed.value.length -
         <li v-for="r in shown" :key="r.id + r.change" :data-change="r.change" data-test="ai-card-option-row">
           <span class="wp-ai-diff__mark" aria-hidden="true">{{ MARK[r.change] }}</span><span class="wp-ai-diff__sr">{{ LABEL[r.change] }}: </span>
           <AiOptionRow :row="r" :full="full" />
+          <slot name="row-end" :row="r" />
         </li>
       </ul>
       <p v-if="more" class="wp-ai-diff__more" data-test="ai-card-more">+{{ more }} more change{{ more === 1 ? "" : "s" }}</p>

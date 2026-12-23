@@ -42,6 +42,7 @@ import { useModuleStore } from "../stores/moduleStore";
 import { useRecentStore } from "../stores/recentStore";
 import { useCategoryStore } from "../stores/categoryStore";
 import { appendSnapshot, readHistory } from "../utils/history";
+import type { VersionNow } from "../utils/version-diff";
 import {
   buildLibraryVarProducers,
   buildWildcardRefData,
@@ -545,6 +546,14 @@ function currentPayload(): DerivationPayload {
   };
 }
 
+/** The item as it is in the editor now, for Version history. */
+function versionNow(): VersionNow {
+  return {
+    type: "derivation", name: name.value, description: description.value, category_id: categoryId.value,
+    tags: tags.value, payload: currentPayload() as unknown as Record<string, unknown>,
+  };
+}
+
 async function save() {
   if (!name.value.trim()) {
     toast.push({ severity: "warn", summary: "Name required" });
@@ -639,6 +648,7 @@ defineExpose({ rules, addRule, removeRule, applyRestore });
     :save-error="saveError"
     :dirty="dirty"
     :history-entries="historyEntries"
+    :history-now="versionNow"
     @save="save"
     @cancel="cancel"
     @restore="applyRestore"

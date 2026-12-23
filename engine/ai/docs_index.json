@@ -461,6 +461,45 @@
    ]
   },
   {
+   "id": "howto-earlier-versions",
+   "title": "Go back to an earlier version",
+   "group": "howto",
+   "blurb": "See what changed since an earlier save of a module, and put all of it or one option back.",
+   "keywords": [
+    "history",
+    "version",
+    "versions",
+    "restore",
+    "revert",
+    "undo",
+    "changes",
+    "diff",
+    "backup"
+   ],
+   "sections": [
+    {
+     "title": "See what changed",
+     "text": "Every save of a wildcard, fixed values, combine, derivation or constraint keeps the version it replaces. So does a change from an assistant card or a community update. Open the module and press History at the bottom of its editor.\nFigure: Version history: each save says what is different now, and the picked one lists the options, tags and details that changed. Version history window. Left: earlier saves, newest first, each with a line on what is different now (Description changed, 2 options added, 1 option removed, 2 options changed). Right: Changed since this version, with the description before and after, the options removed in red, added in green and changed with old text crossed out, their share, and an arrow that puts one option back. Buttons: Restore this version, Restore only the content, Restore only the details, Show saved data.\n- Each save in the list says what is different now, for example \"2 options added, description changed\".\n- The right side shows only what changed since then: options, values, rules, tag groups, and the name, description, category and tags.\n- It compares with what is in the editor, including changes you haven't saved yet.\n- Show saved data shows the stored version as JSON."
+    },
+    {
+     "title": "Put it back",
+     "text": "- Restore this version puts all of it in the editor.\n- Restore only the content leaves the name, description, category and tags as they are; Restore only the details does the opposite.\n- In a wildcard, the arrow at the end of a line puts back that one option.\nNothing is stored until you press Save, and saving keeps the version you had, so you can go back again."
+    },
+    {
+     "title": "Ask the assistant",
+     "text": "\"What did I change in @Outfit?\" lists the changes, and \"put yesterday's version of @Outfit back\" or \"bring back only the old tags\" makes a card you apply or skip."
+    },
+    {
+     "title": "How many are kept",
+     "text": "The last ten saves. A very large module keeps fewer, but always at least three, so your library stays quick to load. Bundles and prompt templates keep no earlier versions, and versions are never published to the community."
+    },
+    {
+     "title": "Related",
+     "text": "Chat Wildcard"
+    }
+   ]
+  },
+  {
    "id": "howto-share",
    "title": "Share a pack or workflow",
    "group": "howto",
@@ -724,7 +763,7 @@
     },
     {
      "title": "What it can change",
-     "text": "- Create wildcards (with tag groups, negatives, an empty option, a fallback and references), or change one: add, remove, rewrite, retag, re-weight and reorder options, set negatives, pick the fallback, rename its variable.\n- Create or change fixed values, combines and prompt templates.\n- Create derivations, and add, replace, move or remove rules, including AND / OR tests.\n- Create constraints, or change their rules, their reach, or the wildcard on either side.\n- Create bundles in the right running order with per-use settings, and group a pack into sub-bundles.\n- Change descriptions, tags, categories and ratings, find duplicates, and tell you what reads a variable before you rename it.\n- Make or rename categories and rename library tags everywhere. Each is a card with Undo.\n- Hand a whole new pack to the Pack builder with Open in Pack builder. It fills in the description and the settings the chat recommends, then waits for you to add images and press Plan it.\nIt only changes items you named, have open, or that its last answer showed you. Asked for something new, it makes a new item instead of rewriting yours.\nAdding a tag to options keeps the tags they have. A card that takes a tag off every option while a constraint still has rules for it says so, since those rules would stop working. Asked to draft options in a wildcard's panel, it passes on how many you asked for."
+     "text": "- Create wildcards (with tag groups, negatives, an empty option, a fallback and references), or change one: add, remove, rewrite, retag, re-weight and reorder options, set negatives, pick the fallback, rename its variable.\n- Create or change fixed values, combines and prompt templates.\n- Create derivations, and add, replace, move or remove rules, including AND / OR tests.\n- Create constraints, or change their rules, their reach, or the wildcard on either side.\n- Create bundles in the right running order with per-use settings, and group a pack into sub-bundles.\n- Change descriptions, tags, categories and ratings, find duplicates, and tell you what reads a variable before you rename it.\n- Tell you what changed in a module since an earlier save, and put that version back, or only its content or its details (Go back to an earlier version).\n- Make or rename categories and rename library tags everywhere. Each is a card with Undo.\n- Hand a whole new pack to the Pack builder with Open in Pack builder. It fills in the description and the settings the chat recommends, then waits for you to add images and press Plan it.\nIt only changes items you named, have open, or that its last answer showed you. Asked for something new, it makes a new item instead of rewriting yours.\nAdding a tag to options keeps the tags they have. A card that takes a tag off every option while a constraint still has rules for it says so, since those rules would stop working. Asked to draft options in a wildcard's panel, it passes on how many you asked for."
     },
     {
      "title": "It can show you around and test its work",

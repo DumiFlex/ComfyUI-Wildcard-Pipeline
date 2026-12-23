@@ -47,6 +47,7 @@ import { useCategoryStore } from "../stores/categoryStore";
 import { useRecentStore } from "../stores/recentStore";
 import { isValidVariableName } from "../validation/names";
 import { appendSnapshot, readHistory } from "../utils/history";
+import type { VersionNow } from "../utils/version-diff";
 import { useCascadeStore } from "../cascade/cascade-store";
 import { useCascadeApply } from "../cascade/useCascadeApply";
 import CascadeConfirmDialog from "../cascade/CascadeConfirmDialog.vue";
@@ -497,6 +498,19 @@ function applyRestore(entry: ModuleHistoryEntry): void {
   });
 }
 
+/** The payload as Save stores it. */
+function currentPayload(): Record<string, unknown> {
+  return { values: pruneBlankNegatives(values.value) };
+}
+
+/** The item as it is in the editor now, for Version history. */
+function versionNow(): VersionNow {
+  return {
+    type: "fixed_values", name: name.value, description: description.value, category_id: categoryId.value,
+    tags: tags.value, payload: currentPayload() as unknown as Record<string, unknown>,
+  };
+}
+
 async function save() {
   if (!name.value.trim()) {
     toast.push({ severity: "warn", summary: "Name required" });
@@ -514,7 +528,7 @@ async function save() {
   setSaveState("saving");
   saving.value = true;
   try {
-    const payload = { values: pruneBlankNegatives(values.value) } as Record<string, unknown>;
+    const payload = currentPayload();
     if (isEdit.value && props.id) {
       const prev = await moduleStore.get(props.id);
       const nextHistory = appendSnapshot(
@@ -595,6 +609,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
     :save-error="saveError"
     :dirty="dirty"
     :history-entries="historyEntries"
+    :history-now="versionNow"
     @save="save"
     @cancel="cancel"
     @restore="applyRestore"
