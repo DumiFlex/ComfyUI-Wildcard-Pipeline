@@ -41,6 +41,8 @@ from typing import Any
 FORMAT_NOTE = "Plain wildcard files (Dynamic Prompts / Impact Pack / PPP)"
 MAX_COPIES = 10
 MAX_LINES = 5000  # per file, after weight copies
+MAX_NOTES = 200  # per file
+MAX_DEPTH = 40  # picks inside picks; deeper ones are kept as written
 
 # Same shapes as engine/syntax/tokenize.py (_VAR_RE / _REF_RE / multi prefix).
 _VAR_RE = re.compile(
@@ -64,8 +66,10 @@ class _File:
     notes: list[str] = field(default_factory=list)
 
     def note(self, text: str) -> None:
-        if text not in self.notes:
+        if len(self.notes) < MAX_NOTES and text not in self.notes:
             self.notes.append(text)
+            if len(self.notes) == MAX_NOTES:
+                self.notes.append("more notes like these were left out")
 
 
 @dataclass
@@ -221,8 +225,12 @@ class _Converter:
         return f"__{self.pack}/{path}__"
 
     # --- text -----------------------------------------------------------
-    def text(self, raw: str, f: _File) -> str:
+    def text(self, raw: str, f: _File, depth: int = 0) -> str:
         out: list[str] = []
+        # Worked out once: looking for each brace's end on its own takes
+        # minutes on a long text of braces that never close.
+        ends = _brace_ends(raw)
+        last_end = raw.rfind("}")
         i = 0
         n = len(raw)
         while i < n:
@@ -237,21 +245,26 @@ class _Converter:
                     out.append(self.var(m, f))
                     i = m.end()
                     continue
-            if ch == "@":
+            if ch == "@" and i < last_end:
                 m = _REF_RE.match(raw, i)
                 if m:
                     out.append(self.wp_ref(m, f))
                     i = m.end()
                     continue
             if ch == "{":
-                end = _close(raw, i)
+                end = ends.get(i)
                 if end is not None and raw.startswith("{=", i):
                     f.note(f"math `{raw[i : end + 1]}` has no plain form; kept as written")
                     out.append(raw[i : end + 1])
                     i = end + 1
                     continue
+                if end is not None and depth >= MAX_DEPTH:
+                    f.note(f"picks nested more than {MAX_DEPTH} deep are kept as written")
+                    out.append(raw[i : end + 1])
+                    i = end + 1
+                    continue
                 if end is not None:
-                    out.append(self.brace(raw[i + 1 : end], f))
+                    out.append(self.brace(raw[i + 1 : end], f, depth + 1))
                     i = end + 1
                     continue
             out.append(ch)
@@ -284,7 +297,7 @@ class _Converter:
             return f"__{slug(name)}__"
         return self.ref(path)
 
-    def brace(self, body: str, f: _File) -> str:
+    def brace(self, body: str, f: _File, depth: int) -> str:
         prefix = ""
         m = _MULTI_PREFIX_RE.match(body)
         if m:
@@ -294,7 +307,7 @@ class _Converter:
             prefix = f"{count}$${sep}$$" if sep is not None else f"{count}$$"
             body = body[m.end() :]
         branches = _split_top(body)
-        return "{" + prefix + "|".join(self.text(b, f) for b in branches) + "}"
+        return "{" + prefix + "|".join(self.text(b, f, depth) for b in branches) + "}"
 
     # --- items ----------------------------------------------------------
     def convert(self, items: list[dict[str, Any]]) -> PlainExport:
@@ -426,19 +439,16 @@ def _weight(o: dict[str, Any]) -> float:
     return v if v >= 0 else 0.0
 
 
-def _close(text: str, start: int) -> int | None:
-    depth = 0
-    i = start
-    while i < len(text):
-        ch = text[i]
+def _brace_ends(text: str) -> dict[int, int]:
+    """Where each ``{`` closes; one that never does is left out."""
+    ends: dict[int, int] = {}
+    waiting: list[int] = []
+    for i, ch in enumerate(text):
         if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return None
+            waiting.append(i)
+        elif ch == "}" and waiting:
+            ends[waiting.pop()] = i
+    return ends
 
 
 def _split_top(body: str) -> list[str]:

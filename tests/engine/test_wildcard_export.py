@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 import zipfile
 
 from engine import wildcard_export as wx
@@ -178,3 +179,20 @@ def test_combine_ref_becomes_a_file_reference() -> None:
     }
     texts = wx.export_envelope({"bundles": [bundle]}, "Pack").file_texts()
     assert texts["pack/head.txt"] == "wearing a __pack/hat__\n"
+
+
+def test_braces_that_never_close_stay_quick() -> None:
+    # The community site exports what strangers publish: looking for each
+    # brace's end on its own took minutes on text like this.
+    started = time.monotonic()
+    for text in ("@{aaaaaaaa#" * 20_000, "@{aaaaaaaa:" * 20_000, "{" * 200_000):
+        out = wx.export_items([_wc("aaaaaaa1", "W", "w", [_opt(text)])], "p")
+        assert out.file_texts()["p/w.txt"] == text + "\n"
+    assert time.monotonic() - started < 10
+
+
+def test_very_deep_picks_are_kept_as_written() -> None:
+    text = "{" * 2_000 + "a|b" + "}" * 2_000
+    out = wx.export_items([_wc("aaaaaaa1", "W", "w", [_opt(text)])], "p")
+    assert out.file_texts()["p/w.txt"] == text + "\n"
+    assert any("deep" in n for n in out.files[0].notes)
