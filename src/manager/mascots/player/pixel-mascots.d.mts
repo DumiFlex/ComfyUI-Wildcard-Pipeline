@@ -35,6 +35,7 @@ export interface Pack {
   draw(id: string, frame: number, options: object): Pixels;
   dress(wear: string, colour: string): object;
   total(id: string): number;
+  fps(id: string): number;
   thing(id: string, frame: number): Picture;
 }
 
@@ -68,6 +69,8 @@ export interface MascotSettings {
   season: boolean;
   /** Every outfit, colour and snack from the start, without levels. */
   unlocked: boolean;
+  /** Found secrets that no longer play by themselves, as `bruno:flood`. */
+  muted: string[];
 }
 
 /** What one mascot has done so far. */
@@ -92,7 +95,8 @@ export interface Pet {
 }
 
 export type State = "idle" | "thinking" | "writing" | "tool" | "subagents" | "compacting" | "waiting";
-export interface HostState { state: State; helpers: string[]; waiting: string | null }
+/** `here`: what waits is open in front of you, so saying it once is enough. */
+export interface HostState { state: State; helpers: string[]; waiting: string | null; here?: boolean }
 
 /** What they do with each other. */
 export interface Together {
@@ -104,6 +108,8 @@ export interface Together {
   possible(id: string, ids: string[]): boolean;
   /** Whether it can start this moment, from `lead` or from anybody. */
   ready(id: string, lead?: Pet | null, asked?: boolean): boolean;
+  /** What two of them are to each other by now. */
+  tie(a: string, b: string): "friends" | "rivals" | "";
   /** Who stands near enough to join in. */
   others(lead: Pet, asked?: boolean): Pet[];
 }
@@ -117,7 +123,8 @@ export interface MascotWorld {
   mode(): Quiet;
 }
 
-export interface Place { id: string; elements?: () => Element[]; hang?: boolean }
+/** `high`: only those who fly get there alone. `fresh`: added later, so it starts on for everybody. */
+export interface Place { id: string; elements?: () => Element[]; hang?: boolean; high?: boolean; fresh?: boolean }
 
 export interface MascotStore {
   packs: Pack[];
@@ -127,6 +134,13 @@ export interface MascotStore {
   world: MascotWorld | null;
   settings: MascotSettings;
   save: { pets: Record<string, Progress> };
+  /** Who has moved in. Everybody, with `unlocked`. */
+  met: string[];
+  /** Somebody (more) may move in now. */
+  room: boolean;
+  /** The levels there are together, and how many bring the next one. Null when all are here. */
+  next: { n: number; of: number } | null;
+  choose(id: string): void;
   mount(layer: HTMLElement): () => void;
   subscribe(fn: () => void): () => void;
   set(change: Partial<MascotSettings>): void;
@@ -145,6 +159,8 @@ export interface MascotStore {
   putOn(id: string, piece: string): void;
   isOn(id: string, piece: string): boolean;
   colour(id: string, colour: string): void;
+  /** Keep a found secret from playing by itself, or let it again. */
+  mute(id: string, secret: string, off?: boolean): void;
   goHome(): void;
 }
 
@@ -162,6 +178,8 @@ export function createMascots(options: {
   defaults?: Partial<MascotSettings>;
   t: (key: string, vars?: Record<string, string | number>) => string;
   homeSide?: (place: string) => "left" | "middle" | "right";
+  /** Begin with one mascot of your choice; the others follow with the levels. */
+  starter?: boolean;
   onOpen?: (what: string) => void;
   /** Hold still (the manager's own Reduce motion setting). */
   still?: () => boolean;

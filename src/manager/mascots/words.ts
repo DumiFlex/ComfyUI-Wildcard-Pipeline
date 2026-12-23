@@ -5,6 +5,7 @@ const WORDS = {
   snack: "I got a snack: {name}",
   level: "Level {n}!",
   levelWith: "Level {n}! New: {what}",
+  room: "There is room for one more!",
   needsYou: "The assistant needs you",
   ball: "Ball",
   open: "Open {name}'s panel",

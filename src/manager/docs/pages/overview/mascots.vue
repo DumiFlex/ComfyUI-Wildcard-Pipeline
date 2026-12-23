@@ -33,12 +33,18 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Moby</b>, a small whale. Everything you lose is probably in him.</li>
       </ul>
       <p>
-        Each has its own switch under <b>Who is out</b>, so you can have one, several or all of them.
+        You begin with one of them: turning mascots on asks who moves in first. The others follow when the
+        levels of those you have add up to 3, 7, 12 and 18, and a mascot tells you when there is room. Each has
+        its own switch under <b>Who is out</b>.
+      </p>
+      <p>
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
         under a tower, Cobble lights a campfire and Moby sings everybody to sleep. Whoever slides leaves ice
-        behind, and somebody may slip on it.
+        behind, and somebody may slip on it. They hide and seek, start a band, take a bath, tell stories by the
+        fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
+        whoever honks makes rivals, and the panel says who gets along with whom.
       </p>
     </DocSection>
 
@@ -47,13 +53,14 @@ import Banner from "@/kit/Banner.vue";
         <li><b>You save something</b>: they celebrate, and one of them may get a snack out of it.</li>
         <li><b>Something fails</b>: they take it harder than you do.</li>
         <li><b>A test run or a library check is under way</b>: they work along.</li>
+        <li><b>The assistant sums up a long chat</b>: they tidy up with it.</li>
         <li><b>The Pack Builder writes several items at once</b>: a little helper shows up for each.</li>
         <li><b>The assistant thinks, writes or uses a tool</b>: they do too. When it has a question for you, a bubble says so, and a click on it opens the chat.</li>
         <li><b>You type</b>: they hold still until you pause.</li>
         <li><b>Nothing happens for a while</b>: they fall asleep.</li>
       </ul>
       <p>
-        In between they stroll, bring you things and now and then do something you haven't seen before.
+        In between they stroll, jump from card to card, bring you things and now and then do something you haven't seen before.
         Click a thing they brought to use it.
       </p>
     </DocSection>
@@ -65,12 +72,14 @@ import Banner from "@/kit/Banner.vue";
       </p>
       <ul>
         <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge, and offers what the ones who are out get up to with each other.</li>
-        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
-        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; Cobble also has staffs to hold. A hat, a scarf and a staff go together; a costume is worn alone.</li>
+        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen.</li>
+        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; Cobble also has staffs to hold. A hat, a scarf and a staff go together; a costume is worn alone. What a higher level opens is shown below, with that level.</li>
+        <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
-        A mascot gains levels from your saves, snacks, games and secrets. Every colour and outfit is open from
-        the start; turn <b>Everything from the start</b> off to earn them level by level. A mascot that hasn't
+        A mascot gains levels from your saves, snacks, games and secrets. Levels open colours, outfits, snacks
+        and moves, and make room for the next mascot. Don't want to wait? <b>Everything from the start</b> in the
+        settings opens it all, the other mascots included. A mascot that hasn't
         eaten for a while only daydreams about food. Nothing is ever lost.
       </p>
     </DocSection>
@@ -78,12 +87,12 @@ import Banner from "@/kit/Banner.vue";
     <DocSection title="Where they go, and how much">
       <p>All of it is in <b>Settings › Mascots</b>:</p>
       <ul>
-        <li><b>Where they may go</b>: on the page's cards, along the bottom of the window, on the assistant's message box, and under the top bar for those who can hang.</li>
+        <li><b>Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
         <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
-        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1.</li>
+        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>

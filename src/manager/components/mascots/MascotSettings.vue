@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The mascots' settings (Settings › Mascots), under the on/off switch. */
+/** The mascots' settings: Settings › Mascots under the on/off switch, and the Settings tab of the panel. */
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import Checkbox from "@/kit/Checkbox.vue";
@@ -17,8 +17,14 @@ import {
 } from "../../mascots/player/pixel-mascots.mjs";
 import { PLACES, useMascots } from "../../mascots/store";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
+import MascotChoose from "./MascotChoose.vue";
 import MascotLooks from "./MascotLooks.vue";
 import MascotPicture from "./MascotPicture.vue";
+
+withDefaults(defineProps<{
+  /** In the panel, which has a Looks tab of its own. */
+  inPanel?: boolean;
+}>(), { inPanel: false });
 
 const { store, settings, level, coloured } = useMascots();
 const out = computed(() => store.value.packs.filter((p) => settings.value.pets.includes(p.id)));
@@ -59,6 +65,22 @@ const HOURS: SelectOption[] = [
 function set(change: Partial<MascotSettings>): void {
   store.value.set(change);
 }
+/** Back to the usual, but who moved in and who is open is no setting to lose by accident. */
+function reset(): void {
+  const { unlocked, pets, muted } = settings.value;
+  store.value.reset();
+  set({ unlocked, pets, muted });
+}
+/** Opened with nobody there yet, somebody should come out. */
+function unlock(unlocked: boolean): void {
+  const { pets } = settings.value;
+  set(unlocked && !pets.length ? { unlocked, pets: [store.value.packs[0].id] } : { unlocked });
+}
+const here = computed(() => store.value.packs.filter((p) => store.value.met.includes(p.id)));
+const nextLine = computed(() => {
+  const { room, next } = store.value;
+  return next && !room ? `The next one moves in when your mascots have ${next.of} levels together. Now: ${next.n}.` : "";
+});
 /** Keep the order the packs come in: the first one speaks for all of them. */
 function pick(pack: Pack, on: boolean): void {
   const pets = store.value.packs.map((p) => p.id).filter((id) => (id === pack.id ? on : settings.value.pets.includes(id)));
@@ -82,9 +104,10 @@ function startOver(): void {
 </script>
 
 <template>
+  <MascotChoose class="wp-mascot-set__choose" />
   <SettingGroup title="Who is out">
     <SettingRow
-      v-for="pack in store.packs"
+      v-for="pack in here"
       :key="pack.id"
       :label="store.nameOf(pack.id)"
       :hint="`${pack.about}. Level ${level(pack)}.`"
@@ -92,7 +115,7 @@ function startOver(): void {
     >
       <span class="wp-mascot-set__who">
         <MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="56" />
-        <Button v-if="mascotsOn && settings.pets.includes(pack.id)" size="sm" :data-test="`mascot-open-${pack.id}`" @click="store.show(pack.id, 'care')">
+        <Button v-if="!inPanel && mascotsOn && settings.pets.includes(pack.id)" size="sm" :data-test="`mascot-open-${pack.id}`" @click="store.show(pack.id, 'care')">
           Feed and play
         </Button>
         <WpSwitch
@@ -104,6 +127,7 @@ function startOver(): void {
         />
       </span>
     </SettingRow>
+    <p v-if="nextLine" class="wp-mascot-set__next" data-test="mascots-next">{{ nextLine }}</p>
     <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size">
       <WpSegmented :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })" />
     </SettingRow>
@@ -112,7 +136,7 @@ function startOver(): void {
   <SettingGroup title="Colours, hats and outfits">
     <SettingRow
       label="Everything from the start"
-      hint="Every colour, outfit and snack is open. Turn it off to earn them level by level."
+      hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot and the rest comes with the levels."
       setting-key="mascots-unlocked"
     >
       <WpSwitch
@@ -120,7 +144,7 @@ function startOver(): void {
         size="md"
         aria-label="Everything from the start"
         data-test="mascots-unlocked"
-        @update:model-value="(unlocked) => set({ unlocked })"
+        @update:model-value="unlock"
       />
     </SettingRow>
     <SettingRow
@@ -130,7 +154,7 @@ function startOver(): void {
     >
       <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
     </SettingRow>
-    <SettingRow v-for="pack in out" :key="pack.id" :label="store.nameOf(pack.id)" stacked>
+    <SettingRow v-for="pack in inPanel ? [] : out" :key="pack.id" :label="store.nameOf(pack.id)" stacked>
       <MascotLooks :pack="pack" />
     </SettingRow>
   </SettingGroup>
@@ -214,11 +238,11 @@ function startOver(): void {
 
   <SettingGroup title="Start over">
     <SettingRow label="Reset mascot settings" hint="Puts everything above back. Levels, secrets and snacks stay." setting-key="mascots-reset">
-      <Button size="sm" data-test="mascots-reset" @click="store.reset()">Reset</Button>
+      <Button size="sm" data-test="mascots-reset" @click="reset">Reset</Button>
     </SettingRow>
-    <SettingRow label="Start progress over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay." setting-key="mascots-restart">
+    <SettingRow label="Start progress over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay. All of them also lets you choose your first one again." setting-key="mascots-restart">
       <span class="wp-mascot-set__who">
-        <Button v-for="pack in store.packs" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
+        <Button v-for="pack in here" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
         <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
       </span>
     </SettingRow>
@@ -245,5 +269,7 @@ function startOver(): void {
 /* a setting row's Select is 200px wide at least; two of them stand side by side here */
 .wp-mascot-set__hours .wp-mascot-set__hour :deep(.wp-select) { min-width: 0; }
 .wp-mascot-set__places { display: flex; flex-wrap: wrap; gap: var(--wp-space-3) var(--wp-space-6); }
+.wp-mascot-set__choose { margin-bottom: var(--wp-space-7); }
+.wp-mascot-set__next { margin: 0; padding: var(--wp-space-4) var(--wp-space-6); font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
 .wp-mascot-set__credit { margin: 0; font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
 </style>

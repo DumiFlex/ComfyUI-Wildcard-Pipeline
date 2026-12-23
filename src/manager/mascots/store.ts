@@ -18,14 +18,22 @@ import { say } from "./words";
 
 /** Where they may go, best first. `floor` and `ceiling` are the player's own. */
 export const PLACES = [
-  { id: "cards", label: "Cards on the page" },
+  { id: "cards", label: "Cards, tables and panels on the page" },
   { id: "floor", label: "Bottom of the window" },
   { id: "chat", label: "The assistant's message box" },
+  { id: "messages", label: "Your messages in the chat (Gus flies there)" },
   { id: "ceiling", label: "Under the top bar (only those who can hang)" },
 ] as const;
 
 /** The drawer's width; the layer ends beside it, so nobody walks behind it. */
 export const PANEL_WIDTH = "400px";
+
+/** Everything on a page with an edge to stand on: cards, tables, panels, bars. */
+const LEDGES = [
+  ".wp-card", ".wp-set-group__panel", ".wp-stat", ".wp-table-wrap", ".wp-page-pager", ".wp-footer-bar",
+  ".dashboard__quick", ".wp-health__card", ".wp-disclosure", ".wp-picker-section", ".wp-picker-footer",
+  ".wp-export-presets", ".wp-trs", ".wp-doc-starter-cta", ".wp-doc-figure__frame",
+].join(", ");
 
 const HOLD_MS = 500;
 /** Look the page's elements up twice a second, not on every frame. */
@@ -43,6 +51,17 @@ function found(selector: string): () => Element[] {
   };
 }
 
+/** What you wrote to the assistant, as far as it is in view: one scrolled under the box is no ledge. */
+const bubbles = found(".wp-ai-chat__user-text");
+function messages(): Element[] {
+  const view = document.querySelector("#wp-ai-chat-body")?.getBoundingClientRect();
+  if (!view) return [];
+  return bubbles().filter((el) => {
+    const y = el.getBoundingClientRect().top;
+    return y > view.top + 24 && y < view.bottom - 24;
+  });
+}
+
 /** The project's own mascot first; the others as their build lists them. */
 const line = [...packs].sort((a, b) => Number(b.id === "rollo") - Number(a.id === "rollo"));
 
@@ -52,17 +71,17 @@ function create(): MascotStore {
     packs: line,
     key: "wp-mascots",
     places: [
-      { id: "cards", elements: found(".wp-content :is(.wp-card, .wp-set-group__panel)") },
+      { id: "cards", elements: found(`.wp-content :is(${LEDGES})`) },
       { id: "floor" },
       { id: "chat", elements: found(".wp-ai-chat__foot") },
+      { id: "messages", high: true, fresh: true, elements: messages },
       { id: "ceiling", hang: true },
     ],
     defaults: {
       pets: line.slice(0, 1).map((p) => p.id),
       places: PLACES.map((p) => p.id),
-      // Colours and outfits are a choice here, not a reward; levels stay for those who like them.
-      unlocked: true,
     },
+    starter: true,
     t: say,
     onOpen: () => { chatOpen.value = true; },
     still: () => ui.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches,

@@ -5,12 +5,13 @@ import Button from "@/kit/Button.vue";
 import Icon from "@/kit/Icon.vue";
 import ProgressBar from "@/kit/ProgressBar.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
+import WpSwitch from "@/kit/WpSwitch.vue";
 import { achievementsOf, secretsOf, type Pack, type SecretState } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
 import MascotPicture from "./MascotPicture.vue";
 
 const props = defineProps<{ pack: Pack }>();
-const { store, own } = useMascots();
+const { store, settings, own } = useMascots();
 const part = ref<"secrets" | "achievements">("secrets");
 
 const pet = computed(() => store.value.pet(props.pack.id));
@@ -23,6 +24,7 @@ const parts = computed(() => [
   { value: "secrets" as const, label: `Secrets ${secrets.value.filter((s) => s.found).length}/${secrets.value.length}` },
   { value: "achievements" as const, label: `Achievements ${badges.value.filter((b) => b.got).length}/${badges.value.length}` },
 ]);
+const alone = (s: SecretState): boolean => !settings.value.muted.includes(`${props.pack.id}:${s.id}`);
 const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s.hint);
 </script>
 
@@ -30,7 +32,7 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
   <div class="wp-mascot-finds">
     <WpSegmented v-model="part" :options="parts" block aria-label="Secrets or achievements" test-prefix="mascot-finds" />
     <template v-if="part === 'secrets'">
-      <p class="wp-mascot-finds__help">They happen on their own, or when you do something clever. Play one you have found to see it again.</p>
+      <p class="wp-mascot-finds__help">They happen on their own, or when you do something clever. Play one you have found to see it again. Switch it off, and it only plays when you press that.</p>
       <ul class="wp-mascot-finds__list">
         <li v-for="s in secrets" :key="s.id" class="wp-mascot-finds__row" :data-shut="!s.found || undefined">
           <span class="wp-mascot-finds__pic">
@@ -45,6 +47,15 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
             :disabled="!free"
             :aria-label="`Show ${s.name} again`"
             @click="pet?.secret(s.id)"
+          />
+          <WpSwitch
+            v-if="s.found"
+            v-tooltip="alone(s) ? 'Happens by itself' : 'Only when you play it'"
+            :model-value="alone(s)"
+            size="md"
+            :aria-label="`${s.name} happens by itself`"
+            :data-test="`mascot-alone-${s.id}`"
+            @update:model-value="(on) => store.mute(pack.id, s.id, !on)"
           />
         </li>
       </ul>

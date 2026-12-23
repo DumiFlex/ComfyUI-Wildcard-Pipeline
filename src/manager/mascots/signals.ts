@@ -15,6 +15,8 @@ export const packItems = shallowRef<string[]>([]);
 export const working = ref(0);
 /** The assistant asked something and can't go on without an answer. */
 export const chatWaits = ref(false);
+/** A long chat is being summarised. */
+export const chatPacking = ref(false);
 
 const ears = new Set<(moment: Moment) => void>();
 
@@ -49,11 +51,12 @@ export function watchRequest(path: string, method = "GET"): (ok: boolean) => voi
 /** The one thing to show when several go on at once: a question first. */
 export function hostState(now: {
   waits: boolean; packItems: string[]; working: number; chatLoading: boolean; live: LiveAnswer;
+  packing?: boolean; chatOpen?: boolean;
 }): HostState {
   const { waits, packItems: items, live } = now;
   const state = waits ? "waiting"
     : items.length ? "subagents"
       : now.chatLoading ? (live.doingTool || live.doing ? "tool" : live.text && !live.thinking ? "writing" : "thinking")
-        : now.working > 0 ? "tool" : "idle";
-  return { state, helpers: items, waiting: waits ? "chat" : null };
+        : now.packing ? "compacting" : now.working > 0 ? "tool" : "idle";
+  return { state, helpers: items, waiting: waits ? "chat" : null, here: waits && !!now.chatOpen };
 }

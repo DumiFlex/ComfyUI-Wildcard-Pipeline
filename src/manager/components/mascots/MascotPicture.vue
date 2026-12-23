@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** A still of a mascot in an outfit and a colour, or of one of its snacks. */
-import { computed, onMounted, ref, watch } from "vue";
+/** A mascot in an outfit and a colour, or one of its snacks: a still, or moving with `live`. */
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useUiStore } from "../../stores/uiStore";
 import { paint, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
 
 const props = withDefaults(defineProps<{
@@ -12,15 +13,29 @@ const props = withDefaults(defineProps<{
   colour?: string;
   /** The longest side, in px. */
   size?: number;
+  /** Play the animation instead of showing a still of it. */
+  live?: boolean;
 }>(), { thing: "", anim: "", wear: "plain", colour: "", size: 64 });
 
 const canvas = ref<HTMLCanvasElement | null>(null);
+const ui = useUiStore();
+const frame = ref(0);
+const shown = computed(() => (props.pack.anims[props.anim] ? props.anim : props.pack.states.idle[0]));
+let clock: ReturnType<typeof setInterval> | undefined;
+watch([() => props.live, shown], () => {
+  clearInterval(clock);
+  frame.value = 0;
+  const still = ui.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (props.live && !still) clock = setInterval(() => { frame.value += 1; }, 1000 / props.pack.fps(shown.value));
+}, { immediate: true });
+onBeforeUnmount(() => clearInterval(clock));
 
 /** Cut to the body: a drawing has a lot of room around it for its tricks. */
 function portrait(): Picture {
   const { pack } = props;
-  const id = pack.anims[props.anim] ? props.anim : pack.states.idle[0];
-  const full = pack.draw(id, Math.floor(pack.total(id) * 0.55), pack.dress(props.wear, props.colour));
+  const id = shown.value;
+  const at = frame.value ? frame.value % pack.total(id) : Math.floor(pack.total(id) * 0.55);
+  const full = pack.draw(id, at, pack.dress(props.wear, props.colour));
   const w = Math.min(pack.W, pack.body.w + 22);
   const h = Math.min(pack.feet.y + 2, pack.body.h + 22);
   const x0 = Math.max(0, Math.min(pack.W - w, Math.round(pack.feet.x - w / 2)));

@@ -46,7 +46,7 @@ import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../u
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
 import { appendSnapshot } from "../utils/history";
-import { chatWaits, tellMascots } from "../mascots/signals";
+import { chatPacking, chatWaits, tellMascots } from "../mascots/signals";
 import { isCommunityCall, needsAllow, type AllowCall, type CommunityCall } from "../utils/web-calls";
 import { askCommunity } from "../utils/community-calls";
 import { askWorkflow } from "../utils/ai-context";
@@ -782,6 +782,7 @@ function openAsks(): { entry: ChatAssistantEntry; calls: AskCall[] } | null {
 }
 
 // A mascot points at a question that waits, also while the chat is closed.
+watch(compacting, (on) => { chatPacking.value = on; });
 watch(() => asking.value.size > 0 || openAsks() !== null, (waits) => { chatWaits.value = waits; });
 
 /** How answers read once sent, as the server words them for the model:

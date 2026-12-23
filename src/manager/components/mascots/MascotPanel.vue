@@ -1,12 +1,10 @@
 <script setup lang="ts">
 /**
- * One mascot's drawer: feed it and play (Care), what it has found (Finds) and
- * what it wears (Looks). Opens from the ⋯ on the mascot, a right-click on it,
+ * One mascot's drawer: feed it and play (Care), what it has found (Finds),
+ * what it wears (Looks) and how all of them behave (Settings). Opens from the ⋯ on the mascot, a right-click on it,
  * or Settings › Mascots. It doesn't dim the page, so you see what you do.
  */
 import { computed } from "vue";
-import { useRouter } from "vue-router";
-import Button from "@/kit/Button.vue";
 import Drawer from "@/kit/Drawer.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
 import WpTabs from "@/kit/WpTabs.vue";
@@ -14,25 +12,21 @@ import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import MascotCare from "./MascotCare.vue";
 import MascotFinds from "./MascotFinds.vue";
 import MascotLooks from "./MascotLooks.vue";
+import MascotSettings from "./MascotSettings.vue";
 
-type Tab = "care" | "finds" | "looks";
+type Tab = "care" | "finds" | "looks" | "settings";
 const TABS: { id: Tab; label: string }[] = [
   { id: "care", label: "Care" },
   { id: "finds", label: "Finds" },
   { id: "looks", label: "Looks" },
+  { id: "settings", label: "Settings" },
 ];
 
 const { store, settings } = useMascots();
-const router = useRouter();
 
 const pack = computed(() => (store.value.open ? store.value.pack(store.value.open) : undefined));
 const tab = computed<Tab>(() => TABS.find((t) => t.id === store.value.tab)?.id ?? "care");
 const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: store.value.nameOf(id) })));
-
-function toSettings(): void {
-  store.value.show(null);
-  void router.push({ name: "settings", params: { section: "mascots" } });
-}
 </script>
 
 <template>
@@ -45,7 +39,7 @@ function toSettings(): void {
   >
     <div v-if="pack" class="wp-mascot-panel">
       <WpSegmented
-        v-if="out.length > 1"
+        v-if="out.length > 1 && tab !== 'settings'"
         :model-value="pack.id"
         :options="out"
         block
@@ -63,14 +57,12 @@ function toSettings(): void {
           <div class="wp-mascot-panel__body">
             <MascotCare v-if="tab === 'care'" :pack="pack" />
             <MascotFinds v-else-if="tab === 'finds'" :key="pack.id" :pack="pack" />
-            <MascotLooks v-else :pack="pack" />
+            <MascotLooks v-else-if="tab === 'looks'" :pack="pack" />
+            <MascotSettings v-else in-panel />
           </div>
         </template>
       </WpTabs>
     </div>
-    <template #footer>
-      <Button variant="ghost" icon="pi-cog" data-test="mascot-settings" @click="toSettings">Mascot settings</Button>
-    </template>
   </Drawer>
 </template>
 

@@ -7,6 +7,7 @@ import ProgressBar from "@/kit/ProgressBar.vue";
 import { useToast } from "@/kit/useToast";
 import { MAX_LEVEL, progress, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
+import MascotChoose from "./MascotChoose.vue";
 import MascotPicture from "./MascotPicture.vue";
 
 const props = defineProps<{ pack: Pack }>();
@@ -35,6 +36,23 @@ const PRANK_NAMES: Record<string, string> = {
   lullaby: "Sing everyone to sleep",
   tower: "Build a tower",
   campfire: "Sit round a campfire",
+  fountain: "Ride the fountain",
+  bath: "Take a bath together",
+  ride: "Give somebody a ride",
+  hat: "Take somebody's hat",
+  tongue: "Snatch a snack",
+  hide: "Play hide and seek",
+  goal: "Play football",
+  copy: "Copy somebody",
+  band: "Start a band",
+  story: "Tell a story",
+  photo: "Take a group photo",
+  yawn: "Pass on a yawn",
+  share: "Share a snack",
+  sit: "Sit together",
+  huff: "Bicker about room",
+  revenge: "Get their own back",
+  steal: "Steal somebody's surprise",
 };
 const pranks = computed(() => {
   const together = store.value.world?.together;
@@ -45,9 +63,28 @@ const group = computed(() => (settings.value.pets.length > 1
   ? (store.value.world?.together.choices ?? []).filter((id) => GROUP_NAMES[id])
   : []));
 
+/** How it gets along with the others: they remember who shares and who honks. */
+const company = computed(() => {
+  const together = store.value.world?.together;
+  const named = (tie: string): string => store.value.met
+    .filter((id) => id !== props.pack.id && together?.tie(props.pack.id, id) === tie)
+    .map((id) => store.value.nameOf(id))
+    .join(", ");
+  const friends = named("friends");
+  const rivals = named("rivals");
+  return [friends && `Friends with ${friends}.`, rivals && `Not on speaking terms with ${rivals}.`].filter(Boolean).join(" ");
+});
+
 const levelLine = computed(() => (level.value >= MAX_LEVEL
   ? `Level ${level.value}, as high as it goes`
   : `Level ${level.value}, ${Math.floor(progress(own.value.xp) * 100)}% to the next`));
+/** What the next level brings, so there is a reason to get there. */
+const nextUp = computed(() => {
+  const { pack } = props;
+  if (settings.value.unlocked || level.value >= MAX_LEVEL) return "";
+  const news = [...pack.wear, ...pack.colours, ...pack.foods].filter((x) => x.level === level.value + 1).map((x) => x.name);
+  return news.length ? `Next: ${news.join(", ")}` : "";
+});
 const count = (key: string): number => own.value.n[key] ?? 0;
 
 function rename(name: string): void {
@@ -81,6 +118,7 @@ function ball(): void {
 
 <template>
   <div class="wp-mascot-care">
+    <MascotChoose />
     <div class="wp-mascot-care__who">
       <div class="wp-mascot-care__pic">
         <MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="96" />
@@ -95,9 +133,11 @@ function ball(): void {
         />
         <ProgressBar :value="progress(own.xp) * 100" :label="levelLine" size="sm" />
         <p class="wp-mascot-care__line">{{ levelLine }}</p>
+        <p v-if="nextUp" class="wp-mascot-care__line" data-test="mascot-next-look">{{ nextUp }}</p>
         <p class="wp-mascot-care__line">
           Fed {{ count("feed") }} times, played {{ count("play") }} times, days in a row: {{ own.days || 1 }}
         </p>
+        <p v-if="company" class="wp-mascot-care__line" data-test="mascot-company">{{ company }}</p>
         <p v-if="settings.hunger" class="wp-mascot-care__line">
           {{ own.empty >= HUNGRY_AFTER ? "Could eat something" : "Well fed" }}
         </p>

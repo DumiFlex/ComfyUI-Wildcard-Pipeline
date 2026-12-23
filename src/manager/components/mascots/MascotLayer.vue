@@ -8,9 +8,9 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useToast } from "@/kit/useToast";
-import { chatLive, chatLoading } from "../../composables/aiChatShell";
+import { chatLive, chatLoading, chatOpen } from "../../composables/aiChatShell";
 import { css } from "../../mascots/player/pixel-mascots.mjs";
-import { chatWaits, hostState, onMoment, packItems, working, type Moment } from "../../mascots/signals";
+import { chatPacking, chatWaits, hostState, onMoment, packItems, working, type Moment } from "../../mascots/signals";
 import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import MascotPanel from "./MascotPanel.vue";
 
@@ -59,6 +59,7 @@ onMounted(() => {
     () => hostState({
       waits: chatWaits.value, packItems: packItems.value, working: working.value,
       chatLoading: chatLoading.value, live: chatLive.value,
+      packing: chatPacking.value, chatOpen: chatOpen.value,
     }),
     (now) => {
       // A streaming answer changes many times a second; the state rarely does.

@@ -29,6 +29,7 @@ beforeEach(async () => {
   localStorage.clear();
   setMascotsOn(true);
   resetMascots();
+  useMascots().store.value.set({ unlocked: true, pets: ["rollo"] }); // everybody lives here, unless a test starts from nothing
   // jsdom draws nothing: enough of a canvas for the player to paint on.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     createImageData: (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }),
@@ -72,7 +73,7 @@ describe("the mascots on the page", () => {
     expect(moment).toHaveBeenLastCalledWith("failed");
     chatWaits.value = true;
     await nextTick();
-    expect(state).toHaveBeenLastCalledWith({ state: "waiting", helpers: [], waiting: "chat" });
+    expect(state).toHaveBeenLastCalledWith({ state: "waiting", helpers: [], waiting: "chat", here: false });
   });
 
   it("open a drawer to feed them, see their finds and dress them", async () => {
@@ -103,10 +104,10 @@ describe("the mascots on the page", () => {
     inPage(`mascot-wear-rollo-${rollo.wear[1].id}`)?.click();
     expect(store.value.save.pets.rollo.wear).toBe(rollo.wear[1].id);
 
-    inPage("mascot-settings")?.click();
+    inPage("mascot-tab-settings")?.click();
     await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/settings/mascots");
-    expect(store.value.open).toBeNull();
+    inPage("mascots-wander-lots")?.click();
+    expect(store.value.settings.wander).toBe("lots");
   });
 
   it("start a scene for everybody, or say that nobody is near", async () => {
@@ -154,6 +155,57 @@ describe("the mascots on the page", () => {
   });
 });
 
+describe("moving in", () => {
+  it("begins with one of your choice, and the next follows with the levels", async () => {
+    const { store } = useMascots();
+    store.value.set({ unlocked: false });
+    show(MascotLayer);
+    const w = show(MascotSettings);
+    expect(store.value.settings.pets).toEqual([]);
+    expect(w.find('[data-test="mascot-pick-gus"]').exists()).toBe(false);
+    expect(w.find('[data-test="mascot-take"]').attributes("disabled")).toBeDefined();
+    await w.find('[data-test="mascot-choose-gus"]').trigger("click");
+    await w.find('[data-test="mascot-take"]').trigger("click");
+    expect(store.value.settings.pets).toEqual(["gus"]);
+    expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
+    expect(w.find('[data-test="mascots-next"]').text()).toContain("3 levels together. Now: 1.");
+    expect(w.find('[data-test="mascot-later"]').text()).toContain("Level 2");
+
+    store.value.edit((save) => { save.pets.gus.xp = 60; }); // level 3
+    await nextTick();
+    await w.find('[data-test="mascot-choose-moby"]').trigger("click");
+    await w.find('[data-test="mascot-take"]').trigger("click");
+    expect([...store.value.settings.pets].sort()).toEqual(["gus", "moby"]);
+  });
+
+  it("brings somebody out when everything is opened before anybody was picked", async () => {
+    const { store } = useMascots();
+    store.value.set({ unlocked: false });
+    const w = show(MascotSettings);
+    await w.find('[data-test="mascots-unlocked"]').trigger("click");
+    expect(store.value.settings.pets).toEqual(["rollo"]);
+    expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
+  });
+});
+
+describe("finds", () => {
+  it("lets a found secret be kept from happening by itself, and only a found one", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    const secret = store.value.pack("rollo")?.secrets[0].id ?? "";
+    store.value.show("rollo", "finds");
+    await flushPromises();
+    expect(inPage(`mascot-alone-${secret}`)).toBeNull();
+    store.value.edit((save) => { (save.pets.rollo as unknown as { secrets: string[] }).secrets.push(secret); });
+    await flushPromises();
+    inPage(`mascot-alone-${secret}`)?.click();
+    expect(store.value.settings.muted).toEqual([`rollo:${secret}`]);
+    await flushPromises();
+    inPage(`mascot-alone-${secret}`)?.click();
+    expect(store.value.settings.muted).toEqual([]);
+  });
+});
+
 describe("Settings › Mascots", () => {
   it("lists every mascot the build brings, and picking one switches them on", async () => {
     setMascotsOn(false);
@@ -167,7 +219,7 @@ describe("Settings › Mascots", () => {
   it("keeps one place to stand", async () => {
     const w = show(MascotSettings);
     const { settings } = useMascots();
-    for (const p of ["cards", "chat", "ceiling"]) await w.find(`[data-test="mascots-place-${p}"] [role=checkbox], [data-test="mascots-place-${p}"][role=checkbox]`).trigger("click");
+    for (const p of ["cards", "chat", "messages", "ceiling"]) await w.find(`[data-test="mascots-place-${p}"] [role=checkbox], [data-test="mascots-place-${p}"][role=checkbox]`).trigger("click");
     expect(settings.value.places).toEqual(["floor"]);
     const last = w.find('[data-test="mascots-place-floor"] [role=checkbox], [data-test="mascots-place-floor"][role=checkbox]');
     await last.trigger("click");
@@ -225,6 +277,7 @@ describe("Settings › Mascots", () => {
     expect(settings.value.wander).toBe("none");
     await w.find('[data-test="mascots-reset"]').trigger("click");
     expect(settings.value.wander).toBe("some");
+    expect(settings.value.unlocked).toBe(true);
     expect(settings.value.pets).toEqual(["rollo", "cobble"]);
   });
 });
