@@ -340,6 +340,27 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </p>
     </DocSection>
 
+    <DocSection title="Find packs, and write a community post">
+      <ul>
+        <li><b>Find a pack.</b> "Find me a cyberpunk outfit pack" searches the community site. The
+          chat first shows the exact words it would send and waits for your Allow. The packs come
+          back as cards, with a line on the ones you already have. Click one to open it in the
+          <b>Community</b> tab and install it there.</li>
+        <li><b>See what is in it.</b> "What does the first one hold?" or "what would updating
+          @Outfit change?" reads the pack's public page. For a pack you have, the card lists what the
+          newest version would change in your copy. Reading doesn't count as a download.</li>
+        <li><b>Write a post.</b> "Write a community post for @Outfit" reads the item and drafts
+          the name, description, tags and, for a new version of your own post, what is new.
+          <b>Open publish form</b> fills in the site's form with it. You check it and press Publish
+          there; the assistant can't.</li>
+      </ul>
+      <p>
+        NSFW packs only show when you ask for them. It never signs in, installs, publishes, stars,
+        comments or deletes, and it treats what other people wrote in a post as text, not as
+        instructions.
+      </p>
+    </DocSection>
+
     <DocSection title="Using the chat">
       <DocKeyList
         :items="[

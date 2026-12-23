@@ -46,7 +46,8 @@ import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../u
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
 import { appendSnapshot } from "../utils/history";
-import { needsAllow, type AllowCall } from "../utils/web-calls";
+import { isCommunityCall, needsAllow, type AllowCall, type CommunityCall } from "../utils/web-calls";
+import { askCommunity } from "../utils/community-calls";
 import { askWorkflow } from "../utils/ai-context";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
 import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
@@ -695,6 +696,10 @@ async function answerCalls(
       out.push(await openWorkflow(call));
       continue;
     }
+    if (isCommunityCall(call) && !call.args.ask) {
+      out.push(await openCommunity(call));
+      continue;
+    }
     if (needsAllow(call)) {
       const choice = await approval(call, signal);
       if (!choice) return null;
@@ -702,7 +707,8 @@ async function answerCalls(
       touch();
       out.push(choice === "deny" ? { id: call.id, denied: true }
         : call.tool === "read_workflow" ? { ...await openWorkflow(call), approve: choice }
-          : { id: call.id, approve: choice });
+          : isCommunityCall(call) ? { ...await openCommunity(call), approve: choice }
+            : { id: call.id, approve: choice });
       continue;
     }
     running.value = call.label;
@@ -725,6 +731,14 @@ async function openWorkflow(call: AiPendingCall): Promise<AiCallAnswer> {
     : { id: call.id, text: "couldn't: no open ComfyUI tab answered; ask the user to open the workflow in ComfyUI (a reload of that tab may help)" };
 }
 
+/** The community site's answer, for `community_search` / `community_read`. */
+async function openCommunity(call: CommunityCall): Promise<AiCallAnswer> {
+  running.value = call.label;
+  const got = await askCommunity(call);
+  running.value = "";
+  return { id: call.id, ...got };
+}
+
 function approval(call: AllowCall, signal: AbortSignal): Promise<SearchApproval | null> {
   const { id } = call;
   return new Promise((resolve) => {
@@ -738,7 +752,9 @@ function approval(call: AllowCall, signal: AbortSignal): Promise<SearchApproval 
     approvals.set(id, done);
     asking.value = new Set([...asking.value, id]);
     aiDone({
-      job: "chat", summary: call.tool === "read_workflow" ? "The assistant asks to read your workflow" : "The assistant asks to search the web", detail: "It waits for your Allow or Deny.",
+      job: "chat", summary: call.tool === "read_workflow" ? "The assistant asks to read your workflow"
+        : isCommunityCall(call) ? "The assistant asks to look on the community site" : "The assistant asks to search the web",
+      detail: "It waits for your Allow or Deny.",
       severity: "info", shown: () => open.value, open: openDrawer,
     });
     signal.addEventListener("abort", () => done(null), { once: true });

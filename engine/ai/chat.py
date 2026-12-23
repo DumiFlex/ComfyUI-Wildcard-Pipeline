@@ -44,6 +44,7 @@ from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
 from engine.ai import wildcard_edit as ai_wildcard_edit
 from engine.ai.chat_care import CareTools
+from engine.ai.chat_community import CommunityTools
 from engine.ai.chat_history import HistoryTools
 from engine.ai.chat_manage import (
     ManageTools,
@@ -827,7 +828,7 @@ def use_instead(kind: str, create: bool = False) -> str:
     return (f": use {tool} (if you don't have it, call more_tools with "
             f'{{"group": "{group}"}}' + (f" ({what})" if what else "") + " first)")
 
-class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools):
+class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools, CommunityTools):
     """The rows one chat request may look at, plus the change compilers."""
 
     def __init__(self, modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
@@ -882,6 +883,10 @@ class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools):
         #: The online service the open workflow would be sent to, "" when the
         #: model runs locally or the user allowed it for this chat.
         self.canvas_to = ""
+        #: Posts the chat may read on the community site: what its searches
+        #: found. And whether the user still has to allow asking the site.
+        self.community_slugs: list[str] = []
+        self.community_ask = True
         #: Saved Test Runner tests, and what runs their stand-ins
         #: (`chat_tests`); the API fills both in.
         self.tests: list[dict[str, Any]] = []
@@ -3147,6 +3152,10 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
         item = lib.get(args.get("id")) if lib else None
         return ("Looked at earlier versions of "
                 + _short(item.get("name") if item else args.get("id"), 40))
+    if tool == "publish_draft":
+        item = lib.get(args.get("id")) if lib else None
+        return "Wrote the publish form for " + _short(
+            item.get("name") if item else args.get("id"), 40)
     if tool == "library_health":
         return "Checked the library's health"
     if tool == "more_tools":

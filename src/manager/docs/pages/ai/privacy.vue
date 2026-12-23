@@ -22,7 +22,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Requests to OpenAI ask it not to store the response.</li>
         <li>Chats are stored only in ComfyUI's own database on your PC.</li>
         <li>Web search, page reading and Danbooru lookups only run after you set them up, and ask
-          each time unless you turn that off.</li>
+          each time unless you turn that off. The same goes for searching the community site, which
+          needs no setup.</li>
       </ul>
       <Banner tone="warn" note>
         ComfyUI has no login, so anyone who can reach its port can use the assistant while it is on,
@@ -44,6 +45,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Sub-bundle suggestions', desc: 'The children\'s names, types and variables.' },
           { term: 'Images', desc: 'Go to the model with their message, shrunk and re-saved first, which drops camera details and location.' },
           { term: 'Meaning search', desc: 'Each item\'s name, variable, tags, description and first options, and your search phrases, go to the embedding server.' },
+          { term: 'Community site', desc: 'A search sends only its words, reading a pack only its address, both from your browser and without your account. The model then reads the public text of those packs.' },
           { term: 'Web', desc: 'A search sends only its words to your search engine; a page read fetches that page; a Danbooru lookup sends one tag.' },
         ]"
       />
@@ -59,7 +61,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <li>It can search and read your library and these docs, run test stacks in memory, open
           pages and point at things, and propose changes as cards.</li>
         <li>It can't touch files, change its own settings, install or publish packs, or open web pages
-          outside the web search you allow.</li>
+          outside the web and community searches you allow.</li>
         <li>Nothing is saved until you press <b>Apply</b>, unless you turned on <b>Apply small changes
           automatically</b> for descriptions, tags and categories (still with Undo).</li>
         <li>It can only propose deleting when you allow it, and every delete waits for you.</li>

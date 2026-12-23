@@ -64,6 +64,8 @@ export interface PublishablePayload {
   content_rating: "safe" | "nsfw";
   /** Tags carried into the publish-form prefill. */
   tags: string[];
+  /** What is new, for the form's change note (a new version of your post). */
+  changelog?: string;
   /** Existing community origin slug if this row was installed from
    *  community. Lets the embed publish form detect re-publish (own
    *  post = version bump; foreign post = fork prompt). */
@@ -811,6 +813,7 @@ export function publishToCommunity(
   // and "fork foreign post" flows.
   if (pub.community_post_slug) {
     hash.set("origin_slug", pub.community_post_slug);
+    if (pub.changelog) hash.set("changelog", pub.changelog);
   }
   // Dependency auto-detect (B2b + BR-A2). Two disjoint sources resolved into
   // the same dependencies/unmet split (published refs → `dependencies` the

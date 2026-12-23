@@ -50,6 +50,7 @@ _JOBS: tuple[tuple[str, str], ...] = (
     ("test", "Testing"),
     ("delete", "Deleting (only while Settings allows it)"),
     ("vocab", "Your tags, LoRAs and embeddings (only while their autocomplete is on)"),
+    ("community", "The community site (searching and reading ask first; publishing is the user's)"),
     ("web", "Web search and reading a result page (only when set up; each asks first "
             "unless Settings says not to)"),
     ("danbooru", "Danbooru tag lookup (only when turned on; each asks first unless "
@@ -64,8 +65,13 @@ def abilities() -> dict[str, Any]:
     from engine.ai.tools import catalog  # the catalog imports chat modules
 
     seen: set[str] = set()
-    lines: list[str] = []
+    # Two sections, so each fits in one `read` (`MAX_READ`).
+    items: list[str] = []
+    rest_of: list[str] = []
+    lines = items
     for group, title in _JOBS:
+        if group == "lists":
+            lines = rest_of
         tools = [t for t in catalog.TOOLS if group in t.groups and t.name not in seen
                  and t.name != "more_tools"]
         if group == "core":
@@ -82,7 +88,8 @@ def abilities() -> dict[str, Any]:
         "title": "What the assistant can do",
         "blurb": "Every tool the AI assistant has, by job, and how its answers look.",
         "sections": [
-            {"title": "Tools by job", "text": "\n\n".join(lines)},
+            {"title": "Tools for items", "text": "\n\n".join(items)},
+            {"title": "Tools for the library, tests and the web", "text": "\n\n".join(rest_of)},
             {"title": "How changes work", "text": (
                 "Read tools run at once. Every change tool makes a proposal card; nothing "
                 "changes until the user applies it (or, with Settings › AI assistant › "
