@@ -388,6 +388,26 @@ function parseList(lines: string[], start: number, depth: number, out: Block[]):
   return i;
 }
 
+/* ── HTML folds ────────────────────────────────────────────────────────── */
+
+const FOLD_TAG = /^[ \t]*(?:<\/?details\b[^>\n]*>[ \t]*)+$/i;
+const FOLD_TITLE = /^[ \t]*(?:<details\b[^>\n]*>[ \t]*)?<summary\b[^>\n]*>(.*?)<\/summary>[ \t]*$/i;
+
+/** `<details>` / `<summary>` lines, which models write for a folded part,
+ *  taken out: the summary reads as a heading and the inside stays. Code
+ *  blocks keep theirs. */
+export function unfold(text: string): string {
+  if (!/<\/?(?:details|summary)\b/i.test(text)) return text;
+  let open = false;
+  return text.split("\n").map((line) => {
+    if (FENCE_LINE.test(line)) open = !open;
+    if (open) return line;
+    if (FOLD_TAG.test(line)) return "";
+    const title = FOLD_TITLE.exec(line)?.[1]?.replace(/\*\*/g, "").trim();
+    return title === undefined ? line : title && `\n**${title}**\n`;
+  }).join("\n").trim();
+}
+
 /* ── Streaming + clipboard ─────────────────────────────────────────────── */
 
 const FENCE_LINE = /^ {0,3}(`{3,}|~{3,})/;
@@ -436,7 +456,7 @@ const MENTION = /\[\[([^[\]\n]{1,80})\]\]/g;
 /** A reply as text for the clipboard: `[[id#Name]]` mentions become the
  *  item's name (from `refs` when known); the rest stays Markdown. */
 export function plainText(markdown: string, refs?: Record<string, { name: string }>): string {
-  return markdown.replace(MENTION, (_m, label: string) => {
+  return unfold(markdown).replace(MENTION, (_m, label: string) => {
     const key = label.trim();
     return refs?.[key]?.name ?? (key.includes("#") ? key.slice(key.indexOf("#") + 1) : key);
   });

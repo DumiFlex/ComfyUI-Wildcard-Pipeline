@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeOpen, parseInline, parseMarkdown, plainText, stripInvisible, type Block } from "../chat-markdown";
+import { closeOpen, parseInline, parseMarkdown, plainText, stripInvisible, unfold, type Block } from "../chat-markdown";
 
 const text = (v: string) => ({ t: "text", v });
 const para = (v: string): Block => ({ t: "p", c: [text(v)] } as Block);
@@ -248,5 +248,18 @@ describe("images", () => {
     ]);
     // The option is per call: the next plain call is back to alt text.
     expect(parseMarkdown("![x](y)")).toEqual([{ t: "p", c: [{ t: "text", v: "x" }] }]);
+  });
+});
+
+describe("unfold", () => {
+  it("takes the fold's tags out and keeps what is inside", () => {
+    const said = "Let me read both.\n\n<details>\n<summary>Reading **both** items</summary>\n\n- one\n- two\n\n</details>";
+    expect(unfold(said)).toBe("Let me read both.\n\n\n\n**Reading both items**\n\n\n- one\n- two");
+    expect(parseMarkdown(unfold("<details open><summary>More</summary>\ntext\n</details>")).map((b) => b.t)).toEqual(["h", "p"]);
+    expect(plainText("<details>\nx\n</details>")).toBe("x");
+  });
+
+  it("leaves code, inline mentions of the tag and other text alone", () => {
+    for (const kept of ["```html\n<details>\n</details>\n```", "Use the <details> tag here.", "a < b"]) expect(unfold(kept)).toBe(kept);
   });
 });

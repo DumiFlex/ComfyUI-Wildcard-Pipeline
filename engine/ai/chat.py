@@ -174,7 +174,11 @@ _WILL_LOOK = re.compile(
     r"(?:let me|I(?:'ll|’ll| will)|I(?:'m|’m| am) going to)\s+(?:(?:now|just|first|quickly)\s+)?"
     r"(?:check|look|search|read|find|fetch|pull up|see|test|run)\b"
     r"(?![^.!?]*\b(?:once|when|if|after|as soon as)\b)[^.!?]*[.!…]*$", re.I)
-_LOOK_CHARS = 240
+_LOOK_CHARS = 600
+#: A step the model drew as folded HTML instead of calling its tool. Qwen 4,
+#: 23/12/2026: "Let me read both first …", then "<details><summary>Reading
+#: both Act plan items</summary>" with a list, and no call.
+_FOLDED = re.compile(r"<details\b[^>]*>.*?(?:</details>|\Z)", re.I | re.S)
 #: The model's own notes sent as the answer: "The user wants to fix a broken
 #: reference. … I need to read Hat phrase to see …".
 _OWN_NOTES = re.compile(r"^the user (?:wants|wants? to|asks|asked|is asking|needs|would like)\b",
@@ -186,6 +190,8 @@ def unfinished(said: str) -> bool:
     quick summary of the key concepts:"), is only a promise to look, or is the
     model's notes to itself."""
     said = said.strip()
+    # A folded block after the promise hides it, but reads nothing.
+    said = _FOLDED.sub("", said).strip() or said
     return (said.endswith(":") or bool(_OWN_NOTES.match(said))
             or (len(said) <= _LOOK_CHARS and bool(_WILL_LOOK.search(said))))
 

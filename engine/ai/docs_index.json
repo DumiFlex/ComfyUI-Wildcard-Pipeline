@@ -194,7 +194,7 @@
     },
     {
      "title": "Fix with AI",
-     "text": "With an AI assistant set up, findings that take some judgement have a Fix button, and a group with several has Fix all with AI (up to 12 at a time). It sends what was found to the assistant's chat, which looks at the items and proposes each fix as a card: a new reference for the one that's gone, a constraint rule for the renamed option, a name for the item without one. Nothing changes until you apply a card, and each has Undo. Findings with one right answer keep their own button instead, like Delete or Update, and the ones you ignored are left alone."
+     "text": "With an AI assistant set up, findings that take some judgement have a Fix button, and a group with several has Fix all with AI (up to 12 at a time). It sends what was found to the assistant's chat, which looks at the items and proposes each fix as a card: a new reference for the one that's gone, a constraint rule for the renamed option, a name for the item without one. Nothing changes until you apply a card, and each has Undo. Findings with one right answer keep their own button instead, like Delete or Update, and the ones you ignored are left alone. A finding about several items, like two of one name, names them all; in the message box the second of a name is written @Name (2)."
     },
     {
      "title": "Open your canvas first",

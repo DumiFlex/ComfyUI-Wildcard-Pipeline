@@ -130,6 +130,18 @@ describe("mention labels", () => {
     expect(withMentionIds("mix @Hairstyle long with @Hairstyle, not @Hairstyles or a@Hairstyle"))
       .toBe("mix [[aaaa0009#Hairstyle long]] with [[aaaa0001#Hairstyle]], not @Hairstyles or a@Hairstyle");
   });
+  it("numbers a second item of the same name, so each keeps its own id", () => {
+    _resetMentionsForTests();
+    const twin: MentionItem = { ...ITEMS[0], id: "aaaa0008" };
+    expect(rememberMention(ITEMS[0])).toBe("@Hairstyle");
+    expect(rememberMention(twin)).toBe("@Hairstyle (2)");
+    expect(rememberMention(ITEMS[0])).toBe("@Hairstyle");
+    const p = probeChat("@hai", 4)!;
+    expect(applyRow("@hai", 4, p, { source: "item", item: twin }).text).toBe("@Hairstyle (2) ");
+    expect(withMentionIds("@Hairstyle and @Hairstyle (2)")).toBe("[[aaaa0001#Hairstyle]] and [[aaaa0008#Hairstyle]]");
+    const back = withMentionLabels("[[aaaa0008#Hairstyle]], [[aaaa0001#Hairstyle]]");
+    expect(withMentionIds(back)).toBe("[[aaaa0008#Hairstyle]], [[aaaa0001#Hairstyle]]");
+  });
   it("shows a sent message's mentions as labels again", () => {
     _resetMentionsForTests();
     const back = withMentionLabels("describe [[aaaa0002#Hair Color]] and [[aaaa0003]]");

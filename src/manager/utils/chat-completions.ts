@@ -157,10 +157,25 @@ export function mentionLabel(name: string): string {
  *  turns into labels again and finds its ids here. */
 const picked = new Map<string, string>();
 
+function mentionOf(item: { id: string; name: string }): string {
+  return `[[${item.id}#${mentionName(item.name)}]]`;
+}
+
+/** The label an item gets in the box. A second item of the same name gets a
+ *  number ("@Hair (2)"): one label can only stand for one id, so both would
+ *  be sent as whichever was picked last. */
+function labelFor(item: { id: string; name: string }): string {
+  const base = mentionLabel(item.name);
+  const mention = mentionOf(item);
+  let label = base;
+  for (let n = 2; picked.has(label) && picked.get(label) !== mention; n++) label = `${base} (${n})`;
+  return label;
+}
+
 /** Remember a picked item; returns the label the box shows. */
 export function rememberMention(item: { id: string; name: string }): string {
-  const label = mentionLabel(item.name);
-  picked.set(label, `[[${item.id}#${mentionName(item.name)}]]`);
+  const label = labelFor(item);
+  picked.set(label, mentionOf(item));
   return label;
 }
 
@@ -221,7 +236,7 @@ export function rowText(row: ChatRow, probe: ChatProbe): string {
   switch (row.source) {
     case "request": return row.request.text;
     case "manage": return "";
-    case "item": return mentionLabel(row.item.name);
+    case "item": return labelFor(row.item);
     case "var": return `$${row.v.name}`;
     case "tag": return row.tag.name;
     default:

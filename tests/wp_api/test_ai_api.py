@@ -747,6 +747,21 @@ async def test_chat_asks_again_after_an_unfinished_answer(wp_client, fake_llm):
     assert ai_chat.UNFINISHED_NUDGE in fake_llm.seen[-1]["body"]["messages"][-1]["content"]
 
 
+async def test_a_look_up_drawn_as_html_is_asked_for_again(wp_client, fake_llm):
+    src, _ = await _two_wildcards(wp_client)
+    ai_config.update({"enabled": True, "provider": "lmstudio",
+                      "base_url": str(fake_llm.make_url("/v1")), "model": "m1"})
+    fake_llm.chat_steps.extend([
+        {"message": "I'll rename one. Let me read both first.\n\n<details>\n<summary>Reading both"
+                    f"</summary>\n\n- [[{src}#Class]]\n\n</details>", "calls": []},
+        {"message": "", "calls": [{"tool": "read", "args": json.dumps({"id": src})}]},
+        {"message": "Class holds mage and warrior.", "calls": []},
+    ])
+    body = await _chat(wp_client, "are my two lists the same?")
+    assert body["message"] == "Class holds mage and warrior."
+    assert [s["tool"] for s in body["steps"]] == ["read"]
+
+
 async def test_chat_stops_reading_at_the_read_budget(wp_client, fake_llm):
     ai_config.update({"enabled": True, "provider": "lmstudio",
                       "base_url": str(fake_llm.make_url("/v1")), "model": "m-9b"})
