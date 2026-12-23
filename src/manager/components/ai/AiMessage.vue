@@ -23,12 +23,13 @@
  * `answer`: the assistant's own answer, set larger and with more room than
  * a working note or your message.
  */
-import { cloneVNode, computed, h, ref, watch, type VNode } from "vue";
+import { cloneVNode, computed, h, inject, ref, watch, type VNode } from "vue";
 import { useRouter } from "vue-router";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { KIND_ICON_MAP } from "../../../components/shared/kind-icons";
 import type { AiChatRef } from "../../api/types";
 import { closeOpen, parseMarkdown, unfold, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
+import { TWIN_NOTES } from "../../utils/twin-notes";
 import { copyText } from "@/kit/clipboard";
 import { syntaxNodes } from "../../utils/chat-syntax";
 import { docsLink } from "../../utils/docs-links";
@@ -42,6 +43,9 @@ const EDIT_ROUTES: Record<string, string> = {
   constraint: "constraints-edit", fixed_values: "fixed-values-edit", bundle: "bundles-edit",
   template: "templates-edit",
 };
+
+/** What tells an item from others of its name; only the chat drawer has it. */
+const twins = inject(TWIN_NOTES, null);
 
 /* ── Live fade ─────────────────────────────────────────────────────────
    While streaming, a marker goes in the text where the new words start.
@@ -151,11 +155,15 @@ function chip(raw: string): VNode {
   }
   const icon = KIND_ICON_MAP[found.type as keyof typeof KIND_ICON_MAP] ?? "pi pi-circle";
   const route = EDIT_ROUTES[found.type];
+  const note = twins?.value.get(found.id);
   return h("button", {
     type: "button", class: "wp-ai-msg__chip", "data-test": "ai-msg-chip", "data-kind": found.type,
-    title: `Open ${found.name}`,
+    title: note ? `Open ${found.name} (${note})` : `Open ${found.name}`,
     onClick: () => { if (route) void router.push({ name: route, params: { id: found.id } }); },
-  }, [h("i", { class: icon, "aria-hidden": "true" }), found.name]);
+  }, [
+    h("i", { class: icon, "aria-hidden": "true" }), found.name,
+    ...(note ? [h("span", { class: "wp-ai-msg__chip-note", "data-test": "ai-msg-chip-note" }, note)] : []),
+  ]);
 }
 
 /** A docs page the answer names, opening at the section it means. */
@@ -475,6 +483,7 @@ const Body = () => {
 }
 .wp-ai-msg :deep(.wp-ai-msg__chip:focus-visible) { outline: 2px solid var(--wp-accent-500); outline-offset: 1px; }
 .wp-ai-msg :deep(.wp-ai-msg__chip i) { font-size: 10px; }
+.wp-ai-msg :deep(.wp-ai-msg__chip-note) { font-size: 0.86em; font-weight: 400; color: var(--wp-text-muted); }
 .wp-ai-msg :deep(.wp-ai-msg__chip:hover) { background: color-mix(in oklab, var(--wp-accent-500) 22%, transparent); }
 .wp-ai-msg :deep(.wp-ai-msg__callout) {
   display: flex; gap: 8px; align-items: baseline; padding: 7px 12px; line-height: 1.5; border-radius: var(--wp-radius-sm);

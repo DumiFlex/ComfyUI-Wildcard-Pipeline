@@ -35,7 +35,7 @@ function nextDrawerId(): number {
 import { textareaEl } from "../../utils/kit-field-el";
 import Banner from "@/kit/Banner.vue";
 import Textarea from "@/kit/Textarea.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { isNavigationFailure, useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 import Button from "@/kit/Button.vue";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
@@ -75,6 +75,7 @@ import ChatInputMarks from "./ChatInputMarks.vue";
 import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-took";
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
+import { TWIN_NOTES, twinNotes } from "../../utils/twin-notes";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
@@ -116,6 +117,8 @@ const moduleStore = useModuleStore();
 const bundleStore = useBundleStore();
 /** Items picked with `@` show as chips in the user's own bubble. */
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
+/** Chips of items that share a name say what differs. */
+provide(TWIN_NOTES, computed(() => twinNotes(moduleStore.catalog, bundleStore.catalog)));
 const expanded = ref(new Set<string>());
 
 /* ── The review window: an answer's changes one by one, or the chat's ── */

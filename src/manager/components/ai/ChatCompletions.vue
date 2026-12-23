@@ -27,6 +27,7 @@ import {
   applyRow, matchItems, matchRequests, matchVars, mentionItems, nextBlank, probeChat, rememberMention, rowText,
   type ChatProbe, type ChatRow, type MentionItem, type VarItem,
 } from "../../utils/chat-completions";
+import { twinNotes } from "../../utils/twin-notes";
 import { useSavedRequests } from "../../composables/useSavedRequests";
 import { textareaCaretRect } from "../../utils/textarea-caret";
 import { loadTagAvailability } from "../../utils/tagStatus";
@@ -69,6 +70,7 @@ const listId = `wp-ai-ac-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Every module and bundle, for the `@` menu. */
 const items = computed<MentionItem[]>(() => mentionItems(modules.catalog, bundles.catalog));
+const twins = computed(() => twinNotes(modules.catalog, bundles.catalog));
 
 const vars = computed<VarItem[]>(() =>
   collectLibraryVarHints(modules).map((h) => ({ name: h.label, kind: h.kind })));
@@ -337,7 +339,11 @@ function rowLabel(row: ChatRow): string {
 function rowNote(row: ChatRow): string {
   if (row.source === "request") return row.request.text;
   if (row.source === "manage") return "";
-  if (row.source === "item") return [row.item.kind.replace("_", " "), row.item.variable ? "$" + row.item.variable : ""].filter(Boolean).join(" · ");
+  if (row.source === "item") {
+    // What differs comes first: a narrow row cuts the end off.
+    const { id, kind, variable } = row.item;
+    return [...new Set([twins.value.get(id) ?? "", kind.replace("_", " "), variable ? "$" + variable : ""])].filter(Boolean).join(" · ");
+  }
   if (row.source === "var") return row.v.kind.replace("_", " ");
   if (row.source === "tag") return row.tag.count ? row.tag.count.toLocaleString() : "";
   return row.model.folder;

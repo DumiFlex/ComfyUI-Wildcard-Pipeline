@@ -87,7 +87,8 @@ import VarToken from "../../../components/docs/VarToken.vue";
         item without one. Nothing changes until you apply a card, and each has Undo. Findings with
         one right answer keep their own button instead, like Delete or Update, and the ones you
         ignored are left alone. A finding about several items, like two of one name, names them all;
-        in the message box the second of a name is written <code>@Name (2)</code>.
+        in the message box the second of a name is written <code>@Name (2)</code>, and
+        chips in the chat add what differs, like <b>3 options</b>.
       </p>
     </DocSection>
 
