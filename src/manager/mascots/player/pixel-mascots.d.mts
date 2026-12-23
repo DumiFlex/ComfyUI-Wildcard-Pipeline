@@ -10,8 +10,8 @@ export interface Picture { w: number; h: number; px: Pixels }
 
 /** Something you can ask it for. */
 export interface Act { id: string; name: string }
-/** What goes together: one thing on the head and one round the neck, or a full costume alone. */
-export interface Slots { head: string[]; neck: string[]; full: string[] }
+/** What goes together: one thing of each kind, or a full costume alone. The first outfit can be in one too. */
+export interface Slots { head?: string[]; neck?: string[]; hand?: string[]; full?: string[] }
 
 export interface Pack {
   id: string;
@@ -27,6 +27,8 @@ export interface Pack {
   foods: Food[];
   wear: Look[];
   slots?: Slots;
+  /** Its own name for a kind, like the whale's "Face and tail". */
+  slotNames?: { [K in keyof Slots]?: string };
   acts?: Act[];
   colours: Colour[];
   secrets: Secret[];
@@ -130,13 +132,14 @@ export interface MascotStore {
   edit(fn: (save: { pets: Record<string, Progress> }) => void): void;
   pet(id: string): Pet | undefined;
   pack(id: string): Pack | undefined;
-  /** A hat and something round the neck come as `bow+tophat`. */
+  /** What goes together comes joined: `bow+tophat+cane`. */
   wears(pack: Pack): string;
   nameOf(id: string): string;
   show(id: string | null, tab?: string): void;
   wear(id: string, wear: string): void;
   /** One piece on, or off when it has it on; keeps what goes with it. */
   putOn(id: string, piece: string): void;
+  isOn(id: string, piece: string): boolean;
   colour(id: string, colour: string): void;
   goHome(): void;
 }

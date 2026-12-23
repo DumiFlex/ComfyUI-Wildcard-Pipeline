@@ -151,6 +151,22 @@ describe("Settings › Mascots", () => {
     expect(settings.value.places).toEqual(["floor"]);
   });
 
+  it("lets Cobble hold a staff and wear a scarf with his own hat, or no hat at all", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    await w.find('[data-test="mascot-pick-cobble"]').trigger("click");
+    store.value.set({ season: false }); // no Santa hat in December
+    const card = (id: string) => w.find(`[data-test="mascot-wear-cobble-${id}"]`);
+    await card("cane").trigger("click");
+    await card("scarf").trigger("click");
+    expect(store.value.save.pets.cobble.wear).toBe("scarf+cane");
+    expect(store.value.isOn("cobble", "plain")).toBe(true);
+    await card("none").trigger("click");
+    expect(store.value.save.pets.cobble.wear).toBe("scarf+none+cane");
+    await card("plain").trigger("click");
+    expect(store.value.save.pets.cobble.wear).toBe("scarf+cane");
+  });
+
   it("lets Gus wear a hat and a bow tie together, and takes one off at a time", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();
@@ -159,7 +175,7 @@ describe("Settings › Mascots", () => {
     await card("tophat").trigger("click");
     await card("bow").trigger("click");
     expect(store.value.save.pets.gus.wear).toBe("bow+tophat");
-    await card("none").trigger("click"); // the first row is the head
+    await card("-").trigger("click"); // the first row is the head
     expect(store.value.save.pets.gus.wear).toBe("bow");
     await card("bat").trigger("click");
     expect(store.value.save.pets.gus.wear).toBe("bat");
