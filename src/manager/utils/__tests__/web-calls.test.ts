@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWebCall, webCallCard } from "../web-calls";
+import { isWebCall, needsAllow, webCallCard } from "../web-calls";
 import type { AiPendingCall } from "../../api/types";
 
 describe("web call cards", () => {
@@ -18,5 +18,13 @@ describe("web call cards", () => {
       ["Look this tag up on Danbooru?", "twintails"],
     ]);
     expect(webCallCard(web[2]!).summary).toContain("Never posts or images");
+  });
+
+  it("asks before the open workflow goes to an online model only", () => {
+    const local: AiPendingCall = { id: "1", tool: "read_workflow", label: "", args: { about: "$x" } };
+    const online: AiPendingCall = { id: "2", tool: "read_workflow", label: "", args: { to: "api.openai.com" } };
+    expect([local, online].filter(needsAllow)).toEqual([online]);
+    expect([local, online].filter(isWebCall)).toEqual([]);
+    if (needsAllow(online)) expect(webCallCard(online)).toMatchObject({ title: "Read your open workflow?", text: "api.openai.com" });
   });
 });

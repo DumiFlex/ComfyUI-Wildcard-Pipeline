@@ -637,6 +637,19 @@ TOOLS: list[Tool] = [
         ("core",),
     ),
     Tool(
+        "read_workflow", "client",
+        "Read the user's open ComfyUI workflow: its WP nodes and rows in run order, what the "
+        "canvas flags, who sets and reads a $variable, and a run without images. It can't "
+        "change the workflow.",
+        '{"about"?: "$var" (who sets and reads it, and its values over some runs), a node '
+        '(number or title), "selected" (the node the user selected) or a row\'s name, "runs"?: '
+        "1-20 to run the WP nodes and see the prompts}: the user's open ComfyUI workflow; {} "
+        "lists every WP node with its rows, in the order they run, and what the canvas flags.",
+        obj({"about": s("$variable, node number or title, \"selected\", or a row's name"),
+             "runs": n("run the WP nodes this many times and show the prompts", integer=True)}),
+        ("canvas",),
+    ),
+    Tool(
         "highlight", "client",
         "Point at parts of the user's page: scroll to them and outline each with a short "
         "caption; text marks a quote inside the part (a sentence in a docs paragraph).",
@@ -888,6 +901,9 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
              {"doc": "constraints"}),
     "read_page": ("the user asks about what is on their screen, or before highlight; not for "
                   "library items (read).", {}),
+    "read_workflow": ("the user asks about their workflow, canvas, nodes or rows, or why a "
+                      "$variable comes out empty or wrong there; not for the library (read).",
+                      {"about": "$outfit"}),
     "highlight": ("the user asks where something is on their page; read_page first for its "
                   "anchors.", {"anchor": "s2", "caption": "Target reach"}),
     "draft_options": ("the user wants option ideas to pick from; when you know the options, "
@@ -951,6 +967,9 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("history", re.compile(r"\bversions?\b(?!\s+(?:for|of)\b)|\bhistory\b|\brestore\b|\brevert\b"
                            r"|\b(?:put|get|bring|roll)\b.{0,40}\bback\b|\bwhat (?:did i|have i|has|"
                            r"was|i) changed?\b|\bundo\b|\bearlier\b|\byesterday\b")),
+    ("canvas", re.compile(r"\bworkflows?\b|\bcanvas\b|\bnodes?\b|\b(?:up|down)stream\b"
+                          r"|\bassembler\b|\bcontext loop\b|\bruns? (?:before|after)\b"
+                          r"|(?:\$\w+.{0,40}\b(?:empty|missing|blank|not set|nothing)\b)")),
     ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b|\bbaselines?\b|\bscenarios?\b"
                         r"|\b(?:break|broke|broken)\b.{0,20}\b(?:any|some)thing\b"
                         r"|\b(?:any|some)thing\b.{0,12}\b(?:break|broke|broken)\b")),
@@ -995,6 +1014,8 @@ DELETE = tuple(t.name for t in TOOLS if "delete" in t.groups)
 #: Offered only while a LoRA, embedding or tag autocomplete source is on
 #: and has data (`engine/ai/vocab.py`).
 VOCAB = tuple(t.name for t in TOOLS if "vocab" in t.groups)
+#: Offered once a canvas tab is open (`_ai_context._canvas_note`).
+CANVAS = tuple(t.name for t in TOOLS if "canvas" in t.groups)
 #: Offered while web search is set up (web_search; read_result also needs
 #: a page reader) and while the Danbooru lookup is on.
 WEB_SEARCH = ("web_search",)
@@ -1029,7 +1050,8 @@ def toolset(route: str | None, *, scoped: bool, web: bool = False,
                                               danbooru=danbooru)
     if not scoped:
         return [t.name for t in TOOLS if t.name != "more_tools" and on(t)
-                and (delete or t.name not in DELETE) and (vocab or t.name not in VOCAB)]
+                and (delete or t.name not in DELETE) and (vocab or t.name not in VOCAB)
+                and t.name not in CANVAS]
     key = str(route or "")
     for suffix in ("-new", "-edit"):
         if key.endswith(suffix):

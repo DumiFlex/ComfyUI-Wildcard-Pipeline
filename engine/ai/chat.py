@@ -879,6 +879,9 @@ class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools):
         #: and showed the user's Weather, then refused to add negatives to it
         #: because "you haven't named it" (2026-10-21).
         self.edit_read = False
+        #: The online service the open workflow would be sent to, "" when the
+        #: model runs locally or the user allowed it for this chat.
+        self.canvas_to = ""
         #: Saved Test Runner tests, and what runs their stand-ins
         #: (`chat_tests`); the API fills both in.
         self.tests: list[dict[str, Any]] = []

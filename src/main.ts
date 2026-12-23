@@ -1,5 +1,5 @@
 import { app } from "#comfyui/app";
-import type { LiteGraphLike } from "./extension/graph";
+import type { LiteGraphLike, LiteNodeLike } from "./extension/graph";
 
 // ComfyUI's `getCustomWidgets` invokes each factory synchronously and destructures
 // the return value. Returning a Promise from `import()` yields `{ widget: undefined }`
@@ -207,7 +207,13 @@ settingsMod.applyDisplayPrefs(app);
 settingsMod.watchA11ySystemPrefs();
 settingsMod.listenForManagerSettings(app);
 // The manager's AI asks which variables this canvas sets at run time.
-answerCanvasFacts(() => (app as unknown as { graph?: LiteGraphLike }).graph);
+// and, when it calls read_workflow, what its WP nodes hold.
+answerCanvasFacts(() => {
+  const { graph, canvas } = app as unknown as {
+    graph?: LiteGraphLike; canvas?: { selected_nodes?: Record<string, LiteNodeLike> };
+  };
+  return { graph, selected: Object.values(canvas?.selected_nodes ?? {}) };
+});
 // Wire the toast store to read its default lifeMs + suppress-info
 // filter from the settings store. Setter pattern avoids the circular
 // import that would form if toast-store imported from settings

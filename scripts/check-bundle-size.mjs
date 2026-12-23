@@ -429,7 +429,10 @@ const ENTRY_LIMIT = 30 * 1024;      // 30 KB
 // preview comma tidy) put the total at ~841 KB.
 // RAISED 850 -> 860 KB on 2026-12-22: dev sat at ~848 KB, and Ask from WP Debug
 // and row warnings (the run report for the assistant) put the total at ~851 KB.
-const TOTAL_LIMIT = 860 * 1024;     // 860 KB
+// RAISED 860 -> 870 KB on 2026-12-23: the assistant's saved tests, folded editor
+// details and its reading of the open workflow (the canvas half that trims and
+// checks the graph) put the total at ~862 KB.
+const TOTAL_LIMIT = 870 * 1024;     // 870 KB
 // The total budget is a guide, not a cap (Dumi, 2026-10-06), so the gate has
 // two bands: over TOTAL_LIMIT it warns (CI stays green and shows a
 // `::warning` annotation), and only past TOTAL_LIMIT + 5% does it fail. A

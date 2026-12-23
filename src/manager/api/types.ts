@@ -1,3 +1,5 @@
+import type { CanvasWorkflow } from "../../extension/canvas-workflow";
+
 export type ModuleType =
   | "wildcard"
   | "fixed_values"
@@ -1591,6 +1593,8 @@ export type AiCallAnswer =
   | { id: string; text: string }
   | { id: string; denied: true }
   | { id: string; approve: "once" | "chat" }
+  /** `read_workflow`: the open canvas (`approve` when the user was asked). */
+  | ({ id: string; approve?: "once" | "chat" } & CanvasWorkflow)
   | { id: string; answers: AiAskAnswer[] };
 
 /** One answer of an `ask` question, as the server checked it. */
@@ -1647,6 +1651,8 @@ export type AiPendingCall =
   | { id: string; tool: "show_test"; label: string; args: AiShowTestArgs }
   | { id: string; tool: "use_panel"; label: string;
       args: { id: string; type: string; panel: string; request: string } }
+  | { id: string; tool: "read_workflow"; label: string;
+      args: { about?: string; runs?: number; /** The online service it goes to: ask first. */ to?: string } }
   | { id: string; tool: "web_search"; label: string; args: { query: string } }
   | { id: string; tool: "read_result"; label: string; args: { url: string } }
   | { id: string; tool: "danbooru"; label: string; args: { tag: string } }
@@ -1672,7 +1678,7 @@ export interface AiChatStep {
   item?: { id: string; type: string; name: string };
   /** The docs page (and section) a step read, linked under the answer. */
   doc?: { page: string; title: string; section: string };
-  card?: AiTestCard | AiSavedTestsCard;
+  card?: AiTestCard | AiSavedTestsCard | AiWorkflowCard;
 }
 
 /** A run_test as data (`chat_tools._test_card`). `was` is the share before
@@ -1710,6 +1716,14 @@ export interface AiSavedTest {
   /** What differs, one line per variable or warning. */
   lines?: string[];
   seeds?: Array<{ seed: number; was: string; now: string }>;
+}
+
+/** What `read_workflow` handed the model: the WP nodes it read. */
+export interface AiWorkflowCard {
+  kind: "workflow";
+  nodes: Array<{ id: string; name: string; rows: number }>;
+  /** Nodes of other packs that stayed in the browser. */
+  left_out: number;
 }
 
 /** The chat's `run_saved_test` as data. */

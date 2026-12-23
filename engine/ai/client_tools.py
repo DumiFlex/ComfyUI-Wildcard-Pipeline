@@ -187,6 +187,20 @@ def _read_page(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return {}, "Read the page"
 
 
+def _read_workflow(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    out: dict[str, Any] = {}
+    about = _text(args.get("about"), 120)
+    if about:
+        out["about"] = about
+    if args.get("runs"):
+        out["runs"] = max(1, min(int(args["runs"]), 20))
+    # Leaves the computer with an online model: the browser asks first.
+    to = str(getattr(lib, "canvas_to", "") or "")
+    if to:
+        out["to"] = to
+    return out, "Looked at the open workflow" + (f": {about}" if about else "")
+
+
 def _anchor(raw: Any) -> str:
     # read_page lists parts as "[key] label"; models copy the brackets.
     return _text(raw, 80).strip().strip("[]").strip()
@@ -388,7 +402,8 @@ def _ask(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
 
 
 _PREPARE = {
-    "open": _open, "read_page": _read_page, "highlight": _highlight,
+    "open": _open, "read_page": _read_page,
+    "read_workflow": _read_workflow, "highlight": _highlight,
     "select_rows": _select_rows, "organize": _organize, "draft_options": _draft_options,
     "show_test": _show_test, "use_panel": _use_panel, "web_search": _web_search, "ask": _ask,
     "read_result": _read_result, "danbooru": _danbooru,

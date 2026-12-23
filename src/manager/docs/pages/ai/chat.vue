@@ -300,6 +300,20 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         what to click. The buttons show once an assistant model is set.
       </p>
       <p>
+        With your workflow open in another tab, just ask about it: "why is $outfit empty?", "what
+        does my workflow roll?", "what sets $hair?". The assistant reads the graph as it is on the
+        canvas, saved or not, and answers with the node and the row: which nodes set and read a
+        variable in run order, what the canvas flags, and what a few test runs of your WP nodes came
+        out as. With several canvas tabs open it reads the one you used last, and it knows which
+        nodes you have selected. It only reads: to change the canvas, it tells you what to click.
+      </p>
+      <p>
+        A <b>Read your open workflow</b> line above the answer lists the nodes it read. Only WP
+        nodes are read in full. The nodes wired to them go along as a name and their sockets,
+        without anything typed in them, and the rest of the graph, notes included, stays on the
+        canvas. With an online model it asks first: <b>Allow once</b>, or for the whole chat.
+      </p>
+      <p>
         In <b>Library health</b>, <b>Fix</b> on a row and <b>Fix all with AI</b> on a group send the
         finding to the chat, which proposes each fix as a card. You can also just ask "what is wrong
         in my library?": it runs the same checks.

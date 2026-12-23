@@ -10,6 +10,7 @@
  *   its own tab with no graph, so with no canvas open there are none.
  */
 import { CANVAS_FACTS_CHANNEL, type CanvasFactsMessage } from "../../extension/canvas-facts-channel";
+import type { CanvasWorkflow } from "../../extension/canvas-workflow";
 import type { AiCanvasVar } from "../api/types";
 import { completionSourceEnabled } from "./tagSetting";
 
@@ -82,6 +83,43 @@ export async function aiRequestContext(): Promise<AiRequestContext> {
   };
   const canvas = await canvasVars();
   return canvas ? { vocab, canvas } : { vocab };
+}
+
+/** How long the assistant waits for the open workflow: a big one takes a
+ *  moment to read, and a canvas tab in the background answers slower. */
+const WORKFLOW_WAIT_MS = 5000;
+/** Once a tab answered, how long others get. */
+const OTHERS_MS = 300;
+
+/** The WP nodes of the open canvas (`read_workflow`): of several canvas
+ *  tabs, the one that was in front last. Null when none answers. */
+export function askWorkflow(library: string[], wait = WORKFLOW_WAIT_MS): Promise<CanvasWorkflow | null> {
+  if (typeof BroadcastChannel === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const channel = new BroadcastChannel(CANVAS_FACTS_CHANNEL);
+    const id = Math.random().toString(36).slice(2);
+    let best: { seen: number; got: CanvasWorkflow } | null = null;
+    const finish = (): void => {
+      clearTimeout(timer);
+      channel.close();
+      resolve(best?.got ?? null);
+    };
+    let timer = setTimeout(finish, wait);
+    channel.onmessage = (event: MessageEvent<CanvasFactsMessage>) => {
+      const msg = event.data;
+      if (!msg || msg.type !== "workflow" || msg.id !== id || !msg.workflow) return;
+      if (!best) {
+        clearTimeout(timer);
+        timer = setTimeout(finish, OTHERS_MS);
+      }
+      if (!best || msg.seen > best.seen) {
+        best = { seen: msg.seen, got: {
+          workflow: msg.workflow, findings: msg.findings, selected: msg.selected, left_out: msg.left_out,
+        } };
+      }
+    };
+    channel.postMessage({ type: "ask-workflow", id, library } satisfies CanvasFactsMessage);
+  });
 }
 
 /** Test seam. */
