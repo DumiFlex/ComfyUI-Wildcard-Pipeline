@@ -28,7 +28,7 @@ import { useRouter } from "vue-router";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { KIND_ICON_MAP } from "../../../components/shared/kind-icons";
 import type { AiChatRef } from "../../api/types";
-import { closeOpen, parseMarkdown, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
+import { closeOpen, parseMarkdown, unfold, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
 import { copyText } from "@/kit/clipboard";
 import { syntaxNodes } from "../../utils/chat-syntax";
 import { docsLink } from "../../utils/docs-links";
@@ -76,7 +76,7 @@ function markAt(text: string, before: string): number {
 }
 
 /** The text without step fields a JSON-mode reply wrote into it ("calls: []"). */
-const text = computed(() => stripStepFields(props.text));
+const text = computed(() => unfold(stripStepFields(props.text)));
 
 /** References stay text in a reply; chips are for cards (`chat-syntax.ts`). */
 const syntax = (v: string): Array<VNode | string> => syntaxNodes(v, { chips: false });
