@@ -163,6 +163,10 @@ async def list_wildcard_folders(request: web.Request) -> web.Response:
     return json_ok({"folders": folders})
 
 
+def _dict(value: object) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
 def _library_wildcards(request: web.Request) -> dict[str, str]:
     with db_session(request) as conn:
         rows = conn.execute(
@@ -188,7 +192,8 @@ async def convert_wildcard_files(request: web.Request) -> web.Response:
       "pack_name"?: str, "merge"?: bool, "keep_separate"?: [str, ...],
       "dialect"?: "auto" | "dynamicprompts" | "ppp" | "impact" | "umi" |
       "mixed", "axis_names"?: {wildcard: {old: new}}, "fold_copies"?: bool,
-      "folder"?: str}``.
+      "folder"?: str, "names"?: {id: name}, "repairs"?: {option id: text |
+      null}, "joins"?: [{"name", "group", "members": {id: tag}}]}``.
       ``bundles: false`` skips the bundles. ``paths[i]`` is the
       relative path of the i-th ``file`` part (browsers drop folders from
       a multipart filename). ``folder`` (an id from
@@ -251,6 +256,13 @@ async def convert_wildcard_files(request: web.Request) -> web.Response:
                     if isinstance(k, str) and isinstance(v, str)
                 }
 
+    # What the user accepted from Check with AI (see convert_files).
+    names = {k: v for k, v in _dict(meta.get("names")).items() if isinstance(v, str)}
+    repairs = {k: v for k, v in _dict(meta.get("repairs")).items()
+               if v is None or isinstance(v, str)}
+    raw_joins = meta.get("joins")
+    joins = [j for j in raw_joins if isinstance(j, dict)] if isinstance(raw_joins, list) else []
+
     files: list[SourceFile] = []
     folder_id = meta.get("folder")
     if isinstance(folder_id, str) and folder_id:
@@ -302,6 +314,9 @@ async def convert_wildcard_files(request: web.Request) -> web.Response:
         axis_names=axis_names,
         bundle_mode=bundle_mode,
         fold_copies=fold_copies,
+        names=names,
+        repairs=repairs,
+        joins=joins,
     ))
     return json_ok(result)
 
