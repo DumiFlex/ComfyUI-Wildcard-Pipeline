@@ -249,6 +249,36 @@ describe("coins", () => {
   });
 });
 
+describe("sound and rewards", () => {
+  it("has the sound switch at the top of the panel, on every tab", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.show("rollo", "finds");
+    await flushPromises();
+    const button = inPage("mascot-sound");
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+    button?.click();
+    await nextTick();
+    expect(store.value.settings.sound).toBe(true);
+    expect(inPage("mascot-sound")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("lists a reward only once it was given", async () => {
+    const { store, shown } = useMascots();
+    const pack = store.value.pack("rollo");
+    if (!pack) throw new Error("no Rollo");
+    const medal = { id: "medal", name: "Medal", reward: "shared" };
+    pack.wear.push(medal);
+    try {
+      expect(shown(pack.wear, pack, "wear")).not.toContain(medal);
+      expect(store.value.award("shared")).toBe(true);
+      expect(shown(pack.wear, pack, "wear")).toContain(medal);
+    } finally {
+      pack.wear.pop();
+    }
+  });
+});
+
 describe("finds", () => {
   it("lets a found secret be kept from happening by itself, and only a found one", async () => {
     show(MascotLayer);

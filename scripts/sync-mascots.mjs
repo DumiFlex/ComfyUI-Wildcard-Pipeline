@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 
 const OUT = fileURLToPath(new URL("../src/manager/mascots/player/pixel-mascots.mjs", import.meta.url));
 const NEEDED = ["CHOICES", "DEFAULTS", "MAX_HELPERS", "MAX_LEVEL", "MAX_THINGS", "MAX_VOLUME", "RARITY", "achievementsOf", "bought",
-  "byRarity", "coinIcon", "createMascots", "css", "levelOf", "packs", "paint", "priceOf", "progress", "rarityOf", "secretsOf"];
+  "byRarity", "coinIcon", "createMascots", "css", "levelOf", "onShow", "packs", "paint", "priceOf", "progress", "rarityOf", "secretsOf"];
 
 const from = process.argv[2];
 if (!from) {

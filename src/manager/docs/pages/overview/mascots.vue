@@ -106,7 +106,7 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b> (off at first): small bleeps like an old handheld, with a <b>Volume</b>. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Sounds</b> (off at first): small bleeps like an old handheld, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>

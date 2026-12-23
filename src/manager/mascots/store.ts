@@ -9,7 +9,7 @@
  */
 import { computed, shallowRef, triggerRef, type ComputedRef, type ShallowRef } from "vue";
 import {
-  bought, createMascots, levelOf, packs,
+  bought, createMascots, levelOf, onShow, packs,
   type Look, type MascotSettings, type MascotStore, type Pack, type Progress,
 } from "./player/pixel-mascots.mjs";
 import { chatOpen } from "../composables/aiChatShell";
@@ -101,6 +101,8 @@ export interface Mascots {
   level: (pack: Pack) => number;
   /** Whether it is theirs: free, bought, a present of the season, or "Everything from the start". */
   opened: (thing: Look, pack: Pack, kind: Kind) => boolean;
+  /** What to list: everything but the rewards it hasn't got. */
+  shown: <T extends Look>(things: T[], pack: Pack, kind: Kind) => T[];
   /** The colour it wears now. */
   coloured: (pack: Pack) => string;
 }
@@ -121,6 +123,7 @@ export function useMascots(): Mascots {
     own,
     level,
     opened,
+    shown: (things, pack, kind) => things.filter((x) => onShow(kind, x, own(pack))),
     coloured: (pack) => pack.colours.find((c) => c.id === own(pack).colour && opened(c, pack, "colours"))?.id ?? pack.colours[0]?.id ?? "",
   };
 }

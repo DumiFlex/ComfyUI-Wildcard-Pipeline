@@ -8,6 +8,7 @@ const WORDS = {
   coin: "A coin",
   coinToday: "Your coin for today",
   coinFound: "Look what I found!",
+  rewardNew: "A present for you: {what}",
   seasonNew: "New for the season: {what}",
   room: "There is room for one more!",
   needsYou: "The assistant needs you",

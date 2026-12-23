@@ -1,6 +1,13 @@
 /** The parts of the built mascot player (`pixel-mascots.mjs`) the manager uses. */
 export type Rarity = "common" | "uncommon" | "rare" | "epic" | "legendary";
-export interface Look { id: string; name: string; rarity?: Rarity; season?: string }
+export interface Look {
+  id: string;
+  name: string;
+  rarity?: Rarity;
+  season?: string;
+  /** Given for the award with this id (`award`), never for sale. */
+  reward?: string;
+}
 export interface Colour extends Look { swatch: string }
 export interface Food extends Look { eat: string }
 export interface Secret { id: string; name: string; hint: string; level?: number; wear?: string[]; on?: string }
@@ -213,6 +220,8 @@ export interface MascotStore {
   owns(id: string, kind: "wear" | "colours" | "foods", thing: string): boolean;
   /** False when it is theirs already, or there are not enough coins. */
   buy(id: string, kind: "wear" | "colours" | "foods", thing: string): boolean;
+  /** Gives every mascot what its pack has as a reward for this, for good. True when that was new. */
+  award(id: string): boolean;
   /** Pays by itself when there is no room yet. */
   choose(id: string): void;
   mount(layer: HTMLElement): () => void;
@@ -236,6 +245,12 @@ export interface MascotStore {
   /** Keep a found secret from playing by itself, or let it again. */
   mute(id: string, secret: string, off?: boolean): void;
   goHome(): void;
+  /** A second place to keep things; hand what comes from there to `receive`, which merges it. */
+  link(remote: { write(kind: "settings" | "save", value: unknown): void }): void;
+  receive(kind: "settings" | "save", value: unknown): void;
+  /** Write the progress soon, or everything not written yet right now. */
+  keep(): void;
+  push(): void;
 }
 
 export const CHOICES: { size: Size[]; wander: Wander[]; side: Side[]; tidy: number[]; surprises: Surprises[]; sleep: number[]; quiet: Quiet[] };
@@ -265,6 +280,8 @@ export function achievementsOf(pack: Pack, own: Progress): AchievementState[];
 export function secretsOf(pack: Pack, own: Progress): SecretState[];
 /** Whether a look, colour or snack is theirs: free, bought, given by its season, or `unlocked`. */
 export function bought(kind: "wear" | "colours" | "foods", thing: Look, own: Progress, settings: MascotSettings): boolean;
+/** Whether to list it at all: a reward stays out of sight until they have it. */
+export function onShow(kind: "wear" | "colours" | "foods", thing: Look, own: Progress): boolean;
 /** "common" as well for what is there from the start; `priceOf` is 0 then. */
 export function rarityOf(thing: Look): Rarity;
 export function priceOf(thing: Look): number;

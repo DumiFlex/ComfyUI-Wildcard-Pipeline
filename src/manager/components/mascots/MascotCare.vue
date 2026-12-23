@@ -20,7 +20,7 @@ import MascotChoose from "./MascotChoose.vue";
 import MascotPicture from "./MascotPicture.vue";
 
 const props = defineProps<{ pack: Pack }>();
-const { store, settings, own: ownOf, level: levelOf, opened, coloured } = useMascots();
+const { store, settings, own: ownOf, level: levelOf, opened, shown, coloured } = useMascots();
 
 const own = computed(() => ownOf(props.pack));
 const level = computed(() => levelOf(props.pack));
@@ -167,7 +167,7 @@ function ball(): void {
         Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
       </p>
       <ul class="wp-mascot-care__snacks">
-        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack, 'foods') || undefined">
+        <li v-for="food in shown(pack.foods, pack, 'foods')" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack, 'foods') || undefined">
           <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
           <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
           <Button

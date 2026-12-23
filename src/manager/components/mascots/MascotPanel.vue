@@ -5,6 +5,7 @@
  * or Settings › Mascots. It doesn't dim the page, so you see what you do.
  */
 import { computed } from "vue";
+import Button from "@/kit/Button.vue";
 import Drawer from "@/kit/Drawer.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
 import WpTabs from "@/kit/WpTabs.vue";
@@ -24,6 +25,7 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 const { store, settings } = useMascots();
+const sound = computed(() => settings.value.sound);
 
 const pack = computed(() => (store.value.open ? store.value.pack(store.value.open) : undefined));
 const tab = computed<Tab>(() => TABS.find((t) => t.id === store.value.tab)?.id ?? "care");
@@ -38,7 +40,19 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
     :modal="false"
     @update:open="store.show(null)"
   >
-    <template #header><MascotPurse /></template>
+    <template #header>
+      <MascotPurse />
+      <Button
+        variant="ghost"
+        size="sm"
+        :icon="sound ? 'pi-volume-up' : 'pi-volume-off'"
+        :pressed="sound"
+        :hint="sound ? 'Turn sound off' : 'Turn sound on'"
+        aria-label="Sound"
+        data-test="mascot-sound"
+        @click="store.set({ sound: !sound })"
+      />
+    </template>
     <div v-if="pack" class="wp-mascot-panel">
       <WpSegmented
         v-if="out.length > 1 && tab !== 'settings'"

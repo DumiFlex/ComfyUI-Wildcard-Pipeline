@@ -14,7 +14,7 @@ import MascotPicture from "./MascotPicture.vue";
 import MascotShop from "./MascotShop.vue";
 
 const props = defineProps<{ pack: Pack; folded?: boolean }>();
-const { store, opened, coloured } = useMascots();
+const { store, opened, shown, coloured } = useMascots();
 
 interface Rail { id: string; title: string; label: string; now: string; options: { value: string; label: string }[]; shut: Look[] }
 /** Not an id a pack could use: Cobble has a look called "none". */
@@ -30,8 +30,9 @@ const bare = computed(() => props.pack.wear[0].id);
 const rails = computed<Rail[]>(() => {
   const { pack } = props;
   const name = store.value.nameOf(pack.id);
-  const open = pack.wear.filter((w) => opened(w, pack, "wear")).map((w) => ({ value: w.id, label: w.name }));
-  const shut = pack.wear.filter((w) => !opened(w, pack, "wear"));
+  const wear = shown(pack.wear, pack, "wear");
+  const open = wear.filter((w) => opened(w, pack, "wear")).map((w) => ({ value: w.id, label: w.name }));
+  const shut = wear.filter((w) => !opened(w, pack, "wear"));
   const { slots } = pack;
   if (!slots) return [{ id: "all", title: "Hats and outfits", label: `${name}'s outfit`, now: store.value.wears(pack), options: open, shut }];
   return PARTS.map(({ id, title: usual }) => {
@@ -53,9 +54,10 @@ function pick(rail: Rail, id: string): void {
   // Picking what it already wears takes that one piece off and leaves the rest on.
   store.value.putOn(props.pack.id, id === NONE ? (rail.id === "full" ? bare.value : rail.now) : id);
 }
-const colours = computed(() => props.pack.colours.filter((c) => opened(c, props.pack, "colours"))
+const allColours = computed(() => shown(props.pack.colours, props.pack, "colours"));
+const colours = computed(() => allColours.value.filter((c) => opened(c, props.pack, "colours"))
   .map((c) => ({ value: c.id, label: c.name, color: c.swatch })));
-const shutColours = computed(() => props.pack.colours.filter((c) => !opened(c, props.pack, "colours")));
+const shutColours = computed(() => allColours.value.filter((c) => !opened(c, props.pack, "colours")));
 const tierOfId = (id: string): Tier | null => {
   const look = props.pack.wear.find((w) => w.id === id);
   return look ? tierOf(look) : null;
