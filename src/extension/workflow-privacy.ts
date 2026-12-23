@@ -92,7 +92,8 @@ class Cleaner {
     const node = withoutFolders(withoutSecrets(titleOf(raw)));
     const out = this.copy(raw, node) as Raw;
     if (NOTE_TYPES.has(String(raw.type))) {
-      if (texts(out.widgets_values).some((t) => t.trim())) this.add("note", node, "a note");
+      const words = texts(out.widgets_values).join(" ").replace(/\s+/g, " ").trim();
+      if (words) this.add("note", node, words.length > NOTE_LENGTH ? `${words.slice(0, NOTE_LENGTH)}…` : words);
     } else {
       for (const t of texts(out.widgets_values)) {
         if (PICTURE.test(t)) this.add("picture", node, t);
@@ -122,12 +123,17 @@ function texts(value: unknown): string[] {
   return isRaw(value) ? Object.values(value).flatMap(texts) : [];
 }
 
+/** How much of a note the Share window quotes. */
+const NOTE_LENGTH = 100;
 const ORDER: readonly FindingKind[] = ["secret", "folder", "picture", "note", "link"];
 
 /** `raw` is what `graph.serialize()` returns. */
 export function prepareWorkflow(raw: Raw): PreparedWorkflow {
   const cleaner = new Cleaner();
-  const workflow = cleaner.graph(raw);
+  // The id ties the copy to the author's own file.
+  const rest = { ...raw };
+  delete rest.id;
+  const workflow = cleaner.graph(rest);
   const subgraphs = list((workflow.definitions as Raw | undefined)?.subgraphs);
   const inner = new Set(subgraphs.map((g) => String(g.id)));
   const counts = new Map<string, number>();

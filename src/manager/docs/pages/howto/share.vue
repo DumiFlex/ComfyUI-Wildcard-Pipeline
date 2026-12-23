@@ -13,11 +13,27 @@ import VarToken from "../../../components/docs/VarToken.vue";
     title="Share a pack or workflow"
     icon="pi pi-share-alt"
     tone="neutral"
-    blurb="Send someone your workflow, a file of modules, or a link to a whole pack."
+    blurb="Send someone a link to your workflow or a whole pack, or a file of modules."
   >
     <DocSection title="Share a workflow">
       <p>
-        Save the workflow in ComfyUI as usual and send the file. Every row on a WP Context is a
+        Right-click the empty canvas → <b>WP: Share this workflow</b> (or <b>Extensions</b> ›
+        <b>Wildcard Pipeline</b> in ComfyUI's menu). The Share window opens with a copy of the open
+        workflow, for people with the link or for everyone, and you can add pictures of what it
+        makes.
+      </p>
+      <ul>
+        <li><b>Keys and passwords are taken out</b> of the copy, and folders are cut from file
+          paths. The window names what was removed. Your own workflow is not changed.</li>
+        <li>It also lists what stays in: names of your pictures, notes and web addresses. Your
+          prompts and settings stay in too. To leave something out, change it and share again.</li>
+        <li>Share the same workflow again to send a new version under the same link.</li>
+        <li><b>Open in ComfyUI</b> on a shared workflow opens it in a new workflow tab. The ones you
+          have open stay as they are, and nothing runs until you press Run.</li>
+      </ul>
+      <p>
+        Or save the workflow in ComfyUI as usual and send the file, which holds everything as it is,
+        keys too. Every row on a WP Context is a
         copy of the module, so the workflow runs on another machine even if that library is
         empty.
       </p>

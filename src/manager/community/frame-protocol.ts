@@ -11,7 +11,9 @@
  * - Frame → host requests: `install` `{ envelope, opts, collisions }`
  *   (opts = origin + dependencies), `markPublished`
  *   `{ id, kind, slug, version, share? }`. `share` and `origin.share_token` are
- *   the token of a post only people with the link can open.
+ *   the token of a post only people with the link can open. A workflow has
+ *   kind "workflow" and an empty id. `openWorkflow` `{ title, workflow, slug }`
+ *   opens a shared one in a new canvas tab; replies whether it did.
  * - Host → frame requests: `resolveCollisions` `{ call, rows }` (`call` = the
  *   install request's id); the reply is the decision map, or null to cancel.
  * - Frame → host events: `ready`, `navigate` (target), `close`, `tokens-adopted`.
@@ -47,6 +49,8 @@ export interface FrameHello {
   theme?: FrameTheme;
   appearance?: FrameAppearance;
   analytics?: boolean;
+  /** We open shared workflows on the canvas (`openWorkflow`). */
+  opensWorkflows?: boolean;
   legacyTokens?: FrameTokenPair;
 }
 

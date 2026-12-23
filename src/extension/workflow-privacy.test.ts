@@ -60,7 +60,7 @@ describe("prepareWorkflow", () => {
     ], { extra: { ds: { scale: 1 }, info: { author: "Ann" } } }));
     expect(findings).toEqual([
       { kind: "picture", node: "LoadImage", what: "me at the beach.jpg" },
-      { kind: "note", node: "Todo", what: "a note" },
+      { kind: "note", node: "Todo", what: "ask Bob" },
       { kind: "link", node: "Some", what: "https://example.com/x" },
     ]);
     expect(workflow.extra).toEqual({ ds: { scale: 1 } });

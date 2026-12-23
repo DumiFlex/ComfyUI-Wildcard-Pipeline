@@ -23,10 +23,16 @@ export const useShareStore = defineStore("share", () => {
     open.value = true;
   }
 
+  /** A draft that is ready as it is: a workflow from the canvas. */
+  function openDraft(next: ShareDraft): void {
+    draft.value = next;
+    open.value = true;
+  }
+
   function close(): void {
     open.value = false;
     draft.value = null;
   }
 
-  return { open, draft, share, close };
+  return { open, draft, share, openDraft, close };
 });

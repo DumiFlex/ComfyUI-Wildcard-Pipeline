@@ -179,3 +179,14 @@ async def test_a_declined_search_tells_the_model(wp_client, fake_llm):
                          [{"id": first["pending"][0]["id"], "denied": True}])
     assert done["steps"][0]["ok"] is False
     assert "declined" in json.dumps(fake_llm.seen[-1]["body"])
+
+
+def test_a_shared_workflow_reads_as_its_nodes():
+    text, card = _lib().post_read({
+        "detail": _post("mira/two-pass", kind="workflow", subtype="workflow", samples=[]),
+        "payload": {"workflow": {"nodes": [
+            {"type": "KSampler", "widgets_values": ["private words"]},
+            {"type": "KSampler"}, {"type": "VAEDecode"}, "junk"]}}, "notes": []})
+    assert "A whole ComfyUI workflow of 3 nodes: KSampler ×2, VAEDecode." in text
+    assert "Open in ComfyUI" in text and "private words" not in text
+    assert card["posts"][0]["what"] == "workflow"

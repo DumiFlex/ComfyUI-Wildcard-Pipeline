@@ -17,7 +17,7 @@ const share = useShareStore();
 const router = useRouter();
 const target: FrameTarget = { view: "publish" };
 const title = computed(() =>
-  share.draft ? `Share ${String(mainItem(share.draft.payload).name ?? share.draft.title)}` : "Share");
+  share.draft ? `Share ${String(mainItem(share.draft.payload).name ?? (share.draft.title || "this workflow"))}` : "Share");
 
 function onNavigate(next: FrameTarget): void {
   share.close();
