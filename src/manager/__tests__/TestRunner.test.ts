@@ -274,6 +274,21 @@ describe("TestRunner.vue", () => {
     expect(other.text()).toContain("No saved scenario uses this.");
   });
 
+  it("?scenario= opens that scenario and runs it, on Compare when it has a baseline", async () => {
+    const wrap = await mountRunner({ scenario: "sc000001" });
+    expect(wrap.find('[data-test="scenario-name"]').text()).toBe("Portrait");
+    expect(api.testRun).toHaveBeenCalledTimes(1);
+    expect(wrap.find('[role="tab"][aria-selected="true"]').text()).toContain("Variables");
+
+    const row = (await api.scenarios.list()).items[0];
+    vi.mocked(api.scenarios.list).mockResolvedValueOnce({ total: 1, items: [{ ...row, baseline: {
+      version: 1, saved_at: "2026-12-20T10:00:00Z", runs: 2, failed: 0, seeds: [0, 1], output_var: "prompt",
+      outputs: ["a", "b"], variables: {}, warnings: [],
+    } }] });
+    const kept = await mountRunner({ scenario: "sc000001" });
+    expect(kept.find('[role="tab"][aria-selected="true"]').text()).toContain("Compare");
+  });
+
   it("deletes a scenario only after confirming", async () => {
     const wrap = await mountRunner();
     await wrap.find('[data-test="scenario-delete"]').trigger("click");
@@ -299,6 +314,15 @@ describe("TestRunner.vue", () => {
     expect(wrap.findAll('[data-test="stack-card"]')).toHaveLength(3);
     // Still the saved scenario, with its own seeds (from 0, 2 runs).
     expect(wrap.find('[data-test="scenario-name"]').text()).toBe("Portrait");
+  });
+
+  it("show_test puts stand-ins above the stack, a Loop first", async () => {
+    const wrap = await mountRunner();
+    const toggles = { kind: "toggles", rows: [{ var: "rain", on: true }] };
+    await showTest({ stack: [{ module: "cccccccc" }], standins: [toggles, { kind: "loop", count: 3 }] });
+    await flushPromises();
+    const cards = wrap.findAll('[data-test="stack-card"], [data-test="standin-card"]');
+    expect(cards.map((c) => /Loop|Toggles|Profile/.exec(c.text())?.[0])).toEqual(["Loop", "Toggles", "Profile"]);
   });
 
   it("show_test replaces its own quick run without asking", async () => {

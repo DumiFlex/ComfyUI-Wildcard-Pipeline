@@ -13,6 +13,7 @@ panels and the pack builder use, and their engine handlers.
 from __future__ import annotations
 
 import copy
+import itertools
 import re
 from typing import Any
 
@@ -108,6 +109,8 @@ _KIND_WORDS = {"wildcard", "wildcards", "derivation", "derivations", "constraint
 LOOP_VARS = ("iteration", "iteration_total")
 LOOP_FRAMES = 3
 LOOP_SEEDS = 20
+#: Engine runs of a test with a Loop stand-in (seeds × frames).
+MAX_FRAME_RUNS = 2000
 
 
 class MoreTools:
@@ -1133,27 +1136,30 @@ class MoreTools:
         return self._entry(row, uid, dict(c.get("instance") or {}), origin)
 
     def _run(self, modules: list[dict[str, Any]], pins: dict[str, str], seeds: int,
-             template: dict[str, Any] | None, value_limit: int = TOP_VALUES) -> dict[str, Any]:
-        from engine.pipeline import PipelineEngine
-        from engine.scenario import run_scenario
+             template: dict[str, Any] | None, value_limit: int = TOP_VALUES,
+             nodes: dict[str, Any] | None = None) -> dict[str, Any]:
+        from engine.scenario import run_scenario, scenario_contexts
 
         rows = [m for m in self.modules.values() if m.get("type") == "wildcard"]
         rows += [m for m in modules if m.get("type") == "wildcard"]
         catalog = ai_pack.ref_catalog(modules, rows)
+        nodes = nodes or {}
         seed_list = list(range(1, seeds + 1))
+        if (frames := len(nodes.get("frames") or [])) > 1:
+            seed_list = seed_list[: max(1, MAX_FRAME_RUNS // frames)]
         report = run_scenario(modules, seeds=seed_list, catalog=catalog, pins=pins,
-                              sample_limit=0, value_limit=value_limit)
+                              sample_limit=0, value_limit=value_limit, **nodes)
         report["prompts"] = []
         if template is not None:
-            for seed in seed_list[:SAMPLES]:
-                try:
-                    ctx = PipelineEngine().run(copy.deepcopy(modules),
-                                               ctx={**pins, "__wp_catalog__": catalog}, seed=seed)
-                    report["prompts"].append(ai_pack.render(
-                        template.get("template_string") or "",
-                        template.get("negative_template") or "", ctx))
-                except Exception as exc:  # noqa: BLE001 - shown, not raised
-                    report["prompts"].append((f"(failed: {exc})", ""))
+            samples = scenario_contexts(modules, seeds=seed_list[:SAMPLES], catalog=catalog,
+                                        pins=pins, **nodes)
+            for ctx in itertools.islice(samples, SAMPLES):
+                if isinstance(ctx, Exception):  # shown, not raised
+                    report["prompts"].append((f"(failed: {ctx})", ""))
+                    continue
+                report["prompts"].append(ai_pack.render(
+                    template.get("template_string") or "",
+                    template.get("negative_template") or "", ctx))
         return report
 
     def run_test(self, args: dict[str, Any]) -> str:
@@ -1169,7 +1175,11 @@ class MoreTools:
                 template = None
             if template is None:
                 raise ValueError(f"no template {_short(args['template'], 40)!r}")
-        args, needs = self._stack_needs(args)
+        # Checked before anything runs; the variables they set count as given.
+        given = [x for x in args.get("standins") or [] if isinstance(x, dict)]
+        nodes = self.node_args([], given)  # type: ignore[attr-defined]
+        upstream = {str(k) for f in nodes.get("frames") or [] for k in f["context"]}
+        args, needs = self._stack_needs({**args, "pins": {**dict.fromkeys(upstream, ""), **pins}})
         # A stack naming a card not yet applied means the run with it: the
         # model often leaves out "proposed" and then gets "nothing to run".
         named = [self._find_loose(x.get("item") or x.get("id") if isinstance(x, dict) else x)
@@ -1189,20 +1199,28 @@ class MoreTools:
             raise ValueError("nothing to run" + "".join(f"; {w}" for w in warnings[:3]))
         before = None
         if not after_modules:
-            report = self._run(modules, pins, seeds, template)
+            report = self._run(modules, pins, seeds, template, nodes=nodes)
         elif not modules:
             # Everything in the stack is new in this answer: nothing to compare.
-            report, modules = self._run(after_modules, pins, seeds, template), after_modules
+            report = self._run(after_modules, pins, seeds, template, nodes=nodes)
+            modules = after_modules
         else:
             # Every value of the run before, so a value outside its top few
             # reads its real share, not 0% (#11: "0% → 22%" on an old option).
-            before = self._run(modules, pins, seeds, template, value_limit=BEFORE_VALUES)
-            report, modules = self._run(after_modules, pins, seeds, template), after_modules
-        frames = self._loop_frames(modules, pins)
-        stuck = [] if frames else self._stuck(report, modules, pins)
+            before = self._run(modules, pins, seeds, template, value_limit=BEFORE_VALUES,
+                               nodes=nodes)
+            report = self._run(after_modules, pins, seeds, template, nodes=nodes)
+            modules = after_modules
+        # A Loop stand-in shows its frames already.
+        frames = [] if any(x.get("kind") == "loop" for x in given) \
+            else self._loop_frames(modules, pins)
+        stuck = [] if frames else self._stuck(report, modules,
+                                              {**dict.fromkeys(upstream, ""), **pins})
         stuck += frames
         warnings += stuck
         self.last_card = self._test_card(report, modules, before, args, pins, seeds)
+        if given:
+            self.last_card["standins"] = given
         # On the card too: the user sees why a variable never changes.
         self.last_card["warnings"][:0] = [{"text": _short(w, 160), "count": report["runs"]}
                                           for w in stuck]

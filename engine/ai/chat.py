@@ -51,6 +51,7 @@ from engine.ai.chat_manage import (
     default_style,
     typo_of,
 )
+from engine.ai.chat_tests import Nodes, TestTools
 from engine.ai.chat_tools import MoreTools, _num, _reach, _reach_text
 from engine.ai.pack import recommend as pack_recommend
 from engine.modules.constraint_handler import ConstraintHandler
@@ -826,7 +827,7 @@ def use_instead(kind: str, create: bool = False) -> str:
     return (f": use {tool} (if you don't have it, call more_tools with "
             f'{{"group": "{group}"}}' + (f" ({what})" if what else "") + " first)")
 
-class Library(MoreTools, ManageTools, CareTools, HistoryTools):
+class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools):
     """The rows one chat request may look at, plus the change compilers."""
 
     def __init__(self, modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
@@ -878,7 +879,12 @@ class Library(MoreTools, ManageTools, CareTools, HistoryTools):
         #: and showed the user's Weather, then refused to add negatives to it
         #: because "you haven't named it" (2026-10-21).
         self.edit_read = False
-        #: The last run_test as card data (`chat_tools._test_card`), taken by the route.
+        #: Saved Test Runner tests, and what runs their stand-ins
+        #: (`chat_tests`); the API fills both in.
+        self.tests: list[dict[str, Any]] = []
+        self.nodes: Nodes | None = None
+        #: The last test run as card data (`chat_tools._test_card`,
+        #: `chat_tests.run_saved_test`), taken by the route.
         self.last_card: dict[str, Any] | None = None
         #: The emoji `react` put on the user's message this turn, else "".
         self.reaction = ""
@@ -3129,6 +3135,11 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
     if tool == "find_duplicates":
         kind = _short(args.get("type"), 20).replace("_", " ")
         return "Looked for duplicates" + (f" among {kind}s" if kind else "")
+    if tool == "saved_tests":
+        return "Looked at the saved tests"
+    if tool == "run_saved_test":
+        name = str(args.get("test") or "").strip().strip('"')
+        return "Ran the saved tests" if name.lower() in ("", "all") else f"Ran the test {name[:60]}"
     if tool == "versions":
         item = lib.get(args.get("id")) if lib else None
         return ("Looked at earlier versions of "

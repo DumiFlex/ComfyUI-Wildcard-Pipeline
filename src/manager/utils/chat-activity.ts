@@ -21,7 +21,7 @@ const CATS: Record<string, ActivityCat> = {
   search: "search", lookup: "search", find_duplicates: "search", library_health: "read", versions: "read",
   docs_search: "docs", docs_read: "docs",
   web_search: "web", read_result: "web", danbooru: "web",
-  run_test: "test",
+  run_test: "test", run_saved_test: "test", saved_tests: "read",
   open: "page", read_page: "page", highlight: "page", select_rows: "page",
   organize: "page", draft_options: "page", show_test: "page", use_panel: "page",
 };

@@ -191,7 +191,10 @@ TOOLS: list[Tool] = [
         'outside, like an Injector}, "seeds": 100, "template": a template name or id for '
         'sample prompts, "proposed": true to run it with the changes you proposed in this '
         "answer (was → now)}: runs the stack on the engine and reports each variable's top "
-        "values, options never picked, warnings with counts and sample prompts. Use it to "
+        "values, options never picked, warnings with counts and sample prompts. "
+        '"standins" puts nodes above the stack: [{"kind": "loop", "count": 4}, {"kind": '
+        '"toggles", "rows": [{"var", "on"}]}, {"kind": "slider", "rows": [{"var", "value"}]}, '
+        '{"kind": "model", "family": "sdxl"}]. Use it to '
         'check a change before or after proposing it, and to answer "why do I never get X?".',
         obj({
             "stack": arr(any_of(s("name or id"), obj({"item": s("name or id"), "use": _USE,
@@ -201,6 +204,8 @@ TOOLS: list[Tool] = [
             "seeds": n("how many seeds, default 100", integer=True),
             "template": s("template name or id for sample prompts"),
             "proposed": b("run with the changes proposed in this answer"),
+            "standins": arr(obj(desc="kind + count, rows, family or values"),
+                            "WP nodes above the stack"),
         }, ("stack",)),
         ("core",),
     ),
@@ -684,18 +689,40 @@ TOOLS: list[Tool] = [
         'the stack that is open), "seeds": how many runs (20), '
         '"from": first seed for a fixed run (random when left out), "pins": {"var": value '
         'set from outside}, "output": variable to show first, "save": scenario name to save '
-        'it as, "run": false to only set it up}: opens the Test Runner with that set-up and '
-        "runs it for the user to see. The stack runs in order: put what sets a variable "
-        "before what reads it; a constraint gets its source and target wildcards added. Use "
-        "run_test to check something yourself.",
+        'it as, "run": false to only set it up, "standins": as in run_test}: opens '
+        "the Test Runner with that set-up and runs it for the user to see. The stack runs in "
+        "order: put what sets a variable before what reads it; a constraint gets its source and "
+        "target wildcards added. Use run_test to check something yourself.",
         obj({"stack": arr(s("name or id")),
              "change": s("replace, add or remove", enum=["replace", "add", "remove"]),
              "seeds": n("how many runs", integer=True),
              "from": n("first seed (fixed seeds)", integer=True),
              "pins": obj(desc="variable -> value set from outside, like an Injector"),
              "output": s("variable to show first"), "save": s("save as a scenario named"),
-             "run": b("false to set it up without running")},
+             "run": b("false to set it up without running"),
+             "standins": arr(obj(desc="as in run_test"), "WP nodes above the stack")},
             ("stack",)),
+        ("test",),
+    ),
+    Tool(
+        "saved_tests", "read",
+        "The user's saved Test Runner tests: what each runs, and whether it has a saved result "
+        "to compare with.",
+        '{"item"?: only tests that run this item}: the saved tests of the Test Runner, with '
+        "ids.",
+        obj({"item": s("only tests that run this item (id or name)")}),
+        ("test",),
+    ),
+    Tool(
+        "run_saved_test", "read",
+        "Run saved tests again and say what came out differently from their saved result. Use "
+        "it for \"did my edit break anything?\".",
+        '{"test"?: a saved test\'s name or id, "item"?: every test that runs this item, '
+        '"proposed"?: true to run with the changes you proposed in this answer}: runs them '
+        "again on the same seeds and lists what differs from the saved result. {} runs all.",
+        obj({"test": s("name or id of one saved test"),
+             "item": s("every test that runs this item (id or name)"),
+             "proposed": b("run with the changes proposed in this answer")}),
         ("test",),
     ),
     Tool(
@@ -845,6 +872,10 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "remember": ("the user says to remember something or to do it that way from now on, or "
                  "corrects you with a rule that holds for every chat; not for facts about one "
                  "item (update_info).", {"line": "I never want text or watermarks in options"}),
+    "saved_tests": ("the user asks which tests they saved.", {}),
+    "run_saved_test": ("the user asks if an edit broke or changed anything, or to rerun their "
+                       "saved tests; for a stack that isn't saved, run_test.",
+                       {"item": "Weather"}),
     "versions": ("the user asks what changed in an item, or wants an older version; not for "
                  "its content now (read).", {"id": "Weather"}),
     "restore_version": ("the user wants an item back the way it was; never rebuild an old "
@@ -920,7 +951,9 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("history", re.compile(r"\bversions?\b(?!\s+(?:for|of)\b)|\bhistory\b|\brestore\b|\brevert\b"
                            r"|\b(?:put|get|bring|roll)\b.{0,40}\bback\b|\bwhat (?:did i|have i|has|"
                            r"was|i) changed?\b|\bundo\b|\bearlier\b|\byesterday\b")),
-    ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b")),
+    ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b|\bbaselines?\b|\bscenarios?\b"
+                        r"|\b(?:break|broke|broken)\b.{0,20}\b(?:any|some)thing\b"
+                        r"|\b(?:any|some)thing\b.{0,12}\b(?:break|broke|broken)\b")),
 )
 
 

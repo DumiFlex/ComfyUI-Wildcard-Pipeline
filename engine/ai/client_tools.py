@@ -313,6 +313,10 @@ def _show_test(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
         out["output"] = _text(args.get("output"), 60).lstrip("$")
     if args.get("save"):
         out["save"] = _text(args.get("save"), 80)
+    given = [x for x in args.get("standins") or [] if isinstance(x, dict)]
+    if given and change == "replace":
+        lib.node_args([], given)  # refused here rather than on the page
+        out["standins"] = given
     run = args.get("run") is not False
     if not run:
         out["run"] = False

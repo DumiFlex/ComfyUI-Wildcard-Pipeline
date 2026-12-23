@@ -837,7 +837,8 @@ async function openTest(card: AiTestCard): Promise<string> {
   if (!card.stack.length) return "couldn't: everything in that run is still a card";
   return runCall({
     id: "test-card", tool: "show_test", label: "Open in Test Runner",
-    args: { stack: card.stack, seeds: card.seeds, ...(card.pins ? { pins: card.pins } : {}) },
+    args: { stack: card.stack, seeds: card.seeds, ...(card.pins ? { pins: card.pins } : {}),
+      ...(card.standins ? { standins: card.standins } : {}) },
   }, host);
 }
 

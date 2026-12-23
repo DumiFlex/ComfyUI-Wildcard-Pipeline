@@ -198,7 +198,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Test Runner. You review the result there as usual.</li>
         <li><b>Run a stack on the engine.</b> Before it answers, it can run modules from your
           library and report what moves ("wool coat 40% → 0%"). Running changes nothing in your
-          library. The run shows as a card with <b>Open in Test Runner</b>.</li>
+          library. The run shows as a card with <b>Open in Test Runner</b>. It can pretend WP nodes
+          are wired in front ("run this over 4 frames", "with $rain switched on").</li>
+        <li><b>Run your saved tests again.</b> Ask "did my edit break anything?" and it runs the
+          Test Runner scenarios you saved and compares each with its baseline on the same seeds. A
+          card says which came out the same and what changed (seed 3: "red coat" → "blue coat").
+          It can also run them with a change it proposed, before you apply it. Name a scenario or
+          an item to run only those.</li>
       </ul>
     </DocSection>
 

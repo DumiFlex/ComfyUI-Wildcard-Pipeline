@@ -1414,7 +1414,7 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
                              "name": str(row.get("name") or "")}
         if tool in ("explain", "docs_read") and (src := ai_docs.source(tool, args)):
             step_["doc"] = src  # linked under the answer ("From the docs")
-        card = getattr(t.lib, "last_card", None) if tool == "run_test" else None
+        card = getattr(t.lib, "last_card", None) if tool in ("run_test", "run_saved_test") else None
         if card:
             # The run as a card the user can open in the Test Runner.
             step_["card"] = card

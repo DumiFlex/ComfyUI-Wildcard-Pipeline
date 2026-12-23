@@ -63,6 +63,7 @@ import { splitDropped, isTextFile, lineCount, type DroppedText } from "../../uti
 import { chatFull } from "../../composables/aiChatShell";
 import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
 import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
+import AiSavedTestsCard from "./AiSavedTestsCard.vue";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiReviewModal from "./AiReviewModal.vue";
@@ -83,7 +84,7 @@ import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActi
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -100,7 +101,14 @@ const ui = useUiStore();
 
 /** The run_test steps' cards, in order. */
 function testCards(steps: AiChatStep[]): TestCard[] {
-  return steps.flatMap((x) => (x.card ? [x.card] : []));
+  return steps.flatMap((x) => (x.card?.kind === "test" ? [x.card] : []));
+}
+function savedTests(steps: AiChatStep[]): SavedTests[] {
+  return steps.flatMap((x) => (x.card?.kind === "saved_tests" ? [x.card] : []));
+}
+/** The saved scenario on the page, run again there. */
+function openSaved(id: string): void {
+  void router.push({ name: "test", query: { scenario: id } });
 }
 
 const testError = ref("");
@@ -1020,6 +1028,12 @@ onMounted(() => {
               :card="card"
               @open="openTest(card)"
               @zoom="zoomTest = card"
+            />
+            <AiSavedTestsCard
+              v-for="(card, j) in savedTests(entry.result.steps)"
+              :key="`s${j}`"
+              :card="card"
+              @open="openSaved"
             />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
