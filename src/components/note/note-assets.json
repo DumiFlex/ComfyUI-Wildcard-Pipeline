@@ -147,6 +147,13 @@
     "h": 860
   },
   {
+    "id": "version-history",
+    "label": "Version history",
+    "file": "docs/version-history.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "wildcard-constraint-order",
     "label": "Wildcard, constraint and target order",
     "file": "docs/wildcard-constraint-order.png",
