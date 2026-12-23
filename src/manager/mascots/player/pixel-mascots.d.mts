@@ -37,6 +37,8 @@ export interface Pack {
   total(id: string): number;
   fps(id: string): number;
   thing(id: string, frame: number): Picture;
+  /** An achievement's icon, 24 by 24; the grey one until it is reached. */
+  badge(id: string, got: boolean): Picture;
 }
 
 export type Size = "small" | "medium" | "large" | "huge";
@@ -92,6 +94,57 @@ export interface Pet {
   trick(): void;
   special(act: string): void;
   secret(id: string): void;
+  readonly pack: Pack;
+  readonly ground: Ledge;
+  /** Its feet, in the layer. */
+  readonly x: number;
+  readonly y: number;
+  /** Half its width, and its height, on screen. */
+  readonly half: number;
+  readonly high: number;
+  dir: number;
+  colour: string;
+  wears: string;
+  /** Something for a guest to do in a scene. */
+  play(anim: string, look?: object): Promise<void>;
+  loop(anim: string, look?: object): void;
+  walk(x: number, kind?: string): Promise<void>;
+}
+
+export interface Ledge { key: string; x0: number; x1: number; y: number }
+export interface Prop { el: HTMLElement; at(x: number, y: number): void; h: number; away(ms?: number): void }
+export interface Guest { pet: Pet; do(fn: (pet: Pet) => Promise<void>, most?: number): Promise<void> }
+
+/** Where a scene plays. Whatever it waits for never comes once it is interrupted, and what it put up goes away by itself. */
+export interface Stage {
+  readonly pet: Pet;
+  readonly open: boolean;
+  /** Reduced motion. */
+  readonly still: boolean;
+  /** The size of one drawn pixel. */
+  readonly u: number;
+  readonly w: number;
+  readonly h: number;
+  readonly ground: Ledge;
+  _<T>(p: Promise<T>): Promise<T>;
+  wait(ms: number): Promise<void>;
+  play(anim: string, look?: object): Promise<void>;
+  set(anim: string, look?: object): void;
+  walk(x: number, kind?: string): Promise<void>;
+  say(text: string, ms?: number): void;
+  invite(): Guest[];
+  /** Everybody side by side, with `free` px kept at the right of the one on stage. */
+  gather(guests: Guest[], free?: number): Promise<void>;
+  prop(picture: Picture, x: number, y: number, cls?: string): Prop;
+  box(x: number, y: number, w: number, h: number, css: string): Prop;
+  bit(x: number, y: number, look: {
+    color?: string; size?: number; to?: number[][]; ms?: number; delay?: number; text?: string; easing?: string;
+  }): void;
+  burst(x: number, y: number, colours: string[], n?: number, far?: number, size?: number): void;
+  shade(k?: number): void;
+  /** Runs on every frame until it says false. */
+  tick(fn: (t: number) => boolean): void;
+  inside(x: number, room?: number): number;
 }
 
 export type State = "idle" | "thinking" | "writing" | "tool" | "subagents" | "compacting" | "waiting";
@@ -121,6 +174,9 @@ export interface MascotWorld {
   onMoment(kind: "done" | "failed" | "tool"): void;
   ball(pet?: Pet): void;
   mode(): Quiet;
+  pets: Pet[];
+  /** A scene of the page's own, played by whoever is free. With a `name` it counts as found. False when nobody can. */
+  scene(play: (stage: Stage) => Promise<void>, options?: { lead?: Pet; name?: string }): boolean;
 }
 
 /** `high`: only those who fly get there alone. `fresh`: added later, so it starts on for everybody. */

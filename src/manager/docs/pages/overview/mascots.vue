@@ -71,8 +71,8 @@ import Banner from "@/kit/Banner.vue";
         (or a right-click) opens its panel:
       </p>
       <ul>
-        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge, and offers what the ones who are out get up to with each other.</li>
-        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen.</li>
+        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene: the others come over from wherever they are. Under it is what the ones who are out get up to with each other.</li>
+        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
         <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; Cobble also has staffs to hold. A hat, a scarf and a staff go together; a costume is worn alone. What a higher level opens is shown below, with that level.</li>
         <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>

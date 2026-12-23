@@ -4,20 +4,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { useToast } from "@/kit/useToast";
-import { packs, secretsOf } from "../../../mascots/player/pixel-mascots.mjs";
-import { chatWaits, tellMascots } from "../../../mascots/signals";
+import { achievementsOf, packs, secretsOf } from "../../../mascots/player/pixel-mascots.mjs";
+import { chatWaits, tellMascots, testRuns } from "../../../mascots/signals";
 import { resetMascots, useMascots } from "../../../mascots/store";
 import { mascotsOn, setMascotsOn } from "../../../mascots/switch";
+import { forgetPageEggs, foundPageEgg, mutePageEgg, PAGE_EGGS, pageEggs } from "../../../mascots/page-eggs";
+import NotFound from "../../../views/NotFound.vue";
 import MascotLayer from "../MascotLayer.vue";
 import MascotSettings from "../MascotSettings.vue";
 
 const Empty = { template: "<div />" };
 const router = createRouter({
   history: createMemoryHistory(),
-  routes: [{ path: "/", component: Empty }, { path: "/settings/:section?", name: "settings", component: Empty }],
+  routes: [{ path: "/", component: Empty }, { path: "/settings/:section?", name: "settings", component: Empty },
+    { path: "/whats-new", name: "whats-new", component: Empty }, { path: "/test", name: "test", component: Empty }],
 });
 let open: VueWrapper[] = [];
-function show(component: typeof MascotLayer | typeof MascotSettings): VueWrapper {
+function show(component: typeof MascotLayer | typeof MascotSettings | typeof NotFound): VueWrapper {
   const w = mount(component, { global: { plugins: [router] }, attachTo: document.body });
   open.push(w);
   return w;
@@ -97,7 +100,7 @@ describe("the mascots on the page", () => {
 
     inPage("mascot-tab-finds")?.click();
     await flushPromises();
-    expect(document.body.textContent).toContain(`Secrets 0/${secretsOf(rollo, useMascots().own(rollo)).length}`);
+    expect(document.body.textContent).toContain(`0 of ${secretsOf(rollo, useMascots().own(rollo)).length} found.`);
 
     inPage("mascot-tab-looks")?.click();
     await flushPromises();
@@ -125,7 +128,7 @@ describe("the mascots on the page", () => {
     const near = vi.spyOn(together, "others").mockReturnValue([]);
     inPage("mascot-group-party")?.click();
     expect(play).not.toHaveBeenCalled();
-    expect(useToast().toasts.value.at(-1)?.summary).toBe("Nobody else is near enough");
+    expect(useToast().toasts.value.at(-1)?.summary).toBe("The others are busy");
     near.mockReturnValue([gus]);
     inPage("mascot-group-party")?.click();
     expect(play).not.toHaveBeenCalled(); // not before the panel is out of the way
@@ -203,6 +206,119 @@ describe("finds", () => {
     await flushPromises();
     inPage(`mascot-alone-${secret}`)?.click();
     expect(store.value.settings.muted).toEqual([]);
+  });
+
+  it("shows an icon for every achievement, and how far you are", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    const rollo = store.value.pack("rollo");
+    if (!rollo) throw new Error("no Rollo");
+    const badge = vi.spyOn(rollo, "badge");
+    store.value.show("rollo", "finds");
+    await flushPromises();
+    inPage("mascot-finds-achievements")?.click();
+    await flushPromises();
+    const all = achievementsOf(rollo, useMascots().own(rollo));
+    expect(new Set(badge.mock.calls.map((c) => c[0]))).toEqual(new Set(all.map((a) => a.id)));
+    expect(inPage("mascot-tally")?.textContent).toBe(`0 of ${all.length} reached.`);
+  });
+});
+
+describe("easter eggs on the pages", () => {
+  function scenes() {
+    const { world } = useMascots().store.value;
+    if (!world) throw new Error("no world");
+    return vi.spyOn(world, "scene").mockReturnValue(true);
+  }
+  beforeEach(() => { forgetPageEggs(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("happens once you have been on its page for a while, and once per visit", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    vi.advanceTimersByTime(1000); // the player remembers the page for a moment, counted from 0
+    show(MascotLayer);
+    const scene = scenes();
+    vi.advanceTimersByTime(5000);
+    expect(scene).not.toHaveBeenCalled();
+    await router.push("/whats-new");
+    vi.advanceTimersByTime(2000);
+    expect(scene).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(5000);
+    expect(scene).toHaveBeenCalledTimes(1);
+    expect(scene.mock.calls[0][1]).toEqual({ name: "Unboxing" });
+  });
+
+  it("stays away when it is switched off, or surprises are", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    vi.advanceTimersByTime(1000); // the player remembers the page for a moment, counted from 0
+    show(MascotLayer);
+    const scene = scenes();
+    mutePageEgg("release", true);
+    await router.push("/whats-new");
+    vi.advanceTimersByTime(5000);
+    mutePageEgg("release", false);
+    useMascots().store.value.set({ surprises: "never" });
+    await router.push("/");
+    vi.advanceTimersByTime(1000);
+    await router.push("/whats-new");
+    vi.advanceTimersByTime(5000);
+    expect(scene).not.toHaveBeenCalled();
+  });
+
+  it("answers a second test run, many new looks in a row, and a name typed on the left", async () => {
+    show(MascotLayer);
+    const scene = scenes();
+    const names = (): unknown[] => scene.mock.calls.map((c) => c[1]?.name);
+    await router.push("/test");
+    testRuns.value += 1;
+    await nextTick();
+    expect(names()).toEqual([]);
+    testRuns.value += 1;
+    await nextTick();
+    expect(names()).toEqual(["Déjà vu"]);
+
+    for (const palette of ["a", "b", "c", "d"]) {
+      document.documentElement.dataset.wpPalette = palette;
+      await flushPromises();
+    }
+    delete document.documentElement.dataset.wpPalette;
+    await flushPromises();
+    expect(names()).toEqual(["Déjà vu", "Make up your mind"]);
+
+    const side = document.createElement("div");
+    side.className = "wp-sidebar__search";
+    const box = document.createElement("input");
+    side.append(box);
+    document.body.append(side);
+    for (const text of ["Roll", "Rollo"]) {
+      box.value = text;
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    side.remove();
+    expect(names()).toEqual(["Déjà vu", "Make up your mind", "You called?"]);
+  });
+
+  it("are listed with a hint until found, then can be played and switched off", async () => {
+    show(MascotLayer);
+    const scene = scenes();
+    foundPageEgg("coffee");
+    useMascots().store.value.show("rollo", "finds");
+    await flushPromises();
+    inPage("mascot-finds-pages")?.click();
+    await flushPromises();
+    expect(inPage("mascot-tally")?.textContent).toBe(`1 of ${PAGE_EGGS.length} found.`);
+    expect(inPage("mascot-page-lost")?.textContent).toContain("???");
+    expect(inPage("mascot-page-coffee")?.textContent).toContain("On the house");
+    inPage("mascot-page-coffee")?.querySelector("button")?.click();
+    expect(scene.mock.calls[0][1]).toEqual({ lead: useMascots().store.value.pet("rollo") });
+    inPage("mascot-page-alone-coffee")?.click();
+    expect(pageEggs.value.muted).toEqual(["coffee"]);
+  });
+
+  it("have a mascot on the page that doesn't exist too", async () => {
+    show(NotFound);
+    await vi.waitFor(() => expect(useMascots().store.value.world).not.toBeNull());
+    expect(document.querySelector("[data-mascot-zero]")).not.toBeNull();
   });
 });
 

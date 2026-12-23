@@ -13,6 +13,8 @@ export type Moment = "done" | "failed" | "tool";
 export const packItems = shallowRef<string[]>([]);
 /** Test runs and library checks under way. */
 export const working = ref(0);
+/** Tests that ran through, counted up. */
+export const testRuns = ref(0);
 /** The assistant asked something and can't go on without an answer. */
 export const chatWaits = ref(false);
 /** A long chat is being summarised. */
@@ -40,6 +42,7 @@ export function watchRequest(path: string, method = "GET"): (ok: boolean) => voi
     return (ok) => {
       working.value -= 1;
       if (ok) tellMascots("tool");
+      if (ok && path.startsWith("/wp/api/test/run")) testRuns.value += 1;
     };
   }
   if ((method === "POST" || method === "PUT" || method === "PATCH") && SAVES.test(path) && !LOOKUPS.test(path)) {

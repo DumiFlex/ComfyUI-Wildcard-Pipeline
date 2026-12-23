@@ -71,7 +71,7 @@ function create(): MascotStore {
     packs: line,
     key: "wp-mascots",
     places: [
-      { id: "cards", elements: found(`.wp-content :is(${LEDGES})`) },
+      { id: "cards", elements: found(`.wp-content :is(${LEDGES}), .wp-not-found__card`) },
       { id: "floor" },
       { id: "chat", elements: found(".wp-ai-chat__foot") },
       { id: "messages", high: true, fresh: true, elements: messages },

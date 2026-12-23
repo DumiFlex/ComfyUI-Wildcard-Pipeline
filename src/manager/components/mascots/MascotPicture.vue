@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A mascot in an outfit and a colour, or one of its snacks: a still, or moving with `live`. */
+/** A mascot in an outfit and a colour, or one of its snacks or achievements: a still, or moving with `live`. */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useUiStore } from "../../stores/uiStore";
 import { paint, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
@@ -8,6 +8,9 @@ const props = withDefaults(defineProps<{
   pack: Pack;
   /** Draw this snack instead of the mascot. */
   thing?: string;
+  /** Draw this achievement's icon instead of the mascot, in grey until it is `got`. */
+  badge?: string;
+  got?: boolean;
   anim?: string;
   wear?: string;
   colour?: string;
@@ -15,7 +18,7 @@ const props = withDefaults(defineProps<{
   size?: number;
   /** Play the animation instead of showing a still of it. */
   live?: boolean;
-}>(), { thing: "", anim: "", wear: "plain", colour: "", size: 64 });
+}>(), { thing: "", badge: "", got: false, anim: "", wear: "plain", colour: "", size: 64 });
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 const ui = useUiStore();
@@ -44,7 +47,10 @@ function portrait(): Picture {
   return { w, h, px };
 }
 
-const picture = computed(() => (props.thing ? props.pack.thing(props.thing, 0) : portrait()));
+const picture = computed(() => {
+  if (props.badge) return props.pack.badge(props.badge, props.got);
+  return props.thing ? props.pack.thing(props.thing, 0) : portrait();
+});
 /** Half steps keep the pixels even on a normal and on a sharp screen. */
 const scale = computed(() => Math.max(1, Math.floor((props.size / Math.max(picture.value.w, picture.value.h)) * 2) / 2));
 

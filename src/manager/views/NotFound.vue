@@ -5,7 +5,12 @@
  * pathMatch catch-all; that hard-bounced typos straight to the home
  * tab and made the user think nothing was wrong. Now they land here.
  */
+import { defineAsyncComponent } from "vue";
 import { RouterLink, useRoute } from "vue-router";
+import { mascotsOn } from "../mascots/switch";
+
+// This page has no app shell around it, so it brings the mascots itself.
+const MascotLayer = defineAsyncComponent(() => import("../components/mascots/MascotLayer.vue"));
 
 const route = useRoute();
 </script>
@@ -13,7 +18,7 @@ const route = useRoute();
 <template>
   <div class="wp-not-found">
     <div class="wp-not-found__card">
-      <div class="wp-not-found__code">404</div>
+      <div class="wp-not-found__code">4<span class="wp-not-found__zero" data-mascot-zero>0</span>4</div>
       <h1 class="wp-not-found__title">Page not found</h1>
       <p class="wp-not-found__copy">
         Nothing lives at <code>{{ route.fullPath }}</code>.
@@ -28,6 +33,7 @@ const route = useRoute();
         </RouterLink>
       </div>
     </div>
+    <MascotLayer v-if="mascotsOn" />
   </div>
 </template>
 
@@ -56,6 +62,7 @@ const route = useRoute();
   line-height: 1;
   margin-bottom: 14px;
 }
+.wp-not-found__zero { display: inline-block; }
 .wp-not-found__title {
   font-size: 22px;
   font-weight: 600;

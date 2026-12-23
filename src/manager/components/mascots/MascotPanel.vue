@@ -32,7 +32,7 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
 <template>
   <Drawer
     :open="!!pack"
-    :title="pack ? store.nameOf(pack.id) : ''"
+    :title="tab === 'settings' ? 'All mascots' : pack ? store.nameOf(pack.id) : ''"
     :width="PANEL_WIDTH"
     :modal="false"
     @update:open="store.show(null)"

@@ -1,7 +1,14 @@
+<script lang="ts">
+import { ref } from "vue";
+/** Stays as you left it: starting a scene closes the panel. */
+const more = ref(false);
+</script>
+
 <script setup lang="ts">
 /** Name, level, snacks and things to do together. */
 import { computed } from "vue";
 import Button from "@/kit/Button.vue";
+import Disclosure from "@/kit/Disclosure.vue";
 import Input from "@/kit/Input.vue";
 import ProgressBar from "@/kit/ProgressBar.vue";
 import { useToast } from "@/kit/useToast";
@@ -102,7 +109,7 @@ function playTogether(id: string): void {
   if (!pet.value || !together) return;
   const prank = id in PRANK_NAMES;
   if (prank ? !together.ready(id, null, true) : !together.others(pet.value, true).length) {
-    toast.push({ severity: "info", summary: "Nobody else is near enough", detail: "Drag another mascot onto the same edge first." });
+    toast.push({ severity: "info", summary: "The others are busy", detail: "Try again in a moment." });
     return;
   }
   const lead = prank ? null : pet.value;
@@ -160,32 +167,25 @@ function ball(): void {
       </div>
     </section>
 
-    <section v-if="group.length">
-      <h4 class="wp-mascot-care__title">All together</h4>
-      <p class="wp-mascot-care__line">Everybody who stands on the same edge joins in. Drag the others over if they are somewhere else.</p>
-      <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
-        <Button
-          v-for="id in group"
-          :key="id"
-          size="sm"
-          :disabled="!free"
-          :data-test="`mascot-group-${id}`"
-          @click="playTogether(id)"
-        >{{ GROUP_NAMES[id] }}</Button>
-      </div>
-      <template v-if="pranks.length">
-        <p class="wp-mascot-care__line wp-mascot-care__acts--below">What they get up to with each other:</p>
-        <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
+    <section>
+      <h4 class="wp-mascot-care__title">Snacks</h4>
+      <p class="wp-mascot-care__line">
+        Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
+      </p>
+      <ul class="wp-mascot-care__snacks">
+        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack) || undefined">
+          <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
+          <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
           <Button
-            v-for="id in pranks"
-            :key="id"
+            v-if="opened(food, pack)"
             size="sm"
-            :disabled="!free"
-            :data-test="`mascot-group-${id}`"
-            @click="playTogether(id)"
-          >{{ PRANK_NAMES[id] }}</Button>
-        </div>
-      </template>
+            :disabled="!own.snacks[food.id] || !free"
+            :aria-label="`Give ${food.name}`"
+            :data-test="`mascot-feed-${food.id}`"
+            @click="feed(food)"
+          >Give</Button>
+        </li>
+      </ul>
     </section>
 
     <section v-if="pack.acts?.length">
@@ -202,24 +202,39 @@ function ball(): void {
       </div>
     </section>
 
-    <section>
-      <h4 class="wp-mascot-care__title">Snacks</h4>
-      <p class="wp-mascot-care__line">
-        Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
-      </p>
-      <ul class="wp-mascot-care__snacks">
-        <li v-for="food in pack.foods" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack) || undefined">
-          <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
-          <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
+    <section v-if="group.length">
+      <h4 class="wp-mascot-care__title">All together</h4>
+      <p class="wp-mascot-care__line">The others come over from wherever they are.</p>
+      <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
+        <Button
+          v-for="id in group"
+          :key="id"
+          size="sm"
+          :disabled="!free"
+          :data-test="`mascot-group-${id}`"
+          @click="playTogether(id)"
+        >{{ GROUP_NAMES[id] }}</Button>
+      </div>
+      <Disclosure
+        v-if="pranks.length"
+        v-model:open="more"
+        class="wp-mascot-care__acts--below"
+        label="What they get up to with each other"
+        size="sm"
+        :count="pranks.length"
+        :trigger-attrs="{ 'data-test': 'mascot-pranks' }"
+      >
+        <div class="wp-mascot-care__acts">
           <Button
+            v-for="id in pranks"
+            :key="id"
             size="sm"
-            :disabled="!opened(food, pack) || !own.snacks[food.id] || !free"
-            :aria-label="`Give ${food.name}`"
-            :data-test="`mascot-feed-${food.id}`"
-            @click="feed(food)"
-          >Give</Button>
-        </li>
-      </ul>
+            :disabled="!free"
+            :data-test="`mascot-group-${id}`"
+            @click="playTogether(id)"
+          >{{ PRANK_NAMES[id] }}</Button>
+        </div>
+      </Disclosure>
     </section>
   </div>
 </template>
@@ -233,13 +248,22 @@ function ball(): void {
 .wp-mascot-care__title { margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
 .wp-mascot-care__acts { display: flex; flex-wrap: wrap; gap: var(--wp-space-3); }
 .wp-mascot-care__acts--below { margin-top: var(--wp-space-3); }
-.wp-mascot-care__snacks { list-style: none; margin: var(--wp-space-3) 0 0; padding: 0; }
+.wp-mascot-care__snacks {
+  list-style: none;
+  margin: var(--wp-space-3) 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--wp-space-3);
+}
 .wp-mascot-care__snack {
   display: flex;
   align-items: center;
-  gap: var(--wp-space-4);
-  padding: var(--wp-space-3) 0;
-  border-top: 1px solid var(--wp-border);
+  gap: var(--wp-space-3);
+  min-width: 0;
+  padding: var(--wp-space-3);
+  border: 1px solid var(--wp-border);
+  border-radius: min(8px, var(--wp-radius-cap, 999px));
 }
 .wp-mascot-care__snack[data-shut] .wp-mascot-care__food { opacity: 0.4; }
 .wp-mascot-care__food { flex: 0 0 40px; }

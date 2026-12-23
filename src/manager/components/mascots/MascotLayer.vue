@@ -7,11 +7,13 @@
  * goes away.
  */
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { useToast } from "@/kit/useToast";
 import { chatLive, chatLoading, chatOpen } from "../../composables/aiChatShell";
 import { css } from "../../mascots/player/pixel-mascots.mjs";
 import { chatPacking, chatWaits, hostState, onMoment, packItems, working, type Moment } from "../../mascots/signals";
 import { PANEL_WIDTH, useMascots } from "../../mascots/store";
+import { watchPages } from "../../mascots/page-watch";
 import MascotPanel from "./MascotPanel.vue";
 
 /** Several saves in a row are one piece of good news. */
@@ -19,6 +21,7 @@ const CALM_MS: Record<Moment, number> = { done: 15_000, failed: 8_000, tool: 0 }
 
 const { store } = useMascots();
 const { toasts } = useToast();
+const route = useRoute();
 const layer = ref<HTMLElement | null>(null);
 const top = ref(48);
 const offs: (() => void)[] = [];
@@ -34,7 +37,7 @@ function moment(kind: Moment): void {
 /** The "update your tab" banner pushes the top bar down. */
 function measure(): void {
   const bar = document.querySelector(".wp-topbar");
-  if (bar) top.value = Math.max(0, Math.round(bar.getBoundingClientRect().bottom));
+  top.value = bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0;
 }
 
 onMounted(() => {
@@ -46,6 +49,7 @@ onMounted(() => {
   document.head.append(style);
   measure();
   offs.push(() => style.remove(), store.value.mount(el), onMoment(moment));
+  if (route) offs.push(watchPages(() => store.value, route));
   const app = document.querySelector(".wp-app");
   if (app && typeof MutationObserver !== "undefined") {
     const seen = new MutationObserver(measure);
