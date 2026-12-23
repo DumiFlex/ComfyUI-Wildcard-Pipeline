@@ -350,9 +350,9 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           @Outfit change?" reads the pack's public page. For a pack you have, the card lists what the
           newest version would change in your copy. Reading doesn't count as a download.</li>
         <li><b>Write a post.</b> "Write a community post for @Outfit" reads the item and drafts
-          the name, description, tags and, for a new version of your own post, what is new.
-          <b>Open publish form</b> fills in the site's form with it. You check it and press Publish
-          there; the assistant can't.</li>
+          the title, description, tags and, for a new version of your own post, what is new.
+          <b>Open Share window</b> fills in the window with it. You check it and send it there; the
+          assistant can't.</li>
       </ul>
       <p>
         NSFW packs only show when you ask for them. It never signs in, installs, publishes, stars,

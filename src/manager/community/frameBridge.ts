@@ -21,6 +21,7 @@ import {
   type FrameTheme,
   type FrameTokenPair,
 } from "./frame-protocol";
+import type { ShareDraft } from "../import-export/pack";
 import type { HostInstallOpts, HostRuntime } from "./hostRuntime";
 
 export type FrameView =
@@ -56,8 +57,8 @@ export interface FrameBridge {
   navigate(target: FrameTarget): void;
   setTheme(theme: FrameTheme): void;
   setAppearance(appearance: FrameAppearance): void;
-  /** Hand the publish form its payload (the `#…` string single-row-publish builds). */
-  publish(hash: string): void;
+  /** Hand the Share form the item it starts from. */
+  share(draft: ShareDraft): void;
   dispose(): void;
 }
 
@@ -255,7 +256,8 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
     navigate: (target) => post({ type: "event", name: "navigate", data: target }),
     setTheme: (theme) => post({ type: "event", name: "theme", data: theme }),
     setAppearance: (appearance) => post({ type: "event", name: "appearance", data: appearance }),
-    publish: (hash) => post({ type: "event", name: "publish", data: hash }),
+    // Rows can be store proxies, which structured clone refuses.
+    share: (draft) => post({ type: "event", name: "share", data: JSON.parse(JSON.stringify(draft)) }),
     dispose() {
       disposed = true;
       win.removeEventListener("message", onMessage);

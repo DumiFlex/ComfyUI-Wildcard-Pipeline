@@ -39,7 +39,7 @@ export const CURRENT_SCHEMA_VERSION = 2;
  * very shapes this runtime just learned to produce, one version up. The
  * regression test below pins MAX_KNOWN >= the highest content-stamp.
  */
-export const MAX_KNOWN_SCHEMA_VERSION = 17;
+export const MAX_KNOWN_SCHEMA_VERSION = 18;
 
 /**
  * Community catalog version for the SP2b nested multi-pick TEXT grammar
@@ -223,6 +223,14 @@ export const REQUIRES_SCHEMA_VERSION = 16;
  * combine holds one (`usesCombineRefs`).
  */
 export const COMBINE_REFS_SCHEMA_VERSION = 17;
+
+/**
+ * Community catalog version for packs: a post that holds an export file with
+ * `pack.main` instead of one item (`pack.ts`). No row changes shape and the
+ * file inside keeps the version its content needs, so there is no migrator
+ * and `schemaVersionForPayload` never returns it.
+ */
+export const PACK_SCHEMA_VERSION = 18;
 
 export interface MigrationOk<T> {
   ok: true;

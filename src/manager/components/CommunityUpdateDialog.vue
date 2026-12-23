@@ -35,7 +35,9 @@ import { useCommunityUpdateStore } from "../stores/communityUpdateStore";
 import { useToast } from "@/kit/useToast";
 import { WPC_API_URL } from "../config/links";
 import { appendSnapshot, stripHistory } from "../utils/history";
-import { installEnvelope } from "../import-export/install";
+import { installEnvelope, librarySnapshot, type CollisionDecision } from "../import-export/install";
+import { ITEM_BUCKETS, mainItem, packMain } from "../import-export/pack-payload";
+import { walkRemap } from "../../components/context/bundles/uuid-remap";
 import { api } from "../api/client";
 import { wrapAsEngineExport } from "./engine-export-wrap";
 import { UNSTAMPED_SCHEMA_VERSION } from "../community/community-posts";
@@ -97,27 +99,35 @@ async function fetchLatestPayload(
   };
 }
 
-/**
- * Snapshot the current library into the LibrarySnapshot shape
- * installEnvelope expects. Same logic as main.ts's `snapshotLibrary`
- * — duplicated here because main.ts mounts at app bootstrap before
- * Pinia is fully resolved for component-level callers; pulling stores
- * inside this function keeps the snapshot accurate at action-fire
- * time (a long-lived list view picks up library mutations from other
- * tabs / pages between mount and update click).
- */
-function snapshotLibrary() {
-  const modules = new Map<string, { id: string; name: string; type?: string }>();
-  for (const m of moduleStore.catalog) modules.set(m.id, { id: m.id, name: m.name, type: m.type });
-  const bundles = new Map<string, { id: string; name: string }>();
-  for (const b of bundleStore.catalog) bundles.set(b.id, { id: b.id, name: b.name });
-  return { modules, bundles };
+/** The row with the library's current state added to its version history, so
+ *  the update can be undone from the editor. */
+function withHistory(row: Record<string, unknown>): Record<string, unknown> {
+  const mine = moduleStore.catalog.find((m) => m.id === row.id);
+  if (!mine) return row;
+  const { name, description, category_id, tags } = mine;
+  const payload = stripHistory((row.payload ?? {}) as Record<string, unknown>);
+  return {
+    ...row,
+    payload: { ...payload, history: appendSnapshot({ name, description, category_id, tags }, mine.payload) },
+  };
+}
+
+/** What updating does with a pack's helper that differs from the library's
+ *  copy. One that follows another post, or a newer version of the same one,
+ *  is the user's own choice and stays. */
+function helperDecision(id: string, incoming: Record<string, unknown> | undefined): { kind: "replace" | "skip" } {
+  const mine = moduleStore.catalog.find((m) => m.id === id) ?? bundleStore.catalog.find((b) => b.id === id);
+  const slug = mine?.community_post_slug;
+  if (!slug) return { kind: "replace" };
+  const newer = slug === incoming?.community_post_slug
+    && Number(incoming.community_version_number) >= (mine.community_version_number ?? 0);
+  return { kind: newer ? "replace" : "skip" };
 }
 
 /**
  * Update in place: route the new community payload through the
- * install pipeline with a forced `replace` decision. For modules we
- * pre-inject a history snapshot of the local row's pre-update state
+ * install pipeline with a forced `replace` decision; a pack's helpers come
+ * along (`helperDecision`). For modules we pre-inject a history snapshot of the local row's pre-update state
  * into the new payload's `history` sidecar so the editor's History
  * panel can roll back. Bundles have no history sidecar; the replace
  * path just swaps `children` verbatim.
@@ -132,68 +142,33 @@ async function onUpdateInPlace() {
   errorMsg.value = null;
   try {
     const fetched = await fetchLatestPayload(props.entry.post_slug);
-    let entityPayload = fetched.payload;
-    if (props.entry.entity_kind === "module") {
-      const oldRow = moduleStore.catalog.find((m) => m.id === props.entry!.entity_id);
-      if (!oldRow) throw new Error("Local module row not found — refresh the library + try again.");
-      // The community ships engine-row shape `{id, type, name, ..., payload:{…}}`.
-      // History goes inside the INNER payload (next to `options`/etc),
-      // not on the row's top-level. Mutate a copy so we don't disturb
-      // the fetched object.
-      const newRow = { ...(entityPayload as Record<string, unknown>) };
-      const innerNew = { ...(newRow.payload as Record<string, unknown> ?? {}) };
-      const history = appendSnapshot(
-        {
-          name: oldRow.name,
-          description: oldRow.description,
-          category_id: oldRow.category_id,
-          tags: oldRow.tags,
-        },
-        oldRow.payload,
-      );
-      innerNew.history = history;
-      newRow.payload = stripHistory(innerNew);
-      // Re-stripHistory + re-attach so a pre-existing `history` field
-      // on the inner payload doesn't double-up. The append helper
-      // already strips on input but this is defensive.
-      (newRow.payload as Record<string, unknown>).history = history;
-      // Force the row's id to the local id so the replace decision
-      // routes to the right DB row even if the community-side post
-      // payload carries a different id field.
-      newRow.id = props.entry.entity_id;
-      entityPayload = newRow;
-    } else {
-      // Bundle: just pin the local id on the new payload so replace
-      // hits the right row.
-      const newRow = { ...(entityPayload as Record<string, unknown>) };
-      newRow.id = props.entry.entity_id;
-      entityPayload = newRow;
-    }
-    const subtype = (entityPayload as { type?: string }).type ?? null;
+    const localId = props.entry.entity_id;
+    const item = mainItem(fetched.payload);
+    // The update replaces this row even when the post carries another id for
+    // it; whatever in the pack points at the item follows.
+    const payload = (typeof item.id === "string" && item.id !== localId
+      ? walkRemap(fetched.payload, { [item.id]: localId })
+      : fetched.payload) as Record<string, unknown>;
     const envelope = wrapAsEngineExport({
       kind: props.entry.entity_kind,
-      subtype,
-      payload: entityPayload,
+      subtype: (item as { type?: string }).type ?? null,
+      payload: packMain(payload) ? payload : { ...payload, id: localId },
       schema_version: fetched.schemaVersion,
     });
-    const localEntityId = props.entry.entity_id;
+    for (const bucket of ITEM_BUCKETS) {
+      if (bucket !== "bundles") envelope[bucket] = (envelope[bucket] ?? []).map(withHistory);
+    }
+    const incoming = new Map(ITEM_BUCKETS.flatMap((b) => envelope[b] ?? []).map((row) => [String(row.id), row]));
     const result = await installEnvelope(
       { envelope },
       {
         importExport: api.importExport,
-        library: snapshotLibrary(),
+        library: librarySnapshot(moduleStore.catalog, bundleStore.catalog),
         origin: { post_slug: props.entry.post_slug, version_number: fetched.version },
-        resolveCollisions: async (rows) => {
-          const out: Record<string, { kind: "replace" }> = {};
-          for (const r of rows) {
-            // Only force replace on the row the dialog is targeting;
-            // any incidental collision on a different id falls back
-            // to the install pipeline's default (treats as add and
-            // the server rejects, which is the conservative path).
-            if (r.id === localEntityId) out[r.id] = { kind: "replace" };
-          }
-          return out;
-        },
+        resolveCollisions: async (rows) => Object.fromEntries(rows.map((r) => [
+          r.id,
+          r.id === localId ? { kind: "replace" as const } : helperDecision(r.id, incoming.get(r.id)),
+        ])),
       },
     );
     if (!result.ok) {
@@ -244,7 +219,8 @@ async function onInstallAsNew() {
     // intent through resolveCollisions by always returning a rename
     // decision (no user prompt — they made the choice up-front).
     const kindGuess = props.entry.entity_kind === "bundle" ? "bundle" : "module";
-    const subtype = (fetched.payload as { type?: string }).type ?? null;
+    const main = mainItem(fetched.payload);
+    const subtype = (main as { type?: string }).type ?? null;
     const envelope = wrapAsEngineExport({
       kind: kindGuess,
       subtype: subtype as string | null,
@@ -255,11 +231,12 @@ async function onInstallAsNew() {
       { envelope },
       {
         importExport: api.importExport,
-        library: snapshotLibrary(),
+        library: librarySnapshot(moduleStore.catalog, bundleStore.catalog),
         origin: { post_slug: props.entry.post_slug, version_number: fetched.version },
         resolveCollisions: async (rows) => {
-          const out: Record<string, { kind: "rename"; new_name: string }> = {};
+          const out: Record<string, CollisionDecision> = {};
           for (const r of rows) {
+            // The copy brings its own version of a changed helper too.
             out[r.id] = {
               kind: "rename",
               new_name: `${r.incomingName}-v${fetched.version}`,

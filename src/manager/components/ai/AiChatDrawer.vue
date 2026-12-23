@@ -129,9 +129,9 @@ async function openForm(card: PublishText): Promise<void> {
   if (publishing.value) return;
   publishing.value = card.id;
   try {
-    await openPublishForm(card, router, moduleStore.catalog, bundleStore.catalog);
+    await openPublishForm(card, moduleStore.catalog, bundleStore.catalog);
   } catch (e) {
-    toast.push({ severity: "error", summary: "Can't open the publish form", detail: e instanceof Error ? e.message : String(e), life: 6000 });
+    toast.push({ severity: "error", summary: "Can't open the Share window", detail: e instanceof Error ? e.message : String(e), life: 6000 });
   } finally {
     publishing.value = "";
   }

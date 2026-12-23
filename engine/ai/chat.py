@@ -3154,7 +3154,7 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
                 + _short(item.get("name") if item else args.get("id"), 40))
     if tool == "publish_draft":
         item = lib.get(args.get("id")) if lib else None
-        return "Wrote the publish form for " + _short(
+        return "Wrote the community post for " + _short(
             item.get("name") if item else args.get("id"), 40)
     if tool == "library_health":
         return "Checked the library's health"

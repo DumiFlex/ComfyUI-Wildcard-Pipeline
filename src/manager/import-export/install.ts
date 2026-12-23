@@ -45,9 +45,14 @@ import type { SchemaCatalogEntry } from "@/api/types";
 import { buildReattachRemap, type InstallDependencyEdge } from "./reattach";
 import {
   bundleChildBundleRefs,
+  bundleChildExternalRefs,
   listReferencedUuids,
   type ReferencingModuleType,
 } from "./dependencies";
+import { packMain } from "./pack-payload";
+import { localPayloadFingerprint } from "./fingerprint";
+import { stripHistory } from "../utils/history";
+import type { BundleRow, ModuleRow } from "../api/types";
 import { walkRemap } from "../../components/context/bundles/uuid-remap";
 
 /**
@@ -59,6 +64,29 @@ import { walkRemap } from "../../components/context/bundles/uuid-remap";
 export interface LibrarySnapshot {
   modules: Map<string, { id: string; name: string; type?: string; community_post_slug?: string }>;
   bundles: Map<string, { id: string; name: string; community_post_slug?: string }>;
+  /** True when the library already holds this item with the same name and
+   *  content. A pack's helpers that do are left out of the install, so the
+   *  user is only asked about real differences. */
+  holds?: (row: Record<string, unknown>) => boolean;
+}
+
+/** `LibrarySnapshot` of the stores' catalogs. */
+export function librarySnapshot(modules: ModuleRow[], bundles: BundleRow[]): LibrarySnapshot {
+  const bySlug = (row: ModuleRow | BundleRow) =>
+    row.community_post_slug ? { community_post_slug: row.community_post_slug } : {};
+  const content = (row: Record<string, unknown>) => localPayloadFingerprint(
+    Array.isArray(row.children) ? row.children : stripHistory((row.payload ?? {}) as Record<string, unknown>),
+  );
+  return {
+    modules: new Map(modules.map((m) => [m.id, { id: m.id, name: m.name, type: m.type, ...bySlug(m) }])),
+    bundles: new Map(bundles.map((b) => [b.id, { id: b.id, name: b.name, ...bySlug(b) }])),
+    holds: (row) => {
+      const mine = Array.isArray(row.children)
+        ? bundles.find((b) => b.id === row.id)
+        : modules.find((m) => m.id === row.id && m.type === row.type);
+      return !!mine && mine.name === row.name && content({ ...mine }) === content(row);
+    },
+  };
 }
 
 /**
@@ -427,6 +455,14 @@ export function enforceClashSafety(
   return decisions;
 }
 
+/** A pack helper keeps the post it came from, when it names a real one. */
+function keepOwnPost(entity: Record<string, unknown>): void {
+  const { community_post_slug: slug, community_version_number: version } = entity;
+  if (typeof slug === "string" && /^[\w-]+\/[\w-]+$/.test(slug) && Number.isInteger(version)) return;
+  delete entity.community_post_slug;
+  delete entity.community_version_number;
+}
+
 /**
  * Install a fully-validated community payload into the live library.
  *
@@ -467,6 +503,17 @@ export async function installEnvelope(
 
   const selection = buildSelection(parsed.payload);
 
+  // A pack is one post about its main item; the helpers that travel with it
+  // aren't that post, so an update of it must not be offered on them.
+  const main = packMain("raw" in input ? JSON.parse(input.raw) : input.envelope);
+  if (main && opts.library?.holds) {
+    for (const bucket of [...MODULE_BUCKETS, "bundles"] as const) {
+      selection[bucket] = selection[bucket].filter(
+        (row) => row.entity.id === main || !opts.library?.holds?.(row.entity),
+      );
+    }
+  }
+
   // Stamp community origin onto every module + bundle entity going
   // in. The engine's _insert_module / _insert_bundle paths pick these
   // fields off the entity dict and write them to the new
@@ -476,6 +523,10 @@ export async function installEnvelope(
   if (opts.origin) {
     for (const bucket of [...MODULE_BUCKETS, "bundles"] as const) {
       for (const row of selection[bucket]) {
+        if (main && row.entity.id !== main) {
+          keepOwnPost(row.entity);
+          continue;
+        }
         row.entity.community_post_slug = opts.origin.post_slug;
         row.entity.community_version_number = opts.origin.version_number;
         // Stamp content_rating from the community post detail so the
@@ -562,15 +613,16 @@ export async function installEnvelope(
       reattachedRefCount += remapKeys.length;
     }
   }
-  // Bundles: an inner-bundle child ref ({id, type:"bundle"}) reattaches to a
-  // slug-matched local bundle, mirroring the constraint-axis remap above. The
+  // Bundles: an inner-bundle child ref ({id, type:"bundle"}) and a wildcard a
+  // child reads from outside the bundle reattach the same way. The
   // refs live on the engine-row bundle's `children` array (not a typed
   // `payload`), so walkRemap targets `entity.children` — its whole-string id
   // rewrite swaps each inner child's `id` to the local bundle id.
+  const travelling = selection.bundles.map((row) => row.entity as unknown as BundleRow);
   for (const row of selection.bundles) {
     const entity = row.entity as { id: string; children?: unknown[] };
-    const children = (entity.children ?? []) as Array<{ id?: unknown; type?: unknown }>;
-    const refs = bundleChildBundleRefs(children);
+    const children = (entity.children ?? []) as Array<Record<string, unknown>>;
+    const refs = [...bundleChildBundleRefs(children), ...bundleChildExternalRefs(children, travelling)];
     if (refs.length === 0) continue;
     const remap = buildReattachRemap(refs, deps, localBySlug, liveLocalIds, renameMap);
     const remapKeys = Object.keys(remap);

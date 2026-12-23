@@ -169,8 +169,10 @@ def bundle_children(bundle: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def items_from_post_payload(payload: dict[str, Any]) -> list[dict[str, Any]]:
-    """A community post payload (one module row, or a bundle with
-    ``children``) as module rows."""
+    """A community post payload (one module row, a bundle with ``children``,
+    or a pack: an export with ``pack.main``) as module rows."""
+    if "pack" in payload:
+        return _items_from_envelope(payload)
     if isinstance(payload.get("children"), list):
         return bundle_children(payload)
     return [payload]

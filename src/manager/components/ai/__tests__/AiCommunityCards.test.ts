@@ -34,7 +34,7 @@ describe("AiPublishCard", () => {
       kind: "publish", id: "x", bundle: false, item: "Hat", name: "hat", description: "Two hats.", tags: ["hats"],
       change_note: "Adds a fez", nsfw: true, slug: "", notes: ["Marked NSFW"],
     } } });
-    for (const t of ["Two hats.", "hats", "Adds a fez", "NSFW", "Nothing is published yet"]) expect(w.text()).toContain(t);
+    for (const t of ["Two hats.", "hats", "Adds a fez", "NSFW", "Nothing is shared yet"]) expect(w.text()).toContain(t);
     expect(w.emitted("open")).toBeUndefined();
     await w.get('[data-test="ai-publish-open"]').trigger("click");
     expect(w.emitted("open")).toHaveLength(1);

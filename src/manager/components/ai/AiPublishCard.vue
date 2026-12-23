@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * AiPublishCard — a community post the assistant wrote for a library item.
- * It publishes nothing: the button opens the site's publish form with these
- * texts filled in, where the user checks them and presses Publish.
+ * It publishes nothing: the button opens the Share window with these texts
+ * filled in, where the user checks them and sends it.
  */
 import Button from "@/kit/Button.vue";
 import Chip from "@/kit/Chip.vue";
@@ -19,8 +19,8 @@ const emit = defineEmits<{ (e: "open"): void }>();
       <span>Community post for {{ card.item }}</span>
     </header>
     <dl class="wp-ai-pub__fields">
-      <dt>Name</dt>
-      <dd class="wp-ai-pub__name">{{ card.name }}</dd>
+      <dt>Title</dt>
+      <dd>{{ card.name }}</dd>
       <dt>Description</dt>
       <dd class="wp-ai-pub__text" data-test="ai-publish-description">{{ card.description }}</dd>
       <template v-if="card.tags.length || card.nsfw">
@@ -37,8 +37,8 @@ const emit = defineEmits<{ (e: "open"): void }>();
     </dl>
     <p v-for="n in card.notes" :key="n" class="wp-ai-pub__note"><i class="pi pi-info-circle" aria-hidden="true" /> {{ n }}</p>
     <footer class="wp-ai-pub__foot">
-      <span class="wp-ai-pub__note">Nothing is published yet. You check the form and press Publish there.</span>
-      <Button variant="primary" size="sm" icon="pi-external-link" :loading="busy" data-test="ai-publish-open" @click="emit('open')">Open publish form</Button>
+      <span class="wp-ai-pub__note">Nothing is shared yet. You check it and send it in the Share window.</span>
+      <Button variant="primary" size="sm" icon="pi-external-link" :loading="busy" data-test="ai-publish-open" @click="emit('open')">Open Share window</Button>
     </footer>
   </article>
 </template>
@@ -49,7 +49,6 @@ const emit = defineEmits<{ (e: "open"): void }>();
 .wp-ai-pub__fields { display: flex; flex-direction: column; gap: 2px; margin: 0; }
 .wp-ai-pub__fields dt { margin-top: 4px; color: var(--wp-text-dim); }
 .wp-ai-pub__fields dd { margin: 0; overflow-wrap: anywhere; }
-.wp-ai-pub__name { font-family: var(--wp-font-mono); }
 .wp-ai-pub__text { white-space: pre-wrap; }
 .wp-ai-pub__tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .wp-ai-pub__note { margin: 0; color: var(--wp-text-dim); }
