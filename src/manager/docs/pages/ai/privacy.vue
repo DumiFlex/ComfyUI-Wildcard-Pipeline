@@ -42,6 +42,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Open workflow', desc: 'Only when you ask about it, and an online model asks you first: what your WP nodes hold and roll, and the names of the nodes wired to them. Nothing typed in other nodes, no notes, no images.' },
           { term: 'Make a version', desc: 'Your request, the bundle\'s names, variables and texts, those of the wildcards it points at, and the template that prints it.' },
           { term: 'Pack builder', desc: 'Your description, settings and answers, a sample prompt if given, a summary of your library\'s style, the bundle\'s modules when extending, and what the pack has built so far.' },
+          { term: 'Check with AI (wildcard packs)', desc: 'The pack\'s list names, some lines of each list, and the lines that lost something in the conversion.' },
           { term: 'Sub-bundle suggestions', desc: 'The children\'s names, types and variables.' },
           { term: 'Images', desc: 'Go to the model with their message, shrunk and re-saved first, which drops camera details and location.' },
           { term: 'Meaning search', desc: 'Each item\'s name, variable, tags, description and first options, and your search phrases, go to the embedding server.' },
