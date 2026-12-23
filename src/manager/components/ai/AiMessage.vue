@@ -20,16 +20,20 @@
  * end are closed first (`closeOpen`), and the words added since the last
  * update fade in (never inside code; off with reduced motion).
  *
+ * Resting on a chip (or tabbing to it) opens its hover card (`AiChipCard`):
+ * what the item holds, before opening it.
+ *
  * `answer`: the assistant's own answer, set larger and with more room than
  * a working note or your message.
  */
-import { cloneVNode, computed, h, inject, ref, watch, type VNode } from "vue";
+import { cloneVNode, computed, defineAsyncComponent, h, inject, onBeforeUnmount, ref, shallowRef, watch, type VNode } from "vue";
 import { useRouter } from "vue-router";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { KIND_ICON_MAP } from "../../../components/shared/kind-icons";
 import type { AiChatRef } from "../../api/types";
 import { closeOpen, parseMarkdown, unfold, type Block, type Inline, type ListItem, type Tone } from "../../utils/chat-markdown";
 import { TWIN_NOTES } from "../../utils/twin-notes";
+import { CHIP_PROPOSALS } from "../../utils/chip-card";
 import { copyText } from "@/kit/clipboard";
 import { syntaxNodes } from "../../utils/chat-syntax";
 import { docsLink } from "../../utils/docs-links";
@@ -46,6 +50,76 @@ const EDIT_ROUTES: Record<string, string> = {
 
 /** What tells an item from others of its name; only the chat drawer has it. */
 const twins = inject(TWIN_NOTES, null);
+/** The change card behind a chip whose item isn't made yet; same. */
+const proposals = inject(CHIP_PROPOSALS, null);
+
+/* ── Hover card ─────────────────────────────────────────────────────── */
+
+const loadCard = () => import("./AiChipCard.vue");
+const AiChipCard = defineAsyncComponent(loadCard);
+/** Rest on a chip this long and its card opens (the kit hover card's own). */
+const CARD_DELAY = 280;
+/** The chip the card belongs to; the card stays mounted between chips. */
+const hovered = shallowRef<{ el: HTMLElement; item: AiChatRef } | null>(null);
+const cardOpen = ref(false);
+let cardTimer: ReturnType<typeof setTimeout> | undefined;
+/** The chip the pointer or focus is on, so a card whose code was still
+ *  loading doesn't open on a chip already left. */
+let waiting: HTMLElement | null = null;
+
+function showCard(el: HTMLElement, item: AiChatRef): void {
+  clearTimeout(cardTimer);
+  // The message may have been drawn again without this chip meanwhile.
+  if (!el.isConnected) return;
+  hovered.value = { el, item };
+  cardOpen.value = true;
+}
+
+function waitForCard(ev: Event, item: AiChatRef): void {
+  const el = ev.currentTarget as HTMLElement;
+  clearTimeout(cardTimer);
+  // Back on the chip whose card is open: the card's own listeners keep it.
+  if (cardOpen.value && hovered.value?.el === el) return;
+  waiting = el;
+  cardTimer = setTimeout(() => {
+    void loadCard().then(() => { if (waiting === el) showCard(el, item); }).catch(() => undefined);
+  }, CARD_DELAY);
+}
+
+function leaveChip(): void {
+  clearTimeout(cardTimer);
+  waiting = null;
+}
+
+/** Escape gives focus back to the chip, which must not open the card again. */
+let refocus = false;
+
+/** The card asks to close; opening is only ever done here. */
+function onCardOpen(v: boolean): void {
+  if (v) return;
+  hideCard();
+  refocus = true;
+  queueMicrotask(() => { refocus = false; });
+}
+
+function hideCard(): void {
+  leaveChip();
+  cardOpen.value = false;
+}
+
+onBeforeUnmount(leaveChip);
+
+/** What a chip needs to open its card on hover and focus. */
+const hoverCard = (item: AiChatRef) => ({
+  onMouseenter: (ev: Event) => waitForCard(ev, item), onMouseleave: leaveChip,
+  onFocus: (ev: Event) => { if (!refocus) waitForCard(ev, item); }, onBlur: leaveChip,
+});
+
+function openItem(type: string, id: string): void {
+  hideCard();
+  const route = EDIT_ROUTES[type];
+  if (route) void router.push({ name: route, params: { id } });
+}
 
 /* ── Live fade ─────────────────────────────────────────────────────────
    While streaming, a marker goes in the text where the new words start.
@@ -131,37 +205,42 @@ function keys(v: string): VNode | null {
 
 function chip(raw: string): VNode {
   const label = unmark(raw);
-  const found = props.refs?.[label];
-  if (found && !found.id) {
-    return h("span", {
-      class: "wp-ai-msg__chip", "data-missing": "true", "data-test": "ai-msg-chip-shared",
-      title: `${found.shared ?? "Several"} items are called ${found.name}; the answer didn't say which`,
-    }, found.name);
+  let found = props.refs?.[label];
+  // Its card was applied: from then on it is an item like any other.
+  const made = found?.pending ? proposals?.(found.pending)?.created : undefined;
+  if (found && made) found = { id: made, type: found.type, name: found.name };
+  const item = found;
+  if (item && !item.id) {
+    return h("button", {
+      type: "button", class: "wp-ai-msg__chip", "data-missing": "true", "data-test": "ai-msg-chip-shared",
+      "aria-label": `${item.name}: ${item.shared ?? "several"} items have this name, show them`,
+      ...hoverCard(item), onClick: (ev: Event) => showCard(ev.currentTarget as HTMLElement, item),
+    }, item.name);
   }
   // `[[id#Name]]`: the name is what reads when the id is unknown.
-  if (!found) return h("span", { class: "wp-ai-msg__chip", "data-missing": "true" }, label.includes("#") ? label.slice(label.indexOf("#") + 1) : label);
-  if (deletedIds.value.has(found.id)) {
+  if (!item) return h("span", { class: "wp-ai-msg__chip", "data-missing": "true" }, label.includes("#") ? label.slice(label.indexOf("#") + 1) : label);
+  if (deletedIds.value.has(item.id)) {
     return h("span", {
       class: "wp-ai-msg__chip", "data-missing": "true", "data-deleted": "true", "data-test": "ai-msg-chip-deleted",
-      title: `${found.name} was deleted after this was written`,
-    }, found.name);
+      title: `${item.name} was deleted after this was written`,
+    }, item.name);
   }
-  if (found.pending) {
-    const icon0 = KIND_ICON_MAP[found.type as keyof typeof KIND_ICON_MAP] ?? "pi pi-circle";
-    return h("span", {
-      class: "wp-ai-msg__chip", "data-pending": "true", "data-test": "ai-msg-chip-pending",
-      title: `${found.name} isn't in your library yet: apply its card to create it`,
-    }, [h("i", { class: icon0, "aria-hidden": "true" }), found.name]);
+  if (item.pending) {
+    const icon0 = KIND_ICON_MAP[item.type as keyof typeof KIND_ICON_MAP] ?? "pi pi-circle";
+    return h("button", {
+      type: "button", class: "wp-ai-msg__chip", "data-pending": "true", "data-test": "ai-msg-chip-pending",
+      "aria-label": `${item.name}: not in your library yet, show what its card makes`,
+      ...hoverCard(item), onClick: (ev: Event) => showCard(ev.currentTarget as HTMLElement, item),
+    }, [h("i", { class: icon0, "aria-hidden": "true" }), item.name]);
   }
-  const icon = KIND_ICON_MAP[found.type as keyof typeof KIND_ICON_MAP] ?? "pi pi-circle";
-  const route = EDIT_ROUTES[found.type];
-  const note = twins?.value.get(found.id);
+  const icon = KIND_ICON_MAP[item.type as keyof typeof KIND_ICON_MAP] ?? "pi pi-circle";
+  const note = twins?.value.get(item.id);
   return h("button", {
-    type: "button", class: "wp-ai-msg__chip", "data-test": "ai-msg-chip", "data-kind": found.type,
-    title: note ? `Open ${found.name} (${note})` : `Open ${found.name}`,
-    onClick: () => { if (route) void router.push({ name: route, params: { id: found.id } }); },
+    type: "button", class: "wp-ai-msg__chip", "data-test": "ai-msg-chip", "data-kind": item.type,
+    "aria-label": note ? `Open ${item.name} (${note})` : `Open ${item.name}`,
+    ...hoverCard(item), onClick: () => openItem(item.type, item.id),
   }, [
-    h("i", { class: icon, "aria-hidden": "true" }), found.name,
+    h("i", { class: icon, "aria-hidden": "true" }), item.name,
     ...(note ? [h("span", { class: "wp-ai-msg__chip-note", "data-test": "ai-msg-chip-note" }, note)] : []),
   ]);
 }
@@ -409,7 +488,10 @@ const Body = () => {
 </script>
 
 <template>
-  <div class="wp-ai-msg" :class="{ 'wp-ai-msg--live': live, 'wp-ai-msg--answer': answer }" data-test="ai-msg"><Body /></div>
+  <div class="wp-ai-msg" :class="{ 'wp-ai-msg--live': live, 'wp-ai-msg--answer': answer }" data-test="ai-msg">
+    <Body />
+    <AiChipCard v-if="hovered" :open="cardOpen" :anchor="hovered.el" :item="hovered.item" @update:open="onCardOpen" @go="openItem" />
+  </div>
 </template>
 
 <style scoped>
@@ -520,7 +602,8 @@ const Body = () => {
 }
 .wp-ai-msg :deep(.wp-ai-msg__item) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .wp-ai-msg :deep(.wp-ai-msg__item-rest) { flex: 1 1 12em; min-width: 0; color: var(--wp-text-muted); font-size: 13px; }
-.wp-ai-msg :deep(.wp-ai-msg__chip[data-missing]) { cursor: default; color: var(--wp-text-muted); background: transparent; border-color: var(--wp-border); }
+.wp-ai-msg :deep(.wp-ai-msg__chip[data-missing]) { color: var(--wp-text-muted); background: transparent; border-color: var(--wp-border); }
+.wp-ai-msg :deep(span.wp-ai-msg__chip) { cursor: default; }
 .wp-ai-msg :deep(.wp-ai-msg__chip[data-deleted]) { text-decoration: line-through; }
-.wp-ai-msg :deep(.wp-ai-msg__chip[data-pending]) { cursor: default; border: 1px dashed color-mix(in oklab, var(--wp-accent-500) 45%, transparent); }
+.wp-ai-msg :deep(.wp-ai-msg__chip[data-pending]) { border: 1px dashed color-mix(in oklab, var(--wp-accent-500) 45%, transparent); }
 </style>
