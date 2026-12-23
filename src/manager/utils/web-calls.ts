@@ -7,8 +7,18 @@ export function isWebCall(call: AiPendingCall): call is WebCall {
   return call.tool === "web_search" || call.tool === "read_result" || call.tool === "danbooru";
 }
 
-/** What the Allow card says for each web call: what leaves the machine. */
-export function webCallCard(call: WebCall): { title: string; summary: string; text: string; icon: string } {
+type WorkflowCall = Extract<AiPendingCall, { tool: "read_workflow" }>;
+
+/** A call that waits for the user's Allow: every web call, and reading the
+ *  open workflow for a model that runs online. */
+export type AllowCall = WebCall | WorkflowCall;
+
+export function needsAllow(call: AiPendingCall): call is AllowCall {
+  return isWebCall(call) || (call.tool === "read_workflow" && !!call.args.to);
+}
+
+/** What the Allow card says for each call: what leaves the machine. */
+export function webCallCard(call: AllowCall): { title: string; summary: string; text: string; icon: string } {
   switch (call.tool) {
     case "read_result":
       return {
@@ -16,6 +26,13 @@ export function webCallCard(call: WebCall): { title: string; summary: string; te
         summary: "ComfyUI fetches this result page and keeps its text, cut to a few thousand characters.",
         text: call.args.url,
         icon: "pi-file",
+      };
+    case "read_workflow":
+      return {
+        title: "Read your open workflow?",
+        summary: "Your WP nodes and their rows go to the online model. Other nodes go as names only, without what is typed in them.",
+        text: call.args.to ?? "",
+        icon: "pi-sitemap",
       };
     case "danbooru":
       return {

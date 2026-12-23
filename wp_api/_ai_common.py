@@ -32,6 +32,11 @@ _MAX_BODY_BYTES = 512 * 1024
 _MAX_IMAGE_BODY_BYTES = 6 * 1024 * 1024
 
 
+#: A chat turn may bring images, or the open workflow (`read_workflow`): a
+#: Context keeps its rows' whole payloads, about 300 KB for a big one.
+_MAX_CHAT_BODY_BYTES = 16 * 1024 * 1024
+
+
 #: Pack routes carry the plan and every built item (up to 60 payloads).
 _MAX_PACK_BODY_BYTES = 8 * 1024 * 1024
 

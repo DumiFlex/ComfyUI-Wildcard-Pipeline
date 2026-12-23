@@ -774,6 +774,25 @@ describe("AiChatDrawer", () => {
       w.unmount();
     });
 
+    it("asks before the open workflow goes to an online model, and Deny sends none of it", async () => {
+      vi.mocked(api.ai.chat).mockReset()
+        .mockResolvedValueOnce({
+          ...DONE, message: "", steps: [],
+          pending: [{ id: "w1", tool: "read_workflow", label: "", args: { about: "$x", to: "api.example.com" } }],
+        })
+        .mockResolvedValueOnce(DONE);
+      const { w } = await mountWithPage();
+      await ask(w, "why is $x empty?");
+      const card = w.get('[data-test="ai-chat-search"]');
+      expect(card.text()).toContain("Read your open workflow?");
+      expect(card.text()).toContain("api.example.com");
+      await card.get('[data-test="ai-chat-search-deny"]').trigger("click");
+      await flushPromises();
+      const sent = vi.mocked(api.ai.chat).mock.calls[1][0];
+      expect("results" in sent && Object.keys(sent.results?.[0] ?? {})).not.toContain("workflow");
+      w.unmount();
+    });
+
     it("Stop leaves a waiting search unanswered", async () => {
       vi.mocked(api.ai.chat).mockReset().mockResolvedValueOnce({
         ...DONE, message: "",

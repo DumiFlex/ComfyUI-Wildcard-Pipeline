@@ -236,12 +236,19 @@ def _canvas_note(meta: dict[str, Any], body: dict[str, Any]) -> str:
     canvas = ai_pack.canvas_vars(body.get("canvas"))
     if not isinstance(body.get("canvas"), list):
         return ""
+    # Stays for the rest of the chat: closing the tab shouldn't re-read it.
+    opened = ""
+    if not set(ai_tools.CANVAS) <= set(meta.get("tools") or []):
+        meta["tools"] = ai_tools.sync_delete(list(meta.get("tools") or []), True, ai_tools.CANVAS)
+        opened = ("(The user has a ComfyUI workflow open: read_workflow shows its WP nodes when "
+                  "they ask about it.)")
     names = [f"{c['source']}:{c['name']}" for c in canvas]
     if names == list(meta.get("canvas") or []):
-        return ""
+        return opened
     meta["canvas"] = names
-    return ai_pack.canvas_note(canvas) or "(No WP Context Injector, Loop or Model Info " \
+    note = ai_pack.canvas_note(canvas) or "(No WP Context Injector, Loop or Model Info " \
         "variables on the user's open canvas now.)"
+    return " ".join(x for x in (opened, note) if x)
 
 
 def _sync_permissions(meta: dict[str, Any], cfg: dict[str, Any]) -> str:

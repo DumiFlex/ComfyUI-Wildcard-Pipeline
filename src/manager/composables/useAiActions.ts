@@ -537,6 +537,8 @@ export async function runCall(call: AiPendingCall, host: AiActionHost): Promise<
       case "read_result":
       case "danbooru":
         return "couldn't: web calls run on the server";
+      case "read_workflow":
+        return "couldn't: the chat reads the canvas itself";
       case "ask":
         return "couldn't: questions are answered in the chat";
       default: {

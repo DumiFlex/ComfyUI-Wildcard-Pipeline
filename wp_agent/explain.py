@@ -433,3 +433,74 @@ def order_explain(graph: Graph, node: str, row: str) -> dict[str, Any]:
         "can name a later node), but that never lets a module read a value written after it."
     )
     return out
+
+
+# ── one variable, one row ────────────────────────────────────────────────
+
+
+def row_names(node: Node) -> dict[str, str]:
+    """A Context's rows: `_uid` → name."""
+    return {
+        str(m.get("_uid")): str((m.get("meta") or {}).get("name") or m.get("id"))
+        for m in _rows(node)[0]
+    }
+
+
+def rows_named(graph: Graph, name: str) -> list[tuple[Node, str]]:
+    """(node, row `_uid`) of every row with this name, library id or `_uid`."""
+    low = name.strip().lower()
+    return [
+        (n, str(m.get("_uid")))
+        for n in run_order(graph)
+        if n.type == "WP_Context"
+        for m in _rows(n)[0]
+        if low
+        in (
+            str((m.get("meta") or {}).get("name") or "").lower(),
+            str(m.get("id") or "").lower(),
+            str(m.get("_uid") or "").lower(),
+        )
+    ]
+
+
+def _places(graph: Graph) -> list[tuple[Node, int | None, str, bool, list[str], list[str]]]:
+    """(node, row index, label, off, reads, writes) in run order. A node in
+    CHAIN that isn't a Context is one place; so is each reader."""
+    order = {n.id: i for i, n in enumerate(run_order(graph))}
+    out = []
+    for n, i, label, m in sorted(
+        _producers(graph), key=lambda p: (order.get(p[0].id, 10**6), p[1] or 0)
+    ):
+        off = n.mode in (MUTE, BYPASS) or (m is not None and m.get("enabled") is False)
+        if m is not None and i is not None:
+            bundles = _rows(n)[1]
+            off = off or any(
+                b.get("enabled") is False and b.get("start_idx", 0) <= i <= b.get("end_idx", -1)
+                for b in bundles
+            )
+        reads = module_reads(m) if m is not None else node_reads(n)
+        writes = module_writes(m) if m is not None else node_writes(n)
+        out.append((n, i, label, off, reads, writes))
+    return out
+
+
+def all_vars(graph: Graph) -> set[str]:
+    return {v for p in _places(graph) for v in (*p[4], *p[5])}
+
+
+def var_places(graph: Graph, var: str) -> list[dict[str, Any]]:
+    """Where ``var`` is set and read, in run order."""
+    out: list[dict[str, Any]] = []
+    for n, i, label, off, reads, writes in _places(graph):
+        for does, names in (("read", reads), ("set", writes)):
+            if var in names:
+                out.append(
+                    {
+                        "does": does,
+                        "node": n.label,
+                        "name": label,
+                        "off": off,
+                        **({"row": i + 1} if i is not None else {}),
+                    }
+                )
+    return out

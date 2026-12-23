@@ -46,7 +46,8 @@ import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../u
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
 import { appendSnapshot } from "../utils/history";
-import { isWebCall } from "../utils/web-calls";
+import { needsAllow, type AllowCall } from "../utils/web-calls";
+import { askWorkflow } from "../utils/ai-context";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
 import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
 
@@ -690,12 +691,18 @@ async function answerCalls(
   const out: AiCallAnswer[] = [];
   for (const call of calls) {
     if (signal.aborted) return null;
-    if (isWebCall(call)) {
-      const choice = await approval(call.id, signal);
+    if (call.tool === "read_workflow" && !call.args.to) {
+      out.push(await openWorkflow(call));
+      continue;
+    }
+    if (needsAllow(call)) {
+      const choice = await approval(call, signal);
       if (!choice) return null;
       entry.approved = { ...entry.approved, [call.id]: choice };
       touch();
-      out.push(choice === "deny" ? { id: call.id, denied: true } : { id: call.id, approve: choice });
+      out.push(choice === "deny" ? { id: call.id, denied: true }
+        : call.tool === "read_workflow" ? { ...await openWorkflow(call), approve: choice }
+          : { id: call.id, approve: choice });
       continue;
     }
     running.value = call.label;
@@ -708,7 +715,18 @@ async function answerCalls(
   return signal.aborted ? null : out;
 }
 
-function approval(id: string, signal: AbortSignal): Promise<SearchApproval | null> {
+/** The open canvas's WP nodes, for `read_workflow`. */
+async function openWorkflow(call: AiPendingCall): Promise<AiCallAnswer> {
+  running.value = call.label;
+  const library = [...useModuleStore().catalog, ...useBundleStore().catalog].map((x) => x.id);
+  const got = await askWorkflow(library);
+  running.value = "";
+  return got ? { id: call.id, ...got }
+    : { id: call.id, text: "couldn't: no open ComfyUI tab answered; ask the user to open the workflow in ComfyUI (a reload of that tab may help)" };
+}
+
+function approval(call: AllowCall, signal: AbortSignal): Promise<SearchApproval | null> {
+  const { id } = call;
   return new Promise((resolve) => {
     const done = (choice: SearchApproval | null): void => {
       approvals.delete(id);
@@ -720,7 +738,7 @@ function approval(id: string, signal: AbortSignal): Promise<SearchApproval | nul
     approvals.set(id, done);
     asking.value = new Set([...asking.value, id]);
     aiDone({
-      job: "chat", summary: "The assistant asks to search the web", detail: "It waits for your Allow or Deny.",
+      job: "chat", summary: call.tool === "read_workflow" ? "The assistant asks to read your workflow" : "The assistant asks to search the web", detail: "It waits for your Allow or Deny.",
       severity: "info", shown: () => open.value, open: openDrawer,
     });
     signal.addEventListener("abort", () => done(null), { once: true });

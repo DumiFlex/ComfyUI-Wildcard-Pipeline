@@ -4,6 +4,7 @@ from engine.ai.tools.catalog import (
     AFTER_CHANGE,
     ASK,
     BY_NAME,
+    CANVAS,
     CHANGE,
     CLIENT,
     DANBOORU,
@@ -45,7 +46,7 @@ from engine.ai.tools.registry import (
 
 __all__ = ["AFTER_CHANGE", "ANSWER_SCHEMA", "ANSWER_TOOL", "ASK", "BY_NAME", "CHANGE", "CLIENT",
            "DANBOORU", "DELETE", "DOCS_TOOLS", "LAZY_GROUPS", "MORE_GROUPS", "READ", "READER",
-           "TOOLS", "VOCAB", "WEB", "WEB_SEARCH",
+           "TOOLS", "CANVAS", "VOCAB", "WEB", "WEB_SEARCH",
            "ArgsError",
            "Tool",
            "act_schema", "answer_decl", "check_args", "description", "groups_for", "index_lines",

@@ -64,6 +64,7 @@ import { chatFull } from "../../composables/aiChatShell";
 import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
 import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
 import AiSavedTestsCard from "./AiSavedTestsCard.vue";
+import AiWorkflowCard from "./AiWorkflowCard.vue";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiReviewModal from "./AiReviewModal.vue";
@@ -84,7 +85,7 @@ import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActi
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiWorkflowCard as WorkflowRead, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -92,7 +93,7 @@ import { useTemplateStore } from "../../stores/templateStore";
 import { starterQuestions, type StarterLibrary } from "../../utils/chat-starters";
 import { cardMeta, cardOptions, cardTicks, cardViews, draftRoute, otherPreview, type CardOption, type CardView } from "../../composables/aiCards";
 import { useCardViewContext } from "../../composables/card-views/context";
-import { isWebCall, webCallCard, type WebCall } from "../../utils/web-calls";
+import { needsAllow, webCallCard, type AllowCall } from "../../utils/web-calls";
 
 const PREVIEW_LINES = 6;
 const chat = useAiChat();
@@ -105,6 +106,14 @@ function testCards(steps: AiChatStep[]): TestCard[] {
 }
 function savedTests(steps: AiChatStep[]): SavedTests[] {
   return steps.flatMap((x) => (x.card?.kind === "saved_tests" ? [x.card] : []));
+}
+function workflows(steps: AiChatStep[]): WorkflowRead[] {
+  return steps.flatMap((x) => (x.card?.kind === "workflow" ? [x.card] : []));
+}
+/** An answer that only stopped to look at the canvas: the one after it says
+ *  what was read, so this one needs no footer of its own. */
+function onlyPaused(r: ChatAssistantEntry["result"]): boolean {
+  return !!r.pending?.length && !r.message.trim() && !r.steps.length;
 }
 /** The saved scenario on the page, run again there. */
 function openSaved(id: string): void {
@@ -484,8 +493,8 @@ watch(() => ui.sidebarCollapsed, measure);
 onMounted(() => { measure(); window.addEventListener("resize", measure); });
 onBeforeUnmount(() => { window.removeEventListener("resize", measure); full.value = false; });
 
-function searches(entry: ChatAssistantEntry): WebCall[] {
-  return (entry.result.pending ?? []).filter(isWebCall);
+function searches(entry: ChatAssistantEntry): AllowCall[] {
+  return (entry.result.pending ?? []).filter(needsAllow);
 }
 
 const ANSWERED: Record<SearchApproval, string> = {
@@ -1035,6 +1044,7 @@ onMounted(() => {
               :card="card"
               @open="openSaved"
             />
+            <AiWorkflowCard v-for="(card, j) in workflows(entry.result.steps)" :key="`w${j}`" :card="card" />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
             <div v-if="docsUsed(entry)" class="wp-ai-chat__docs" data-test="ai-chat-docs">
@@ -1309,7 +1319,7 @@ onMounted(() => {
 
             <!-- Last, so an answer's cards are never cut off from it. -->
             <div
-              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
+              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || (!onlyPaused(entry.result) && (tookLabel(entry.result.elapsed_ms) || entry.result.at))"
               class="wp-ai-chat__msg-tools"
             >
               <Button
