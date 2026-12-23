@@ -164,7 +164,7 @@ function startOver(): void {
   </SettingGroup>
 
   <SettingGroup title="Things and surprises">
-    <SettingRow label="Things they may leave around" hint="Books, balls and other finds they bring you. 0 keeps the page clean." setting-key="mascots-things">
+    <SettingRow label="Things they may leave around" hint="Books, balls and other finds they bring you, all mascots together. 0 keeps the page clean." setting-key="mascots-things">
       <Slider :model-value="settings.things" :min="0" :max="MAX_THINGS" with-input aria-label="Things they may leave around" @update:model-value="(things) => set({ things })" />
     </SettingRow>
     <SettingRow label="Tidy things up after" hint="They take back what nobody plays with." setting-key="mascots-tidy">

@@ -92,7 +92,18 @@ export interface Pet {
 export type State = "idle" | "thinking" | "writing" | "tool" | "subagents" | "compacting" | "waiting";
 export interface HostState { state: State; helpers: string[]; waiting: string | null }
 
+/** What they do with each other. */
+export interface Together {
+  /** The scenes that fit right now. */
+  choices: string[];
+  /** `asked`: somebody wants it now, so whatever they are doing can wait. */
+  play(id: string, lead: Pet, asked?: boolean): void;
+  /** Who stands near enough to join in. */
+  others(lead: Pet, asked?: boolean): Pet[];
+}
+
 export interface MascotWorld {
+  together: Together;
   toy: object | null;
   onState(state: HostState): void;
   onMoment(kind: "done" | "failed" | "tool"): void;

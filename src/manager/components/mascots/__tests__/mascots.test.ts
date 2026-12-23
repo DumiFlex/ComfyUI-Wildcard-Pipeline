@@ -108,6 +108,27 @@ describe("the mascots on the page", () => {
     expect(router.currentRoute.value.path).toBe("/settings/mascots");
     expect(store.value.open).toBeNull();
   });
+
+  it("start a scene for everybody, or say that nobody is near", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.show("rollo", "care");
+    await flushPromises();
+    expect(inPage("mascot-group-party")).toBeNull();
+    store.value.set({ pets: ["rollo", "gus"] });
+    await flushPromises();
+    const together = store.value.world?.together;
+    const gus = store.value.pet("gus");
+    if (!together || !gus) throw new Error("no Gus");
+    const play = vi.spyOn(together, "play").mockImplementation(() => undefined);
+    const near = vi.spyOn(together, "others").mockReturnValue([]);
+    inPage("mascot-group-party")?.click();
+    expect(play).not.toHaveBeenCalled();
+    expect(useToast().toasts.value.at(-1)?.summary).toBe("Nobody else is near enough");
+    near.mockReturnValue([gus]);
+    inPage("mascot-group-party")?.click();
+    expect(play).toHaveBeenCalledWith("party", store.value.pet("rollo"), true);
+  });
 });
 
 describe("Settings › Mascots", () => {

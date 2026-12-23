@@ -4,6 +4,7 @@ import { computed } from "vue";
 import Button from "@/kit/Button.vue";
 import Input from "@/kit/Input.vue";
 import ProgressBar from "@/kit/ProgressBar.vue";
+import { useToast } from "@/kit/useToast";
 import { MAX_LEVEL, progress, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
 import MascotPicture from "./MascotPicture.vue";
@@ -17,7 +18,17 @@ const pet = computed(() => store.value.pet(props.pack.id));
 const hidden = computed(() => store.value.world?.mode() === "hidden");
 const free = computed(() => !!pet.value && !hidden.value);
 const quiet = computed(() => settings.value.quiet !== "off");
+const toast = useToast();
 const HUNGRY_AFTER = 90;
+const GROUP_NAMES: Record<string, string> = {
+  party: "Have a party",
+  heroes: "Heroes, assemble",
+  race: "Run a race",
+  snow: "Snowball fight",
+};
+const group = computed(() => (settings.value.pets.length > 1
+  ? (store.value.world?.together.choices ?? []).filter((id) => GROUP_NAMES[id])
+  : []));
 
 const levelLine = computed(() => (level.value >= MAX_LEVEL
   ? `Level ${level.value}, as high as it goes`
@@ -33,6 +44,16 @@ function snackLine(food: Food): string {
 function feed(food: Food): void {
   pet.value?.feed(food.id);
   store.value.show(props.pack.id);
+}
+function playTogether(id: string): void {
+  const together = store.value.world?.together;
+  if (!pet.value || !together) return;
+  if (!together.others(pet.value, true).length) {
+    toast.push({ severity: "info", summary: "Nobody else is near enough", detail: "Drag another mascot onto the same edge first." });
+    return;
+  }
+  together.play(id, pet.value, true);
+  store.value.show(null);
 }
 function ball(): void {
   store.value.world?.ball(pet.value);
@@ -68,7 +89,7 @@ function ball(): void {
     <p v-if="hidden" class="wp-mascot-care__line">Quiet mode is hiding them right now.</p>
 
     <section>
-      <h4 class="wp-mascot-care__title">Together</h4>
+      <h4 class="wp-mascot-care__title">Do something</h4>
       <div class="wp-mascot-care__acts">
         <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">
           {{ store.world?.toy ? "Put the ball away" : "Play ball" }}
@@ -78,6 +99,21 @@ function ball(): void {
         <Button size="sm" :pressed="quiet" data-test="mascot-quiet" @click="store.set({ quiet: quiet ? 'off' : 'peek' })">
           {{ quiet ? "End quiet" : "Quiet for now" }}
         </Button>
+      </div>
+    </section>
+
+    <section v-if="group.length">
+      <h4 class="wp-mascot-care__title">All together</h4>
+      <p class="wp-mascot-care__line">Everybody who stands on the same edge joins in. Drag the others over if they are somewhere else.</p>
+      <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
+        <Button
+          v-for="id in group"
+          :key="id"
+          size="sm"
+          :disabled="!free"
+          :data-test="`mascot-group-${id}`"
+          @click="playTogether(id)"
+        >{{ GROUP_NAMES[id] }}</Button>
       </div>
     </section>
 
@@ -125,6 +161,7 @@ function ball(): void {
 .wp-mascot-care__line { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
 .wp-mascot-care__title { margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
 .wp-mascot-care__acts { display: flex; flex-wrap: wrap; gap: var(--wp-space-3); }
+.wp-mascot-care__acts--below { margin-top: var(--wp-space-3); }
 .wp-mascot-care__snacks { list-style: none; margin: var(--wp-space-3) 0 0; padding: 0; }
 .wp-mascot-care__snack {
   display: flex;

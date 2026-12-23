@@ -33,7 +33,8 @@ import Banner from "@/kit/Banner.vue";
       </ul>
       <p>
         Each has its own switch under <b>Who is out</b>, so you can have one, several or all of them.
-        Two of them on the same card may stop for a chat.
+        Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
+        run from anything that rolls, and use, kick or steal each other's things.
       </p>
     </DocSection>
 
@@ -59,7 +60,7 @@ import Banner from "@/kit/Banner.vue";
         (or a right-click) opens its panel:
       </p>
       <ul>
-        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>.</li>
+        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
         <li><b>Looks</b>: its colour, hats and outfits.</li>
       </ul>
@@ -75,7 +76,7 @@ import Banner from "@/kit/Banner.vue";
       <ul>
         <li><b>Where they may go</b>: on the page's cards, along the bottom of the window, on the assistant's message box, and under the top bar for those who can hang.</li>
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
-        <li><b>Things they may leave around</b> (0 for none), and when they tidy up.</li>
+        <li><b>Things they may leave around</b> (0 for none, counted over all of them), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1.</li>
