@@ -1029,6 +1029,12 @@ _QUESTION_START = re.compile(
     r"^\s*(?:how|where|what|why|which|when|explain|is\s+(?:there|it)|are\s+there|does|"
     r"do\s+(?:i|you|we)|can\s+i|could\s+i|should\s+i|tell\s+me\s+(?:how|what|why|where))\b",
     re.I)
+#: A question that goes on to ask for a change: "Why is it empty? Fix it.",
+#: "Which should I keep, and can you rename the other?".
+_THEN_CHANGE = re.compile(
+    r"(?:[.?!]\s+(?:(?:please|then|and|so|also|just)\s+)*(?:(?:can|could|would)\s+you\s+)?"
+    r"|\b(?:please|(?:can|could|would)\s+you)\s+(?:please\s+|also\s+|then\s+)?)"
+    + _CHANGE_WORDS.pattern, re.I)
 #: A short message with no change words is chat-like ("thanks!", "cool").
 _SHORT_WORDS = 6
 _TEST_WORDS = re.compile(r"\b(?:test|try|run|roll|rolls|rolled|pick|picks|picked|sample|"
@@ -1037,12 +1043,13 @@ _TEST_WORDS = re.compile(r"\b(?:test|try|run|roll|rolls|rolled|pick|picks|picked
 
 def message_kind(text: str, working: bool = False) -> str:
     """"question", "chat" or "task" for one user message (harness note H3).
-    A question opener wins; else change words make a task; else a "?" makes
+    A question opener wins, unless a later sentence or a "can you" asks for
+    a change; else change words make a task; else a "?" makes
     a question, and a short message with neither is chat. In a chat that
     already proposed cards (`working`) only an opener makes a question: a
     follow-up like "same for the eyes?" carries on the work."""
     text = text or ""
-    if _QUESTION_START.search(text):
+    if _QUESTION_START.search(text) and not _THEN_CHANGE.search(text):
         return "question"
     if _CHANGE_WORDS.search(text) or working:
         return "task"

@@ -62,3 +62,20 @@ async def test_a_failed_call_brings_the_docs(wp_client, fake_llm):
     acts = _acts(fake_llm, n)
     assert "docs_search" not in _offered(acts[0])
     assert "docs_search" in _offered(acts[1])
+
+
+async def test_a_question_whose_answer_promises_a_change_gets_the_tool(wp_client, fake_llm):
+    src, _tgt = await _two_wildcards(wp_client)
+    _on(fake_llm)
+    fake_llm.chat_steps.extend([
+        {"message": "They do the same job. I'll rename one so they differ.", "calls": []},
+        {"message": "", "calls": [{"tool": "update_info", "args": json.dumps(
+            {"id": src, "name": "Class (short)"})}]},
+        {"message": "This names it Class (short).", "calls": []},
+    ])
+    n = len(fake_llm.seen)
+    body = await _chat(wp_client, "is Class the same as my other list?")
+    acts = _acts(fake_llm, n)
+    assert "update_info" not in _offered(acts[0])
+    assert "update_info" in _offered(acts[1])
+    assert [p["tool"] for p in body["proposals"]] == ["update_info"]

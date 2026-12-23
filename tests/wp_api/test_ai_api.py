@@ -7,6 +7,7 @@ import re
 import pytest
 from aiohttp import web
 
+from engine.ai import announce as ai_announce
 from engine.ai import chat as ai_chat
 from engine.ai import config as ai_config
 from engine.ai import pack as ai_pack
@@ -760,6 +761,22 @@ async def test_a_look_up_drawn_as_html_is_asked_for_again(wp_client, fake_llm):
     body = await _chat(wp_client, "are my two lists the same?")
     assert body["message"] == "Class holds mage and warrior."
     assert [s["tool"] for s in body["steps"]] == ["read"]
+
+
+async def test_a_promised_change_is_asked_for_again(wp_client, fake_llm):
+    src, _ = await _two_wildcards(wp_client)
+    ai_config.update({"enabled": True, "provider": "lmstudio",
+                      "base_url": str(fake_llm.make_url("/v1")), "model": "m1"})
+    fake_llm.chat_steps.extend([
+        {"message": "Both do the same job. I'll rename one so they differ.", "calls": []},
+        {"message": "", "calls": [{"tool": "update_info", "args": json.dumps(
+            {"id": src, "name": "Class (short)"})}]},
+        {"message": "This names it Class (short).", "calls": []},
+    ])
+    body = await _chat(wp_client, "is Class the same as my other list?")
+    assert [p["tool"] for p in body["proposals"]] == ["update_info"]
+    seen = json.dumps(fake_llm.seen[-1]["body"]["messages"])
+    assert ai_announce.CHANGE_NUDGE[:60] in seen
 
 
 async def test_chat_stops_reading_at_the_read_budget(wp_client, fake_llm):
