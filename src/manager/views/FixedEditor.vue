@@ -644,6 +644,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
       >Delete</Button>
     </template>
     <IdentityCard
+      :saved="isEdit"
       ref="identityCard"
       ai-kind="fixed_values"
       :ai-payload="() => ({ values })"

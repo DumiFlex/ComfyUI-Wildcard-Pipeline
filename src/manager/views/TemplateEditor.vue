@@ -202,6 +202,7 @@ function cancel() {
     </template>
     <template v-if="!loading">
       <IdentityCard
+        :saved="isEdit"
         ref="identityCard"
         ai-kind="template"
         :ai-payload="() => ({ template: templateString, negative: negativeTemplate })"

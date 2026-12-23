@@ -27,6 +27,7 @@ export interface TestRunnerDefaults {
 /** When the wildcard editor's sub-category panel opens on load.
  *  `"populated"` (default) expands it only when the wildcard already has groups;
  *  `"always"` expands it even when empty; `"never"` keeps it collapsed. */
+export type EditorDetails = "folded" | "open";
 export type SubcatDefault = "populated" | "always" | "never";
 
 const STORAGE_KEY = "wp-theme-mode";
@@ -37,6 +38,7 @@ const STORAGE_KEY_KEEP_EMPTY_GROUPS = "wp-keep-empty-tag-groups";
 const STORAGE_KEY_SUBCAT_DEFAULT = "wp-subcat-default";
 const STORAGE_KEY_SIDEBAR_COLLAPSED = "wp-sidebar-collapsed";
 const STORAGE_KEY_START_PAGE = "wp-start-page";
+const STORAGE_KEY_EDITOR_DETAILS = "wp-editor-details";
 export const STORAGE_KEY_LAST_ROUTE = "wp-last-route";
 const STORAGE_KEY_MOTION = "wp-motion";
 const STORAGE_KEY_WHATS_NEW = "wp-whats-new-after-update";
@@ -268,6 +270,8 @@ export const useUiStore = defineStore("ui", () => {
   const checkOnLaunch = ref<boolean>(readStoredCheckOnLaunch());
   const keepEmptyTagGroups = ref<boolean>(readStoredKeepEmptyGroups());
   const subcatDefault = ref<SubcatDefault>(readStoredSubcatDefault());
+  /** How the details at the top of an editor start for a saved item. */
+  const editorDetails = ref<EditorDetails>(readStoredEnum(STORAGE_KEY_EDITOR_DETAILS, ["folded", "open"] as const, "folded"));
   const tagAutocomplete = ref<boolean>(readStoredTagAutocomplete());
   const loraAutocomplete = ref<boolean>(readStoredFlag(STORAGE_KEY_LORA_AUTOCOMPLETE));
   const embeddingAutocomplete = ref<boolean>(readStoredFlag(STORAGE_KEY_EMBEDDING_AUTOCOMPLETE));
@@ -320,6 +324,11 @@ export const useUiStore = defineStore("ui", () => {
     } catch {
       /* localStorage unavailable */
     }
+  }
+
+  function setEditorDetails(v: EditorDetails): void {
+    editorDetails.value = v;
+    try { localStorage.setItem(STORAGE_KEY_EDITOR_DETAILS, v); } catch { /* ignore */ }
   }
 
   function setSubcatDefault(v: SubcatDefault): void {
@@ -507,6 +516,8 @@ export const useUiStore = defineStore("ui", () => {
     checkOnLaunch,
     keepEmptyTagGroups,
     setKeepEmptyTagGroups,
+    editorDetails,
+    setEditorDetails,
     subcatDefault,
     setSubcatDefault,
     tagAutocomplete,

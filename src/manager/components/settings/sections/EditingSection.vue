@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import WpSwitch from "@/kit/WpSwitch.vue";
+import WpSegmented from "@/kit/WpSegmented.vue";
 import Select from "@/kit/Select.vue";
 import type { SelectOption } from "@/kit/select-types";
 import SettingGroup from "@/kit/SettingGroup.vue";
 import SettingRow from "../SettingRow.vue";
-import { useUiStore, type SubcatDefault } from "../../../stores/uiStore";
+import { useUiStore, type EditorDetails, type SubcatDefault } from "../../../stores/uiStore";
 
 const ui = useUiStore();
+
+const DETAILS_OPTIONS = [{ value: "folded", label: "Folded" }, { value: "open", label: "Open" }];
 
 const SUBCAT_DEFAULT_OPTIONS: SelectOption[] = [
   { value: "populated", label: "Expanded when it has groups" },
@@ -16,6 +19,21 @@ const SUBCAT_DEFAULT_OPTIONS: SelectOption[] = [
 </script>
 
 <template>
+  <SettingGroup title="All editors">
+    <SettingRow
+      label="Details at the top"
+      hint="How name, category, tags and description start when you open a saved item. Folded, they show on one line with an Edit details button. A new item always starts open."
+      setting-key="editor-details"
+    >
+      <WpSegmented
+        :model-value="ui.editorDetails"
+        :options="DETAILS_OPTIONS"
+        aria-label="Details at the top of editors"
+        data-test="settings-editor-details"
+        @update:model-value="(v) => ui.setEditorDetails(v as EditorDetails)"
+      />
+    </SettingRow>
+  </SettingGroup>
   <SettingGroup title="Wildcard editor">
     <SettingRow
       label="Keep empty tag groups"
@@ -32,7 +50,7 @@ const SUBCAT_DEFAULT_OPTIONS: SelectOption[] = [
     </SettingRow>
     <SettingRow
       label="Sub-categories panel"
-      hint="Whether the sub-categories / axes panel opens on its own when you edit a wildcard."
+      hint="Whether the sub-categories / axes panel starts open when you edit a wildcard. Collapsed, it shows its groups on one line."
       setting-key="subcat-panel"
     >
       <Select

@@ -1247,6 +1247,7 @@ const visibleErrors = computed<EditorFieldError[]>(() =>
     <template v-if="!loading">
       <div id="editor-section-identity">
         <IdentityCard
+          :saved="isEdit"
           ref="identityCard"
           ai-kind="bundle"
           :ai-payload="() => children"

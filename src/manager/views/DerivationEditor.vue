@@ -683,6 +683,7 @@ defineExpose({ rules, addRule, removeRule, applyRestore });
       >Delete</Button>
     </template>
     <IdentityCard
+      :saved="isEdit"
       ref="identityCard"
       ai-kind="derivation"
       :ai-payload="() => ({ rules })"

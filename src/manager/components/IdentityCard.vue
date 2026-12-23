@@ -11,7 +11,7 @@
  * The parent owns the values; this component is dumb and emits patches.
  */
 import { computed, nextTick, ref, watch } from "vue";
-import Card from "@/kit/Card.vue";
+import FoldCard from "./FoldCard.vue";
 import Field from "@/kit/Field.vue";
 import Input from "@/kit/Input.vue";
 import Textarea from "@/kit/Textarea.vue";
@@ -20,6 +20,7 @@ import Chip from "@/kit/Chip.vue";
 import Button from "@/kit/Button.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import { useCategoryStore } from "../stores/categoryStore";
+import { useUiStore } from "../stores/uiStore";
 import { categorySelectOptions } from "../utils/category-options";
 import { toIdentifier } from "../utils/slug";
 import AiDescribePanel from "./ai/AiDescribePanel.vue";
@@ -27,6 +28,9 @@ import { useAiConfig } from "../composables/useAiConfig";
 import type { AiDescribeKind } from "../api/types";
 
 interface Props {
+  /** The item is in the library already. Only then may the card start folded
+   *  (Settings › Editing › Details in editors): a new item needs its name. */
+  saved?: boolean;
   name: string;
   description: string;
   categoryId: string | null;
@@ -95,6 +99,18 @@ function onNsfwToggle(next: boolean) {
 }
 
 const categoryStore = useCategoryStore();
+const category = computed(() => categoryStore.items.find((c) => c.id === props.categoryId) ?? null);
+
+const unfolded = ref(!props.saved || useUiStore().editorDetails === "open");
+/** Something in here has to be fixed before Save works: a folded card would
+ *  hide it. An editor that is still loading has no name yet, which is fine. */
+const named = ref(!!props.name.trim());
+watch(() => props.name, (n) => { if (n.trim()) named.value = true; });
+const broken = computed(() => !!props.varBindingError || (named.value && !props.name.trim()));
+const open = computed({
+  get: () => unfolded.value || broken.value,
+  set: (v) => { unfolded.value = v; },
+});
 
 const categoryOptions = computed<SelectOption[]>(() => categorySelectOptions(categoryStore.items, "None"));
 
@@ -142,9 +158,16 @@ function removeTag(t: string) {
 
 const describer = ref<InstanceType<typeof AiDescribePanel> | null>(null);
 
+/** Describe opens inside the card, so it unfolds it. */
+function toggleDescribe(): void {
+  aiOpen.value = !(aiOpen.value && open.value);
+  if (aiOpen.value) unfolded.value = true;
+}
+
 /** The chat's `use_panel` "describe": open Describe and ask there. */
 async function describe(text: string): Promise<string> {
   if (!aiAvailable.value) return "couldn't: the assistant is off for this item";
+  unfolded.value = true;
   aiOpen.value = true;
   await nextTick();
   return describer.value ? describer.value.run(text) : "couldn't: Describe didn't open";
@@ -154,15 +177,23 @@ defineExpose({ describe });
 </script>
 
 <template>
-  <Card title="Identity">
+  <FoldCard v-model:open="open" title="Identity" edit-label="Edit details" toggle-test="identity-fold">
+    <template #summary>
+      <strong class="identity-sum__name" data-test="identity-summary" data-ai-anchor="details" data-ai-label="Name, category, tags and description (folded: Edit details opens them)">{{ name || "Untitled" }}</strong>
+      <span v-if="varBinding" class="identity-sum__var wp-mono">${{ varBinding }}</span>
+      <Chip v-if="category" :color="category.color ?? undefined" :icon="category.icon ?? undefined" size="sm">{{ category.name }}</Chip>
+      <Chip v-if="showContentRating && isNsfw" tone="danger" size="sm">NSFW</Chip>
+      <Chip v-for="t in tags" :key="t" size="sm">{{ t }}</Chip>
+      <span v-if="showDescription && description" class="identity-sum__desc" :title="description">{{ description }}</span>
+    </template>
     <template v-if="aiAvailable" #actions>
       <Button
         size="sm"
-        :variant="aiOpen ? 'secondary' : 'ghost'"
+        :variant="aiOpen && open ? 'secondary' : 'ghost'"
         icon="pi-microchip-ai"
         data-test="identity-ai" data-ai-anchor="describe-ai" data-ai-label="AI: suggest a name, description and tags"
         title="Write a description and tags with AI"
-        @click="aiOpen = !aiOpen"
+        @click="toggleDescribe"
       >Describe</Button>
     </template>
     <AiDescribePanel
@@ -285,10 +316,21 @@ defineExpose({ describe });
         />
       </Field>
     </div>
-  </Card>
+  </FoldCard>
 </template>
 
 <style scoped>
+.identity-sum__name { font-size: var(--wp-text-md); font-weight: 600; overflow-wrap: anywhere; }
+.identity-sum__var { color: var(--wp-info); font-size: var(--wp-text-sm); }
+.identity-sum__desc {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--wp-text-muted);
+  font-size: var(--wp-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .identity-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
