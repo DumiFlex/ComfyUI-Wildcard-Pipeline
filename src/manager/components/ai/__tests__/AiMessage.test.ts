@@ -55,7 +55,7 @@ describe("AiMessage", () => {
     });
     const chips = w.findAll("[data-test='ai-msg-chip']");
     expect(chips[0].find("[data-test='ai-msg-chip-note']").text()).toBe("3 options");
-    expect(chips[0].attributes("title")).toBe("Open Hair (3 options)");
+    expect(chips[0].attributes("aria-label")).toBe("Open Hair (3 options)");
     expect(chips[1].text()).toBe("Eyes");
   });
 

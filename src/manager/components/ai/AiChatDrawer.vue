@@ -82,6 +82,7 @@ import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-too
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
 import { TWIN_NOTES, twinNotes } from "../../utils/twin-notes";
+import { CHIP_PROPOSALS } from "../../utils/chip-card";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
@@ -161,6 +162,14 @@ const bundleStore = useBundleStore();
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
 /** Chips of items that share a name say what differs. */
 provide(TWIN_NOTES, computed(() => twinNotes(moduleStore.catalog, bundleStore.catalog)));
+/** A chip of an item a card makes: that card, and the item once applied. */
+provide(CHIP_PROPOSALS, (pid) => {
+  for (const e of chat.entries.value) {
+    const proposal = e.role === "assistant" ? e.result.proposals.find((x) => x.pid === pid) : undefined;
+    if (proposal && e.role === "assistant") return { proposal, created: e.status[pid] === "applied" ? e.created[pid] : undefined };
+  }
+  return null;
+});
 const expanded = ref(new Set<string>());
 
 /* ── The review window: an answer's changes one by one, or the chat's ── */
