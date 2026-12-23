@@ -4,7 +4,9 @@ import { createPinia, setActivePinia } from "pinia";
 import type { CommitPayload } from "../../import-export/commit";
 
 const commit = vi.hoisted(() => vi.fn());
-vi.mock("../../api/client", () => ({ api: { importExport: { commit } } }));
+vi.mock("../../api/client", () => ({
+  api: { importExport: { commit }, communityLinks: { list: async () => ({ links: {} }) } },
+}));
 vi.mock("@/kit/useToast", () => ({ useToast: () => ({ push: vi.fn() }) }));
 
 import CommunityUpdateDialog from "../CommunityUpdateDialog.vue";

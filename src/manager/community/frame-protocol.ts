@@ -9,11 +9,14 @@
  * `id`; the other side answers `{ type: "reply", id, ok, result | error }`.
  *
  * - Frame → host requests: `install` `{ envelope, opts, collisions }`
- *   (opts = origin + dependencies), `markPublished` `{ id, kind, slug, version }`.
+ *   (opts = origin + dependencies), `markPublished`
+ *   `{ id, kind, slug, version, share? }`. `share` and `origin.share_token` are
+ *   the token of a post only people with the link can open.
  * - Host → frame requests: `resolveCollisions` `{ call, rows }` (`call` = the
  *   install request's id); the reply is the decision map, or null to cancel.
  * - Frame → host events: `ready`, `navigate` (target), `close`, `tokens-adopted`.
- * - Host → frame: `hello` once after each `ready`; events `navigate` (target),
+ * - Host → frame: `hello` once after each `ready`; events `navigate` (target;
+ *   `{ view: "detail", share }` opens a share link),
  *   `theme`, `appearance` (FrameAppearance), `share` (a ShareDraft,
  *   import-export/pack.ts: the item to share with everything it needs). Older
  *   versions sent `publish` with the item in a hash string.

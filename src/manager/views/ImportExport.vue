@@ -1016,6 +1016,7 @@ function clearImport() {
         v-else
         :payload-loaded="importState !== null"
         @payload-ready="onImportPayloadReady"
+        @community-link="(path) => router?.push(path)"
         @replace-requested="clearImport"
         @wildcard-files="onWildcardFilesDropped"
       />

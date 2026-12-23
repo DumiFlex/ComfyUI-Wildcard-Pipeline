@@ -45,6 +45,8 @@ function last() {
   return lastSent[lastSent.length - 1]!;
 }
 
+const TOKEN = "abcdefghijklmnop_-123456";
+
 describe("community frame bridge", () => {
   it("answers ready with hello, to the community origin only", () => {
     const onReady = vi.fn();
@@ -158,7 +160,10 @@ describe("community frame bridge", () => {
     send({ type: "request", id: "f3", method: "markPublished", params: { id: "../x", kind: "module", slug: "a/b", version: 3 } });
     await flush();
     expect(runtime.markPublished).toHaveBeenCalledTimes(1);
-    expect(runtime.markPublished).toHaveBeenCalledWith("a1b2c3d4", "bundle", "a/b", 3);
+    expect(runtime.markPublished).toHaveBeenCalledWith("a1b2c3d4", "bundle", "a/b", 3, undefined);
+    send({ type: "request", id: "f5", method: "markPublished", params: { id: "a1b2c3d4", kind: "bundle", slug: "a/b", version: 4, share: TOKEN } });
+    await flush();
+    expect(runtime.markPublished).toHaveBeenLastCalledWith("a1b2c3d4", "bundle", "a/b", 4, TOKEN);
     expect(sent.find((s) => s.msg.id === "f3")!.msg).toMatchObject({ ok: true, result: false });
   });
 
@@ -208,6 +213,8 @@ describe("cleaners", () => {
   it("cleanTarget keeps known views and well-formed names", () => {
     expect(cleanTarget({ view: "profile", username: "dumi" })).toEqual({ view: "profile", username: "dumi" });
     expect(cleanTarget({ view: "detail", slug: "a/b/c" })).toEqual({ view: "detail" });
+    expect(cleanTarget({ view: "detail", share: TOKEN })).toEqual({ view: "detail", share: TOKEN });
+    expect(cleanTarget({ view: "detail", share: "../x" })).toEqual({ view: "detail" });
     expect(cleanTarget({ view: "admin" })).toBeNull();
   });
 

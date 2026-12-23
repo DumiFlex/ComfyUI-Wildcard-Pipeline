@@ -16,6 +16,7 @@ from wp_api import ai as _ai
 from wp_api import bundles as _bundles
 from wp_api import cascade as _cascade
 from wp_api import categories as _categories
+from wp_api import community as _community
 from wp_api import database as _database
 from wp_api import file_name as _file_name
 from wp_api import health as _health
@@ -162,6 +163,7 @@ def register_routes(app: web.Application) -> None:
     _file_name.register(app.router)
     _tags.register(app.router)
     _library_tags.register(app.router)
+    _community.register(app.router)
     _health.register(app.router)
     _models.register(app.router)
     _image_filter.register(app.router)

@@ -74,7 +74,7 @@ import VarToken from "../../../components/docs/VarToken.vue";
         that is before you send it.
       </p>
       <ol>
-        <li>Pick who gets it. <b>Only with the link</b> keeps it out of every list and search;
+        <li>Pick who gets it. <b>People with the link</b> keeps it out of every list and search;
           <b>Everyone</b> also puts it in the <b>Community</b> tab.</li>
         <li>Check the title, the example prompts, the description and the rating, then press
           <b>Get link</b>. The first time, you sign in to the community site there.</li>
@@ -93,6 +93,12 @@ import VarToken from "../../../components/docs/VarToken.vue";
     </DocSection>
 
     <DocSection title="Install and update a pack">
+      <p>
+        Someone sent you a link? Press <b>Add to ComfyUI</b> on its page: the post opens in your
+        own <b>Community</b> tab. The first time, the page asks where your ComfyUI runs (usually
+        <code>127.0.0.1:8188</code>). Or paste the link here, under <b>Import / Export</b> ›
+        <b>Paste JSON or a link…</b>. Both work for posts only people with the link can see.
+      </p>
       <p>
         <b>Install</b> in the Community tab adds the item with everything it needs. Things you
         already have are left alone, and you are only asked about ones that differ from yours.

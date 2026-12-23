@@ -33,7 +33,7 @@ import { useModuleStore } from "../stores/moduleStore";
 import { useBundleStore } from "../stores/bundleStore";
 import { useCommunityUpdateStore } from "../stores/communityUpdateStore";
 import { useToast } from "@/kit/useToast";
-import { WPC_API_URL } from "../config/links";
+import { fetchCommunityPost } from "../community/community-links";
 import { appendSnapshot, stripHistory } from "../utils/history";
 import { installEnvelope, librarySnapshot, type CollisionDecision } from "../import-export/install";
 import { ITEM_BUCKETS, mainItem, packMain } from "../import-export/pack-payload";
@@ -83,7 +83,7 @@ const oldName = computed(() => {
 async function fetchLatestPayload(
   slug: string,
 ): Promise<{ payload: Record<string, unknown>; version: number; schemaVersion: number }> {
-  const resp = await fetch(`${WPC_API_URL}/api/v1/posts/${slug}/download`);
+  const resp = await fetchCommunityPost(slug, "/download");
   if (!resp.ok) {
     throw new Error(`Failed to fetch latest version (HTTP ${resp.status})`);
   }

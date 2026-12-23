@@ -7,7 +7,7 @@
  * download-and-reattach orchestrator to learn a constraint's dependency
  * edges + pull a dep's payload.
  */
-import { WPC_API_URL } from "../config/links";
+import { fetchCommunityPost } from "./community-links";
 
 export interface CommunityDepEdge {
   slug: string;
@@ -41,7 +41,7 @@ export async function fetchCommunityPostDetail(
   slug: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<CommunityPostDetail> {
-  const r = await fetchFn(`${WPC_API_URL}/api/v1/posts/${slug}`);
+  const r = await fetchCommunityPost(slug, "", fetchFn);
   if (!r.ok) {
     const err = new Error(`community post ${slug}: HTTP ${r.status}`) as HttpError;
     err.status = r.status;
@@ -96,7 +96,7 @@ export async function downloadCommunityVersion(
   slug: string,
   fetchFn: typeof fetch = fetch,
 ): Promise<CommunityDownload> {
-  const r = await fetchFn(`${WPC_API_URL}/api/v1/posts/${slug}/download`);
+  const r = await fetchCommunityPost(slug, "/download", fetchFn);
   if (!r.ok) throw new Error(`community download ${slug}: HTTP ${r.status}`);
   const j = (await r.json()) as {
     data?: { payload_json?: Record<string, unknown>; version_number?: number; schema_version?: number };
