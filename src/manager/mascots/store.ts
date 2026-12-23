@@ -33,7 +33,7 @@ export const PANEL_WIDTH = "400px";
 const LEDGES = [
   ".wp-card", ".wp-set-group__panel", ".wp-stat", ".wp-table-wrap", ".wp-page-pager", ".wp-footer-bar",
   ".dashboard__quick", ".wp-health__card", ".wp-disclosure", ".wp-picker-section", ".wp-picker-footer",
-  ".wp-export-presets", ".wp-trs", ".wp-doc-starter-cta", ".wp-doc-figure__frame",
+  ".wp-export-presets", ".wp-trs", ".wp-doc-starter-cta", ".wp-doc-figure__frame", ".wp-community-ledge",
 ].join(", ");
 
 const HOLD_MS = 500;

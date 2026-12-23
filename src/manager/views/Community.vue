@@ -23,8 +23,10 @@ import LoadingMark from "@/kit/LoadingMark.vue";
 import { DISCORD_INVITE, WPC_API_URL, WPC_EMBED_FRAME_URL } from "../config/links";
 import { connectFrame, type FrameBridge, type FrameTarget } from "../community/frameBridge";
 import { readAppearance, watchAppearance } from "../community/appearance";
+import type { FrameLedge } from "../community/frame-protocol";
 import { createHostRuntime } from "../community/hostRuntime";
 import { readLegacyTokens, wipeLegacyTokens } from "../community/tokenStore";
+import { mascotsOn } from "../mascots/switch";
 import { useUiStore } from "../stores/uiStore";
 
 const READY_TIMEOUT_MS = 10_000;
@@ -37,6 +39,26 @@ const frameEl = ref<HTMLIFrameElement | null>(null);
 const frameKey = ref(0);
 const loadError = ref<string | null>(null);
 const loading = ref(true);
+/** The page's cards, for the mascots to stand on (they never enter the frame). */
+const ledges = ref<FrameLedge[]>([]);
+
+/** Only the top edge counts. One pixel high, kept inside the frame's width;
+ *  an edge above or below the frame is no place. */
+function ledgeStyles() {
+  const frame = frameEl.value;
+  if (!frame || !mascotsOn.value) return [];
+  const { offsetLeft, offsetTop, clientWidth, clientHeight } = frame;
+  return ledges.value.flatMap(([id, x, y, width]) => {
+    const left = Math.max(0, x);
+    const right = Math.min(clientWidth, x + width);
+    if (right <= left || y < 0 || y >= clientHeight) return [];
+    return [{
+      id,
+      style: { transform: `translate(${offsetLeft + left}px, ${offsetTop + y}px)`, width: `${right - left}px` },
+    }];
+  });
+}
+
 let bridge: FrameBridge | null = null;
 let readyTimer: ReturnType<typeof setTimeout> | null = null;
 let stopAppearance: (() => void) | null = null;
@@ -123,7 +145,10 @@ function connect() {
       stopTimer();
       loading.value = false;
       loadError.value = null;
+      ledges.value = [];
+      if (mascotsOn.value) bridge?.setLedges(true);
     },
+    onLedges: (list) => { ledges.value = list; },
     onNavigate: onFrameNavigate,
     onClose: () => router.replace("/dashboard"),
   });
@@ -139,6 +164,7 @@ function connect() {
 async function retry() {
   loadError.value = null;
   loading.value = true;
+  ledges.value = [];
   frameKey.value += 1;
   frameSrc.value = buildSrc();
   await nextTick();
@@ -159,6 +185,11 @@ watch(
   () => ui.themeMode,
   (mode) => bridge?.setTheme(mode),
 );
+
+watch(mascotsOn, (on) => {
+  ledges.value = [];
+  if (!loading.value) bridge?.setLedges(on);
+});
 
 function onHashChange() {
   forwardPublishHash();
@@ -196,6 +227,8 @@ onBeforeUnmount(() => {
       sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-downloads"
       referrerpolicy="strict-origin"
     />
+
+    <div v-for="l in ledgeStyles()" :key="l.id" class="wp-community-ledge" :style="l.style" aria-hidden="true" />
 
     <Card v-if="loadError" title="Community is offline" class="wp-community-offline">
       <p class="wp-community-offline__lead">
@@ -242,6 +275,13 @@ onBeforeUnmount(() => {
   /* Loads behind the spinner; position: absolute keeps it out of the flow. */
   position: absolute;
   visibility: hidden;
+}
+.wp-community-ledge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
 }
 .wp-community-offline {
   margin: var(--wp-space-6);

@@ -18,6 +18,7 @@ import {
   isFrameMessage,
   type FrameMessage,
   type FrameAppearance,
+  type FrameLedge,
   type FrameTheme,
   type FrameTokenPair,
 } from "./frame-protocol";
@@ -48,6 +49,8 @@ export interface FrameBridgeOptions {
   onReady?: () => void;
   onNavigate?: (target: FrameTarget) => void;
   onClose?: () => void;
+  /** Where the frame's cards are, while `setLedges(true)`. */
+  onLedges?: (ledges: FrameLedge[]) => void;
   /** Window to listen on (tests). */
   win?: Window;
 }
@@ -58,6 +61,8 @@ export interface FrameBridge {
   setAppearance(appearance: FrameAppearance): void;
   /** Hand the publish form its payload (the `#…` string single-row-publish builds). */
   publish(hash: string): void;
+  /** Ask the frame for its cards' places, or tell it to stop. */
+  setLedges(on: boolean): void;
   dispose(): void;
 }
 
@@ -73,6 +78,22 @@ export function cleanTarget(data: unknown): FrameTarget | null {
   const out: FrameTarget = { view: d.view as FrameView };
   if (typeof d.slug === "string" && /^[^/\s?#]{1,100}\/[^/\s?#]{1,100}$/.test(d.slug)) out.slug = d.slug;
   if (typeof d.username === "string" && /^[^/\s?#]{1,100}$/.test(d.username)) out.username = d.username;
+  return out;
+}
+
+const MAX_LEDGES = 40;
+
+export function cleanLedges(raw: unknown): FrameLedge[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const out: FrameLedge[] = [];
+  for (const row of raw.slice(0, MAX_LEDGES) as unknown[]) {
+    if (!Array.isArray(row) || row.length !== 5 || !row.every(Number.isFinite)) continue;
+    const [id, x, y, width, height] = row as FrameLedge;
+    if (!Number.isInteger(id) || seen.has(id) || width <= 0 || height < 0) continue;
+    seen.add(id);
+    out.push([id, x, y, width, height]);
+  }
   return out;
 }
 
@@ -231,6 +252,8 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
           opts.onClose?.();
         } else if (msg.name === "tokens-adopted") {
           opts.onTokensAdopted?.();
+        } else if (msg.name === "ledges") {
+          opts.onLedges?.(cleanLedges(msg.data));
         }
         return;
       case "request":
@@ -255,6 +278,7 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
     navigate: (target) => post({ type: "event", name: "navigate", data: target }),
     setTheme: (theme) => post({ type: "event", name: "theme", data: theme }),
     setAppearance: (appearance) => post({ type: "event", name: "appearance", data: appearance }),
+    setLedges: (on) => post({ type: "event", name: "ledges", data: on }),
     publish: (hash) => post({ type: "event", name: "publish", data: hash }),
     dispose() {
       disposed = true;
