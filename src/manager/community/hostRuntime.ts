@@ -13,11 +13,11 @@ import { api as managerApi } from "../api/client";
 import {
   MAX_KNOWN_SCHEMA_VERSION,
   installEnvelope,
+  librarySnapshot,
   type CollisionDecision,
   type InstallCollision,
   type InstallOrigin,
   type InstallResult,
-  type LibrarySnapshot,
 } from "../import-export/install";
 import { useBundleStore } from "../stores/bundleStore";
 import { useModuleStore } from "../stores/moduleStore";
@@ -45,19 +45,6 @@ export interface HostRuntime {
   ): Promise<boolean>;
 }
 
-/** Fresh per install so a long-lived embed sees library changes in between. */
-function snapshotLibrary(): LibrarySnapshot {
-  const modules = new Map<string, { id: string; name: string; type?: string; community_post_slug?: string }>();
-  for (const m of useModuleStore().catalog) {
-    modules.set(m.id, { id: m.id, name: m.name, type: m.type, community_post_slug: m.community_post_slug ?? undefined });
-  }
-  const bundles = new Map<string, { id: string; name: string; community_post_slug?: string }>();
-  for (const b of useBundleStore().catalog) {
-    bundles.set(b.id, { id: b.id, name: b.name, community_post_slug: b.community_post_slug ?? undefined });
-  }
-  return { modules, bundles };
-}
-
 export function createHostRuntime(): HostRuntime {
   return {
     abi: 1,
@@ -66,7 +53,8 @@ export function createHostRuntime(): HostRuntime {
       { envelope },
       {
         importExport: managerApi.importExport,
-        library: snapshotLibrary(),
+        // Fresh per install, so a long-open page sees library changes in between.
+        library: librarySnapshot(useModuleStore().catalog, useBundleStore().catalog),
         ...(opts?.resolveCollisions ? { resolveCollisions: opts.resolveCollisions } : {}),
         ...(opts?.origin ? { origin: opts.origin } : {}),
         ...(opts?.dependencies ? { dependencies: opts.dependencies } : {}),

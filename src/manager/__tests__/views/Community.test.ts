@@ -94,18 +94,6 @@ describe("Community tab iframe", () => {
     wrap.unmount();
   });
 
-  it("hands the publish hash to the frame and strips it", async () => {
-    const { wrap, router, posted, fromFrame } = await mountCommunity();
-    fromFrame({ type: "event", name: "ready" });
-    await router.push("/community/publish");
-    window.location.hash = "payload=abc";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-    await flushPromises();
-    expect(posted.find((m) => m.name === "publish")?.data).toBe("payload=abc");
-    expect(window.location.hash).toBe("");
-    wrap.unmount();
-  });
-
   it("shows the offline card when the frame never answers", async () => {
     vi.useFakeTimers();
     const { wrap } = await mountCommunity();

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { cleanDecisions, cleanTarget, connectFrame } from "./frameBridge";
 import { FRAME_PROTOCOL } from "./frame-protocol";
+import { reactive } from "vue";
+import type { ShareDraft } from "../import-export/pack";
 import type { HostRuntime } from "./hostRuntime";
 
 const ORIGIN = "https://wp.example";
@@ -87,12 +89,12 @@ describe("community frame bridge", () => {
 
   it("queues events until the frame is greeted", () => {
     const { bridge, ready, sent } = setup();
-    bridge.publish("payload=abc");
+    bridge.share(reactive({ title: "Hat", payload: { id: "aabb0001" } }) as unknown as ShareDraft);
     bridge.navigate({ view: "publish" });
     expect(sent).toHaveLength(0);
     ready();
-    expect(sent.map((s) => s.msg.type === "hello" ? "hello" : s.msg.name)).toEqual(["hello", "publish", "navigate"]);
-    expect(sent[1]!.msg.data).toBe("payload=abc");
+    expect(sent.map((s) => s.msg.type === "hello" ? "hello" : s.msg.name)).toEqual(["hello", "share", "navigate"]);
+    expect(sent[1]!.msg.data).toEqual({ title: "Hat", payload: { id: "aabb0001" } });
   });
 
   it("refuses requests before hello", async () => {

@@ -196,3 +196,12 @@ def test_very_deep_picks_are_kept_as_written() -> None:
     out = wx.export_items([_wc("aaaaaaa1", "W", "w", [_opt(text)])], "p")
     assert out.file_texts()["p/w.txt"] == text + "\n"
     assert any("deep" in n for n in out.files[0].notes)
+
+
+def test_a_pack_exports_everything_it_carries() -> None:
+    hair = _wc("aaaaaaaa", "Hair", "hair", [_opt("red")])
+    look = _wc("bbbbbbbb", "Look", "look", [_opt("@{aaaaaaaa} wig")])
+    pack = {"pack": {"main": "bbbbbbbb"}, "schema_version": 2, "wildcards": [look, hair]}
+    texts = wx.export_items(wx.items_from_post_payload(pack), "pack").file_texts()
+    assert texts["pack/look.txt"] == "__pack/hair__ wig\n"
+    assert texts["pack/hair.txt"] == "red\n"

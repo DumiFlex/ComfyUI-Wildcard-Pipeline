@@ -19,15 +19,7 @@
  */
 
 import { copyText } from "@/kit/clipboard";
-import type { Router } from "vue-router";
 import type { BundleRow, ModuleRow } from "../api/types";
-import {
-  bundleChildBundleRefs,
-  bundleChildExternalRefs,
-  listReferencedUuids,
-  resolveDependencies,
-  type ReferencingModule,
-} from "./dependencies";
 import {
   BOOL_ACCESSOR_SCHEMA_VERSION,
   NUM_ACCESSOR_SCHEMA_VERSION,
@@ -66,6 +58,9 @@ export interface PublishablePayload {
   tags: string[];
   /** What is new, for the form's change note (a new version of your post). */
   changelog?: string;
+  /** The texts were written for the post (by the assistant), so they win over
+   *  the ones an existing post has. */
+  freshTexts?: boolean;
   /** Existing community origin slug if this row was installed from
    *  community. Lets the embed publish form detect re-publish (own
    *  post = version bump; foreign post = fork prompt). */
@@ -723,168 +718,6 @@ export function buildBundlePublishable(row: BundleRow): PublishablePayload {
     tags: row.tags ?? [],
     community_post_slug: row.community_post_slug ?? null,
   };
-}
-
-/**
- * utf8-safe base64 — `btoa()` only handles latin-1, so we walk the
- * UTF-8 bytes manually. Mirror of `b64ToText` on the community web
- * side (`web/src/views/PublishView.vue:b64ToText`).
- */
-function textToB64(text: string): string {
-  const bytes = new TextEncoder().encode(text);
-  let bin = "";
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin);
-}
-
-/** Keep the first occurrence of each `key(item)`. Used to collapse dependency
- *  / unmet entries that more than one dep source resolves to the same slug or
- *  name — `resolveDependencies` already dedupes WITHIN a source, this dedupes
- *  ACROSS the merged sources. Insertion order preserved. */
-function dedupeBy<T>(items: T[], key: (item: T) => string): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const item of items) {
-    const k = key(item);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(item);
-  }
-  return out;
-}
-
-/**
- * Navigate the extension to the Community tab's publish view with the
- * payload pre-filled via the URL hash. The community embed's
- * EmbedPublish reads `window.location.hash` on mount + hydrates the
- * form — same b64 contract the community web's PublishView already
- * understood. Hash (not query) keeps the payload off the request log
- * and sidesteps Edge's ~2KB address-bar limit on bundle exports.
- *
- * Replaces the prior `window.open(WPC_API_URL/upload)` flow: opening
- * the browser threw away the in-extension bearer token (different
- * origin storage) and forced a fresh device-flow login. Routing
- * inside the SPA keeps auth alive + the user inside ComfyUI.
- *
- * Dependency-aware (B2b + BR-A2): the published payload's dependencies are
- * auto-detected and resolved into the hash as two params the embed hydrates
- * from (`dependencies` prefills published deps, `unmet_deps` warns about the
- * rest); see the hash-building block below. Two disjoint sources:
- *   - a MODULE's referenced wildcards (`listReferencedUuids`) resolved against
- *     `catalog` (the unfiltered `useModuleStore().catalog`).
- *   - a BUNDLE's inner-bundle children (`bundleChildBundleRefs`) resolved
- *     against `bundleCatalog` (the unfiltered `useBundleStore().catalog`) — an
- *     inner bundle that's already on the community becomes a recorded dep edge.
- * Both catalogs default to `[]` so callers that don't need them just omit them;
- * this helper stays framework-free, the `.vue` callers wire the stores.
- */
-export function publishToCommunity(
-  pub: PublishablePayload,
-  router: Router,
-  catalog: ModuleRow[] = [],
-  bundleCatalog: BundleRow[] = [],
-): void {
-  // Validate before navigation — same validator that consumers run at
-  // install-time strict validation (spec §5f). Throws if invalid.
-  buildPublishBody({
-    payload: pub.payload,
-    name: pub.name,
-    description: pub.description,
-  });
-  // (We discard the body since the actual POST happens in EmbedPublish
-  // after the user fills the form. The validation side-effect is the
-  // point — fail fast at click time, not after navigation.)
-
-  const b64 = textToB64(JSON.stringify(pub.payload));
-  const hash = new URLSearchParams();
-  hash.set("payload", b64);
-  // The embed reads this and forwards it to the publish POST so the server
-  // stamps the real content-derived version instead of grace-defaulting to 1
-  // (a v2+ payload, e.g. wildcard sub_categories, is rejected at v1).
-  hash.set("schema_version", String(schemaVersionForPayload(pub.payload)));
-  if (pub.name) hash.set("name", pub.name);
-  if (pub.description) hash.set("description", pub.description);
-  // Engine stores 'safe'/'nsfw'; community publish form takes 'sfw'/'nsfw'.
-  // Map at the seam so the radio button selects correctly on hydrate.
-  hash.set("content_rating", pub.content_rating === "nsfw" ? "nsfw" : "sfw");
-  if (pub.tags.length > 0) hash.set("tags", pub.tags.join(","));
-  // Re-publish detection: embed reads this + the current user's
-  // username to decide between "create new post", "update version",
-  // and "fork foreign post" flows.
-  if (pub.community_post_slug) {
-    hash.set("origin_slug", pub.community_post_slug);
-    if (pub.changelog) hash.set("changelog", pub.changelog);
-  }
-  // Dependency auto-detect (B2b + BR-A2). Two disjoint sources resolved into
-  // the same dependencies/unmet split (published refs → `dependencies` the
-  // embed prefills; the rest → `unmet_deps` it warns about). Same b64 encoding
-  // as `payload=` (textToB64); appended ONLY when non-empty so the
-  // no-dependency case leaves the hash unchanged.
-  const inner = pub.payload as {
-    id?: unknown;
-    type?: unknown;
-    payload?: Record<string, unknown>;
-    children?: unknown;
-  };
-  // MODULE refs: the engine-row carries `id`/`type` at top level + the
-  // type-specific content nested under `payload.payload` — exactly the
-  // `{id, type, payload}` shape `listReferencedUuids` reads. A bundle has no
-  // `type`, so this resolves to `[]`.
-  const referencing: ReferencingModule = {
-    id: typeof inner.id === "string" ? inner.id : "",
-    type: inner.type as ReferencingModule["type"],
-    payload: inner.payload ?? {},
-  };
-  const moduleDeps = resolveDependencies(listReferencedUuids(referencing), catalog);
-  // BUNDLE inner-bundle refs: a bundle carries `children`; its `type:"bundle"`
-  // children resolve against the bundle catalog. A module has no `children`, so
-  // this resolves to `[]`. The two sources never overlap (a payload is either a
-  // module or a bundle), so concatenation can't double-count.
-  const innerBundleRefs = Array.isArray(inner.children)
-    ? bundleChildBundleRefs(inner.children as Array<{ id?: unknown; type?: unknown }>)
-    : [];
-  const bundleDeps = resolveDependencies(innerBundleRefs, bundleCatalog);
-  // BUNDLE child EXTERNAL module refs: a child constraint's source/target or a
-  // wildcard/derivation child's nested `@{}` pointing OUTSIDE the bundle's
-  // closure (not a direct module child, not inside an inner bundle) is an
-  // external module dependency a downloader must reattach. Resolved against the
-  // MODULE catalog (these are module uuids, like a module's own refs). A module
-  // has no `children`, so this resolves to `[]`.
-  const bundleChildExtRefs = Array.isArray(inner.children)
-    ? bundleChildExternalRefs(inner.children as Array<Record<string, unknown>>, bundleCatalog)
-    : [];
-  const bundleChildDeps = resolveDependencies(bundleChildExtRefs, catalog);
-  // Merge all three sources, de-duping consistently with `resolveDependencies`'
-  // own split (dependencies by slug, unmet by name) — a slug/name surfaced by
-  // more than one source collapses to a single entry.
-  const dependencies = dedupeBy(
-    [...moduleDeps.dependencies, ...bundleDeps.dependencies, ...bundleChildDeps.dependencies],
-    (d) => d.slug,
-  );
-  const unmet = dedupeBy(
-    [...moduleDeps.unmet, ...bundleDeps.unmet, ...bundleChildDeps.unmet],
-    (u) => u.name,
-  );
-  if (dependencies.length > 0) {
-    hash.set("dependencies", textToB64(JSON.stringify(dependencies)));
-  }
-  if (unmet.length > 0) {
-    hash.set("unmet_deps", textToB64(JSON.stringify(unmet.map((u) => u.name))));
-  }
-  // Navigate via the router first, then set the hash directly via
-  // window.location.hash. Passing the hash through router.push lets
-  // vue-router 4 percent-encode any `%` in the value (including the
-  // `%2C` that URLSearchParams.toString() emits for commas, or the
-  // `%2B` for `+` in base64). Reading back, URLSearchParams decodes
-  // only once -- consumers ended up with literal `%2C` in tags and
-  // broken b64 in payload. Setting `window.location.hash` directly
-  // bypasses the second encode pass; EmbedPublish picks up the
-  // change via its `hashchange` listener.
-  router
-    .push({ path: "/community/publish" })
-    .then(() => {
-      window.location.hash = hash.toString();
-    });
 }
 
 /** Module `type` → the import envelope's bucket key. Mirrors the map in

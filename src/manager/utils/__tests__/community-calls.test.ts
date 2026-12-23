@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiPublishCard, BundleRow, ModuleRow } from "../../api/types";
 import { askCommunity, openPublishForm } from "../community-calls";
 
-const requestPublish = vi.hoisted(() => vi.fn());
-vi.mock("../../import-export/guided-publish-store", () => ({ useGuidedPublishStore: () => ({ requestPublish }) }));
+const share = vi.hoisted(() => vi.fn());
+vi.mock("../../import-export/share-store", () => ({ useShareStore: () => ({ share }) }));
 
 const answers = (map: Record<string, unknown>): typeof fetch => vi.fn(async (url: string | URL | Request) => {
   const path = String(url).split("/api/v1")[1] ?? "";
@@ -47,20 +47,19 @@ describe("openPublishForm", () => {
     id: "aaaa0001", type: "wildcard", name: "Hat", description: "", tags: ["old"], category_id: null, is_favorite: false,
     payload: { var_binding: "hat", options: [] }, content_rating: "nsfw", community_post_slug: "mira/hats",
   } as unknown as ModuleRow;
-  const router = {} as never;
-  beforeEach(() => requestPublish.mockReset());
+  beforeEach(() => share.mockReset());
 
   it("fills the form with the card's texts, and never lowers the item's rating", async () => {
-    await openPublishForm(card, router, [row], []);
-    const pub = requestPublish.mock.calls[0][0];
-    expect(pub).toMatchObject({ name: "hat", description: "Two hats.", tags: ["hats"], changelog: "Adds a fez", content_rating: "nsfw", community_post_slug: "mira/hats" });
+    await openPublishForm(card, [row], []);
+    const pub = share.mock.calls[0][0];
+    expect(pub).toMatchObject({ name: "hat", description: "Two hats.", tags: ["hats"], changelog: "Adds a fez", content_rating: "nsfw", community_post_slug: "mira/hats", freshTexts: true });
     expect(pub.payload).toMatchObject({ name: "Hat", tags: ["old"] }); // the item itself is untouched
   });
 
   it("publishes a bundle as one, and refuses an item that is gone", async () => {
     const bundle = { id: "bbbb0001", name: "Looks", description: "", tags: [], children: [] } as unknown as BundleRow;
-    await openPublishForm({ ...card, id: "bbbb0001", bundle: true, change_note: "" }, router, [], [bundle]);
-    expect(requestPublish.mock.calls[0][0]).not.toHaveProperty("changelog");
-    await expect(openPublishForm(card, router, [], [])).rejects.toThrow("isn't in your library any more");
+    await openPublishForm({ ...card, id: "bbbb0001", bundle: true, change_note: "" }, [], [bundle]);
+    expect(share.mock.calls[0][0]).not.toHaveProperty("changelog");
+    await expect(openPublishForm(card, [], [])).rejects.toThrow("isn't in your library any more");
   });
 });

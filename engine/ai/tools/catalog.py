@@ -675,15 +675,15 @@ TOOLS: list[Tool] = [
     ),
     Tool(
         "publish_draft", "read",
-        "Write a community post for a library item: name, description, tags and change note, as "
-        "a card that opens the site's publish form filled in. It publishes nothing. Read the "
+        "Write a community post for a library item: title, description, tags and change note, as "
+        "a card that opens the Share window filled in. It shares nothing. Read the "
         "item first and describe only what it holds.",
         '{"id": item, "description": what it makes, what it holds and how to use it, "tags": '
-        'up to 8 short tags, "name"?: short-name-with-dashes, "change_note"?: what is new, for '
+        'up to 8 short tags, "name"?: a plain title, "change_note"?: what is new, for '
         'an item already published, "rating"?: "nsfw" for adult content}: the text of a '
-        "community post as a card; the user opens the form from it and publishes.",
+        "community post as a card; the user opens the Share window from it and sends it.",
         obj({"id": s("item id"), "description": s("plain text, a few sentences or lines"),
-             "tags": arr(s()), "name": s("short-name-with-dashes"),
+             "tags": arr(s()), "name": s("a plain title"),
              "change_note": s("what is new since the published version"),
              "rating": s("nsfw for adult content")}, ("id", "description")),
         ("community",),

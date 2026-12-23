@@ -15,7 +15,6 @@
  * keys (`*_uuids`) match the Python endpoint exactly.
  */
 import { computed, onMounted, ref } from "vue";
-import { useRouter } from "vue-router";
 import Button from "@/kit/Button.vue";
 import Skeleton from "@/kit/Skeleton.vue";
 import { useToast } from "@/kit/useToast";
@@ -36,11 +35,10 @@ import {
   buildModulePublishable,
   type PublishablePayload,
 } from "./single-row-publish";
-import { useGuidedPublishStore } from "./guided-publish-store";
+import { useShareStore } from "./share-store";
 
 const toast = useToast();
-const router = useRouter();
-const guidedPublish = useGuidedPublishStore();
+const shareWindow = useShareStore();
 
 /**
  * Bucket key — matches the 8-bucket schema. `wildcard`, `fixed_values`,
@@ -647,24 +645,12 @@ async function onDepWarningExportAnyway(): Promise<void> {
   await performExport();
 }
 
-// ---------- Publish to community ----------
-//
-// Single-row deeplink to the community web's /upload?from=spa flow. The
-// SPA payload is the source of truth — we ship the row's engine-row JSON
-// verbatim through the URL hash so the community PublishView can prefill
-// payload + name + description. Hash (not query) avoids both Edge's
-// ~2KB address-bar limit and any chance of the payload being captured by
-// the server's request log on the way in.
-//
-// Enabled only when EXACTLY ONE module or bundle is selected and nothing
-// else — single-row publish is the only flow the community currently
-// supports (each post is one entity).
+// ---------- Share ----------
 
 /**
  * Detect whether the current selection is a single publishable entity.
  * Single publishable = exactly one module OR exactly one bundle, and
- * every other bucket empty (including categories + templates, which
- * the community can't host yet). Returns the engine-row payload via
+ * every other bucket empty. Returns the engine-row payload via
  * the shared `single-row-publish` helpers so per-row buttons on
  * ModuleListView / editors emit byte-for-byte the same shape.
  */
@@ -690,27 +676,22 @@ const singleSelected = computed<PublishablePayload | null>(() => {
   return mod ? buildModulePublishable(mod, modules.value) : null;
 });
 
-/** Busy flag while the gate verifies published deps against the community
- *  (a short async hop before the dialog/navigation). */
-const publishingCommunity = ref<boolean>(false);
+const sharing = ref<boolean>(false);
 
-async function publishToCommunity() {
-  // Route through the guided-publish gate (B3) — same seam as the per-row
-  // Publish button. If the selected module references in-library wildcards not
-  // yet on the community — OR the selected bundle references an inner bundle
-  // not yet on the community (BR-A2) — the gate opens the UnmetDepsDialog;
-  // otherwise it publishes directly (B2b dependency auto-detect runs inside).
-  // `modules` resolves a module's wildcard refs; `bundles` resolves a bundle's
-  // inner-bundle refs. Both are this tab's full lists (the gate + publish hash
-  // resolution sets). The gate is async (it verifies each detected "published"
-  // dep's slug against the community, reclassifying a deleted-post dep as
-  // publish-first), so we await it.
-  if (!singleSelected.value || publishingCommunity.value) return;
-  publishingCommunity.value = true;
+async function shareSelected() {
+  if (!singleSelected.value || sharing.value) return;
+  sharing.value = true;
   try {
-    await guidedPublish.requestPublish(singleSelected.value, router, modules.value, bundles.value);
+    await shareWindow.share(singleSelected.value, modules.value, bundles.value);
+  } catch (e) {
+    toast.push({
+      severity: "error",
+      summary: "Can't share this",
+      detail: e instanceof Error ? e.message : String(e),
+      life: 5000,
+    });
   } finally {
-    publishingCommunity.value = false;
+    sharing.value = false;
   }
 }
 
@@ -917,12 +898,12 @@ function presetFavoritesOnly(): void {
         variant="secondary"
         size="sm"
         icon="pi-share-alt"
-        :disabled="!singleSelected || publishingCommunity"
-        :loading="publishingCommunity"
-        :title="singleSelected ? 'Open the community Publish form pre-filled with this entity' : 'Select exactly one module or bundle to publish'"
-        data-test="export-tab-publish-community"
-        @click="publishToCommunity"
-      >Publish to community</Button>
+        :disabled="!singleSelected || sharing"
+        :loading="sharing"
+        :title="singleSelected ? 'Share it with everything it needs, by link or on the community site' : 'Select exactly one module or bundle to share'"
+        data-test="export-tab-share"
+        @click="shareSelected"
+      >Share</Button>
       <Button
         variant="secondary"
         size="sm"

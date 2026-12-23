@@ -15,6 +15,7 @@
  */
 import { collectTransitiveDeps } from "./transitive-deps";
 import type { CommunityDepEdge, CommunityPostDetail, CommunityDownload } from "./community-posts";
+import { wrapAsEngineExport } from "../components/engine-export-wrap";
 import type { InstallDependencyEdge } from "../import-export/reattach";
 
 export interface DownloadDepsArgs {
@@ -43,26 +44,6 @@ export interface DownloadDepsResult {
   pulled: string[];
   capped: boolean;
   error?: string;
-}
-
-/** Group ONE engine-row module payload into the install envelope shape
- *  (mirror of Feature 4's buildExtractEnvelope / install.test.ts RawPayload),
- *  stamped with the downloaded version's own `schema_version` so install
- *  migrates it from where it actually is. */
-function envelopeFor(payload: Record<string, unknown>, schemaVersion: number): unknown {
-  const type = typeof payload.type === "string" ? payload.type : "";
-  const bucket: Record<string, string> = {
-    wildcard: "wildcards", fixed_values: "fixed_values", combine: "combines",
-    derivation: "derivations", constraint: "constraints",
-  };
-  const buckets: Record<string, unknown[]> = {
-    bundles: [], wildcards: [], fixed_values: [], combines: [],
-    derivations: [], constraints: [], categories: [], templates: [],
-  };
-  const key = bucket[type];
-  if (key) buckets[key].push(payload);
-  else if (typeof payload.children !== "undefined") buckets.bundles.push(payload);
-  return { schema_version: schemaVersion, ...buckets };
 }
 
 export async function downloadDepsForDangling(
@@ -94,7 +75,12 @@ export async function downloadDepsForDangling(
     const deps: InstallDependencyEdge[] = detail.dependencies
       .filter((e) => typeof e.module_id === "string" && e.module_id)
       .map((e) => ({ module_id: e.module_id, slug: e.slug }));
-    const res = await args.install(envelopeFor(dl.payload, dl.schema_version), deps, {
+    const res = await args.install(wrapAsEngineExport({
+      kind: Array.isArray(dl.payload.children) ? "bundle" : "module",
+      subtype: typeof dl.payload.type === "string" ? dl.payload.type : null,
+      payload: dl.payload,
+      schema_version: dl.schema_version,
+    }), deps, {
       post_slug: slug,
       version_number: dl.version_number,
     });

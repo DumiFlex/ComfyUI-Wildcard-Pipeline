@@ -289,7 +289,7 @@ page directly over the canvas.
 - [Discord](https://discord.gg/BFYR9WQdVR): ask questions, share workflows and
   images, report bugs, or request features.
 - [Community library](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme):
-  find modules and bundles, or publish your own.
+  find modules and bundles, or share your own with everyone or by link.
 - [GitHub Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues):
   reproducible bugs and feature requests.
 

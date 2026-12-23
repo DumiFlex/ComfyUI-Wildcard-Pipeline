@@ -57,12 +57,12 @@ const templateStore = useTemplateStore();
 const categoryStore = useCategoryStore();
 const communityUpdateStore = useCommunityUpdateStore();
 const cascadeStore = useCascadeStore();
-/** The guided-publish gate's host loads with the publish path, once
- *  something has used its store (a Publish button) — the store registers
- *  itself in pinia's state then — so neither is in the boot chunk. */
-const GuidedPublishHost = defineAsyncComponent(() => import("../components/GuidedPublishHost.vue"));
+/** The Share window loads once something has used its store (a Share
+ *  button), which registers itself in pinia's state then: it brings the Zod
+ *  validators (~40 KB gzip), which the boot chunk shouldn't carry. */
+const ShareWindow = defineAsyncComponent(() => import("../components/ShareWindow.vue"));
 const pinia = getActivePinia();
-const publishGateUsed = computed(() => !!pinia && "guidedPublish" in pinia.state.value);
+const shareUsed = computed(() => !!pinia && "share" in pinia.state.value);
 
 const paletteOpen = ref(false);
 const shortcutsOpen = ref(false);
@@ -408,10 +408,7 @@ onBeforeUnmount(() => {
     <ShortcutsHelp v-if="shortcutsUsed" v-model:open="shortcutsOpen" />
     <SavedRequests v-if="savedRequests.editing.value" :text="savedRequests.editing.value.text" @close="savedRequests.editing.value = null" />
     <FeedbackModal v-if="feedbackUsed" v-model:open="feedbackOpen" />
-    <!-- Single host for the guided-publish gate (B3). Both publish entry
-         points (CommunityRowActions, ExportTab) route through the
-         guided-publish store; this lone dialog renders whenever it opens. -->
-    <GuidedPublishHost v-if="publishGateUsed" />
+    <ShareWindow v-if="shareUsed" />
   </div>
 </template>
 

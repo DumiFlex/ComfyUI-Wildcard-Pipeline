@@ -14,8 +14,9 @@
  *   install request's id); the reply is the decision map, or null to cancel.
  * - Frame → host events: `ready`, `navigate` (target), `close`, `tokens-adopted`.
  * - Host → frame: `hello` once after each `ready`; events `navigate` (target),
- *   `theme`, `appearance` (FrameAppearance), `publish` (the publish form's
- *   hash string).
+ *   `theme`, `appearance` (FrameAppearance), `share` (a ShareDraft,
+ *   import-export/pack.ts: the item to share with everything it needs). Older
+ *   versions sent `publish` with the item in a hash string.
  */
 export const FRAME_PROTOCOL = 1;
 

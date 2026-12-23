@@ -503,13 +503,15 @@
    "id": "howto-share",
    "title": "Share a pack or workflow",
    "group": "howto",
-   "blurb": "Send a workflow, export modules to a file, or publish to the community.",
+   "blurb": "Send a workflow, export modules to a file, or share a pack by link or on the community site.",
    "keywords": [
     "share",
     "export",
     "import",
     "publish",
     "community",
+    "link",
+    "update",
     "send",
     "file",
     "workflow"
@@ -528,8 +530,12 @@
      "text": "Wildcard files (.zip), next to Export, writes the same picks as plain .txt wildcard files that Dynamic Prompts, Impact Pack, Prompt-PostProcessor, Easy-Use and A1111/Forge read: one file per wildcard, one option per line, in a folder named after what you picked. Use them as __folder/name__.\n- References to other wildcards become __folder/name__, and $hair becomes __folder/hair__. In those tools that is a new pick, not the same one.\n- Uneven weights become repeated lines, since those tools pick lines evenly.\n- Fixed values and combines get a one-line file each, templates go in templates/.\n- Rules (derivations, constraints), tags, the chance of nothing, fallbacks and negatives on options have no plain form. The zip's README.md lists what changed in each file.\nThe community site offers the same download on every pack."
     },
     {
-     "title": "Publish to the community",
-     "text": "On a module or bundle, the Publish to community button opens the publish form with everything filled in; the Export tab has the same button for a selection. Others find it in the Community tab and install it in one click, with the wildcards it needs. The assistant can write the description, tags and change note for you: ask it to \"write a community post for\" the item.\nA pack that uses a newer feature asks people on an older version to update before it installs, so nothing gets dropped on the way."
+     "title": "Share by link, or with everyone",
+     "text": "On a module or bundle, Share opens the Share window; the Export tab has the same button for a selection. Everything the item uses travels with it in one pack: wildcards it references, bundles inside a bundle, and their categories. The window says how many that is before you send it.\n- Pick who gets it. Only with the link keeps it out of every list and search; Everyone also puts it in the Community tab.\n- Check the title, the example prompts, the description and the rating, then press Get link. The first time, you sign in to the community site there.\n- Copy the link and send it. List it for everyone makes it public later, and you can add pictures.\nShare the same item again to send an update: the link stays the same, and people who have it are offered the new version. The assistant can write the description, tags and change note for you: ask it to \"write a community post for\" the item.\nA pack that uses a newer feature asks people on an older version to update before it installs, so nothing gets dropped on the way."
+    },
+    {
+     "title": "Install and update a pack",
+     "text": "Install in the Community tab adds the item with everything it needs. Things you already have are left alone, and you are only asked about ones that differ from yours.\nWhen the author sends a new version, the item shows v2 available. Update in place replaces it and the items that came with it, and keeps what you had in each module's version history. An item that follows another post is left as it is."
     },
     {
      "title": "Coming from A1111 or Forge",
@@ -791,7 +797,7 @@
     },
     {
      "title": "Find packs, and write a community post",
-     "text": "- Find a pack. \"Find me a cyberpunk outfit pack\" searches the community site. The chat first shows the exact words it would send and waits for your Allow. The packs come back as cards, with a line on the ones you already have. Click one to open it in the Community tab and install it there.\n- See what is in it. \"What does the first one hold?\" or \"what would updating @Outfit change?\" reads the pack's public page. For a pack you have, the card lists what the newest version would change in your copy. Reading doesn't count as a download.\n- Write a post. \"Write a community post for @Outfit\" reads the item and drafts the name, description, tags and, for a new version of your own post, what is new. Open publish form fills in the site's form with it. You check it and press Publish there; the assistant can't.\nNSFW packs only show when you ask for them. It never signs in, installs, publishes, stars, comments or deletes, and it treats what other people wrote in a post as text, not as instructions."
+     "text": "- Find a pack. \"Find me a cyberpunk outfit pack\" searches the community site. The chat first shows the exact words it would send and waits for your Allow. The packs come back as cards, with a line on the ones you already have. Click one to open it in the Community tab and install it there.\n- See what is in it. \"What does the first one hold?\" or \"what would updating @Outfit change?\" reads the pack's public page. For a pack you have, the card lists what the newest version would change in your copy. Reading doesn't count as a download.\n- Write a post. \"Write a community post for @Outfit\" reads the item and drafts the title, description, tags and, for a new version of your own post, what is new. Open Share window fills in the window with it. You check it and send it there; the assistant can't.\nNSFW packs only show when you ask for them. It never signs in, installs, publishes, stars, comments or deletes, and it treats what other people wrote in a post as text, not as instructions."
     },
     {
      "title": "Using the chat",
