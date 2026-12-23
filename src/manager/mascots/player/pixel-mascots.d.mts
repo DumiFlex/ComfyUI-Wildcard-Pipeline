@@ -98,8 +98,12 @@ export interface HostState { state: State; helpers: string[]; waiting: string | 
 export interface Together {
   /** The scenes that fit right now. */
   choices: string[];
-  /** `asked`: somebody wants it now, so whatever they are doing can wait. */
-  play(id: string, lead: Pet, asked?: boolean): void;
+  /** `asked`: somebody wants it now, so whatever they are doing can wait. No `lead`: whoever it suits starts it. */
+  play(id: string, lead: Pet | null, asked?: boolean): void;
+  /** Whether these mascots have it in them, whatever they are doing now. */
+  possible(id: string, ids: string[]): boolean;
+  /** Whether it can start this moment, from `lead` or from anybody. */
+  ready(id: string, lead?: Pet | null, asked?: boolean): boolean;
   /** Who stands near enough to join in. */
   others(lead: Pet, asked?: boolean): Pet[];
 }

@@ -36,6 +36,9 @@ import Banner from "@/kit/Banner.vue";
         Each has its own switch under <b>Who is out</b>, so you can have one, several or all of them.
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
+        Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
+        under a tower, Cobble lights a campfire and Moby sings everybody to sleep. Whoever slides leaves ice
+        behind, and somebody may slip on it.
       </p>
     </DocSection>
 
@@ -61,7 +64,7 @@ import Banner from "@/kit/Banner.vue";
         (or a right-click) opens its panel:
       </p>
       <ul>
-        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge.</li>
+        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge, and offers what the ones who are out get up to with each other.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
         <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; Cobble also has staffs to hold. A hat, a scarf and a staff go together; a costume is worn alone.</li>
       </ul>

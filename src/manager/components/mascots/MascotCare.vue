@@ -26,6 +26,21 @@ const GROUP_NAMES: Record<string, string> = {
   race: "Run a race",
   snow: "Snowball fight",
 };
+/** What they do to each other: whoever has it in mind starts it, not the one whose panel this is. */
+const PRANK_NAMES: Record<string, string> = {
+  chase: "Start a chase",
+  wake: "Wake the sleeper",
+  fish: "Steal a fish",
+  ice: "Slip on the ice",
+  lullaby: "Sing everyone to sleep",
+  tower: "Build a tower",
+  campfire: "Sit round a campfire",
+};
+const pranks = computed(() => {
+  const together = store.value.world?.together;
+  const out = settings.value.pets;
+  return together && out.length > 1 ? Object.keys(PRANK_NAMES).filter((id) => together.possible(id, out)) : [];
+});
 const group = computed(() => (settings.value.pets.length > 1
   ? (store.value.world?.together.choices ?? []).filter((id) => GROUP_NAMES[id])
   : []));
@@ -48,12 +63,15 @@ function feed(food: Food): void {
 function playTogether(id: string): void {
   const together = store.value.world?.together;
   if (!pet.value || !together) return;
-  if (!together.others(pet.value, true).length) {
+  const prank = id in PRANK_NAMES;
+  if (prank ? !together.ready(id, null, true) : !together.others(pet.value, true).length) {
     toast.push({ severity: "info", summary: "Nobody else is near enough", detail: "Drag another mascot onto the same edge first." });
     return;
   }
-  together.play(id, pet.value, true);
+  const lead = prank ? null : pet.value;
   store.value.show(null);
+  // Closing the panel widens the floor and moves everybody on it, which breaks off a scene that has already begun.
+  requestAnimationFrame(() => requestAnimationFrame(() => together.play(id, lead, true)));
 }
 function ball(): void {
   store.value.world?.ball(pet.value);
@@ -115,6 +133,19 @@ function ball(): void {
           @click="playTogether(id)"
         >{{ GROUP_NAMES[id] }}</Button>
       </div>
+      <template v-if="pranks.length">
+        <p class="wp-mascot-care__line wp-mascot-care__acts--below">What they get up to with each other:</p>
+        <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
+          <Button
+            v-for="id in pranks"
+            :key="id"
+            size="sm"
+            :disabled="!free"
+            :data-test="`mascot-group-${id}`"
+            @click="playTogether(id)"
+          >{{ PRANK_NAMES[id] }}</Button>
+        </div>
+      </template>
     </section>
 
     <section v-if="pack.acts?.length">

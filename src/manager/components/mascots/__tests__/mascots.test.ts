@@ -127,7 +127,30 @@ describe("the mascots on the page", () => {
     expect(useToast().toasts.value.at(-1)?.summary).toBe("Nobody else is near enough");
     near.mockReturnValue([gus]);
     inPage("mascot-group-party")?.click();
+    expect(play).not.toHaveBeenCalled(); // not before the panel is out of the way
+    await vi.waitFor(() => expect(play).toHaveBeenCalled());
     expect(play).toHaveBeenCalledWith("party", store.value.pet("rollo"), true);
+  });
+
+  it("offer only what the ones who are out have in them, and let the right one start it", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.set({ pets: ["rollo", "gus"] });
+    store.value.show("rollo", "care");
+    await flushPromises();
+    expect(inPage("mascot-group-chase")).not.toBeNull();
+    expect(inPage("mascot-group-campfire")).toBeNull();
+    const together = store.value.world?.together;
+    if (!together) throw new Error("no world");
+    const play = vi.spyOn(together, "play").mockImplementation(() => undefined);
+    const ready = vi.spyOn(together, "ready").mockReturnValue(false);
+    inPage("mascot-group-chase")?.click();
+    expect(play).not.toHaveBeenCalled();
+    ready.mockReturnValue(true);
+    inPage("mascot-group-chase")?.click();
+    expect(play).not.toHaveBeenCalled(); // not before the panel is out of the way
+    await vi.waitFor(() => expect(play).toHaveBeenCalled());
+    expect(play).toHaveBeenCalledWith("chase", null, true);
   });
 });
 
