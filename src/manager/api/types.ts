@@ -1595,6 +1595,9 @@ export type AiCallAnswer =
   | { id: string; approve: "once" | "chat" }
   /** `read_workflow`: the open canvas (`approve` when the user was asked). */
   | ({ id: string; approve?: "once" | "chat" } & CanvasWorkflow)
+  /** The community tools: what the site answered. */
+  | { id: string; approve?: "once" | "chat"; posts: unknown[] }
+  | { id: string; approve?: "once" | "chat"; post: { detail: unknown; payload: unknown; notes: unknown[] } }
   | { id: string; answers: AiAskAnswer[] };
 
 /** One answer of an `ask` question, as the server checked it. */
@@ -1653,6 +1656,9 @@ export type AiPendingCall =
       args: { id: string; type: string; panel: string; request: string } }
   | { id: string; tool: "read_workflow"; label: string;
       args: { about?: string; runs?: number; /** The online service it goes to: ask first. */ to?: string } }
+  | { id: string; tool: "community_search"; label: string;
+      args: { query: string; kind?: "module" | "bundle"; sort?: "new" | "stars" | "downloads"; nsfw?: true; /** Ask the user first. */ ask?: true } }
+  | { id: string; tool: "community_read"; label: string; args: { post: string; ask?: true } }
   | { id: string; tool: "web_search"; label: string; args: { query: string } }
   | { id: string; tool: "read_result"; label: string; args: { url: string } }
   | { id: string; tool: "danbooru"; label: string; args: { tag: string } }
@@ -1678,7 +1684,7 @@ export interface AiChatStep {
   item?: { id: string; type: string; name: string };
   /** The docs page (and section) a step read, linked under the answer. */
   doc?: { page: string; title: string; section: string };
-  card?: AiTestCard | AiSavedTestsCard | AiWorkflowCard;
+  card?: AiTestCard | AiSavedTestsCard | AiWorkflowCard | AiCommunityCard | AiPublishCard;
 }
 
 /** A run_test as data (`chat_tools._test_card`). `was` is the share before
@@ -1724,6 +1730,50 @@ export interface AiWorkflowCard {
   nodes: Array<{ id: string; name: string; rows: number }>;
   /** Nodes of other packs that stayed in the browser. */
   left_out: number;
+}
+
+/** One community post in the chat (`engine/ai/chat_community.py`). */
+export interface AiCommunityPost {
+  slug: string;
+  name: string;
+  kind: "module" | "bundle";
+  subtype: ModuleType | null;
+  holds: { count: number; names: string[] } | null;
+  description: string;
+  stars: number;
+  downloads: number;
+  nsfw: boolean;
+  version: number;
+  updated: string;
+  tags: string[];
+  samples: string[];
+  /** The library item that came from it. */
+  mine?: { id: string; name: string; version: number };
+  /** What updating would change in that item. */
+  changes?: string[];
+}
+
+/** `community_search` / `community_read`: posts found, or the one read. */
+export interface AiCommunityCard {
+  kind: "community";
+  query: string;
+  posts: AiCommunityPost[];
+}
+
+/** `publish_draft`: the publish form's texts for a library item. */
+export interface AiPublishCard {
+  kind: "publish";
+  id: string;
+  bundle: boolean;
+  item: string;
+  name: string;
+  description: string;
+  tags: string[];
+  change_note: string;
+  nsfw: boolean;
+  /** The post the item is linked to, "" when none. */
+  slug: string;
+  notes: string[];
 }
 
 /** The chat's `run_saved_test` as data. */

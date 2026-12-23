@@ -71,6 +71,8 @@ import VarToken from "../../../components/docs/VarToken.vue";
         On a module or bundle, the <b>Publish to community</b> button opens the publish form with
         everything filled in; the Export tab has the same button for a selection. Others find it
         in the <b>Community</b> tab and install it in one click, with the wildcards it needs.
+        The assistant can write the description, tags and change note for you: ask it to "write a
+        community post for" the item.
       </p>
       <Banner tone="info" note>
         A pack that uses a newer feature asks people on an older version to update before it

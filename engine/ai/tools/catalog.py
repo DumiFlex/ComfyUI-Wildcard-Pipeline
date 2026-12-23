@@ -86,6 +86,8 @@ MORE_GROUPS: dict[str, str] = {
     "note": "remember a rule for every later chat",
     "history": "an item's earlier versions: what changed, put one back",
     "pack": "the Pack builder",
+    "community": "the community site: find packs, what one holds or an update changes, write a "
+                 "post",
     "web": "web search and reading result pages, when the user set it up",
     "danbooru": "Danbooru tag lookup, when the user turned it on",
 }
@@ -650,6 +652,43 @@ TOOLS: list[Tool] = [
         ("canvas",),
     ),
     Tool(
+        "community_search", "client",
+        "Search the community site for packs other users published. The user allows it first "
+        "and sees the results as cards.",
+        '{"query": one to three plain words, "kind"?: "module" or "bundle", "sort"?: "new", '
+        '"stars" or "downloads", "nsfw"?: true only when the user asks for adult packs}: packs '
+        "on the community site, with what they hold and examples.",
+        obj({"query": s("one to three plain words; the site matches them literally"),
+             "kind": s("module or bundle"), "sort": s("new, stars or downloads"),
+             "nsfw": b("only when the user asks for adult packs")}, ("query",)),
+        ("community",),
+    ),
+    Tool(
+        "community_read", "client",
+        "What one community pack holds, and what updating would change in the user's copy. It "
+        "installs nothing.",
+        '{"post"?: "owner/name" from community_search, "id"?: a library item that came from the '
+        "site}: what the pack holds, its change notes and, when the user has it, what an update "
+        "would change.",
+        obj({"post": s("owner/name of a post"), "id": s("library item that came from the site")}),
+        ("community",),
+    ),
+    Tool(
+        "publish_draft", "read",
+        "Write a community post for a library item: name, description, tags and change note, as "
+        "a card that opens the site's publish form filled in. It publishes nothing. Read the "
+        "item first and describe only what it holds.",
+        '{"id": item, "description": what it makes, what it holds and how to use it, "tags": '
+        'up to 8 short tags, "name"?: short-name-with-dashes, "change_note"?: what is new, for '
+        'an item already published, "rating"?: "nsfw" for adult content}: the text of a '
+        "community post as a card; the user opens the form from it and publishes.",
+        obj({"id": s("item id"), "description": s("plain text, a few sentences or lines"),
+             "tags": arr(s()), "name": s("short-name-with-dashes"),
+             "change_note": s("what is new since the published version"),
+             "rating": s("nsfw for adult content")}, ("id", "description")),
+        ("community",),
+    ),
+    Tool(
         "highlight", "client",
         "Point at parts of the user's page: scroll to them and outline each with a short "
         "caption; text marks a quote inside the part (a sentence in a docs paragraph).",
@@ -904,6 +943,14 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "read_workflow": ("the user asks about their workflow, canvas, nodes or rows, or why a "
                       "$variable comes out empty or wrong there; not for the library (read).",
                       {"about": "$outfit"}),
+    "community_search": ("the user wants packs from the community site; not for their own library "
+                         "(search).", {"query": "cyberpunk outfit"}),
+    "community_read": ("the user asks what a community pack holds, or what an update of an "
+                       "installed one changes.", {"post": "mira/street-outfits"}),
+    "publish_draft": ("the user wants to post or share an item; read it first.",
+                      {"id": "a1b2c3d4", "description": "Rolls a street outfit in three parts: "
+                       "coat, top and shoes. Put $outfit in your prompt.",
+                       "tags": ["outfit", "street"]}),
     "highlight": ("the user asks where something is on their page; read_page first for its "
                   "anchors.", {"anchor": "s2", "caption": "Target reach"}),
     "draft_options": ("the user wants option ideas to pick from; when you know the options, "
@@ -943,6 +990,7 @@ PAGE_GROUPS: dict[str, tuple[str, ...]] = {
     "pack-builder": ("pack", "wildcards"),
     "categories": ("lists",),
     "tags": ("lists",),
+    "community": ("community", "lists"),
 }
 #: Words in the user's message that load a tool group a scoped chat lacks
 #: (`groups_for`): the 9B called more_tools once in 69 turns of the
@@ -967,6 +1015,10 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("history", re.compile(r"\bversions?\b(?!\s+(?:for|of)\b)|\bhistory\b|\brestore\b|\brevert\b"
                            r"|\b(?:put|get|bring|roll)\b.{0,40}\bback\b|\bwhat (?:did i|have i|has|"
                            r"was|i) changed?\b|\bundo\b|\bearlier\b|\byesterday\b")),
+    ("community", re.compile(r"\bcommunity\b|\bpublish(?:ed|ing)?\b|\bupload\b"
+                             r"|\bshare\b.{0,30}\b(?:it|this|bundle|pack|wildcard)\b"
+                             r"|\b(?:other|some) (?:people|users)\b.{0,20}\b(?:made|share|packs?)\b"
+                             r"|\bupdates?\b.{0,30}\b(?:chang|bring|new|available)\w*")),
     ("canvas", re.compile(r"\bworkflows?\b|\bcanvas\b|\bnodes?\b|\b(?:up|down)stream\b"
                           r"|\bassembler\b|\bcontext loop\b|\bruns? (?:before|after)\b"
                           r"|(?:\$\w+.{0,40}\b(?:empty|missing|blank|not set|nothing)\b)")),
@@ -1016,6 +1068,8 @@ DELETE = tuple(t.name for t in TOOLS if "delete" in t.groups)
 VOCAB = tuple(t.name for t in TOOLS if "vocab" in t.groups)
 #: Offered once a canvas tab is open (`_ai_context._canvas_note`).
 CANVAS = tuple(t.name for t in TOOLS if "canvas" in t.groups)
+#: Ask the community site from the browser, after the user's Allow.
+COMMUNITY = tuple(t.name for t in TOOLS if "community" in t.groups and t.kind == "client")
 #: Offered while web search is set up (web_search; read_result also needs
 #: a page reader) and while the Danbooru lookup is on.
 WEB_SEARCH = ("web_search",)

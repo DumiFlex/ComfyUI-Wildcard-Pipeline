@@ -65,6 +65,10 @@ import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../..
 import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
 import AiSavedTestsCard from "./AiSavedTestsCard.vue";
 import AiWorkflowCard from "./AiWorkflowCard.vue";
+import AiCommunityCard from "./AiCommunityCard.vue";
+import AiPublishCard from "./AiPublishCard.vue";
+import { useToast } from "@/kit/useToast";
+import { openPublishForm } from "../../utils/community-calls";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiReviewModal from "./AiReviewModal.vue";
@@ -85,7 +89,7 @@ import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActi
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiWorkflowCard as WorkflowRead, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiWorkflowCard as WorkflowRead, AiCommunityCard as CommunityPosts, AiPublishCard as PublishText, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -110,7 +114,28 @@ function savedTests(steps: AiChatStep[]): SavedTests[] {
 function workflows(steps: AiChatStep[]): WorkflowRead[] {
   return steps.flatMap((x) => (x.card?.kind === "workflow" ? [x.card] : []));
 }
-/** An answer that only stopped to look at the canvas: the one after it says
+function communityCards(steps: AiChatStep[]): CommunityPosts[] {
+  return steps.flatMap((x) => (x.card?.kind === "community" ? [x.card] : []));
+}
+/** The last text written for each item: a rewrite replaces the one before. */
+function publishTexts(steps: AiChatStep[]): PublishText[] {
+  return [...new Map(steps.flatMap((x) => (x.card?.kind === "publish" ? [[x.card.id, x.card] as const] : []))).values()];
+}
+/** The item whose publish form is being opened. */
+const toast = useToast();
+const publishing = ref("");
+async function openForm(card: PublishText): Promise<void> {
+  if (publishing.value) return;
+  publishing.value = card.id;
+  try {
+    await openPublishForm(card, router, moduleStore.catalog, bundleStore.catalog);
+  } catch (e) {
+    toast.push({ severity: "error", summary: "Can't open the publish form", detail: e instanceof Error ? e.message : String(e), life: 6000 });
+  } finally {
+    publishing.value = "";
+  }
+}
+/** An answer that only stopped to look at the canvas or the community site: the one after it says
  *  what was read, so this one needs no footer of its own. */
 function onlyPaused(r: ChatAssistantEntry["result"]): boolean {
   return !!r.pending?.length && !r.message.trim() && !r.steps.length;
@@ -1045,8 +1070,21 @@ onMounted(() => {
               @open="openSaved"
             />
             <AiWorkflowCard v-for="(card, j) in workflows(entry.result.steps)" :key="`w${j}`" :card="card" />
+            <AiCommunityCard
+              v-for="(card, j) in communityCards(entry.result.steps)"
+              :key="`c${j}`"
+              :card="card"
+              @open="(slug) => router.push(`/community/p/${slug}`)"
+            />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
+            <AiPublishCard
+              v-for="card in publishTexts(entry.result.steps)"
+              :key="`p${card.id}`"
+              :card="card"
+              :busy="publishing === card.id"
+              @open="openForm(card)"
+            />
             <div v-if="docsUsed(entry)" class="wp-ai-chat__docs" data-test="ai-chat-docs">
               <span>From the docs</span>
               <AiMessage :text="docsUsed(entry)" />
