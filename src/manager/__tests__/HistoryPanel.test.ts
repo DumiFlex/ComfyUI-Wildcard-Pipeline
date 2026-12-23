@@ -1,7 +1,10 @@
 import { mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 import HistoryPanel from "../components/HistoryPanel.vue";
 import type { ModuleHistoryEntry } from "../api/types";
+import type { VersionNow } from "../utils/version-diff";
 
 function makeEntry(overrides: Partial<ModuleHistoryEntry> = {}): ModuleHistoryEntry {
   return {
@@ -79,6 +82,37 @@ describe("HistoryPanel.vue", () => {
     ) as HTMLElement | null;
     closeBtn?.click();
     expect(wrap.emitted("update:open")?.[0]).toEqual([false]);
+    wrap.unmount();
+  });
+
+  const q = (id: string) => document.body.querySelector<HTMLElement>(`[data-test="${id}"]`);
+  const option = (id: string, value: string) => ({ id, value, weight: 1, sub_categories: [] });
+
+  it("says what changed, puts one option back and keeps the data a click away", async () => {
+    const entry = makeEntry({ name: "Outfit", description: "old words", payload: { options: [option("a", "coat"), option("b", "dress")] } });
+    const now = (): VersionNow => ({
+      type: "wildcard", name: "Outfit", description: "new words", category_id: null, tags: [],
+      payload: { options: [option("a", "coat"), option("c", "suit")] },
+    });
+    const wrap = mount(HistoryPanel, {
+      props: { open: true, entries: [entry], now },
+      global: { plugins: [createPinia()] },
+      attachTo: document.body,
+    });
+    expect(q("history-summary-0")?.textContent).toBe("description changed, 1 option added, 1 option removed");
+    expect(q("history-changes")?.textContent).toContain("suit");
+    expect(q("history-changes")?.textContent).not.toContain("coat");
+    expect(document.body.querySelector(".wp-history-preview__json")).toBeNull();
+    q("history-data")?.click();
+    await nextTick();
+    expect(document.body.querySelector(".wp-history-preview__json")?.textContent).toContain("old words");
+
+    q("history-restore-content")?.click();
+    expect(wrap.emitted("restore")?.[0]?.[0]).toMatchObject({ description: "new words", payload: entry.payload });
+    q("history-take-back")?.click();
+    const back = wrap.emitted("take-back")?.[0]?.[0] as ModuleHistoryEntry;
+    expect(back.description).toBe("new words");
+    expect(wrap.emitted("update:open")).toBeUndefined();
     wrap.unmount();
   });
 });

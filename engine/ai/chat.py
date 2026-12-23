@@ -44,6 +44,7 @@ from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
 from engine.ai import wildcard_edit as ai_wildcard_edit
 from engine.ai.chat_care import CareTools
+from engine.ai.chat_history import HistoryTools
 from engine.ai.chat_manage import (
     ManageTools,
     bulk_key,
@@ -63,7 +64,8 @@ CHANGE_TOOLS = ai_tools.CHANGE
 PAUSE_TOOLS = ai_tools.CLIENT + ai_tools.WEB + ai_tools.ASK
 #: Tools that change one existing item (its id is `args.id`).
 ITEM_TOOLS = ("add_options", "edit_options", "edit_values", "edit_combine", "add_rules",
-              "edit_rules", "edit_constraint", "edit_template", "edit_bundle", "update_info")
+              "edit_rules", "edit_constraint", "edit_template", "edit_bundle", "update_info",
+              "restore_version")
 #: Manager pages `open` can go to: route name → what it is for.
 APP_PAGES: dict[str, str] = {
     "dashboard": "overview of the library",
@@ -824,7 +826,7 @@ def use_instead(kind: str, create: bool = False) -> str:
     return (f": use {tool} (if you don't have it, call more_tools with "
             f'{{"group": "{group}"}}' + (f" ({what})" if what else "") + " first)")
 
-class Library(MoreTools, ManageTools, CareTools):
+class Library(MoreTools, ManageTools, CareTools, HistoryTools):
     """The rows one chat request may look at, plus the change compilers."""
 
     def __init__(self, modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
@@ -3068,7 +3070,7 @@ def _item_name(raw: Any, lib: Library | None) -> Any:
 #: What `args_note`'s past-tense line becomes while the call runs.
 _DOING = (("Read the docs", "Reading the docs"), ("Searched", "Searching"),
           ("Read ", "Reading "), ("Ran ", "Testing "), ("Looked for", "Looking for"),
-          ("Looked up", "Looking up"), ("Listed", "Listing"))
+          ("Looked up", "Looking up"), ("Looked at", "Looking at"), ("Listed", "Listing"))
 
 
 def doing_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> str:
@@ -3127,6 +3129,10 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
     if tool == "find_duplicates":
         kind = _short(args.get("type"), 20).replace("_", " ")
         return "Looked for duplicates" + (f" among {kind}s" if kind else "")
+    if tool == "versions":
+        item = lib.get(args.get("id")) if lib else None
+        return ("Looked at earlier versions of "
+                + _short(item.get("name") if item else args.get("id"), 40))
     if tool == "library_health":
         return "Checked the library's health"
     if tool == "more_tools":

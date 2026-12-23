@@ -38,12 +38,14 @@ ITEM_KINDS: dict[str, tuple[str, ...]] = {
     "add_rules": ("derivation",), "edit_rules": ("derivation",),
     "edit_constraint": ("constraint",), "edit_template": ("template",),
     "edit_bundle": ("bundle",), "update_info": (),
+    "restore_version": (),
 }
 
 #: Tools that usually follow a call of the key tool.
 NEXT: dict[str, tuple[str, ...]] = {
     "search": ("read",),
     "variables": ("read",),
+    "versions": ("restore_version",),
     **{t: ("run_test",) for t in ("create_wildcard", "create_derivation", "create_constraint",
                                   "create_fixed_values", "create_combine", "create_bundle")},
 }

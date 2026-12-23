@@ -471,7 +471,9 @@ describe("AiChatDrawer", () => {
     await flushPromises();
     await (await card(w, "p2")).get('[data-test="ai-chat-apply"]').trigger("click");
     await flushPromises();
-    expect(api.modules.update).toHaveBeenCalledWith("m1", { payload: { options: [1, 2, 3] } });
+    expect(api.modules.update).toHaveBeenCalledWith("m1", {
+      payload: { options: [1, 2, 3], history: [expect.objectContaining({ name: "Outfit", tags: ["warm"] })] },
+    });
     expect(options.value).toEqual([1, 2, 3]);
     expect(rebase).toHaveBeenCalledOnce();
     // Unsaved work in the editor: Undo would write over it, so it waits.

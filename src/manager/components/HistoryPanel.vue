@@ -4,11 +4,13 @@
  *
  * Centered dialog with a master-detail two-pane layout:
  *   Left (240 px)  — clickable list of saved snapshots (newest first).
- *   Right (1fr)    — preview of the selected snapshot: date, name, raw JSON
- *                    and a "Restore this version" primary action.
+ *   Right (1fr)    — what changed from that version to the item as the editor
+ *                    has it now (the views the assistant's change cards draw),
+ *                    "Restore this version", a part or one option of it, and
+ *                    the saved data as JSON behind a button.
  *
  * A kit Modal: click outside or Esc closes, Tab stays inside, focus goes
- * back to the History button. The snapshot is a CodeBlock with copy.
+ * back to the History button.
  */
 import { computed, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
@@ -17,15 +19,23 @@ import Modal from "@/kit/Modal.vue";
 import CodeBlock from "@/kit/CodeBlock.vue";
 import RelativeDate from "@/kit/RelativeDate.vue";
 import type { ModuleHistoryEntry } from "../api/types";
+import { useCardViewContext } from "../composables/card-views/context";
+import { onlyPart, takeBackOption, versionSummary, versionViews, type VersionNow } from "../utils/version-diff";
+import AiCardView from "./ai/AiCardView.vue";
+import AiOptionDiff from "./ai/views/AiOptionDiff.vue";
 
 const props = defineProps<{
   open: boolean;
   entries: ModuleHistoryEntry[];
+  /** The item as the editor has it now; without it only the data shows. */
+  now?: (() => VersionNow) | undefined;
 }>();
 
 const emit = defineEmits<{
   (e: "update:open", v: boolean): void;
   (e: "restore", entry: ModuleHistoryEntry): void;
+  /** One option put back; the window stays open. */
+  (e: "take-back", entry: ModuleHistoryEntry): void;
 }>();
 
 // Newest first — the sidecar stores oldest-first; reverse for display.
@@ -43,6 +53,36 @@ watch(ordered, () => {
 const currentEntry = computed(() =>
   ordered.value[selected.value] ?? null,
 );
+
+const context = useCardViewContext();
+/** Per version: what differs now. Worked out only while the window is open. */
+const diffs = computed(() => {
+  const now = props.open ? props.now?.() : undefined;
+  return now ? ordered.value.map((e) => {
+    const views = versionViews(e, now, context);
+    return { views, summary: versionSummary(views) };
+  }) : null;
+});
+const diff = computed(() => diffs.value?.[selected.value] ?? null);
+/** Details and content both differ, so either can go back alone. */
+const twoParts = computed(() => {
+  const views = diff.value?.views ?? [];
+  return views.some((v) => v.kind === "info") && views.some((v) => v.kind !== "info");
+});
+const showData = ref(false);
+const dataShown = computed(() => showData.value || !props.now);
+
+function restorePart(part: "details" | "content"): void {
+  if (currentEntry.value && props.now) emit("restore", onlyPart(currentEntry.value, props.now(), part));
+}
+
+function takeBack(id: string): void {
+  if (currentEntry.value && props.now) emit("take-back", takeBackOption(currentEntry.value, props.now(), id));
+}
+
+const TAKE_BACK: Record<string, string> = {
+  added: "Take this option out again", removed: "Bring this option back", changed: "Put this option back as it was",
+};
 
 function restore(entry: ModuleHistoryEntry): void {
   emit("restore", entry);
@@ -77,7 +117,10 @@ function snapshotDate(entry: ModuleHistoryEntry): string {
 watch(
   () => props.open,
   (next) => {
-    if (next) selected.value = 0;
+    if (next) {
+      selected.value = 0;
+      showData.value = false;
+    }
   },
 );
 </script>
@@ -89,7 +132,7 @@ watch(
         <h3 :id="titleId" class="wp-modal__title wp-history-panel__title">Version history</h3>
         <p class="wp-history-panel__sub">
           Last {{ entries.length }} save{{ entries.length === 1 ? "" : "s" }} ·
-          oldest is overwritten on save
+          older ones go as you save new ones
         </p>
       </div>
     </template>
@@ -123,7 +166,8 @@ watch(
                   <RelativeDate :value="entry.saved_at" />
                 </span>
               </span>
-              <span class="wp-history-item__name">{{ entry.name || "(untitled)" }}</span>
+              <span v-if="diffs" class="wp-history-item__sum" :data-test="`history-summary-${idx}`">{{ diffs[idx]?.summary || "Same as now" }}</span>
+              <span v-else class="wp-history-item__name">{{ entry.name || "(untitled)" }}</span>
             </ListRow>
           </div>
 
@@ -132,12 +176,10 @@ watch(
             <template v-if="currentEntry">
               <div class="wp-history-preview__head">
                 <div>
-                  <div class="wp-history-preview__snapshot-label">
-                    Snapshot · {{ snapshotDate(currentEntry) }}
-                  </div>
-                  <div class="wp-history-preview__name">
-                    {{ currentEntry.name || "Untitled" }}
-                  </div>
+                  <h4 class="wp-history-preview__name">
+                    {{ diff ? "Changed since this version" : currentEntry.name || "Untitled" }}
+                  </h4>
+                  <div class="wp-history-preview__when">Saved {{ snapshotDate(currentEntry) }}</div>
                 </div>
                 <Button
                   variant="primary"
@@ -146,7 +188,34 @@ watch(
                   @click="restore(currentEntry)"
                 >Restore this version</Button>
               </div>
+              <div v-if="diff" class="wp-history-preview__changes" data-test="history-changes">
+                <p v-if="!diff.views.length" class="wp-history-preview__same">Nothing to show: the item reads the same now.</p>
+                <template v-for="(v, i) in diff.views" :key="i">
+                  <AiOptionDiff v-if="v.kind === 'options'" :view="v" full>
+                    <template #row-end="{ row }">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon="pi-undo"
+                        :aria-label="TAKE_BACK[row.change]"
+                        :hint="TAKE_BACK[row.change]"
+                        data-test="history-take-back"
+                        @click="takeBack(row.id)"
+                      />
+                    </template>
+                  </AiOptionDiff>
+                  <AiCardView v-else :view="v" full />
+                </template>
+              </div>
+              <div v-if="diff" class="wp-history-preview__more">
+                <template v-if="twoParts">
+                  <Button variant="secondary" size="sm" data-test="history-restore-content" @click="restorePart('content')">Restore only the content</Button>
+                  <Button variant="secondary" size="sm" data-test="history-restore-details" @click="restorePart('details')">Restore only the details</Button>
+                </template>
+                <Button variant="ghost" size="sm" icon="pi-code" :pressed="showData" data-test="history-data" @click="showData = !showData">{{ showData ? "Hide saved data" : "Show saved data" }}</Button>
+              </div>
               <CodeBlock
+                v-if="dataShown"
                 class="wp-history-preview__json"
                 :code="previewJson(currentEntry)"
                 title="Saved data"
@@ -239,16 +308,23 @@ watch(
   gap: var(--wp-space-5);
   flex-shrink: 0;
 }
-.wp-history-preview__snapshot-label {
-  font-size: var(--wp-text-xs);
-  color: var(--wp-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+.wp-history-preview__when { font-size: var(--wp-text-sm); color: var(--wp-text-muted); margin-top: 2px; }
+.wp-history-preview__changes {
+  flex: 1 1 auto; min-height: 80px; overflow-y: auto; display: flex; flex-direction: column;
+  gap: var(--wp-space-4); padding: var(--wp-space-5) var(--wp-space-6); font-size: var(--wp-text-base);
 }
+.wp-history-preview__same { margin: 0; color: var(--wp-text-muted); }
+.wp-history-preview__more {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--wp-space-3);
+  padding: var(--wp-space-3) var(--wp-space-6); border-top: 1px solid var(--wp-border);
+}
+.wp-history-preview__more > :last-child { margin-left: auto; }
+.wp-history-item__sum::first-letter { text-transform: uppercase; }
+.wp-history-item__sum { font-size: var(--wp-text-sm); color: var(--wp-text); overflow-wrap: anywhere; white-space: normal; }
 .wp-history-preview__name {
   font-size: var(--wp-text-md);
   font-weight: 600;
-  margin-top: 2px;
+  margin: 0;
   color: var(--wp-text);
 }
 .wp-history-preview__json {

@@ -2,7 +2,7 @@
  * Per-module version-history helpers.
  *
  * History is stored as a sidecar inside `payload.history`: an array of the
- * last `HISTORY_MAX` saved snapshots, oldest first. The sidecar lives inside
+ * last saved snapshots (`HISTORY_MAX` at most), oldest first. The sidecar lives inside
  * the payload itself (not on `ModuleRow`) so it round-trips cleanly through
  * the existing API without backend schema changes — the engine handlers all
  * use `payload.get(...)` so the extra key is ignored.
@@ -17,7 +17,12 @@
  */
 import type { ModuleHistoryEntry } from "../api/types";
 
-export const HISTORY_MAX = 3;
+export const HISTORY_MAX = 10;
+/** Kept however big they are. */
+export const HISTORY_MIN = 3;
+/** Past `HISTORY_MIN`, older snapshots stay only while all of them together
+ *  are at most this many characters of JSON: every library list loads them. */
+export const HISTORY_SIZE = 60_000;
 
 const HISTORY_KEY = "history";
 
@@ -45,11 +50,11 @@ export function readHistory(payload: unknown): ModuleHistoryEntry[] {
 }
 
 /**
- * Append a snapshot of the pre-save record, trimming to `HISTORY_MAX`.
+ * Append a snapshot of the pre-save record, dropping the oldest ones past
+ * `HISTORY_MAX`, or past `HISTORY_SIZE` once `HISTORY_MIN` are kept.
  *
  * The new payload's `history` array is the OLD record's history plus the
- * given snapshot, so saving N times preserves the last `HISTORY_MAX`
- * versions (oldest dropped first).
+ * given snapshot (oldest dropped first).
  *
  * The snapshot's stored payload is run through `stripHistory` to avoid
  * recursive nesting of history-in-history.
@@ -72,8 +77,14 @@ export function appendSnapshot(
     payload: stripHistory(oldPayload),
   };
   const next = [...prev, snapshot];
-  // Keep last HISTORY_MAX (oldest dropped).
-  return next.length > HISTORY_MAX ? next.slice(next.length - HISTORY_MAX) : next;
+  let keep = 0;
+  let size = 0;
+  for (const e of [...next].reverse()) {
+    size += JSON.stringify(e).length;
+    if (keep >= HISTORY_MAX || (keep >= HISTORY_MIN && size > HISTORY_SIZE)) break;
+    keep += 1;
+  }
+  return next.slice(next.length - keep);
 }
 
 /** Return a copy of `payload` with the `history` key removed. Pure. */

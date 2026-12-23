@@ -45,6 +45,7 @@ import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
 import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../utils/chat-image";
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
+import { appendSnapshot } from "../utils/history";
 import { isWebCall } from "../utils/web-calls";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
 import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
@@ -1242,6 +1243,15 @@ function settlePage(entry: ChatAssistantEntry, p: AiChatProposal, kept: boolean,
   touch();
 }
 
+/** A change to a module's content, with the version it replaces kept in the
+ *  item's Version history, as Save in its editor does. */
+async function withVersion<T extends { payload?: Record<string, unknown> }>(id: string, body: T): Promise<T> {
+  if (!body.payload) return body;
+  const row = await useModuleStore().get(id);
+  if (!row?.payload) return body;
+  return { ...body, payload: { ...body.payload, history: appendSnapshot(row, row.payload as Record<string, unknown>) } };
+}
+
 async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<void> {
   const skip = skipped(entry, p0);
   const p = skip.size ? { ...p0, op: withoutOptions(p0.op, skip) } : p0;
@@ -1298,7 +1308,7 @@ async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<voi
         touch();
         return;
       }
-      if (op.kind === "module") await modules.update(op.id, body);
+      if (op.kind === "module") await modules.update(op.id, await withVersion(op.id, body));
       else if (op.kind === "template") await templates.update(op.id, body);
       else await bundles.update(op.id, body);
       await showInEditor(op.id, body);

@@ -27,6 +27,7 @@ import HistoryPanel from "./HistoryPanel.vue";
 import Breadcrumb from "./Breadcrumb.vue";
 import type { BreadcrumbItem } from "./Breadcrumb.types";
 import type { ModuleHistoryEntry } from "../api/types";
+import type { VersionNow } from "../utils/version-diff";
 import type { SaveState, EditorFieldError } from "./EditorFrame.types";
 
 interface Props {
@@ -41,6 +42,9 @@ interface Props {
    *  the user needs in order to clear it. */
   saveDisabledReason?: string;
   historyEntries?: ModuleHistoryEntry[];
+  /** The item as the editor has it now, unsaved changes included: Version
+   *  history says what changed since each saved version. */
+  historyNow?: () => VersionNow;
   /** Optional. When provided, renders a multi-segment Breadcrumb at
    *  the top instead of the single back link. */
   breadcrumb?: BreadcrumbItem[];
@@ -72,6 +76,7 @@ const props = withDefaults(defineProps<Props>(), {
   saveDisabled: false,
   saveDisabledReason: "",
   historyEntries: () => [],
+  historyNow: undefined,
   dirty: false,
   saveState: "idle",
   saveError: "",
@@ -250,8 +255,10 @@ watch(
     <HistoryPanel
       :open="historyOpen"
       :entries="historyEntries ?? []"
+      :now="historyNow"
       @update:open="(v) => (historyOpen = v)"
       @restore="onRestore"
+      @take-back="(e) => emit('restore', e)"
     />
   </div>
 </template>

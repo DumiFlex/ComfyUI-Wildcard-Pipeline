@@ -49,6 +49,7 @@ import { useModuleStore } from "../stores/moduleStore";
 import { useCategoryStore } from "../stores/categoryStore";
 import { useRecentStore } from "../stores/recentStore";
 import { appendSnapshot, readHistory } from "../utils/history";
+import type { VersionNow } from "../utils/version-diff";
 import { useCascadeStore } from "../cascade/cascade-store";
 import { useCascadeApply } from "../cascade/useCascadeApply";
 import { tokenizeRefString, resolveWildcardChip } from "../cascade/resolveChip";
@@ -1170,6 +1171,38 @@ function applyRestore(entry: ModuleHistoryEntry): void {
   });
 }
 
+/** The payload as Save stores it. */
+function currentPayload(): ConstraintPayload {
+  return {
+    source_wildcard_id: sourceWildcardId.value,
+    target_wildcard_id: targetWildcardId.value,
+    // Cached display names — persisted only when known so legacy / never-set
+    // constraints stay clean (absent → banner falls back to uuid-only).
+    // Display-only; the engine never reads them.
+    ...(resolvedSourceName.value ? { source_wildcard_name: resolvedSourceName.value } : {}),
+    ...(resolvedTargetName.value ? { target_wildcard_name: resolvedTargetName.value } : {}),
+    matrix: matrix.value,
+    exceptions: exceptions.value,
+    // Always stamp the reach selector. `{mode:"all"}` is the engine
+    // default, but stamping it explicitly keeps the published payload
+    // self-describing (the download/install path doesn't have to infer
+    // intent from an absent field) and matches how the editor persists
+    // its other payload fields.
+    target_select:
+      targetSelect.value.mode === "next"
+        ? { mode: "next", count: reachCount.value }
+        : { mode: targetSelect.value.mode },
+  };
+}
+
+/** The item as it is in the editor now, for Version history. */
+function versionNow(): VersionNow {
+  return {
+    type: "constraint", name: name.value, description: description.value, category_id: categoryId.value,
+    tags: tags.value, payload: currentPayload() as unknown as Record<string, unknown>,
+  };
+}
+
 async function save() {
   // A new constraint can't point at a wildcard that doesn't exist yet (a
   // chat card not applied): refuse, rather than create a broken one.
@@ -1195,26 +1228,7 @@ async function save() {
   setSaveState("saving");
   saving.value = true;
   try {
-    const payload: ConstraintPayload = {
-      source_wildcard_id: sourceWildcardId.value,
-      target_wildcard_id: targetWildcardId.value,
-      // Cached display names — persisted only when known so legacy / never-set
-      // constraints stay clean (absent → banner falls back to uuid-only).
-      // Display-only; the engine never reads them.
-      ...(resolvedSourceName.value ? { source_wildcard_name: resolvedSourceName.value } : {}),
-      ...(resolvedTargetName.value ? { target_wildcard_name: resolvedTargetName.value } : {}),
-      matrix: matrix.value,
-      exceptions: exceptions.value,
-      // Always stamp the reach selector. `{mode:"all"}` is the engine
-      // default, but stamping it explicitly keeps the published payload
-      // self-describing (the download/install path doesn't have to infer
-      // intent from an absent field) and matches how the editor persists
-      // its other payload fields.
-      target_select:
-        targetSelect.value.mode === "next"
-          ? { mode: "next", count: reachCount.value }
-          : { mode: targetSelect.value.mode },
-    };
+    const payload = currentPayload();
     const newPayload = payload as unknown as Record<string, unknown>;
     if (isEdit.value && props.id) {
       const prev = await moduleStore.get(props.id);
@@ -1330,6 +1344,7 @@ defineExpose({ sourceWildcardId, targetWildcardId, sourceWildcardName, targetWil
     :save-error="saveError"
     :dirty="dirty"
     :history-entries="historyEntries"
+    :history-now="versionNow"
     :errors="visibleErrors"
     @save="save"
     @cancel="cancel"
