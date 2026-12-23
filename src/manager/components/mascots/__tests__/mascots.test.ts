@@ -100,8 +100,8 @@ describe("the mascots on the page", () => {
 
     inPage("mascot-tab-looks")?.click();
     await flushPromises();
-    inPage(`mascot-wear-rollo-${rollo.wear[0].id}`)?.click();
-    expect(store.value.save.pets.rollo.wear).toBe(rollo.wear[0].id);
+    inPage(`mascot-wear-rollo-${rollo.wear[1].id}`)?.click();
+    expect(store.value.save.pets.rollo.wear).toBe(rollo.wear[1].id);
 
     inPage("mascot-settings")?.click();
     await flushPromises();

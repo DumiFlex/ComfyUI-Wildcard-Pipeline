@@ -28,7 +28,7 @@ import Banner from "@/kit/Banner.vue";
       <ul>
         <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He comes in seven colours with seven hats, from a woolly one to a crown, and hangs under the top bar when he feels like it.</li>
         <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
-        <li><b>Bruno</b>, a capybara, and the little bird that lives on him. He can wear a hat and a scarf at once.</li>
+        <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
         <li><b>Gus</b>, a goose. He knows what he did, and he can fly away from it.</li>
       </ul>
       <p>
@@ -62,7 +62,7 @@ import Banner from "@/kit/Banner.vue";
       <ul>
         <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene with everybody on the same edge.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
-        <li><b>Looks</b>: its colour, hats and outfits.</li>
+        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes. A hat and a scarf go together; a costume is worn alone.</li>
       </ul>
       <p>
         A mascot gains levels from your saves, snacks, games and secrets. Every colour and outfit is open from

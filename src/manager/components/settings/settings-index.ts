@@ -114,7 +114,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-on", section: "mascots", label: "Show mascots", hint: "Small pixel characters that walk around the manager.", keywords: "mascot pixel pet rollo chameleon cobble wizard character companion fun turn off" },
   { key: "mascots-size", section: "mascots", label: "Mascot size", hint: "How big they are drawn.", keywords: "mascot pet small large huge scale" },
   { key: "mascots-unlocked", section: "mascots", label: "Everything from the start", hint: "Every colour, outfit and snack is open. Turn it off to earn them level by level.", keywords: "mascot pet unlock level colour color hat outfit costume" },
-  { key: "mascots-season", section: "mascots", label: "Dress for the season", hint: "Santa hats over Christmas and a scarf for the goose in winter, unless you picked an outfit yourself.", keywords: "mascot pet christmas santa hat holiday" },
+  { key: "mascots-season", section: "mascots", label: "Dress for the season", hint: "Santa hats over Christmas and scarves in winter, unless you picked an outfit yourself.", keywords: "mascot pet christmas santa hat holiday" },
   { key: "mascots-places", section: "mascots", label: "Where they may go", hint: "Cards, the bottom of the window, the assistant's message box, under the top bar.", keywords: "mascot pet roam place floor ceiling hang" },
   { key: "mascots-wander", section: "mascots", label: "How much they wander", hint: "How far they stroll, and how often.", keywords: "mascot pet roam walk stay" },
   { key: "mascots-side", section: "mascots", label: "Home side", hint: "Where they rest.", keywords: "mascot pet left right middle corner" },

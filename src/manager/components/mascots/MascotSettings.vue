@@ -125,7 +125,7 @@ function startOver(): void {
     </SettingRow>
     <SettingRow
       label="Dress for the season"
-      hint="Santa hats over Christmas and a scarf for the goose in winter, unless you picked an outfit yourself."
+      hint="Santa hats over Christmas and scarves in winter, unless you picked an outfit yourself."
       setting-key="mascots-season"
     >
       <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
