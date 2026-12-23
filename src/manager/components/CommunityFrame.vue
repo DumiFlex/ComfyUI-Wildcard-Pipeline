@@ -82,6 +82,8 @@ function connect() {
       stopTimer();
       loading.value = false;
       loadError.value = null;
+      // A share link goes over the bridge: its token stays out of addresses.
+      if (props.target.share) bridge?.navigate(props.target);
     },
     onNavigate: (target) => emit("navigate", target),
     onClose: () => emit("close"),

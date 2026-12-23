@@ -7,7 +7,8 @@
  *      Reads the file via `file.text()` and forwards into the parse
  *      pipeline.
  *   2. Clipboard paste — opens a textarea modal-style block. User
- *      pastes raw JSON, hits Parse, same pipeline.
+ *      pastes raw JSON, hits Open, same pipeline. A link to a community
+ *      post opens it in the Community tab instead.
  *
  * Wildcard files (Dynamic Prompts / PPP / Impact Pack) dropped here are
  * handed to the Wildcard packs tab via `wildcard-files`.
@@ -27,6 +28,7 @@
  * (a plain `<textarea>` inside, so tests still query it with
  * `wrap.find("textarea")`).
  */
+import { communityLink, communityPath } from "../community/routes";
 import Banner from "@/kit/Banner.vue";
 import Textarea from "@/kit/Textarea.vue";
 import { computed, ref } from "vue";
@@ -73,6 +75,8 @@ const emit = defineEmits<{
   /** Wildcard files were dropped (or the user asked for the pack
    *  converter): the host switches to the Wildcard packs tab. */
   (e: "wildcard-files", sources: WildcardSource[]): void;
+  /** A link to a community post was pasted: its Community tab address. */
+  (e: "community-link", path: string): void;
 }>();
 
 const pasteOpen = ref<boolean>(false);
@@ -183,6 +187,12 @@ function cancelPaste(): void {
 }
 
 function onPasteConfirm(): void {
+  const link = communityLink(pasteText.value);
+  if (link) {
+    cancelPaste();
+    emit("community-link", communityPath(link));
+    return;
+  }
   handleParse(pasteText.value, "paste");
 }
 
@@ -294,7 +304,7 @@ function handleParse(raw: string, source: "file" | "paste"): void {
          `payloadLoaded` to true. -->
     <template v-else>
       <p class="wp-import-tab__lead">
-        Import a Wildcard Pipeline export file or paste an export payload below.
+        Import a Wildcard Pipeline export file, or paste a link from the community.
         For Dynamic Prompts, Prompt-PostProcessor, Impact Pack or Umi AI wildcards, use
         <Button
           variant="link"
@@ -331,7 +341,7 @@ function handleParse(raw: string, source: "file" | "paste"): void {
           <Button
             data-test="import-paste-btn"
             @click="openPaste"
-          >Paste JSON…</Button>
+          >Paste JSON or a link…</Button>
         </div>
         <p class="wp-import-tab__drophint" aria-hidden="true">
           <i class="pi pi-download" />
@@ -350,14 +360,14 @@ function handleParse(raw: string, source: "file" | "paste"): void {
           for="wp-import-tab-paste-area"
         >
           <span class="wp-import-tab__paste-label-text">
-            Paste an exported JSON payload
+            Paste a link from the community, or an exported JSON payload
           </span>
           <Textarea
             id="wp-import-tab-paste-area"
             v-model="pasteText"
             class="wp-import-tab__textarea"
             :rows="10"
-            placeholder="{ &quot;schema_version&quot;: 1, &quot;bundles&quot;: [], … }"
+            placeholder="https://wp.dumiflex.dev/s/…  or  { &quot;schema_version&quot;: 1, &quot;bundles&quot;: [], … }"
             data-test="import-paste-textarea"
 />
         </label>
@@ -369,7 +379,7 @@ function handleParse(raw: string, source: "file" | "paste"): void {
           <Button variant="primary"
             data-test="import-paste-confirm"
             @click="onPasteConfirm"
-          >Parse</Button>
+          >Open</Button>
         </div>
       </div>
 
