@@ -66,6 +66,7 @@ function create(): MascotStore {
     t: say,
     onOpen: () => { chatOpen.value = true; },
     still: () => ui.motion === "reduce" || matchMedia("(prefers-reduced-motion: reduce)").matches,
+    quakes: () => document.querySelector(".wp-content"),
   });
 }
 

@@ -16,7 +16,32 @@ const { store, settings, opened, coloured } = useMascots();
 
 const now = new Date();
 const wearable = (w: Look): boolean => opened(w, props.pack) || inSeason(w, settings.value, now);
-const outfits = computed(() => props.pack.wear.filter(wearable).map((w) => ({ value: w.id, label: w.name })));
+interface Rail { id: string; title: string; label: string; now: string; options: { value: string; label: string }[] }
+const NONE = "none";
+const bare = computed(() => props.pack.wear[0].id);
+/** One row of cards for each part of the body, or a single one when nothing goes together. */
+const rails = computed<Rail[]>(() => {
+  const { pack } = props;
+  const name = store.value.nameOf(pack.id);
+  const on = store.value.wears(pack).split("+");
+  const open = pack.wear.filter(wearable).map((w) => ({ value: w.id, label: w.name }));
+  const { slots } = pack;
+  if (!slots) return [{ id: "all", title: "Hats and outfits", label: `${name}'s outfit`, now: on[0], options: open }];
+  return [
+    { id: "head", title: "On the head", ids: slots.head },
+    { id: "neck", title: "Round the neck", ids: slots.neck },
+    { id: "full", title: "Costume", ids: slots.full },
+  ].map(({ ids, ...rail }) => ({
+    ...rail,
+    label: `${name}: ${rail.title.toLowerCase()}`,
+    now: on.find((x) => ids.includes(x)) ?? NONE,
+    options: [{ value: NONE, label: "Nothing" }, ...open.filter((o) => ids.includes(o.value))],
+  })).filter((rail) => rail.options.length > 1);
+});
+function pick(rail: Rail, id: string): void {
+  // Picking what it already wears takes that one piece off and leaves the rest on.
+  store.value.putOn(props.pack.id, id === NONE ? (rail.id === "full" ? bare.value : rail.now) : id);
+}
 const colours = computed(() => props.pack.colours.map((c) => {
   const open = opened(c, props.pack);
   return { value: c.id, label: open ? c.name : `${c.name} (level ${c.level ?? 1})`, color: c.swatch, disabled: !open };
@@ -38,24 +63,24 @@ const later = computed(() => props.pack.wear.filter((w) => !wearable(w)).sort((a
         @update:model-value="(id) => store.colour(pack.id, id)"
       />
     </section>
-    <section class="wp-mascot-looks__part">
-      <h4 class="wp-mascot-looks__title">Hats and outfits</h4>
+    <section v-for="rail in rails" :key="rail.id" class="wp-mascot-looks__part">
+      <h4 class="wp-mascot-looks__title">{{ rail.title }}</h4>
       <ChoiceCards
-        :model-value="store.wears(pack)"
-        :options="outfits"
+        :model-value="rail.now"
+        :options="rail.options"
         compact
-        :aria-label="`${pack.name}'s outfit`"
+        :aria-label="rail.label"
         :test-prefix="`mascot-wear-${pack.id}`"
-        @update:model-value="(id) => store.wear(pack.id, id)"
+        @update:model-value="(id) => pick(rail, id)"
       >
         <template #preview="{ option }">
-          <MascotPicture :pack="pack" :wear="option.value" :colour="coloured(pack)" :size="68" />
+          <MascotPicture :pack="pack" :wear="option.value === NONE ? bare : option.value" :colour="coloured(pack)" :size="68" />
         </template>
       </ChoiceCards>
-      <p v-if="later.length" class="wp-mascot-looks__later" data-test="mascot-later">
-        Still to come: {{ later.map((w) => `${w.name} (level ${w.level ?? 1})`).join(", ") }}.
-      </p>
     </section>
+    <p v-if="later.length" class="wp-mascot-looks__later" data-test="mascot-later">
+      Still to come: {{ later.map((w) => `${w.name} (level ${w.level ?? 1})`).join(", ") }}.
+    </p>
   </div>
 </template>
 
@@ -63,5 +88,5 @@ const later = computed(() => props.pack.wear.filter((w) => !wearable(w)).sort((a
 .wp-mascot-looks { display: flex; flex-direction: column; gap: var(--wp-space-6); width: 100%; }
 .wp-mascot-looks__part { min-width: 0; }
 .wp-mascot-looks__title { margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
-.wp-mascot-looks__later { margin: var(--wp-space-4) 0 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-dim); }
+.wp-mascot-looks__later { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-dim); }
 </style>

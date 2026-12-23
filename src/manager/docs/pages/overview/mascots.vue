@@ -28,8 +28,8 @@ import Banner from "@/kit/Banner.vue";
       <ul>
         <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He comes in seven colours with seven hats, from a woolly one to a crown, and hangs under the top bar when he feels like it.</li>
         <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
-        <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
-        <li><b>Gus</b>, a goose. He knows what he did.</li>
+        <li><b>Bruno</b>, a capybara, and the little bird that lives on him. He can wear a hat and a scarf at once.</li>
+        <li><b>Gus</b>, a goose. He knows what he did, and he can fly away from it.</li>
       </ul>
       <p>
         Each has its own switch under <b>Who is out</b>, so you can have one, several or all of them.
@@ -59,7 +59,7 @@ import Banner from "@/kit/Banner.vue";
         (or a right-click) opens its panel:
       </p>
       <ul>
-        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, and <b>Quiet for now</b>.</li>
+        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, and its achievements. Play a found secret to see it again.</li>
         <li><b>Looks</b>: its colour, hats and outfits.</li>
       </ul>
@@ -77,6 +77,8 @@ import Banner from "@/kit/Banner.vue";
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
         <li><b>Things they may leave around</b> (0 for none), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
+        <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
+        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>

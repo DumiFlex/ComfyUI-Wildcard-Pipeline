@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** The mascots' settings (Settings › Mascots), under the on/off switch. */
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import Checkbox from "@/kit/Checkbox.vue";
+import ConfirmModal from "@/kit/ConfirmModal.vue";
 import Select from "@/kit/Select.vue";
 import SettingGroup from "@/kit/SettingGroup.vue";
 import Slider from "@/kit/Slider.vue";
@@ -69,6 +70,15 @@ function place(id: string, on: boolean): void {
 }
 /** The last place left stays ticked: they have to stand somewhere. */
 const lastPlace = (id: string): boolean => settings.value.places.length === 1 && settings.value.places[0] === id;
+
+/** Whose progress is about to go: one mascot, or all of them. */
+const ALL = "all";
+const asking = ref("");
+const askingName = computed(() => (asking.value && asking.value !== ALL ? store.value.nameOf(asking.value) : "all mascots"));
+function startOver(): void {
+  store.value.restart(asking.value === ALL ? undefined : asking.value);
+  asking.value = "";
+}
 </script>
 
 <template>
@@ -166,6 +176,9 @@ const lastPlace = (id: string): boolean => settings.value.places.length === 1 &&
     <SettingRow label="Surprises" hint="How often a secret happens on its own." setting-key="mascots-surprises">
       <WpSegmented :model-value="settings.surprises" :options="SURPRISES" aria-label="Surprises" test-prefix="mascots-surprises" @update:model-value="(surprises) => set({ surprises })" />
     </SettingRow>
+    <SettingRow label="Shake the page" hint="When something heavy lands, the page jumps and whoever stands nearby is thrown in the air." setting-key="mascots-shake">
+      <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />
+    </SettingRow>
     <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
       <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
     </SettingRow>
@@ -203,7 +216,22 @@ const lastPlace = (id: string): boolean => settings.value.places.length === 1 &&
     <SettingRow label="Reset mascot settings" hint="Puts everything above back. Levels, secrets and snacks stay." setting-key="mascots-reset">
       <Button size="sm" data-test="mascots-reset" @click="store.reset()">Reset</Button>
     </SettingRow>
+    <SettingRow label="Start progress over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay." setting-key="mascots-restart">
+      <span class="wp-mascot-set__who">
+        <Button v-for="pack in store.packs" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
+        <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
+      </span>
+    </SettingRow>
   </SettingGroup>
+  <ConfirmModal
+    :open="!!asking"
+    :title="`Start ${askingName} over?`"
+    body="Levels, snacks, secrets and achievements are gone for good."
+    confirm-label="Start over"
+    tone="danger"
+    @confirm="startOver"
+    @cancel="asking = ''"
+  />
 
   <p class="wp-mascot-set__credit">
     Settings and progress are kept in this browser. Cobble is fan art: the character belongs to the Basalt project.

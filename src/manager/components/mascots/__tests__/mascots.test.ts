@@ -130,6 +130,33 @@ describe("Settings › Mascots", () => {
     expect(settings.value.places).toEqual(["floor"]);
   });
 
+  it("lets Gus wear a hat and a bow tie together, and takes one off at a time", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    await w.find('[data-test="mascot-pick-gus"]').trigger("click");
+    const card = (id: string) => w.find(`[data-test="mascot-wear-gus-${id}"]`);
+    await card("tophat").trigger("click");
+    await card("bow").trigger("click");
+    expect(store.value.save.pets.gus.wear).toBe("bow+tophat");
+    await card("none").trigger("click"); // the first row is the head
+    expect(store.value.save.pets.gus.wear).toBe("bow");
+    await card("bat").trigger("click");
+    expect(store.value.save.pets.gus.wear).toBe("bat");
+  });
+
+  it("starts one mascot's progress over, after asking", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    store.value.edit((save) => { save.pets.rollo.xp = 500; save.pets.gus.xp = 500; });
+    await w.find('[data-test="mascots-restart-rollo"]').trigger("click");
+    await flushPromises();
+    expect(store.value.save.pets.rollo.xp).toBe(500);
+    [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Start over")?.click();
+    await flushPromises();
+    expect(store.value.save.pets.rollo.xp).toBe(0);
+    expect(store.value.save.pets.gus.xp).toBe(500);
+  });
+
   it("changes a setting and puts it back, but not who is out", async () => {
     const w = show(MascotSettings);
     const { settings } = useMascots();

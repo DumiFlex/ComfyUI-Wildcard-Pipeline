@@ -123,6 +123,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-tidy", section: "mascots", label: "Tidy things up after", hint: "They take back what nobody plays with.", keywords: "mascot pet objects clean" },
   { key: "mascots-helpers", section: "mascots", label: "Little helpers", hint: "Small ones that show up while the Pack Builder writes several items at once.", keywords: "mascot pet subagents pack builder little" },
   { key: "mascots-surprises", section: "mascots", label: "Surprises", hint: "How often a secret happens on its own.", keywords: "mascot pet easter egg secret" },
+  { key: "mascots-shake", section: "mascots", label: "Shake the page", hint: "When something heavy lands, the page jumps.", keywords: "mascot pet quake boulder drop motion" },
   { key: "mascots-snacks", section: "mascots", label: "Earn snacks", hint: "A snack for every save, to feed them with.", keywords: "mascot pet feed food" },
   { key: "mascots-hunger", section: "mascots", label: "Get peckish", hint: "They daydream about food now and then.", keywords: "mascot pet hungry food" },
   { key: "mascots-quiet", section: "mascots", label: "Quiet mode", hint: "Calm them down, or send them away for a while.", keywords: "mascot pet hide peek still calm" },
@@ -132,6 +133,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-eyes", section: "mascots", label: "Eyes follow the pointer", hint: "They watch where you go.", keywords: "mascot pet mouse cursor look" },
   { key: "mascots-through", section: "mascots", label: "Clicks go through them", hint: "They are only to look at.", keywords: "mascot pet click ignore pointer" },
   { key: "mascots-reset", section: "mascots", label: "Reset mascot settings", hint: "Puts their settings back. Levels, secrets and snacks stay.", keywords: "mascot pet default" },
+  { key: "mascots-restart", section: "mascots", label: "Start progress over", hint: "Levels, snacks, secrets and achievements go back to the beginning.", keywords: "mascot pet reset level progress clear" },
 
   { key: "db-summary", section: "library", label: "Database", hint: "File, size and what is in it.", keywords: "sqlite file size rows" },
   { key: "backups-auto", section: "library", label: "Automatic backups", hint: "Copy the database before every migration and once a day.", keywords: "backup restore snapshot" },

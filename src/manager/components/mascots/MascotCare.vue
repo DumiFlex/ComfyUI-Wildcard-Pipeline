@@ -81,6 +81,20 @@ function ball(): void {
       </div>
     </section>
 
+    <section v-if="pack.acts?.length">
+      <h4 class="wp-mascot-care__title">Special moves</h4>
+      <div class="wp-mascot-care__acts">
+        <Button
+          v-for="act in pack.acts"
+          :key="act.id"
+          size="sm"
+          :disabled="!free"
+          :data-test="`mascot-act-${act.id}`"
+          @click="pet?.special(act.id)"
+        >{{ act.name }}</Button>
+      </div>
+    </section>
+
     <section>
       <h4 class="wp-mascot-care__title">Snacks</h4>
       <p class="wp-mascot-care__line">

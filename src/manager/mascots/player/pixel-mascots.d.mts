@@ -8,6 +8,11 @@ export interface AchievementState { id: string; name: string; how: string; got: 
 export type Pixels = (string | null)[];
 export interface Picture { w: number; h: number; px: Pixels }
 
+/** Something you can ask it for. */
+export interface Act { id: string; name: string }
+/** What goes together: one thing on the head and one round the neck, or a full costume alone. */
+export interface Slots { head: string[]; neck: string[]; full: string[] }
+
 export interface Pack {
   id: string;
   name: string;
@@ -21,6 +26,8 @@ export interface Pack {
   states: Record<string, string[]>;
   foods: Food[];
   wear: Look[];
+  slots?: Slots;
+  acts?: Act[];
   colours: Colour[];
   secrets: Secret[];
   draw(id: string, frame: number, options: object): Pixels;
@@ -52,6 +59,8 @@ export interface MascotSettings {
   bubbles: boolean;
   eyes: boolean;
   through: boolean;
+  /** The page jumps when something heavy lands. */
+  shake: boolean;
   snacks: boolean;
   hunger: boolean;
   season: boolean;
@@ -76,6 +85,7 @@ export interface Pet {
   feed(food: string): void;
   fetch(): void;
   trick(): void;
+  special(act: string): void;
   secret(id: string): void;
 }
 
@@ -104,13 +114,18 @@ export interface MascotStore {
   subscribe(fn: () => void): () => void;
   set(change: Partial<MascotSettings>): void;
   reset(): void;
+  /** Progress starts over, for one mascot or for all. Settings stay. */
+  restart(id?: string): void;
   edit(fn: (save: { pets: Record<string, Progress> }) => void): void;
   pet(id: string): Pet | undefined;
   pack(id: string): Pack | undefined;
+  /** A hat and something round the neck come as `bow+tophat`. */
   wears(pack: Pack): string;
   nameOf(id: string): string;
   show(id: string | null, tab?: string): void;
   wear(id: string, wear: string): void;
+  /** One piece on, or off when it has it on; keeps what goes with it. */
+  putOn(id: string, piece: string): void;
   colour(id: string, colour: string): void;
   goHome(): void;
 }
@@ -132,6 +147,8 @@ export function createMascots(options: {
   onOpen?: (what: string) => void;
   /** Hold still (the manager's own Reduce motion setting). */
   still?: () => boolean;
+  /** What shakes with the `shake` setting. */
+  quakes?: () => Element | null;
 }): MascotStore;
 export function achievementsOf(pack: Pack, own: Progress): AchievementState[];
 export function secretsOf(pack: Pack, own: Progress): SecretState[];
