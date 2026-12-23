@@ -11,6 +11,7 @@ from typing import Any
 
 from aiohttp import web
 
+from engine.ai import announce as ai_announce
 from engine.ai import ask as ai_ask
 from engine.ai import budget as ai_budget
 from engine.ai import cards as ai_cards
@@ -1747,6 +1748,18 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     cards = t.all_cards()
     if can_nudge and not cards and not cut and ai_chat.unfinished(said):
         return _nudge(t, said, ai_chat.UNFINISHED_NUDGE if said.rstrip().endswith(":")
+                      else ai_chat.LOOK_NUDGE)
+    announced = (ai_announce.announced(said, worked=any(s.get("ok") for s in t.all_steps()))
+                 if can_nudge and not cards and not cut else "")
+    if announced:
+        if announced == "change" and t.short is not None and t.asks_kind != "task":
+            # Asked as a question, so no change tools were offered: now the
+            # answer itself says which kind it needs.
+            more = ai_tools.shortlist(t.meta["tools"], f"{t.check}\n{said}", kind="task")
+            t.short = None if more is None else [
+                n for n in t.meta["tools"] if n in t.short or n in more]
+            t.asks_kind = "task"
+        return _nudge(t, said, ai_announce.CHANGE_NUDGE if announced == "change"
                       else ai_chat.LOOK_NUDGE)
     promised = ai_chat.promised_call(said)
     if can_nudge and not cards and promised:

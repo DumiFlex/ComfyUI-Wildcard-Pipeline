@@ -440,7 +440,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <b>Keeping it honest.</b> The assistant tests module changes before it answers, so the
           reply says what the change does. An answer that claims something was made or tested
           with no call behind it, puts part of your request off until later, comes back empty or
-          garbled, or names a setting or variable that nothing mentions is sent back once to fix
+          garbled, promises to read or change something without doing it, or names a setting or variable that nothing mentions is sent back once to fix
           it. A tool call written as text ("I call: read …") still runs, and the leftovers of a
           JSON step ("calls: []") never show in the reply. It doesn't ask "should I go
           ahead?", since the card is already the asking.
