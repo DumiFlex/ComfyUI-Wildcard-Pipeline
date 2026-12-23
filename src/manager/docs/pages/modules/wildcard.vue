@@ -85,6 +85,13 @@ const instanceOptions = [
         <li>Add options, one per row, or paste a list with <b>Bulk edit</b>.</li>
         <li>Save, then add it to a WP Context with <b>Add module</b>.</li>
       </ol>
+      <p>
+        Open a saved item of any kind and its details (name, category, tags and description) sit on
+        one line, so the options are what you see first. <b>Edit details</b> opens them,
+        <b>Fold</b> closes them again. The sub-categories fold the same way, and their line names
+        each group with how many options carry each tag. To have them start open, set
+        <b>Details at the top</b> and <b>Sub-categories panel</b> in <b>Settings → Editing</b>.
+      </p>
     </DocSection>
 
     <DocSection title="Option fields">

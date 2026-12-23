@@ -1683,6 +1683,7 @@ defineExpose({
     </template>
     <div id="editor-section-identity">
       <IdentityCard
+        :saved="isEdit"
         ref="identityCard"
         ai-kind="wildcard"
         :ai-payload="() => ({ var_binding: varBinding, sub_categories: subCategories, options })"
