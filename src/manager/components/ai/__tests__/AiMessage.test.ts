@@ -1,6 +1,7 @@
 import { mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { nextTick } from "vue";
+import { computed, nextTick } from "vue";
+import { TWIN_NOTES } from "../../../utils/twin-notes";
 import AiMessage from "../AiMessage.vue";
 
 const push = vi.fn();
@@ -44,6 +45,18 @@ describe("AiMessage", () => {
     });
     expect(w.find("[data-test='ai-msg-chip']").text()).toBe("Hair Color");
     expect(w.find("code").exists()).toBe(false);
+  });
+
+  it("says on the chip what tells it from another item of its name", () => {
+    const refs = { a: { id: "aaaa0001", type: "wildcard", name: "Hair" }, b: { id: "aaaa0002", type: "wildcard", name: "Eyes" } };
+    const w = mount(AiMessage, {
+      props: { text: "[[a]] and [[b]]", refs },
+      global: { provide: { [TWIN_NOTES as symbol]: computed(() => new Map([["aaaa0001", "3 options"]])) } },
+    });
+    const chips = w.findAll("[data-test='ai-msg-chip']");
+    expect(chips[0].find("[data-test='ai-msg-chip-note']").text()).toBe("3 options");
+    expect(chips[0].attributes("title")).toBe("Open Hair (3 options)");
+    expect(chips[1].text()).toBe("Eyes");
   });
 
   it("draws a list of three or more items as an item list", () => {

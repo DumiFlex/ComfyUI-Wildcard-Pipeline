@@ -89,6 +89,20 @@ describe("ChatCompletions", () => {
     w.unmount();
   });
 
+  it("says first what differs between two items of one name", async () => {
+    const payload = (n: number): object => ({ var_binding: "hair", options: Array.from({ length: n }, () => ({})) });
+    useModuleStore().catalog = [
+      { id: "aaaa0001", name: "Hair", type: "wildcard", payload: payload(3) },
+      { id: "aaaa0002", name: "Hair", type: "wildcard", payload: payload(5) },
+    ] as unknown as ModuleRow[];
+    const wrap = mount(Box, { attachTo: document.body });
+    await nextTick();
+    await type(wrap.find('[data-test="box"]').element as HTMLTextAreaElement, "@hai");
+    expect([...document.querySelectorAll(".wp-ai-ac__note")].map((n) => n.textContent))
+      .toEqual(["3 options · wildcard · $hair", "5 options · wildcard · $hair"]);
+    wrap.unmount();
+  });
+
   it("offers @ items and Enter inserts a mention instead of sending", async () => {
     const wrap = mount(Box, { attachTo: document.body });
     await nextTick();
