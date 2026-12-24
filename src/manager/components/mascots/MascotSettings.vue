@@ -19,6 +19,7 @@ import {
 } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
 import { forgetPageEggs } from "../../mascots/page-eggs";
+import { asked } from "../../mascots/saving";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import MascotChoose from "./MascotChoose.vue";
 import MascotHome, { type MascotTab } from "./MascotHome.vue";
@@ -42,7 +43,7 @@ const shownPack = computed(() => here.value.find((p) => p.id === looking.value)
 
 /** `zoom`: the four next to each other as they compare on the page. */
 const SIZES: { value: Size; label: string; zoom: number }[] = [
-  { value: "small", label: "Small", zoom: 0.5 }, { value: "medium", label: "Medium", zoom: 0.75 },
+  { value: "small", label: "Tiny", zoom: 0.5 }, { value: "compact", label: "Small", zoom: 0.625 }, { value: "medium", label: "Medium", zoom: 0.75 },
   { value: "large", label: "Large", zoom: 1 }, { value: "huge", label: "Huge", zoom: 1.5 },
 ];
 const WANDER: SegmentedOption<Wander>[] = [
@@ -123,7 +124,7 @@ function startOver(): void {
 <template>
   <div class="wp-mascot-set" :data-in-panel="inPanel || undefined">
     <template v-if="!inPanel">
-      <MascotChoose class="wp-mascot-set__choose" />
+      <MascotChoose v-if="asked" class="wp-mascot-set__choose" />
       <div v-if="shownPack" class="wp-card wp-mascot-set__home">
         <MascotHome :pack="shownPack" :tab="tab" :crew="here" @pick="(id) => { looking = id; }" @update:tab="(id) => { tab = id; }" />
       </div>
@@ -288,7 +289,7 @@ function startOver(): void {
     />
 
     <div class="wp-mascot-set__credit" data-test="mascots-credits">
-      <p>Settings and progress are kept in this browser.</p>
+      <p>Settings and progress are saved with your library, so every browser you open the manager in has them.</p>
       <p v-for="line in credits" :key="line">{{ line }}</p>
       <p>
         Many easter eggs and costumes are a nod to films, games and memes.
@@ -309,7 +310,7 @@ function startOver(): void {
 .wp-mascot-set__pic { display: flex; align-items: flex-end; justify-content: center; height: 90px; }
 .wp-mascot-set__name { display: grid; max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); font-weight: 600; }
 .wp-mascot-set__name small { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); font-weight: 400; color: var(--wp-text-muted); }
-.wp-mascot-set__sizes.wp-choice-cards { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); max-width: 560px; }
+.wp-mascot-set__sizes.wp-choice-cards { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); max-width: 640px; }
 .wp-mascot-set__sizes :deep(.wp-choice-card) { text-align: center; }
 .wp-mascot-set__size { display: flex; align-items: flex-end; justify-content: center; height: 76px; overflow: hidden; }
 .wp-mascot-set__who { display: flex; align-items: center; gap: var(--wp-space-4); flex-wrap: wrap; }

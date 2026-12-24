@@ -56,7 +56,7 @@ export interface Pack {
   badge(id: string, got: boolean): Picture;
 }
 
-export type Size = "small" | "medium" | "large" | "huge";
+export type Size = "small" | "compact" | "medium" | "large" | "huge";
 export type Wander = "none" | "little" | "some" | "lots";
 export type Side = "auto" | "left" | "middle" | "right";
 export type Surprises = "never" | "rarely" | "sometimes" | "often";
@@ -196,6 +196,15 @@ export interface MascotWorld {
   ball(pet?: Pet): void;
   mode(): Quiet;
   pets: Pet[];
+  /** The clocks of the big things, in seconds on screen (`player/odds.js`). */
+  odds: {
+    t: number;
+    /** No big thing by itself before this. */
+    quiet: number;
+    due(id: "egg" | "scene" | "steal"): boolean;
+    /** One happens now. `asked`: by hand, so the clock doesn't start again. */
+    took(id: "egg" | "scene" | "steal", what: string, asked?: boolean): void;
+  };
   /** A scene of the page's own, played by whoever is free. With a `name` it counts as found. False when nobody can. */
   scene(play: (stage: Stage) => Promise<void>, options?: { lead?: Pet; name?: string }): boolean;
 }
@@ -255,7 +264,7 @@ export interface MascotStore {
   mute(id: string, secret: string, off?: boolean): void;
   goHome(): void;
   /** A second place to keep things; hand what comes from there to `receive`, which merges it. */
-  link(remote: { write(kind: "settings" | "save", value: unknown): void }): void;
+  link(remote: { write(kind: "settings" | "save", value: unknown): void } | null): void;
   receive(kind: "settings" | "save", value: unknown): void;
   /** Write the progress soon, or everything not written yet right now. */
   keep(): void;
@@ -304,3 +313,5 @@ export const coinIcon: string;
 export function levelOf(xp: number): number;
 export function progress(xp: number): number;
 export function paint(canvas: HTMLCanvasElement, w: number, h: number, px: Pixels): void;
+/** After `paint`: keeps the drawn pixels even at a size that doesn't fall on whole screen pixels. `cell` is one of them in CSS px. */
+export function sharp(canvas: HTMLCanvasElement, cell: number): void;

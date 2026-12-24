@@ -4,8 +4,8 @@
  * the player, so only import it from a lazy piece (`MascotLayer`,
  * `MascotSettings`, `MascotPanel`).
  *
- * Settings and progress stay in this browser (`wp-mascots.settings`,
- * `wp-mascots.save`).
+ * Settings and progress are kept with the library (`saving.ts`), with a copy
+ * in the browser (`wp-mascots.*`) to start from.
  */
 import { computed, shallowRef, triggerRef, type ComputedRef, type ShallowRef } from "vue";
 import {
@@ -15,6 +15,7 @@ import {
 import { chatOpen } from "../composables/aiChatShell";
 import { useUiStore } from "../stores/uiStore";
 import type { Kind } from "./shop";
+import { keepSaved } from "./saving";
 import { say } from "./words";
 
 /** Where they may go, best first. `floor` and `ceiling` are the player's own. */
@@ -92,6 +93,7 @@ function create(): MascotStore {
 }
 
 let shared: ShallowRef<MascotStore> | null = null;
+let stopSaving: (() => void) | null = null;
 
 export interface Mascots {
   /** The player's store. Read it inside a computed or template: it changes in place. */
@@ -113,6 +115,7 @@ export function useMascots(): Mascots {
     const made = shallowRef(create());
     made.value.subscribe(() => triggerRef(made));
     shared = made;
+    stopSaving = keepSaved(made.value);
   }
   const store = shared;
   const own = (pack: Pack): Progress => store.value.save.pets[pack.id];
@@ -131,5 +134,6 @@ export function useMascots(): Mascots {
 
 /** Forget the shared store (tests). */
 export function resetMascots(): void {
-  shared = null;
+  stopSaving?.();
+  stopSaving = shared = null;
 }

@@ -369,6 +369,35 @@ describe("easter eggs on the pages", () => {
     expect(scene.mock.calls[0][1]).toEqual({ name: "Unboxing" });
   });
 
+  it("comes back only when the mascots' own clock says so, and holds that clock up", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
+    vi.advanceTimersByTime(1000);
+    show(MascotLayer);
+    const scene = scenes();
+    const odds = useMascots().store.value.world?.odds;
+    if (!odds) throw new Error("no world");
+    const due = vi.spyOn(odds, "due").mockReturnValue(false);
+    const visit = async (): Promise<void> => {
+      await router.push("/");
+      vi.advanceTimersByTime(1000);
+      await router.push("/whats-new");
+      vi.advanceTimersByTime(5000);
+    };
+    odds.quiet = odds.t + 60; // something big has just been
+    await visit();
+    expect(scene).not.toHaveBeenCalled();
+    odds.quiet = 0;
+    vi.advanceTimersByTime(1000); // still on the page: now it is quiet enough
+    expect(scene).toHaveBeenCalledTimes(1);
+    expect(odds.quiet).toBeGreaterThan(odds.t);
+    foundPageEgg("release");
+    await visit();
+    expect(scene).toHaveBeenCalledTimes(1);
+    due.mockReturnValue(true);
+    await visit();
+    expect(scene).toHaveBeenCalledTimes(2);
+  });
+
   it("stays away when it is switched off, or surprises are", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance"] });
     vi.advanceTimersByTime(1000); // the player remembers the page for a moment, counted from 0

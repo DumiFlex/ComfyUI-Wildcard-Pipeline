@@ -16,8 +16,9 @@ import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import { watchPages } from "../../mascots/page-watch";
 import MascotPanel from "./MascotPanel.vue";
 
-/** Several saves in a row are one piece of good news. */
-const CALM_MS: Record<Moment, number> = { done: 15_000, failed: 8_000, tool: 0 };
+/** Several saves in a row are one piece of good news. About as often as an assistant finishes an
+ *  answer, which is what the player's calm pace was measured with. */
+const CALM_MS: Record<Moment, number> = { done: 180_000, failed: 60_000, tool: 0 };
 
 const { store } = useMascots();
 const { toasts } = useToast();

@@ -10,7 +10,7 @@ import ErrorBoundary from "../components/ErrorBoundary.vue";
 import ToastHost from "@/kit/ToastHost.vue";
 import TweaksPanel from "../components/TweaksPanel.vue";
 import { useUiStore } from "../stores/uiStore";
-import { mascotsOn } from "../mascots/switch";
+import { askMascotsOn, mascotsOn } from "../mascots/switch";
 import { useAiConfig } from "../composables/useAiConfig";
 import { useSavedRequests } from "../composables/useSavedRequests";
 import { useAiChatShell } from "../composables/aiChatShell";
@@ -249,6 +249,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
   // Kick off the heartbeat. visibilitychange controls pause/resume.
   if (document.visibilityState === "visible") startStalePoll();
+  void askMascotsOn();
   // One-shot detection of ComfyUI Manager's reboot endpoint so banners
   // know whether to surface a "Restart ComfyUI" button alongside their
   // existing reload/cancel actions.

@@ -450,27 +450,38 @@ export const PAGE_EGGS: PageEgg[] = [
 
 /* ---- what has been found, and what is switched off ---- */
 const KEY = "wp-mascots.pages";
-interface Kept { found: PageEggId[]; muted: PageEggId[] }
+/** `again` counts the times all of it started over, so an older copy can't bring back what is gone. */
+export interface PageEggs { found: PageEggId[]; muted: PageEggId[]; again: number }
 const known = (list: unknown): PageEggId[] => PAGE_EGGS.map((e) => e.id).filter((id) => Array.isArray(list) && list.includes(id));
-function read(): Kept {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Kept> | null;
-    return { found: known(raw?.found), muted: known(raw?.muted) };
-  } catch { return { found: [], muted: [] }; }
+function clean(value: unknown): PageEggs {
+  const raw = (value ?? {}) as Partial<PageEggs>;
+  return { found: known(raw.found), muted: known(raw.muted), again: Number.isInteger(raw.again) ? Number(raw.again) : 0 };
 }
-export const pageEggs = shallowRef<Kept>(read());
-function keep(next: Kept): void {
+function read(): PageEggs {
+  try { return clean(JSON.parse(localStorage.getItem(KEY) ?? "{}")); } catch { return clean(null); }
+}
+export const pageEggs = shallowRef<PageEggs>(read());
+function keep(next: PageEggs): void {
   pageEggs.value = next;
-  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* full or blocked: until the page closes */ }
+  try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* full or blocked: ComfyUI still has it */ }
+}
+/** Put another copy together with this one. `ours`: what is switched off here is newer. */
+export function receivePageEggs(value: unknown, ours: boolean): void {
+  const now = pageEggs.value;
+  const other = clean(value);
+  const next = other.again > now.again ? other
+    : other.again < now.again ? now
+      : { ...now, found: known([...now.found, ...other.found]), muted: ours ? now.muted : other.muted };
+  if (JSON.stringify(next) !== JSON.stringify(now)) keep(next);
 }
 export function mutePageEgg(id: PageEggId, off: boolean): void {
-  const { found, muted } = pageEggs.value;
-  keep({ found, muted: off ? [...muted.filter((x) => x !== id), id] : muted.filter((x) => x !== id) });
+  const muted = pageEggs.value.muted.filter((x) => x !== id);
+  keep({ ...pageEggs.value, muted: off ? [...muted, id] : muted });
 }
 export function foundPageEgg(id: PageEggId): void {
-  const { found, muted } = pageEggs.value;
-  if (!found.includes(id)) keep({ found: [...found, id], muted });
+  const { found } = pageEggs.value;
+  if (!found.includes(id)) keep({ ...pageEggs.value, found: [...found, id] });
 }
 export function forgetPageEggs(): void {
-  keep({ found: [], muted: [] });
+  keep({ found: [], muted: [], again: pageEggs.value.again + 1 });
 }

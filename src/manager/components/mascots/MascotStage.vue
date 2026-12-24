@@ -9,7 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
 import { act, cue, type Cue } from "../../mascots/acting";
 import { GROUND_PX, landscape } from "../../mascots/landscape";
-import { paint, type Pack } from "../../mascots/player/pixel-mascots.mjs";
+import { paint, sharp, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useUiStore } from "../../stores/uiStore";
 
 const props = defineProps<{ pack: Pack; wear: string; colour: string; name: string }>();
@@ -41,6 +41,7 @@ function draw(): void {
   if (!actor.value) return;
   const dress = pack.dress(now.opts.wear ?? props.wear, props.colour);
   paint(actor.value, pack.W, pack.H, pack.draw(now.anim, Math.min(now.frame, pack.total(now.anim) - 1), { ...dress, ...now.opts, cycles: 1 }));
+  sharp(actor.value, UNIT);
 }
 function step(): void {
   const { pack } = props;

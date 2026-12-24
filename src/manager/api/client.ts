@@ -3,6 +3,7 @@ import type { CommitOk, CommitPayload } from "../import-export/commit";
 import { startDebug } from "./ai-debug";
 import { endAiRequest, startAiRequest, watchesProgress } from "./ai-progress";
 import { watchRequest } from "../mascots/signals";
+import type { MascotKind } from "../mascots/unsent";
 import type { WildcardFilesResult, WildcardFixLine, WildcardFolder } from "../import-export/wildcard-files";
 import type {
   BundleCreateInput, BundleListResponse, BundleRow, BundleUpdateInput,
@@ -421,6 +422,21 @@ export const api = {
     save(slug: string, token: string) {
       return request<{ slug: string }>("/wp/api/community/links", {
         method: "PUT", body: JSON.stringify({ slug, token }),
+      });
+    },
+  },
+
+  /** The mascots' settings and progress, kept with the library. */
+  mascots: {
+    get(kind?: MascotKind) {
+      return request<Partial<Record<MascotKind, { value: unknown; rev: number }>>>(`/wp/api/mascots${kind ? `?kind=${kind}` : ""}`);
+    },
+    /** `rev`: the write this one was built on; a newer one there comes back instead of being lost. */
+    put(kind: MascotKind, value: unknown, rev?: number) {
+      const body = JSON.stringify({ value, rev });
+      return request<{ saved: boolean; rev: number; value?: unknown }>(`/wp/api/mascots/${kind}`, {
+        // The last one goes out while the page closes. Browsers let a request outlive it up to 64 KB.
+        method: "PUT", body, keepalive: body.length < 60_000,
       });
     },
   },

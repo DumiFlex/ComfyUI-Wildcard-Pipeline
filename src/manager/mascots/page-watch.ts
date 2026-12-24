@@ -1,8 +1,10 @@
 /**
  * Decides when a page's easter egg (`page-eggs.ts`) happens: which page you
  * are on and for how long, and three things you can do on purpose. It only
- * runs while the mascots are on. One that was found comes back now and then;
- * Surprises on Never leaves only the ones you set off yourself.
+ * runs while the mascots are on. A new one waits until the last big thing is a
+ * while ago; one that was found only comes back when the mascots' own clock
+ * says it is time for an easter egg (`player/odds.js`), so the pages never make
+ * them livelier. Surprises on Never leaves only the ones you set off yourself.
  */
 import { watch } from "vue";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
@@ -12,18 +14,19 @@ import { foundPageEgg, PAGE_EGGS, pageEggs, type PageEggId } from "./page-eggs";
 import { testRuns } from "./signals";
 
 const TICK_MS = 500;
-/** How often a found one comes back when its page is opened again. */
-const ENCORE = 0.35;
 const FASHION = { times: 4, within: 30_000 };
 
-export function playPageEgg(store: MascotStore, id: PageEggId, lead?: Pet): boolean {
+/** `itself`: nobody asked for it, so the next easter egg by itself is a whole pause away. */
+export function playPageEgg(store: MascotStore, id: PageEggId, lead?: Pet, itself = false): boolean {
   const egg = PAGE_EGGS.find((e) => e.id === id);
   if (!egg || !store.world) return false;
   const fresh = !pageEggs.value.found.includes(id);
-  return store.world.scene(async (stage) => {
+  const plays = store.world.scene(async (stage) => {
     await egg.play(stage);
     foundPageEgg(id);
   }, { ...(lead ? { lead } : {}), ...(fresh ? { name: egg.name } : {}) });
+  if (plays) store.world.odds.took("egg", "", !itself);
+  return plays;
 }
 
 /** Whether enough of it is on the screen to have been read. */
@@ -47,6 +50,7 @@ export function watchPages(store: () => MascotStore, route: RouteLocationNormali
   const since = new Map<PageEggId, number>();
   const done = new Set<PageEggId>();
   const muted = (id: PageEggId): boolean => pageEggs.value.muted.includes(id);
+  const found = (id: PageEggId): boolean => pageEggs.value.found.includes(id);
   const free = (): boolean => !document.hidden && !document.querySelector("[role=dialog][aria-modal=true]");
 
   const clock = setInterval(() => {
@@ -59,10 +63,12 @@ export function watchPages(store: () => MascotStore, route: RouteLocationNormali
       }
       if (!since.has(p.id)) since.set(p.id, t);
       if (done.has(p.id) || t - (since.get(p.id) ?? t) < p.ms || !free()) continue;
-      if (muted(p.id) || store().settings.surprises === "never"
-        || (!p.always && pageEggs.value.found.includes(p.id) && Math.random() > ENCORE)) {
+      const odds = store().world?.odds;
+      if (!odds) continue;
+      const fresh = !found(p.id);
+      if (muted(p.id) || store().settings.surprises === "never" || (!p.always && !fresh && !odds.due("egg"))) {
         done.add(p.id);
-      } else if (playPageEgg(store(), p.id)) done.add(p.id);
+      } else if ((p.always || !fresh || odds.t >= odds.quiet) && playPageEgg(store(), p.id, undefined, true)) done.add(p.id);
     }
   }, TICK_MS);
 
@@ -76,7 +82,8 @@ export function watchPages(store: () => MascotStore, route: RouteLocationNormali
     watch(testRuns, () => {
       if (page() !== "test") return;
       runs += 1;
-      if (runs % 2 === 0) ask("again");
+      // Testing is work: once it is found it waits its turn like the others.
+      if (runs % 2 === 0 && (!found("again") || store().world?.odds.due("egg"))) ask("again");
     }),
   ];
   const html = document.documentElement;

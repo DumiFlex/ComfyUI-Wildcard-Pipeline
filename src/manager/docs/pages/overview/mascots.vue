@@ -113,6 +113,7 @@ import Banner from "@/kit/Banner.vue";
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
         <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
+        <li><b>How often something happens</b>: they keep calm while you work. With <b>Surprises</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
         <li><b>Sounds</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
@@ -125,8 +126,10 @@ import Banner from "@/kit/Banner.vue";
         they stay in one place and change poses without moving.
       </p>
       <Banner tone="info" note>
-        Settings, levels and finds are kept in this browser. <b>Export settings</b> (Settings › Advanced) takes
-        them to another one, and <b>Reset browser preferences</b> leaves the levels and finds alone.
+        Settings, levels and finds are saved with your library on the ComfyUI side: every browser you open the
+        manager in has them, clearing the browser's data loses nothing, and the library's backups include them.
+        <b>Export settings</b> (Settings › Advanced) takes them to another computer. An exported item or a shared
+        pack never carries them.
       </Banner>
     </DocSection>
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** A still of a mascot in an outfit and a colour, or of one of its snacks or achievements. */
 import { computed, onMounted, ref, watch } from "vue";
-import { paint, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
+import { paint, sharp, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
 
 const props = withDefaults(defineProps<{
   pack: Pack;
@@ -51,10 +51,12 @@ const scale = computed(() => props.zoom || Math.max(0.5, Math.floor((props.size 
 
 function draw(): void {
   const { w, h, px } = picture.value;
-  if (canvas.value) paint(canvas.value, w, h, px);
+  if (!canvas.value) return;
+  paint(canvas.value, w, h, px);
+  sharp(canvas.value, scale.value);
 }
 onMounted(draw);
-watch(picture, draw, { flush: "post" });
+watch([picture, scale], draw, { flush: "post" });
 </script>
 
 <template>
@@ -62,13 +64,10 @@ watch(picture, draw, { flush: "post" });
     ref="canvas"
     class="wp-mascot-pic"
     aria-hidden="true"
-    :data-small="scale < 1 || undefined"
     :style="{ width: `${picture.w * scale}px`, height: `${picture.h * scale}px` }"
   />
 </template>
 
 <style scoped>
 .wp-mascot-pic { display: block; margin: 0 auto; image-rendering: pixelated; }
-/* Smaller than it was drawn, whole rows of pixels would go missing. */
-.wp-mascot-pic[data-small] { image-rendering: auto; }
 </style>
