@@ -22,6 +22,8 @@ import {
   type FrameTheme,
   type FrameTokenPair,
 } from "./frame-protocol";
+import { SHARE_TOKEN_RE } from "./community-links";
+import type { ShareDraft } from "../import-export/pack";
 import type { HostInstallOpts, HostRuntime } from "./hostRuntime";
 
 export type FrameView =
@@ -31,6 +33,8 @@ export interface FrameTarget {
   view: FrameView;
   slug?: string;
   username?: string;
+  /** The token of the share link that leads to the post (`detail`). */
+  share?: string;
 }
 
 export interface FrameBridgeOptions {
@@ -59,8 +63,8 @@ export interface FrameBridge {
   navigate(target: FrameTarget): void;
   setTheme(theme: FrameTheme): void;
   setAppearance(appearance: FrameAppearance): void;
-  /** Hand the publish form its payload (the `#…` string single-row-publish builds). */
-  publish(hash: string): void;
+  /** Hand the Share form the item it starts from. */
+  share(draft: ShareDraft): void;
   /** Ask the frame for its cards' places, or tell it to stop. */
   setLedges(on: boolean): void;
   dispose(): void;
@@ -78,6 +82,7 @@ export function cleanTarget(data: unknown): FrameTarget | null {
   const out: FrameTarget = { view: d.view as FrameView };
   if (typeof d.slug === "string" && /^[^/\s?#]{1,100}\/[^/\s?#]{1,100}$/.test(d.slug)) out.slug = d.slug;
   if (typeof d.username === "string" && /^[^/\s?#]{1,100}$/.test(d.username)) out.username = d.username;
+  if (typeof d.share === "string" && SHARE_TOKEN_RE.test(d.share)) out.share = d.share;
   return out;
 }
 
@@ -115,6 +120,9 @@ function cleanInstallOpts(raw: unknown): Omit<HostInstallOpts, "resolveCollision
       clean.content_rating = origin.content_rating;
     }
     out.origin = clean;
+    if (typeof origin.share_token === "string" && SHARE_TOKEN_RE.test(origin.share_token)) {
+      out.shareToken = origin.share_token;
+    }
   }
   if (Array.isArray(o.dependencies)) {
     out.dependencies = o.dependencies.flatMap((d: unknown) => {
@@ -224,7 +232,8 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
         const kind = p.kind === "bundle" ? "bundle" : p.kind === "module" ? "module" : null;
         if (typeof p.id !== "string" || !ID_RE.test(p.id) || !kind) return false;
         if (typeof p.slug !== "string" || !Number.isInteger(p.version)) return false;
-        return opts.runtime.markPublished(p.id, kind, p.slug, p.version as number);
+        const share = typeof p.share === "string" && SHARE_TOKEN_RE.test(p.share) ? p.share : undefined;
+        return opts.runtime.markPublished(p.id, kind, p.slug, p.version as number, share);
       });
     } else {
       void serve(id, async () => {
@@ -278,8 +287,9 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
     navigate: (target) => post({ type: "event", name: "navigate", data: target }),
     setTheme: (theme) => post({ type: "event", name: "theme", data: theme }),
     setAppearance: (appearance) => post({ type: "event", name: "appearance", data: appearance }),
+    // Rows can be store proxies, which structured clone refuses.
+    share: (draft) => post({ type: "event", name: "share", data: JSON.parse(JSON.stringify(draft)) }),
     setLedges: (on) => post({ type: "event", name: "ledges", data: on }),
-    publish: (hash) => post({ type: "event", name: "publish", data: hash }),
     dispose() {
       disposed = true;
       win.removeEventListener("message", onMessage);

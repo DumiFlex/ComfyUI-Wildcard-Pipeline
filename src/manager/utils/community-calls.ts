@@ -1,11 +1,10 @@
 /**
  * community-calls — what the chat's community tools do in the browser: ask
- * the site's public pages (search, one post's latest version) and open its
- * publish form with the text the assistant wrote. Reading a post uses the
+ * the site's public pages (search, one post's latest version) and open the
+ * Share window with the text the assistant wrote. Reading a post uses the
  * version page, not the download one, so it never counts as a download.
  * Nothing here signs in, installs or publishes.
  */
-import type { Router } from "vue-router";
 import type { AiPendingCall, AiPublishCard, BundleRow, ModuleRow } from "../api/types";
 import { WPC_API_URL } from "../config/links";
 import type { PublishablePayload } from "../import-export/single-row-publish";
@@ -60,22 +59,21 @@ export async function askCommunity(call: CommunityCall, fetchFn: typeof fetch = 
 export function withPostText(pub: PublishablePayload, card: AiPublishCard): PublishablePayload {
   return {
     ...pub, name: card.name, description: card.description, tags: card.tags,
-    content_rating: card.nsfw ? "nsfw" : pub.content_rating,
+    content_rating: card.nsfw ? "nsfw" : pub.content_rating, freshTexts: true,
     ...(card.change_note ? { changelog: card.change_note } : {}),
   };
 }
 
-/** Open the publish form filled in, by the same path as the Publish button
- *  (wildcards it needs that aren't on the site are asked about first). */
+/** Open the Share window filled in, by the same path as the Share button. */
 export async function openPublishForm(
-  card: AiPublishCard, router: Router, modules: ModuleRow[], bundles: BundleRow[],
+  card: AiPublishCard, modules: ModuleRow[], bundles: BundleRow[],
 ): Promise<void> {
-  const [{ buildBundlePublishable, buildModulePublishable }, { useGuidedPublishStore }] = await Promise.all([
-    import("../import-export/single-row-publish"), import("../import-export/guided-publish-store"),
+  const [{ buildBundlePublishable, buildModulePublishable }, { useShareStore }] = await Promise.all([
+    import("../import-export/single-row-publish"), import("../import-export/share-store"),
   ]);
   const bundle = card.bundle ? bundles.find((b) => b.id === card.id) : undefined;
   const module = card.bundle ? undefined : modules.find((m) => m.id === card.id);
   const pub = bundle ? buildBundlePublishable(bundle) : module ? buildModulePublishable(module, modules) : null;
   if (!pub) throw new Error(`${card.item} isn't in your library any more`);
-  await useGuidedPublishStore().requestPublish(withPostText(pub, card), router, modules, bundles);
+  await useShareStore().share(withPostText(pub, card), modules, bundles);
 }

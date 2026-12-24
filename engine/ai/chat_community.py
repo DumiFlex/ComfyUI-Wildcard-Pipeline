@@ -5,9 +5,9 @@ first) and hands the raw answers over; the code here turns them into text
 and cards. Everything in them was written by other people: it is cleaned,
 cut short and labelled as data. Reading a pack doesn't count as a download.
 
-`publish_draft` writes what the site's publish form asks for. It publishes
+`publish_draft` writes what the Share window asks for. It publishes
 nothing: its card has a button that opens the form filled in, and the user
-presses Publish there. Mixed into `chat.Library`.
+sends it there. Mixed into `chat.Library`.
 """
 from __future__ import annotations
 
@@ -18,20 +18,22 @@ from engine.ai import safety
 
 SLUG = re.compile(r"^[\w.-]{1,64}/[\w.-]{1,64}$")
 KINDS = ("module", "bundle")
+#: Where a pack's export file keeps its items.
+PACK_BUCKETS = ("bundles", "wildcards", "fixed_values", "combines", "derivations", "constraints")
 SORTS = ("new", "stars", "downloads")
 #: Posts per search, and how much of each text is kept.
 RESULTS = 8
 TITLE = 80
 BLURB = 240
 SAMPLE = 120
+PREVIEW_ROWS = 4
 #: Lines of a pack's content, children listed, lines per child, change notes.
 LINES = 60
 CHILDREN = 40
 CHILD_LINES = 6
 NOTES = 5
 MAX_TEXT = 9000
-#: The publish form's own limits.
-NAME = 64
+#: The Share form's own limits (its title takes `TITLE`).
 LONG = 2000
 TAGS = 20
 #: The user's words that ask for adult posts; without them they stay hidden.
@@ -60,7 +62,7 @@ def _words(raw: Any, n: int, each: int = 40) -> list[str]:
 
 def _what(post: dict[str, Any]) -> str:
     """"bundle of 4 (Hair, Top, …)" or the module's type."""
-    if post.get("kind") != "bundle":
+    if not _is_bundle(post):
         return clean(post.get("subtype"), 20).replace("_", " ") or "module"
     held = _held(post)
     if not held:
@@ -70,12 +72,48 @@ def _what(post: dict[str, Any]) -> str:
     return f"bundle of {held['count']}" + (f" ({names})" if names else "")
 
 
+def _is_bundle(post: dict[str, Any]) -> bool:
+    """A pack (kind "pack") says in ``subtype`` what its main item is."""
+    return "bundle" in (post.get("kind"), post.get("subtype"))
+
+
+def _unpack(data: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """(the item a post is about, the items that travel with it)."""
+    pack = data.get("pack")
+    if not isinstance(pack, dict):
+        return data, []
+    rows = [{**r, "type": r.get("type") or "bundle"} for bucket in PACK_BUCKETS
+            for r in _dicts(data.get(bucket))]
+    main = next((r for r in rows if r.get("id") == pack.get("main")), {})
+    return main, [r for r in rows if r is not main]
+
+
 def _held(post: dict[str, Any]) -> dict[str, Any] | None:
     """A bundle post's ``{count, names}``."""
     raw = post.get("bundle_modules")
-    if post.get("kind") != "bundle" or not isinstance(raw, dict) or not _number(raw.get("count")):
+    if not _is_bundle(post) or not isinstance(raw, dict) or not _number(raw.get("count")):
         return None
     return {"count": _number(raw["count"]), "names": _words(raw.get("names"), 8)}
+
+
+def _preview(post: dict[str, Any]) -> dict[str, Any] | None:
+    """The site's look inside, for the card only. A site that doesn't send one
+    yet still has the post's sample values."""
+    raw = post.get("preview")
+    if not isinstance(raw, dict):
+        rows = [{"text": s} for s in _words(post.get("samples"), 3, SAMPLE)]
+        # Without a total the card says no count: samples are only a few of them.
+        return {"rows": rows, "total": 0} if rows and post.get("subtype") == "wildcard" else None
+    rows = []
+    for row in _dicts(raw.get("rows"))[:PREVIEW_ROWS]:
+        kept = {k: v for k in ("text", "name", "rel", "type") if (v := clean(row.get(k), SAMPLE))}
+        if "text" in kept:
+            rows.append(kept)
+    counts = raw.get("counts")
+    out: dict[str, Any] = {"rows": rows, "total": _number(raw.get("total"))}
+    if isinstance(counts, dict):
+        out["counts"] = {clean(k, 20): _number(v) for k, v in list(counts.items())[:8]}
+    return out
 
 
 class CommunityTools:
@@ -92,7 +130,8 @@ class CommunityTools:
             return None
         out: dict[str, Any] = {
             "slug": slug, "name": clean(post.get("name"), TITLE) or slug.split("/")[1],
-            "what": _what(post), "kind": "bundle" if post.get("kind") == "bundle" else "module",
+            "title": clean(post.get("title"), TITLE), "preview": _preview(post),
+            "what": _what(post), "kind": "bundle" if _is_bundle(post) else "module",
             "subtype": clean(post.get("subtype"), 20) or None, "holds": _held(post),
             "updated": clean(post.get("updated_at"), 40),
             "description": clean(post.get("description"), BLURB),
@@ -220,7 +259,14 @@ class CommunityTools:
                  for d in _dicts((detail or {}).get("dependencies"))]
         if needs:
             lines.append("Needs these posts too (installed with it): " + ", ".join(needs[:10]))
+        data, helpers = _unpack(data)
         lines += self._holds(data)
+        if helpers:
+            lines.append(f"Comes with {len(helpers)} more items it uses, added with it:")
+            for row in helpers[:CHILDREN]:
+                lines += self._child_lines(row)
+            if len(helpers) > CHILDREN:
+                lines.append(f"… and {len(helpers) - CHILDREN} more")
         mine = card.get("mine")
         have = mine["version"] if mine else 0
         notes = [(v, text) for x in _dicts(raw.get("notes")) if (v := _number(x.get("version")))
@@ -244,19 +290,16 @@ class CommunityTools:
         return text, {"kind": "community", "query": "", "posts": [card]}
 
     def publish_draft(self, args: dict[str, Any]) -> str:
-        """The publish form's texts as a card; the user opens the form."""
+        """The Share window's texts as a card; the user opens the window."""
         item_id = str(args.get("id") or "")
         row = self.modules.get(item_id) or self.bundles.get(item_id)  # type: ignore[attr-defined]
         if row is None:
             raise ValueError("id must be a saved module or bundle of the library (templates "
-                             "can't be published; a new item has to be saved first)")
+                             "can't be shared; a new item has to be saved first)")
         about = safety.strip_invisible(str(args.get("description") or "")).strip()
         if not about:
             raise ValueError("write a description: what it makes, what it holds, how to use it")
-        name = re.sub(r"[^a-z0-9]+", "-", str(args.get("name") or row.get("name") or "").lower())
-        name = name.strip("-")[:NAME].strip("-")
-        if not name:
-            raise ValueError("name needs letters or numbers (a-z, 0-9)")
+        name = clean(args.get("name"), TITLE) or clean(row.get("name"), TITLE)
         note = safety.strip_invisible(str(args.get("change_note") or "")).strip()
         given = args.get("tags") if isinstance(args.get("tags"), list) else row.get("tags")
         tags = list(dict.fromkeys(
@@ -278,8 +321,9 @@ class CommunityTools:
             "change_note": note[:LONG], "nsfw": adult, "slug": slug, "notes": notes,
         }
         said = (f"The user sees the text as a card for {row.get('name')}, with a button that opens "
-                "the site's publish form filled in. Nothing is published: they check the form and "
-                "press Publish there.")
+                "the Share window filled in. Nothing is shared yet: they check it and send it "
+                "there, for everyone or only for people with the link. What the item uses goes "
+                "along on its own.")
         if slug and not note:
             said += (f" It is already linked to {slug}: if this is a new version of it, call again "
                      "with a change_note (versions says what changed).")

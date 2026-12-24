@@ -478,10 +478,14 @@ describe("Settings › Mascots", () => {
     const { store } = useMascots();
     expect(store.value.settings.sound).toBe(false);
     const volume = () => w.find('[role="slider"][aria-label="Volume"]');
-    expect(volume().attributes("aria-disabled")).toBe("true");
+    expect(volume().attributes("aria-valuenow")).toBe("0");
     await w.find('[data-test="mascots-sound"]').trigger("click");
     expect(store.value.settings.sound).toBe(true);
-    expect(volume().attributes("aria-disabled")).not.toBe("true");
+    expect(Number(volume().attributes("aria-valuenow"))).toBeGreaterThan(0);
+    await volume().trigger("keydown", { key: "Home" });
+    expect(store.value.settings.sound).toBe(false);
+    await volume().trigger("keydown", { key: "ArrowRight" });
+    expect(store.value.settings).toMatchObject({ sound: true, volume: 1 });
   });
 
   it("starts one mascot's progress over, after asking", async () => {

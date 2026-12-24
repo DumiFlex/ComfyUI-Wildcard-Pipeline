@@ -20,6 +20,16 @@ describe("AiCommunityCard", () => {
     expect(w.emitted("open")).toEqual([["a/4"]]);
   });
 
+  it("shows the plain title and a look inside, or a readable name from an older chat", () => {
+    const preview = { rows: [{ text: "beret" }], total: 12 };
+    const w = mount(AiCommunityCard, { props: { card: { kind: "community", query: "", posts: [post("a/x", { title: "Hats & caps", preview }), post("a/warm-hats")] } } });
+    const [first, second] = w.findAll('[data-test="ai-community-post"]');
+    expect(first.text()).toContain("Hats & caps");
+    expect(first.text()).toContain("beret");
+    expect(first.text()).toContain("12 options");
+    expect(second.text()).toContain("Warm hats");
+  });
+
   it("says which one the user has and what an update changes", () => {
     const mine = { id: "x", name: "My hats", version: 1 };
     const w = mount(AiCommunityCard, { props: { card: { kind: "community", query: "", posts: [post("a/1", { mine, changes: ["added option \"fez\""] })] } } });
@@ -34,7 +44,7 @@ describe("AiPublishCard", () => {
       kind: "publish", id: "x", bundle: false, item: "Hat", name: "hat", description: "Two hats.", tags: ["hats"],
       change_note: "Adds a fez", nsfw: true, slug: "", notes: ["Marked NSFW"],
     } } });
-    for (const t of ["Two hats.", "hats", "Adds a fez", "NSFW", "Nothing is published yet"]) expect(w.text()).toContain(t);
+    for (const t of ["Two hats.", "hats", "Adds a fez", "NSFW", "Nothing is shared yet"]) expect(w.text()).toContain(t);
     expect(w.emitted("open")).toBeUndefined();
     await w.get('[data-test="ai-publish-open"]').trigger("click");
     expect(w.emitted("open")).toHaveLength(1);

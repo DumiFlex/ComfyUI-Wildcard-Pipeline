@@ -2,9 +2,8 @@
  * Upload dependency detection (Feature B2a).
  *
  * `listReferencedUuids(module)` — given ONE library module, returns the
- * de-duplicated set of wildcard uuids it references, so the upload flow
- * (B2b `single-row-publish.ts`) can resolve which referenced wildcards
- * are already published (prefill) vs. unpublished (warn).
+ * de-duplicated set of wildcard uuids it references, so sharing it
+ * (`pack.ts`) can take them along.
  *
  * Pure function. No I/O, no store access — it reads only the module's
  * `id` / `type` / `payload`, the structural intersection of `ModuleRow`
@@ -32,7 +31,6 @@ import type {
   ConstraintException,
   ConstraintPayload,
   DerivationPayload,
-  ModuleRow,
   ModuleType,
   WildcardPayload,
 } from "../api/types";
@@ -140,122 +138,14 @@ export function listReferencedUuids(module: ReferencingModule): string[] {
   return out;
 }
 
-/** A referenced wildcard the publishing user has ALREADY published to the
- *  community — keyed by its community post slug so the embed can prefill the
- *  dependency row, pre-verified "exists". `optional` is always `false` here:
- *  a detected ref is a hard dependency of the module being published (the
- *  user can still toggle it optional in the embed). */
-export interface ResolvedDependency {
-  slug: string;
-  optional: false;
-}
-
-/** A referenced wildcard that is NOT on the community (no `community_post_slug`
- *  on its catalog row, or absent from the catalog entirely). The embed warns
- *  about these — a downloader couldn't reattach them. `name` is the catalog
- *  row's display name, falling back to the raw uuid when unknown. */
-export interface UnmetDependency {
-  name: string;
-}
-
-/** The split of a module's referenced uuids into prefill-able dependencies
- *  (published) and unmet refs (warn). See `resolveDependencies`. */
-export interface ResolvedDependencies {
-  dependencies: ResolvedDependency[];
-  unmet: UnmetDependency[];
-}
-
-/** The minimal catalog-row shape the dependency resolvers read: a stable `id`,
- *  a display `name`, and the published signal `community_post_slug`. BOTH
- *  `ModuleRow` (module wildcard refs) AND `BundleRow` (inner-bundle refs)
- *  satisfy it — bundles resolve against the bundle catalog (BR-A2), and a
- *  `BundleRow` carries no `type`, so the dialog's kind-icon falls back to the
- *  bundle glyph. Kept structural so callers can pass either catalog without a
- *  cast; the matched rows are returned as-is. */
-export interface CatalogRow {
-  id: string;
-  name?: string;
-  community_post_slug?: string | null;
-}
-
-/**
- * Resolve the uuids from `listReferencedUuids` against the library `catalog`
- * (the unfiltered `useModuleStore().catalog` — passed in so this stays a pure,
- * store-free function the publish flow + tests can call directly):
- *   - uuid → catalog row WITH a non-blank `community_post_slug` → a
- *     **dependency** `{ slug, optional: false }` (the embed prefills it).
- *   - uuid → catalog row WITHOUT a slug, OR uuid absent from the catalog → an
- *     **unmet** `{ name }` (the embed warns). Name is the row's display name,
- *     or the raw uuid when the row is unknown.
- *
- * Both lists are de-duplicated independently: dependencies by `slug`, unmet by
- * `name` (two different uuids that resolve to the same slug/name collapse to a
- * single entry). Insertion order is preserved (first occurrence wins).
- */
-export function resolveDependencies(
-  refUuids: string[],
-  catalog: CatalogRow[],
-): ResolvedDependencies {
-  const byId = new Map<string, CatalogRow>();
-  for (const row of catalog) byId.set(row.id, row);
-
-  const dependencies: ResolvedDependency[] = [];
-  const unmet: UnmetDependency[] = [];
-  const seenSlugs = new Set<string>();
-  const seenNames = new Set<string>();
-
-  for (const uuid of refUuids) {
-    const row = byId.get(uuid);
-    const slug = row?.community_post_slug;
-    if (typeof slug === "string" && slug.trim() !== "") {
-      if (seenSlugs.has(slug)) continue;
-      seenSlugs.add(slug);
-      dependencies.push({ slug, optional: false });
-    } else {
-      const name = row?.name ?? uuid;
-      if (seenNames.has(name)) continue;
-      seenNames.add(name);
-      unmet.push({ name });
-    }
-  }
-
-  return { dependencies, unmet };
-}
-
-/**
- * The library catalog rows `module` references that are IN the library but
- * NOT yet on the community — the gate set for the B3 guided-publish dialog.
- *
- * Each referenced uuid (`listReferencedUuids`) is matched against `catalog`;
- * a row is kept iff it EXISTS in the catalog AND has no `community_post_slug`
- * (in-library, unpublished). Two cases are excluded:
- *   - refs already published (carry a non-blank slug) — nothing to do.
- *   - refs absent from the catalog (dangling) — can't be published from here.
- * Bundles reference nothing (`listReferencedUuids` → []), so they return []
- * and are never gated.
- *
- * Returns the actual `ModuleRow`s (de-duplicated by id, first occurrence
- * wins) so the dialog can render each dep's name + type icon and build its
- * publishable. Pure — reads only the passed module + catalog.
- */
-export function unmetDependencyRows(
-  module: ReferencingModule,
-  catalog: ModuleRow[],
-): ModuleRow[] {
-  return unmetRowsForRefs(listReferencedUuids(module), catalog);
-}
-
 /**
  * The deduped `id`s of a bundle's INNER-BUNDLE children — every child whose
  * `type === "bundle"` (a `{id, type:"bundle", name?, color?}` reference, see
  * `validators/bundle/v1.ts`). Leaf module children (wildcard/constraint/…) and
  * blank / non-string ids are skipped. First occurrence wins; a fresh array.
  *
- * These are the bundle's publish dependencies: a downloader can't reattach an
- * inner bundle that isn't itself on the community, so the publish flow surfaces
- * them in the SAME guided-publish dialog a constraint's wildcard refs use —
- * resolved against the BUNDLE catalog (`bundleUnmetDependencyRows`), since inner
- * bundles live in the bundle store, not the module store.
+ * A pack takes them along (`pack.ts`), and an install points them at the
+ * local bundles.
  */
 export function bundleChildBundleRefs(
   children: Array<{ id?: unknown; type?: unknown }>,
@@ -304,7 +194,7 @@ export function bundleSatisfiedIds(
 }
 
 /** Module uuids the bundle's CHILDREN reference (constraint source/target +
- *  nested @{} in wildcard/derivation/constraint values) that are NOT satisfied
+ *  nested @{} in their values and in the bundle's changes to them) that are NOT satisfied
  *  within the bundle's closure — external module dependencies. Inner-bundle
  *  refs are handled separately (`bundleChildBundleRefs`); skip `type:"bundle"`
  *  children here. Deduped, first-occurrence order. */
@@ -323,99 +213,13 @@ export function bundleChildExternalRefs(
       type: type as ReferencingModule["type"],
       payload: (child.payload ?? {}) as Record<string, unknown>,
     });
-    for (const uuid of refs) {
-      if (satisfied.has(uuid) || seen.has(uuid)) continue;
+    // The bundle's own changes to the child can name more wildcards.
+    const changes = JSON.stringify(child.instance ?? {}).matchAll(REF_TOKEN_RE);
+    for (const uuid of [...refs, ...[...changes].map((m) => m[1])]) {
+      if (!uuid || satisfied.has(uuid) || seen.has(uuid)) continue;
       seen.add(uuid);
       out.push(uuid);
     }
-  }
-  return out;
-}
-
-/** The module catalog rows for a bundle's external child refs that are
- *  in-library-unpublished — the dialog gate set (module analogue of
- *  `bundleUnmetDependencyRows`). */
-export function bundleChildExternalUnmetRows(
-  children: Array<Record<string, unknown>>,
-  bundleCatalog: BundleRow[],
-  moduleCatalog: ModuleRow[],
-): ModuleRow[] {
-  return unmetRowsForRefs(bundleChildExternalRefs(children, bundleCatalog), moduleCatalog);
-}
-
-/**
- * Shared resolver: the catalog rows for `refUuids` that EXIST in `catalog` but
- * carry no `community_post_slug` (in-library, unpublished) — the gate set for
- * the guided-publish dialog. Refs already published (non-blank slug) and refs
- * absent from the catalog (dangling) are excluded. De-duplicated by id (first
- * occurrence wins). Backs both `unmetDependencyRows` (module wildcard refs vs.
- * the module catalog) and `bundleUnmetDependencyRows` (inner-bundle refs vs.
- * the bundle catalog) — same published/unpublished/dangling split either way.
- */
-function unmetRowsForRefs<T extends CatalogRow>(refUuids: string[], catalog: T[]): T[] {
-  const byId = new Map<string, T>();
-  for (const r of catalog) byId.set(r.id, r);
-
-  const out: T[] = [];
-  const seen = new Set<string>();
-  for (const uuid of refUuids) {
-    if (seen.has(uuid)) continue;
-    const row = byId.get(uuid);
-    if (!row) continue; // dangling — not in the catalog, can't publish here.
-    const slug = row.community_post_slug;
-    if (typeof slug === "string" && slug.trim() !== "") continue; // published.
-    seen.add(uuid);
-    out.push(row);
-  }
-  return out;
-}
-
-/**
- * The inner-bundle children of `children` that are IN the bundle library but
- * NOT yet on the community — the bundle analogue of `unmetDependencyRows`. Refs
- * come from `bundleChildBundleRefs`; they're resolved against `bundleCatalog`
- * (the unfiltered `useBundleStore().catalog`, passed in to keep this pure).
- * Returns the matched `BundleRow`s (deduped by id) so the dialog renders each
- * inner bundle's name + bundle kind icon (a `BundleRow` has no `type`, so the
- * icon falls back to the bundle glyph).
- */
-export function bundleUnmetDependencyRows(
-  children: Array<{ id?: unknown; type?: unknown }>,
-  bundleCatalog: BundleRow[],
-): BundleRow[] {
-  return unmetRowsForRefs(bundleChildBundleRefs(children), bundleCatalog);
-}
-
-/**
- * The local library rows whose `community_post_slug` matches one of `slugs` —
- * the reverse of the publish hash's slug resolution. Used by the guided-publish
- * gate to turn a set of STALE published-dep slugs (community posts that were
- * deleted) back into their local `ModuleRow | BundleRow`s so the dialog can
- * offer a Publish button (re-publishing mints a fresh slug).
- *
- * Each slug is resolved against `cat` FIRST (module rows), then `bundleCat`
- * (bundle rows) — a slug never belongs to both, but the module catalog is the
- * common case so it's searched first. Results are de-duplicated by `id` (a slug
- * that repeats, or two slugs that somehow map to one row, yield a single row)
- * and slugs with no matching local row are skipped (the row was deleted locally,
- * or the slug points at someone else's post — nothing to publish from here).
- * Requested-slug insertion order is preserved.
- */
-export function localRowsForSlugs(
-  slugs: string[],
-  cat: ModuleRow[],
-  bundleCat: BundleRow[],
-): Array<ModuleRow | BundleRow> {
-  const out: Array<ModuleRow | BundleRow> = [];
-  const seenIds = new Set<string>();
-  for (const slug of slugs) {
-    if (typeof slug !== "string" || slug.trim() === "") continue;
-    const row: ModuleRow | BundleRow | undefined =
-      cat.find((r) => r.community_post_slug === slug) ??
-      bundleCat.find((r) => r.community_post_slug === slug);
-    if (!row || seenIds.has(row.id)) continue;
-    seenIds.add(row.id);
-    out.push(row);
   }
   return out;
 }

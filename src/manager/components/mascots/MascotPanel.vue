@@ -15,6 +15,7 @@ import MascotFinds from "./MascotFinds.vue";
 import MascotLooks from "./MascotLooks.vue";
 import MascotPurse from "./MascotPurse.vue";
 import MascotSettings from "./MascotSettings.vue";
+import MascotVolume from "./MascotVolume.vue";
 
 type Tab = "care" | "finds" | "looks" | "settings";
 const TABS: { id: Tab; label: string }[] = [
@@ -52,6 +53,7 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
         data-test="mascot-sound"
         @click="store.set({ sound: !sound })"
       />
+      <MascotVolume class="wp-mascot-panel__volume" />
     </template>
     <div v-if="pack" class="wp-mascot-panel">
       <WpSegmented
@@ -84,5 +86,6 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
 
 <style scoped>
 .wp-mascot-panel { display: flex; flex-direction: column; gap: var(--wp-space-5); }
+.wp-mascot-panel__volume { width: 72px; }
 .wp-mascot-panel__body { padding-top: var(--wp-space-5); }
 </style>

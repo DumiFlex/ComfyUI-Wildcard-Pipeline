@@ -44,7 +44,7 @@ import Banner from "@/kit/Banner.vue";
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
         under a tower, Cobble lights a campfire Moby sings everybody to sleep, Brick gets in the way and Nimbo rains on people. Whoever slides leaves ice
-        behind, and somebody may slip on it. They hide and seek, start a band, take a bath, tell stories by the
+        behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
         fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
       </p>
@@ -69,7 +69,7 @@ import Banner from "@/kit/Banner.vue";
 
     <DocSection title="Feed, play and dress">
       <p>
-        Click a mascot to say hello, drag it to put it somewhere else, or throw it. The <b>⋯</b> beside it
+        Click a mascot to say hello, drag it to put it somewhere else, throw it, shake it, or drop it on somebody's head. The <b>⋯</b> beside it
         (or a right-click) opens its panel:
       </p>
       <ul>
@@ -106,9 +106,9 @@ import Banner from "@/kit/Banner.vue";
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
         <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
-        <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
+        <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b> (off at first): small bleeps like an old handheld for everything they do, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Sounds</b> (off at first): small bleeps like an old handheld for everything they do, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>

@@ -1,4 +1,5 @@
 import type { CanvasWorkflow } from "../../extension/canvas-workflow";
+import type { PostPreview } from "@/kit/post-card";
 
 export type ModuleType =
   | "wildcard"
@@ -1736,6 +1737,9 @@ export interface AiWorkflowCard {
 export interface AiCommunityPost {
   slug: string;
   name: string;
+  /** Its plain title and look inside, for the card. Older chats have none. */
+  title?: string;
+  preview?: PostPreview | null;
   kind: "module" | "bundle";
   subtype: ModuleType | null;
   holds: { count: number; names: string[] } | null;

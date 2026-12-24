@@ -14,7 +14,7 @@ import type { SelectOption } from "@/kit/select-types";
 import { MASCOT_CREDITS } from "../../config/links";
 import SettingRow from "../settings/SettingRow.vue";
 import {
-  MAX_HELPERS, MAX_THINGS, MAX_VOLUME,
+  MAX_HELPERS, MAX_THINGS,
   type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
 } from "../../mascots/player/pixel-mascots.mjs";
 import { PLACES, useMascots } from "../../mascots/store";
@@ -24,6 +24,7 @@ import MascotChoose from "./MascotChoose.vue";
 import MascotLooks from "./MascotLooks.vue";
 import MascotPicture from "./MascotPicture.vue";
 import MascotPurse from "./MascotPurse.vue";
+import MascotVolume from "./MascotVolume.vue";
 
 withDefaults(defineProps<{
   /** In the panel, which has a Looks tab of its own. */
@@ -242,7 +243,7 @@ function startOver(): void {
         <WpSwitch :model-value="settings.sound" size="md" aria-label="Sounds" data-test="mascots-sound" @update:model-value="(sound) => set({ sound })" />
       </SettingRow>
       <SettingRow label="Volume" hint="You hear a sample when you move it." setting-key="mascots-volume">
-        <Slider :model-value="settings.volume" :min="0" :max="MAX_VOLUME" :disabled="!settings.sound" with-input aria-label="Volume" @update:model-value="(volume) => set({ volume })" />
+        <MascotVolume with-input />
       </SettingRow>
     </SettingGroup>
 

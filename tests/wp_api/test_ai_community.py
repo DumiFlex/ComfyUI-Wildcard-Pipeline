@@ -48,6 +48,24 @@ def test_a_search_becomes_labelled_text_and_cards():
     assert "Nothing on the community site" in lib.posts_found([], {"query": "x"})[0]
 
 
+def test_a_card_carries_the_plain_title_and_a_checked_look_inside():
+    lib = _lib()
+    rows = [{"text": "Hat\u200b", "type": "wildcard", "junk": "x"}, {"name": "no text"}, 7]
+    _, card = lib.posts_found([
+        _post("bo/looks", kind="pack", subtype="bundle", title="Street looks",
+              preview={"rows": rows, "total": 5, "counts": {"wildcard": 5, "combine": "many"}},
+              bundle_modules={"count": 5, "names": ["Hat"]}),
+        _post("mira/hats"),
+    ], {"query": "hat"})
+    pack, old = card["posts"]
+    assert (pack["kind"], pack["title"], pack["what"]) == (
+        "bundle", "Street looks", "bundle of 5 (Hat, …)")
+    assert pack["preview"] == {"rows": [{"text": "Hat", "type": "wildcard"}], "total": 5,
+                               "counts": {"wildcard": 5, "combine": 0}}
+    # A site that sends no preview yet: the sample values, and no made-up count.
+    assert old["preview"] == {"rows": [{"text": "straw hat"}], "total": 0}
+
+
 def test_reading_a_post_says_what_an_update_changes():
     lib = _lib(HAT)
     new = _wild("aaaa0001", "Hat", ["beret", "fez"])
@@ -84,6 +102,20 @@ def test_a_bundle_lists_its_items_and_what_differs():
     assert '"(no name)"' in odd[0]
 
 
+def test_a_pack_reads_as_its_main_item_and_what_comes_with_it():
+    lib = _lib(HAT)
+    text, card = lib.post_read({"detail": _post("mira/hats", kind="pack"), "payload": {
+        "pack": {"main": "aaaa0001"}, "schema_version": 2, "bundles": [],
+        "wildcards": [_wild("aaaa0009", "Colour", ["red"]), _wild("aaaa0001", "Hat", ["beret"])]}})
+    assert "Comes with 1 more items it uses" in text and 'wildcard "Colour"' in text
+    assert "beret" in text and card["posts"][0]["what"] == "wildcard"
+    assert card["posts"][0]["changes"] == ['removed option "cap"']
+    looks = lib.post_read({"detail": _post("bo/looks", kind="pack", subtype="bundle"), "payload": {
+        "pack": {"main": "bbbb0001"}, "bundles": [{"id": "bbbb0001", "children": [
+            {"id": "c1", "type": "wildcard", "meta": {"name": "Top"}, "payload": {}}]}]}})
+    assert "Holds 1 items" in looks[0] and looks[1]["posts"][0]["kind"] == "bundle"
+
+
 def test_only_posts_the_user_can_expect_are_read():
     lib = _lib(HAT)
     lib.user_text = "what does bo/looks hold?"
@@ -112,14 +144,14 @@ def test_a_post_is_written_not_published():
     lib = _lib(HAT, _wild("aaaa0002", "Coat", ["parka"], content_rating="nsfw"))
     said = lib.publish_draft({"id": "aaaa0001", "description": "Two hats.",
                               "tags": ["#Hats", "hats", "head, wear"]})
-    assert "Nothing is published" in said and "change_note" in said
+    assert "Nothing is shared yet" in said and "change_note" in said
     card = lib.last_card
     assert card and (card["name"], card["tags"], card["slug"]) == (
-        "hat", ["hats", "head wear"], "mira/hats")
+        "Hat", ["hats", "head wear"], "mira/hats")
     lib.publish_draft({"id": "aaaa0002", "description": "x" * 2100, "name": "My Coat!",
                        "change_note": "new", "tags": []})
     card = lib.last_card
-    assert card and card["nsfw"] and card["name"] == "my-coat" and len(card["description"]) == 2000
+    assert card and card["nsfw"] and card["name"] == "My Coat!" and len(card["description"]) == 2000
     assert len(card["notes"]) == 2
     for bad in ({"id": "nope", "description": "x"}, {"id": "aaaa0001", "description": " "}):
         with pytest.raises(ValueError):
