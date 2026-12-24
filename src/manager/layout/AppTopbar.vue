@@ -11,6 +11,7 @@ import { DISCORD_INVITE, GITHUB_REPO } from "../config/links";
 import { useBrowserHistory } from "../composables/useBrowserHistory";
 import { useReleaseCheck } from "../composables/useReleaseCheck";
 import { useUiStore } from "../stores/uiStore";
+import { mascotPanel } from "../mascots/panel";
 import { useAiChatShell } from "../composables/aiChatShell";
 import AiWorking from "../components/ai/AiWorking.vue";
 import { activeAiRequests } from "../api/ai-progress";
@@ -214,15 +215,14 @@ function openPalette(): void {
       @click="onBack"
     />
 
-    <RouterLink
-      to="/settings/mascots"
-      class="wp-topbar__icon-btn"
+    <Button
+      variant="ghost"
+      icon="pi-face-smile"
+      :pressed="mascotPanel"
       aria-label="Mascots"
-      title="Mascots"
-      data-test="topbar-mascots" data-ai-anchor="mascots" data-ai-label="Mascots (opens their settings)"
-    >
-      <Icon name="pi-face-smile" />
-    </RouterLink>
+      data-test="topbar-mascots" data-ai-anchor="mascots" data-ai-label="Mascots (opens their panel)"
+      @click="mascotPanel = !mascotPanel"
+    />
 
     <Button
       variant="ghost"

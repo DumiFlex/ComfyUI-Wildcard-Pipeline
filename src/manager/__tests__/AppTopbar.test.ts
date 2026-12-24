@@ -5,6 +5,7 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
 import AppTopbar from "../layout/AppTopbar.vue";
+import { mascotPanel } from "../mascots/panel";
 import { useUiStore } from "../stores/uiStore";
 import * as releaseCheck from "../composables/useReleaseCheck";
 import * as browserHistory from "../composables/useBrowserHistory";
@@ -67,12 +68,16 @@ describe("AppTopbar.vue", () => {
     expect(ui.sidebarCollapsed).toBe(true);
   });
 
-  it("opens the mascot settings from the mascot button", async () => {
+  it("opens and closes the mascots' panel from the mascot button", async () => {
     const { wrap, router } = await mountTopbar();
+    const before = router.currentRoute.value.path;
     expect(wrap.find('[data-test="topbar-theme"]').exists()).toBe(false);
     await wrap.find('[data-test="topbar-mascots"]').trigger("click");
-    await flushPromises();
-    expect(router.currentRoute.value.path).toBe("/settings/mascots");
+    expect(mascotPanel.value).toBe(true);
+    expect(wrap.find('[data-test="topbar-mascots"]').attributes("aria-pressed")).toBe("true");
+    await wrap.find('[data-test="topbar-mascots"]').trigger("click");
+    expect(mascotPanel.value).toBe(false);
+    expect(router.currentRoute.value.path).toBe(before);
   });
 
   it("does not render any community-specific surfaces", async () => {

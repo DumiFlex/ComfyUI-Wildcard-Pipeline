@@ -15,8 +15,9 @@ import { MASCOT_GUIDE } from "../../../config/links";
     blurb="Small pixel characters that walk around the manager, react to what you do, and can be fed, dressed and played with."
   >
     <p>
-      Mascots are off until you turn them on in <b>Settings › Mascots</b> with <b>Show mascots</b>
-      (the smiling face in the top bar opens it). They
+      Mascots are off until you want them: press the smiling face in the top bar and pick who moves in first. It opens
+      their panel at the side, and a second press closes it. <b>Show mascots</b> in the panel's <b>Settings</b>, or in
+      <b>Settings › Mascots</b>, turns them off again. They
       belong to the manager, not to the AI assistant: they work the same when the assistant is off. They
       stay with you from page to page, and they change nothing in your library.
     </p>
@@ -72,7 +73,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
     <DocSection title="Feed, play and dress">
       <p>
         Click a mascot to say hello, drag it to put it somewhere else, throw it, shake it, or drop it on somebody's head. The <b>⋯</b> beside it
-        (or a right-click) opens its panel, with the mascot on a stage, the others beside it to switch to, and its name (click it to rename), level and your coins.
+        (or a right-click, or the smiling face in the top bar) opens its panel, with the mascot on a stage, the others beside it to switch to, and its name (click it to rename), level and your coins.
         <b>Settings › Mascots</b> has the same at the top of the page:
       </p>
       <DocImage

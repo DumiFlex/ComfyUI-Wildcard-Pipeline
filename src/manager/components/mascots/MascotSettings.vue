@@ -131,6 +131,9 @@ function startOver(): void {
       </div>
     </template>
     <SettingGroup title="Who is out, and how big">
+      <SettingRow v-if="inPanel" label="Show mascots" hint="Off, nobody is out on the page. They keep their levels and finds.">
+        <WpSwitch :model-value="mascotsOn" size="md" aria-label="Show mascots" data-test="mascot-panel-switch" @update:model-value="setMascotsOn" />
+      </SettingRow>
       <div v-if="here.length" class="wp-mascot-set__crew">
         <div v-for="pack in here" :key="pack.id" class="wp-mascot-set__one" :data-in="!settings.pets.includes(pack.id) || undefined">
           <span class="wp-mascot-set__pic"><MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :zoom="1.5" /></span>
