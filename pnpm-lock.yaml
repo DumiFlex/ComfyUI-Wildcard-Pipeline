@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@dumiflex/wp-kit':
-        specifier: ^0.28.0
-        version: 0.28.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))
+        specifier: ^0.29.0
+        version: 0.29.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))
       pinia:
         specifier: ^3.0.4
         version: 3.0.4(typescript@6.0.3)(vue@3.5.45(typescript@6.0.3))
@@ -256,8 +256,8 @@ packages:
     resolution: {integrity: sha512-yi7WlxTPq/SzXDCAKAo5IaaacwUh7qiWyosGKbnBrSUIs3gh/ygQ4kV1AQ7OoVDQBF9qmwGxpfvyEosws9abKQ==}
     engines: {node: '>=22'}
 
-  '@dumiflex/wp-kit@0.28.0':
-    resolution: {integrity: sha512-kToC+i8HsiE0/kIj78zkDnhMC2tNf6tQBwFML7nEP6e8Ez8cBO5GSE1dHljltRmK+vWDhMSExHMDFr4dnNlNxg==}
+  '@dumiflex/wp-kit@0.29.0':
+    resolution: {integrity: sha512-49tnc2I/ABqNSh2cnVR/kByf3eESevws4nzjObbn7MAhazKOz4Bob2V3oREWorpvkoUDbHcl0qCfqVLtTnzH8w==}
     engines: {node: '>=22'}
     peerDependencies:
       primeicons: ^8.0.2
@@ -2316,7 +2316,7 @@ snapshots:
 
   '@conventional-changelog/template@1.4.2': {}
 
-  '@dumiflex/wp-kit@0.28.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))':
+  '@dumiflex/wp-kit@0.29.0(primeicons@8.1.0)(vue@3.5.45(typescript@6.0.3))':
     dependencies:
       primeicons: 8.1.0
       vue: 3.5.45(typescript@6.0.3)

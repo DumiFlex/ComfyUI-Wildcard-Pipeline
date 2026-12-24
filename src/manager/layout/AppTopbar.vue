@@ -11,6 +11,7 @@ import { DISCORD_INVITE, GITHUB_REPO } from "../config/links";
 import { useBrowserHistory } from "../composables/useBrowserHistory";
 import { useReleaseCheck } from "../composables/useReleaseCheck";
 import { useUiStore } from "../stores/uiStore";
+import { mascotPanel } from "../mascots/panel";
 import { useAiChatShell } from "../composables/aiChatShell";
 import AiWorking from "../components/ai/AiWorking.vue";
 import { activeAiRequests } from "../api/ai-progress";
@@ -80,18 +81,6 @@ const updateDialogOpen = ref(false);
 const UpdateDialog = defineAsyncComponent(() => import("../components/UpdateDialog.vue"));
 const updateDialogUsed = ref(false);
 function openUpdateDialog(): void { updateDialogOpen.value = true; updateDialogUsed.value = true; }
-
-/** Theme button icon — mirrors prototype (current state, not next). */
-const themeIcon = computed(() => {
-  // The ComfyUI palette theme decides dark or light: show what it picked.
-  switch (ui.schemeOverride ?? ui.themeMode) {
-    case "light": return "pi-sun";
-    case "dark":  return "pi-moon";
-    default:      return "pi-desktop";
-  }
-});
-const themeLabel = computed(() =>
-  ui.schemeOverride ? `Theme: ${ui.schemeOverride}, set by your ComfyUI palette` : `Theme: ${ui.themeMode}`);
 
 const router = useRouter();
 const { canGoBack } = useBrowserHistory();
@@ -228,11 +217,11 @@ function openPalette(): void {
 
     <Button
       variant="ghost"
-      :icon="themeIcon"
-      :aria-label="themeLabel"
-      :disabled="ui.schemeOverride !== null"
-      data-test="topbar-theme"
-      @click="ui.cycleTheme"
+      icon="pi-face-smile"
+      :pressed="mascotPanel"
+      aria-label="Mascots"
+      data-test="topbar-mascots" data-ai-anchor="mascots" data-ai-label="Mascots (opens their panel)"
+      @click="mascotPanel = !mascotPanel"
     />
 
     <Button

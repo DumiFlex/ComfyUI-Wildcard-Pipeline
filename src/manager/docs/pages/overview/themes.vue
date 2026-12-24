@@ -17,7 +17,8 @@ import { LOOK_OPTIONS, PALETTE_OPTIONS } from "../../../stores/tweaksStore";
       The manager has two theme settings in <b>Settings › Appearance</b>, also in the Tweaks panel
       (the sliders button in the top bar). <b>Colours</b> sets the surfaces, text and accent.
       <b>Look</b> sets everything that is not colour: corners, type, borders and how a selected item is
-      drawn. Any colour theme works with any look, in dark and light mode.
+      drawn. Any colour theme works with any look, in dark and light. <b>Mode</b>, in the same two places,
+      picks dark, light or whatever your system uses.
     </p>
 
     <DocSection title="Colours">
@@ -33,8 +34,7 @@ import { LOOK_OPTIONS, PALETTE_OPTIONS } from "../../../stores/tweaksStore";
         Settings › Appearance › Color Palette), imported palettes and ones other extensions add included.
         On Dark and Light it wears Native, ComfyUI's own greys; on any other palette the pages, cards,
         borders and text come from the palette's node and text colours, with the text kept readable.
-        The palette also decides dark or light, so the Mode setting and the top bar's theme button rest
-        while it is the colour theme. Switch the palette in ComfyUI and an open manager tab follows at
+        The palette also decides dark or light, so the Mode setting rests while it is the colour theme. Switch the palette in ComfyUI and an open manager tab follows at
         once; with no canvas open, it catches up when you come back to the tab. On <b>Theme's own</b>
         the accent is the palette's own when it has one that reads well, else indigo.
       </p>

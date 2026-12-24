@@ -12,16 +12,18 @@
  * instead of reloading it. No `ready` within READY_TIMEOUT_MS shows the
  * offline card (host down, offline, or a server too old for this page).
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Card from "@/kit/Card.vue";
 import Button from "@/kit/Button.vue";
 import LoadingMark from "@/kit/LoadingMark.vue";
 import { DISCORD_INVITE, WPC_API_URL, WPC_EMBED_FRAME_URL } from "../config/links";
 import { connectFrame, type FrameBridge, type FrameTarget } from "../community/frameBridge";
 import { readAppearance, watchAppearance } from "../community/appearance";
+import type { FrameLedge } from "../community/frame-protocol";
 import { createHostRuntime } from "../community/hostRuntime";
 import { readLegacyTokens, wipeLegacyTokens } from "../community/tokenStore";
 import type { ShareDraft } from "../import-export/pack";
+import { mascotsOn } from "../mascots/switch";
 import { useUiStore } from "../stores/uiStore";
 
 const READY_TIMEOUT_MS = 10_000;
@@ -32,6 +34,8 @@ const props = defineProps<{
   bare?: boolean;
   /** The item the Share form starts from. */
   draft?: ShareDraft | null;
+  /** The mascots may stand on this page's cards. */
+  ledges?: boolean;
 }>();
 const emit = defineEmits<{
   (e: "navigate", target: FrameTarget): void;
@@ -43,6 +47,27 @@ const frameEl = ref<HTMLIFrameElement | null>(null);
 const frameKey = ref(0);
 const loadError = ref<string | null>(null);
 const loading = ref(true);
+/** Where the page's cards are, while mascots want to know (they never enter the frame). */
+const wanted = computed(() => props.ledges && mascotsOn.value);
+const boxes = ref<FrameLedge[]>([]);
+
+/** Only the top edge counts. One pixel high, kept inside the frame's width;
+ *  an edge above or below the frame is no place. */
+function edges() {
+  const frame = frameEl.value;
+  if (!frame || !wanted.value) return [];
+  const { offsetLeft, offsetTop, clientWidth, clientHeight } = frame;
+  return boxes.value.flatMap(([id, x, y, width]) => {
+    const left = Math.max(0, x);
+    const right = Math.min(clientWidth, x + width);
+    if (right <= left || y < 0 || y >= clientHeight) return [];
+    return [{
+      id,
+      style: { transform: `translate(${offsetLeft + left}px, ${offsetTop + y}px)`, width: `${right - left}px` },
+    }];
+  });
+}
+
 let bridge: FrameBridge | null = null;
 let readyTimer: ReturnType<typeof setTimeout> | null = null;
 let stopAppearance: (() => void) | null = null;
@@ -84,7 +109,10 @@ function connect() {
       loadError.value = null;
       // A share link goes over the bridge: its token stays out of addresses.
       if (props.target.share) bridge?.navigate(props.target);
+      boxes.value = [];
+      if (wanted.value) bridge?.setLedges(true);
     },
+    onLedges: (list) => { boxes.value = list; },
     onNavigate: (target) => emit("navigate", target),
     onClose: () => emit("close"),
   });
@@ -100,6 +128,7 @@ function connect() {
 async function retry() {
   loadError.value = null;
   loading.value = true;
+  boxes.value = [];
   frameKey.value += 1;
   frameSrc.value = buildSrc();
   await nextTick();
@@ -109,6 +138,10 @@ async function retry() {
 // Moves the page, so it keeps its scroll position and fetched lists.
 watch(() => props.target, (target) => bridge?.navigate(target));
 watch(() => ui.themeMode, (mode) => bridge?.setTheme(mode));
+watch(wanted, (on) => {
+  boxes.value = [];
+  if (!loading.value) bridge?.setLedges(on);
+});
 
 onMounted(() => {
   // Theme, palette, look and accent all land on <html>; one observer
@@ -141,6 +174,8 @@ onBeforeUnmount(() => {
       allow="clipboard-write"
       referrerpolicy="strict-origin"
     />
+
+    <div v-for="e in edges()" :key="e.id" class="wp-community-ledge" :style="e.style" aria-hidden="true" />
 
     <Card v-if="loadError" title="Community is offline" class="wp-community-offline">
       <p class="wp-community-offline__lead">
@@ -187,6 +222,13 @@ onBeforeUnmount(() => {
   /* Loads behind the spinner; position: absolute keeps it out of the flow. */
   position: absolute;
   visibility: hidden;
+}
+.wp-community-ledge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 1px;
+  pointer-events: none;
 }
 .wp-community-offline {
   margin: var(--wp-space-6);

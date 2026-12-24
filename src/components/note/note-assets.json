@@ -105,6 +105,27 @@
     "h": 860
   },
   {
+    "id": "mascots-own",
+    "label": "Mascots own",
+    "file": "docs/mascots-own.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
+    "id": "mascots-panel",
+    "label": "Mascots panel",
+    "file": "docs/mascots-panel.png",
+    "w": 1720,
+    "h": 1040
+  },
+  {
+    "id": "mascots",
+    "label": "Mascots",
+    "file": "docs/mascots.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "no-repeats",
     "label": "No repeats",
     "file": "docs/no-repeats.png",

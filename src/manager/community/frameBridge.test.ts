@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanDecisions, cleanTarget, connectFrame } from "./frameBridge";
+import { cleanDecisions, cleanLedges, cleanTarget, connectFrame } from "./frameBridge";
 import { FRAME_PROTOCOL } from "./frame-protocol";
 import { reactive } from "vue";
 import type { ShareDraft } from "../import-export/pack";
@@ -71,6 +71,19 @@ describe("community frame bridge", () => {
     expect(last().msg).toEqual({
       wpc: FRAME_PROTOCOL, type: "event", name: "appearance", data: { ...look, look: "soft" },
     });
+  });
+
+  it("asks for the page's ledges and passes on only sound ones", () => {
+    const onLedges = vi.fn();
+    const { ready, send, bridge } = setup({ onLedges });
+    ready();
+    bridge.setLedges(true);
+    expect(last().msg).toEqual({ wpc: FRAME_PROTOCOL, type: "event", name: "ledges", data: true });
+    send({ type: "event", name: "ledges", data: [[1, 0, 80, 300, 120], [2, 0, "80", 300, 120]] });
+    expect(onLedges).toHaveBeenCalledWith([[1, 0, 80, 300, 120]]);
+    expect(cleanLedges("no")).toEqual([]);
+    expect(cleanLedges([[1, 0, 0, 9, 9], [1, 5, 5, 9, 9], [2, 0, Number.NaN, 9, 9], [3, 0, 0, 0, 9]])).toHaveLength(1);
+    expect(cleanLedges(Array.from({ length: 99 }, (_, i) => [i, 0, 0, 9, 9]))).toHaveLength(40);
   });
 
   it("ignores messages from another window or origin", () => {

@@ -18,6 +18,7 @@ import {
   isFrameMessage,
   type FrameMessage,
   type FrameAppearance,
+  type FrameLedge,
   type FrameTheme,
   type FrameTokenPair,
 } from "./frame-protocol";
@@ -52,6 +53,8 @@ export interface FrameBridgeOptions {
   onReady?: () => void;
   onNavigate?: (target: FrameTarget) => void;
   onClose?: () => void;
+  /** Where the frame's cards are, while `setLedges(true)`. */
+  onLedges?: (ledges: FrameLedge[]) => void;
   /** Window to listen on (tests). */
   win?: Window;
 }
@@ -62,6 +65,8 @@ export interface FrameBridge {
   setAppearance(appearance: FrameAppearance): void;
   /** Hand the Share form the item it starts from. */
   share(draft: ShareDraft): void;
+  /** Ask the frame for its cards' places, or tell it to stop. */
+  setLedges(on: boolean): void;
   dispose(): void;
 }
 
@@ -79,6 +84,22 @@ export function cleanTarget(data: unknown): FrameTarget | null {
   if (typeof d.slug === "string" && SLUG_RE.test(d.slug)) out.slug = d.slug;
   if (typeof d.username === "string" && /^[^/\s?#]{1,100}$/.test(d.username)) out.username = d.username;
   if (typeof d.share === "string" && SHARE_TOKEN_RE.test(d.share)) out.share = d.share;
+  return out;
+}
+
+const MAX_LEDGES = 40;
+
+export function cleanLedges(raw: unknown): FrameLedge[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const out: FrameLedge[] = [];
+  for (const row of raw.slice(0, MAX_LEDGES) as unknown[]) {
+    if (!Array.isArray(row) || row.length !== 5 || !row.every(Number.isFinite)) continue;
+    const [id, x, y, width, height] = row as FrameLedge;
+    if (!Number.isInteger(id) || seen.has(id) || width <= 0 || height < 0) continue;
+    seen.add(id);
+    out.push([id, x, y, width, height]);
+  }
   return out;
 }
 
@@ -250,6 +271,8 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
           opts.onClose?.();
         } else if (msg.name === "tokens-adopted") {
           opts.onTokensAdopted?.();
+        } else if (msg.name === "ledges") {
+          opts.onLedges?.(cleanLedges(msg.data));
         }
         return;
       case "request":
@@ -276,6 +299,7 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
     setAppearance: (appearance) => post({ type: "event", name: "appearance", data: appearance }),
     // Rows can be store proxies, which structured clone refuses.
     share: (draft) => post({ type: "event", name: "share", data: JSON.parse(JSON.stringify(draft)) }),
+    setLedges: (on) => post({ type: "event", name: "ledges", data: on }),
     dispose() {
       disposed = true;
       win.removeEventListener("message", onMessage);

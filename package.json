@@ -1,6 +1,6 @@
 {
   "name": "comfyui-wildcard-pipeline",
-  "version": "2.26.0",
+  "version": "2.27.0",
   "private": true,
   "description": "Modular procedural prompt generation for ComfyUI",
   "author": "DumiFlex",
@@ -37,7 +37,7 @@
     "announce": "node scripts/discord-announce.mjs"
   },
   "dependencies": {
-    "@dumiflex/wp-kit": "^0.28.0",
+    "@dumiflex/wp-kit": "^0.29.0",
     "pinia": "^3.0.4",
     "primeicons": "^8.1.0",
     "vue": "^3.5.45",

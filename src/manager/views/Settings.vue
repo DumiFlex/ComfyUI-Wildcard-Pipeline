@@ -21,6 +21,7 @@ import AutocompleteSection from "../components/settings/sections/AutocompleteSec
 import CanvasSection from "../components/settings/sections/CanvasSection.vue";
 import TestRunnerSection from "../components/settings/sections/TestRunnerSection.vue";
 import AiSection from "../components/settings/sections/AiSection.vue";
+import MascotsSection from "../components/settings/sections/MascotsSection.vue";
 import LibrarySection from "../components/settings/sections/LibrarySection.vue";
 import AdvancedSection from "../components/settings/sections/AdvancedSection.vue";
 import AboutSection from "../components/settings/sections/AboutSection.vue";
@@ -45,6 +46,7 @@ const COMPONENTS: Record<SectionId, Component> = {
   canvas: CanvasSection,
   "test-runner": TestRunnerSection,
   ai: AiSection,
+  mascots: MascotsSection,
   library: LibrarySection,
   advanced: AdvancedSection,
   about: AboutSection,

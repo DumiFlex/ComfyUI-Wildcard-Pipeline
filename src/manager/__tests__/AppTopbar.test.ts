@@ -5,13 +5,14 @@ import { ref } from "vue";
 import { createMemoryHistory, createRouter, type Router } from "vue-router";
 
 import AppTopbar from "../layout/AppTopbar.vue";
+import { mascotPanel } from "../mascots/panel";
 import { useUiStore } from "../stores/uiStore";
 import * as releaseCheck from "../composables/useReleaseCheck";
 import * as browserHistory from "../composables/useBrowserHistory";
 
 // Community status pill / sign-in / user-menu surfaces moved to the
 // `feat/community-tab` branch alongside the views that need them. Topbar
-// on main only carries the always-on chrome (brand, theme, tweaks,
+// on main only carries the always-on chrome (brand, mascots, tweaks,
 // settings cog), so this suite shrinks accordingly.
 
 function makeRouter(start = "/wildcards"): Router {
@@ -21,7 +22,7 @@ function makeRouter(start = "/wildcards"): Router {
       { path: "/", component: { template: "<div/>" } },
       { path: "/dashboard", name: "dashboard", component: { template: "<div/>" } },
       { path: "/wildcards", name: "wildcards", component: { template: "<div/>" } },
-      { path: "/settings", name: "settings", component: { template: "<div/>" } },
+      { path: "/settings/:section?", name: "settings", component: { template: "<div/>" } },
       { path: "/whats-new", name: "whats-new", component: { template: "<div/>" } },
     ],
   });
@@ -67,12 +68,16 @@ describe("AppTopbar.vue", () => {
     expect(ui.sidebarCollapsed).toBe(true);
   });
 
-  it("calls ui.cycleTheme when the theme button is clicked", async () => {
-    const { wrap } = await mountTopbar();
-    const ui = useUiStore();
-    const before = ui.themeMode;
-    await wrap.find('[data-test="topbar-theme"]').trigger("click");
-    expect(ui.themeMode).not.toBe(before);
+  it("opens and closes the mascots' panel from the mascot button", async () => {
+    const { wrap, router } = await mountTopbar();
+    const before = router.currentRoute.value.path;
+    expect(wrap.find('[data-test="topbar-theme"]').exists()).toBe(false);
+    await wrap.find('[data-test="topbar-mascots"]').trigger("click");
+    expect(mascotPanel.value).toBe(true);
+    expect(wrap.find('[data-test="topbar-mascots"]').attributes("aria-pressed")).toBe("true");
+    await wrap.find('[data-test="topbar-mascots"]').trigger("click");
+    expect(mascotPanel.value).toBe(false);
+    expect(router.currentRoute.value.path).toBe(before);
   });
 
   it("does not render any community-specific surfaces", async () => {

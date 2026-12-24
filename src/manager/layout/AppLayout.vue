@@ -10,6 +10,8 @@ import ErrorBoundary from "../components/ErrorBoundary.vue";
 import ToastHost from "@/kit/ToastHost.vue";
 import TweaksPanel from "../components/TweaksPanel.vue";
 import { useUiStore } from "../stores/uiStore";
+import { mascotPanel } from "../mascots/panel";
+import { askMascotsOn, mascotsOn } from "../mascots/switch";
 import { useAiConfig } from "../composables/useAiConfig";
 import { useSavedRequests } from "../composables/useSavedRequests";
 import { useAiChatShell } from "../composables/aiChatShell";
@@ -46,6 +48,12 @@ const aiConfig = useAiConfig();
 // it when the assistant is off.
 const AiChatDrawer = defineAsyncComponent(() => import("../components/ai/AiChatDrawer.vue"));
 const AiSelectionChip = defineAsyncComponent(() => import("../components/ai/AiSelectionChip.vue"));
+// The mascots bring their player along, so only once they are switched on.
+const MascotLayer = defineAsyncComponent(() => import("../components/mascots/MascotLayer.vue"));
+/* Their panel opens without them too: to choose the first one, or to turn them on. */
+const MascotPanel = defineAsyncComponent(() => import("../components/mascots/MascotPanel.vue"));
+const mascotPanelUsed = ref(false);
+watch(mascotPanel, (open) => { if (open) mascotPanelUsed.value = true; });
 // "Ask about this page" in the canvas help frame lands here (`?ask=`).
 useAskHandoff();
 useWorkflowShare();
@@ -248,6 +256,7 @@ onMounted(() => {
   document.addEventListener("visibilitychange", onVisibilityChange);
   // Kick off the heartbeat. visibilitychange controls pause/resume.
   if (document.visibilityState === "visible") startStalePoll();
+  void askMascotsOn();
   // One-shot detection of ComfyUI Manager's reboot endpoint so banners
   // know whether to surface a "Restart ComfyUI" button alongside their
   // existing reload/cancel actions.
@@ -404,6 +413,8 @@ onBeforeUnmount(() => {
     </div>
     <AiChatDrawer v-if="aiChat.open.value" />
     <AiSelectionChip v-if="aiConfig.ready.value" />
+    <MascotLayer v-if="mascotsOn" />
+    <MascotPanel v-if="mascotsOn || mascotPanelUsed" />
     <ToastHost />
     <TweaksPanel />
     <CommandPalette v-if="paletteUsed" v-model:open="paletteOpen" :items="commandIndex" :recent-ids="recent.recentIds" />

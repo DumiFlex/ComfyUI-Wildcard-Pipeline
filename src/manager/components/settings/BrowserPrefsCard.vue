@@ -36,7 +36,8 @@ function doReset(): void {
   const toClear: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
     const key = localStorage.key(i);
-    if (key && (key.startsWith("wp-") || key.startsWith("wp."))) {
+    // The mascots' copy of what ComfyUI keeps: no preference of this browser.
+    if (key && !key.startsWith("wp-mascots.") && (key.startsWith("wp-") || key.startsWith("wp."))) {
       toClear.push(key);
     }
   }

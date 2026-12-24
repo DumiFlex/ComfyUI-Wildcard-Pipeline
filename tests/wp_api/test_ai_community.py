@@ -48,6 +48,24 @@ def test_a_search_becomes_labelled_text_and_cards():
     assert "Nothing on the community site" in lib.posts_found([], {"query": "x"})[0]
 
 
+def test_a_card_carries_the_plain_title_and_a_checked_look_inside():
+    lib = _lib()
+    rows = [{"text": "Hat\u200b", "type": "wildcard", "junk": "x"}, {"name": "no text"}, 7]
+    _, card = lib.posts_found([
+        _post("bo/looks", kind="pack", subtype="bundle", title="Street looks",
+              preview={"rows": rows, "total": 5, "counts": {"wildcard": 5, "combine": "many"}},
+              bundle_modules={"count": 5, "names": ["Hat"]}),
+        _post("mira/hats"),
+    ], {"query": "hat"})
+    pack, old = card["posts"]
+    assert (pack["kind"], pack["title"], pack["what"]) == (
+        "bundle", "Street looks", "bundle of 5 (Hat, …)")
+    assert pack["preview"] == {"rows": [{"text": "Hat", "type": "wildcard"}], "total": 5,
+                               "counts": {"wildcard": 5, "combine": 0}}
+    # A site that sends no preview yet: the sample values, and no made-up count.
+    assert old["preview"] == {"rows": [{"text": "straw hat"}], "total": 0}
+
+
 def test_reading_a_post_says_what_an_update_changes():
     lib = _lib(HAT)
     new = _wild("aaaa0001", "Hat", ["beret", "fez"])
