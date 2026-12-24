@@ -1,3 +1,15 @@
+## 🎉 Wildcard Pipeline 2.28.0
+
+📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)
+
+- **Share a whole workflow.** Right-click the canvas and pick **WP: Share this workflow**. Keys and passwords are taken out of the shared copy, folders are cut from file paths, and the window lists what is still in it before you send it. **Open in ComfyUI** on a shared workflow puts it in a new workflow tab, without touching the ones you have open or running anything.
+- **Mascots no longer freeze** in browsers that lose track of the screen's pixel density.
+
+
+---
+
+**Full changelog:** [v2.27.0…v2.28.0](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/compare/v2.27.0...v2.28.0)
+
 ## 🎉 Wildcard Pipeline 2.27.0
 
 📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)
