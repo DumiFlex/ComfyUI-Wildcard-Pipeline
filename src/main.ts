@@ -1,4 +1,5 @@
 import { app } from "#comfyui/app";
+import type { CanvasApp } from "./extension/canvas-exchange";
 import type { LiteGraphLike, LiteNodeLike } from "./extension/graph";
 
 // ComfyUI's `getCustomWidgets` invokes each factory synchronously and destructures
@@ -42,6 +43,7 @@ const {
   installClipboardShield,
   dimWidgetsWhileSkipped,
   answerCanvasFacts,
+  loadExchange,
   createApp,
   watch,
   loadToast,
@@ -212,7 +214,7 @@ answerCanvasFacts(() => {
   const { graph, canvas } = app as unknown as {
     graph?: LiteGraphLike; canvas?: { selected_nodes?: Record<string, LiteNodeLike> };
   };
-  return { graph, selected: Object.values(canvas?.selected_nodes ?? {}) };
+  return { graph, selected: Object.values(canvas?.selected_nodes ?? {}), app: app as unknown as CanvasApp };
 });
 // Wire the toast store to read its default lifeMs + suppress-info
 // filter from the settings store. Setter pattern avoids the circular
@@ -245,6 +247,15 @@ function toggleBookmarkDock(): void {
 function maybeShowBookmarkDock(): void {
   if (bookmarkMod.dockWantsAutoOpen()) void loadBookmarkDock().then((m) => m.showDock());
 }
+const SHARE_WORKFLOW = "wildcardPipeline.shareWorkflow";
+/** The manager's tab asks for it by id and opens the Share window. */
+async function shareWorkflow(): Promise<void> {
+  const { offerWorkflow } = await loadExchange();
+  const id = offerWorkflow(app as unknown as CanvasApp);
+  if (id) window.open(`${window.location.origin}/wp/community?workflow=${id}`, "_blank", "noopener");
+  else toastStoreMod.pushToast("Nothing to share yet. Add some nodes first.");
+}
+
 const BOOKMARK_COMMANDS = [
   { id: "wildcardPipeline.bookmark.next", label: "WP Bookmarks: next bookmark", function: () => bookmarkMod.jumpStep(1) },
   { id: "wildcardPipeline.bookmark.previous", label: "WP Bookmarks: previous bookmark", function: () => bookmarkMod.jumpStep(-1) },
@@ -297,6 +308,7 @@ app.registerExtension({
   // Settings › Keybinding, where its own dialog flags clashes.
   commands: [
     ...topbarMod.TOPBAR_COMMANDS,
+    { id: SHARE_WORKFLOW, label: "Share this workflow with the community", icon: "pi pi-share-alt", function: shareWorkflow },
     ...BOOKMARK_COMMANDS,
     ...nodeToolbarMod.toolbarCommands(() => (app as unknown as { canvas?: Parameters<typeof nodeToolbarMod.selectedItems>[0] }).canvas),
   ],
@@ -308,13 +320,15 @@ app.registerExtension({
   },
   menuCommands: [
     ...topbarMod.TOPBAR_MENU_COMMANDS,
+    { path: ["Extensions", "Wildcard Pipeline"], commands: [SHARE_WORKFLOW] },
     { path: ["Extensions", "Wildcard Pipeline", "Bookmarks"], commands: BOOKMARK_COMMANDS.map((c) => c.id) },
   ],
 
   // "Add WP Bookmark here" on a right-click of the empty canvas.
   getCanvasMenuItems(canvas: unknown) {
     const at = [...((canvas as { graph_mouse?: number[] }).graph_mouse ?? [])];
-    return [null, { content: "Add WP Bookmark here", callback: () => bookmarkMod.addBookmarkHere(at.length >= 2 ? at : undefined) }];
+    return [null, { content: "Add WP Bookmark here", callback: () => bookmarkMod.addBookmarkHere(at.length >= 2 ? at : undefined) },
+      { content: "WP: Share this workflow", callback: shareWorkflow }];
   },
 
   // Modern actionbar entry — only included on ComfyUI ≥ 1.33.9.

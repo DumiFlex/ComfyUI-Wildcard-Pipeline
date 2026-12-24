@@ -12,6 +12,7 @@ sends it there. Mixed into `chat.Library`.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from typing import Any
 
 from engine.ai import safety
@@ -194,6 +195,8 @@ class CommunityTools:
         return [f"- {kind.replace('_', ' ')} \"{name}\"{off}: {body}{more}"]
 
     def _holds(self, data: dict[str, Any]) -> list[str]:
+        if isinstance(data.get("workflow"), dict):
+            return self._workflow_lines(data["workflow"])
         children = _dicts(data.get("children"))
         if children:
             out = [f"Holds {len(children)} items, in the order they run:"]
@@ -208,6 +211,17 @@ class CommunityTools:
             return ["(What it holds uses something this version can't read; update the extension.)"]
         return ["Holds:", *(f"- {clean(p, 160)}" for p in parts[:LINES]),
                 *([f"… and {len(parts) - LINES} more"] if len(parts) > LINES else [])]
+
+    @staticmethod
+    def _workflow_lines(graph: dict[str, Any]) -> list[str]:
+        """A shared workflow: which nodes it is made of, not what is typed in them."""
+        nodes = _dicts(graph.get("nodes"))
+        kinds = Counter(clean(n.get("type"), 60) for n in nodes)
+        shown = ", ".join(f"{name} ×{n}" if n > 1 else name
+                          for name, n in kinds.most_common(LINES) if name)
+        more = f" and {len(kinds) - LINES} more kinds" if len(kinds) > LINES else ""
+        return [f"A whole ComfyUI workflow of {len(nodes)} nodes: {shown}{more}.",
+                "It isn't installed: Open in ComfyUI on its page puts it in a new workflow tab."]
 
     def _update_changes(self, mine: dict[str, Any], data: dict[str, Any]) -> list[str]:
         """The user's copy against the version on the site, as it would change."""

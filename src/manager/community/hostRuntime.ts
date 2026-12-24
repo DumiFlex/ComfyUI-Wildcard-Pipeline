@@ -10,6 +10,7 @@
  * `migrations.ts` for the CURRENT vs MAX_KNOWN fork.
  */
 import { api as managerApi } from "../api/client";
+import { noteShared, openOnCanvas } from "./canvas-workflows";
 import { rememberCommunityLink } from "./community-links";
 import {
   MAX_KNOWN_SCHEMA_VERSION,
@@ -42,11 +43,13 @@ export interface HostRuntime {
    *  the post published fine, only the local link is missing. */
   markPublished(
     localId: string,
-    kind: "module" | "bundle",
+    kind: "module" | "bundle" | "workflow",
     postSlug: string,
     versionNumber: number,
     shareToken?: string,
   ): Promise<boolean>;
+  /** Open a shared workflow in a new workflow tab; nothing is run. */
+  openWorkflow(title: string, workflow: Record<string, unknown>, postSlug: string | null): Promise<boolean>;
 }
 
 export function createHostRuntime(): HostRuntime {
@@ -72,6 +75,7 @@ export function createHostRuntime(): HostRuntime {
     },
     async markPublished(localId, kind, postSlug, versionNumber, shareToken) {
       if (shareToken) await rememberCommunityLink(postSlug, shareToken);
+      if (kind === "workflow") return noteShared(postSlug);
       try {
         const origin = { post_slug: postSlug, version_number: versionNumber };
         if (kind === "bundle") await managerApi.bundles.setCommunityOrigin(localId, origin);
@@ -84,5 +88,6 @@ export function createHostRuntime(): HostRuntime {
         return false;
       }
     },
+    openWorkflow: openOnCanvas,
   };
 }
