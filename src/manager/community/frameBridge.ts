@@ -74,13 +74,14 @@ const VIEWS = new Set<string>([
   "browse", "detail", "profile", "auth", "bundles", "library", "publish", "deleted",
 ]);
 const ID_RE = /^[0-9a-f]{8}$/;
+const SLUG_RE = /^[^/\s?#]{1,100}\/[^/\s?#]{1,100}$/;
 
 export function cleanTarget(data: unknown): FrameTarget | null {
   if (!data || typeof data !== "object") return null;
   const d = data as Record<string, unknown>;
   if (typeof d.view !== "string" || !VIEWS.has(d.view)) return null;
   const out: FrameTarget = { view: d.view as FrameView };
-  if (typeof d.slug === "string" && /^[^/\s?#]{1,100}\/[^/\s?#]{1,100}$/.test(d.slug)) out.slug = d.slug;
+  if (typeof d.slug === "string" && SLUG_RE.test(d.slug)) out.slug = d.slug;
   if (typeof d.username === "string" && /^[^/\s?#]{1,100}$/.test(d.username)) out.username = d.username;
   if (typeof d.share === "string" && SHARE_TOKEN_RE.test(d.share)) out.share = d.share;
   return out;
@@ -209,6 +210,7 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
       theme: opts.theme(),
       ...(opts.appearance ? { appearance: opts.appearance() } : {}),
       analytics: opts.analytics(),
+      opensWorkflows: true,
       ...(tokens ? { legacyTokens: tokens } : {}),
     }, opts.origin);
     greeted = true;
@@ -229,11 +231,19 @@ export function connectFrame(opts: FrameBridgeOptions): FrameBridge {
       }));
     } else if (method === "markPublished") {
       void serve(id, async () => {
-        const kind = p.kind === "bundle" ? "bundle" : p.kind === "module" ? "module" : null;
-        if (typeof p.id !== "string" || !ID_RE.test(p.id) || !kind) return false;
+        const kind = p.kind === "bundle" || p.kind === "module" || p.kind === "workflow" ? p.kind : null;
+        // A workflow has no library row, so no id.
+        if (!kind || (kind !== "workflow" && (typeof p.id !== "string" || !ID_RE.test(p.id)))) return false;
         if (typeof p.slug !== "string" || !Number.isInteger(p.version)) return false;
         const share = typeof p.share === "string" && SHARE_TOKEN_RE.test(p.share) ? p.share : undefined;
-        return opts.runtime.markPublished(p.id, kind, p.slug, p.version as number, share);
+        return opts.runtime.markPublished(String(p.id), kind, p.slug, p.version as number, share);
+      });
+    } else if (method === "openWorkflow") {
+      void serve(id, async () => {
+        const graph = p.workflow as Record<string, unknown> | null | undefined;
+        if (typeof graph !== "object" || !Array.isArray(graph?.nodes)) return false;
+        const slug = typeof p.slug === "string" && SLUG_RE.test(p.slug) ? p.slug : null;
+        return opts.runtime.openWorkflow(String(p.title ?? "").slice(0, 80), graph, slug);
       });
     } else {
       void serve(id, async () => {

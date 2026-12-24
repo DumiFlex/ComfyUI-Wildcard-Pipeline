@@ -19,6 +19,7 @@ function setup(over: Partial<Parameters<typeof connectFrame>[0]> = {}) {
     schemaVersion: 10,
     install: vi.fn(async () => ({ ok: true, installed: {}, warnings: [], migratedEntityCount: 0 }) as never),
     markPublished: vi.fn(async () => true),
+    openWorkflow: vi.fn(async () => true),
   };
   const opts = {
     iframe,
@@ -57,6 +58,7 @@ describe("community frame bridge", () => {
     expect(sent[0]!.origin).toBe(ORIGIN);
     expect(sent[0]!.msg).toEqual({
       wpc: FRAME_PROTOCOL, type: "hello", abi: 1, schemaVersion: 10, theme: "dark", analytics: false,
+      opensWorkflows: true,
     });
   });
 
@@ -178,6 +180,22 @@ describe("community frame bridge", () => {
     await flush();
     expect(runtime.markPublished).toHaveBeenLastCalledWith("a1b2c3d4", "bundle", "a/b", 4, TOKEN);
     expect(sent.find((s) => s.msg.id === "f3")!.msg).toMatchObject({ ok: true, result: false });
+  });
+
+  it("links a shared workflow, which has no library id, and opens one", async () => {
+    const { ready, send, runtime, flush } = setup();
+    ready();
+    send({ type: "request", id: "f6", method: "markPublished", params: { id: "", kind: "workflow", slug: "a/b", version: 1 } });
+    const graph = { nodes: [] };
+    send({ type: "request", id: "f7", method: "openWorkflow", params: { title: "Two pass", workflow: graph, slug: "a/b" } });
+    send({ type: "request", id: "f8", method: "openWorkflow", params: { title: "x", workflow: graph, slug: "../../x" } });
+    await flush();
+    expect(runtime.markPublished).toHaveBeenCalledWith("", "workflow", "a/b", 1, undefined);
+    expect(vi.mocked(runtime.openWorkflow).mock.calls).toEqual([["Two pass", graph, "a/b"], ["x", graph, null]]);
+    send({ type: "request", id: "f9", method: "openWorkflow", params: { title: "x", workflow: { nodes: 3 } } });
+    await flush();
+    expect(last().msg).toMatchObject({ id: "f9", ok: true, result: false });
+    expect(runtime.openWorkflow).toHaveBeenCalledTimes(2);
   });
 
   it("refuses unknown methods", async () => {

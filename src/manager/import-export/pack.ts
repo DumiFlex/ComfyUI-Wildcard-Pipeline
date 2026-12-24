@@ -13,6 +13,7 @@ import {
   bundleChildExternalRefs,
   listReferencedUuids,
 } from "./dependencies";
+import type { WorkflowFinding } from "../../extension/workflow-privacy";
 import { PACK_SCHEMA_VERSION } from "./migrations";
 import { ITEM_BUCKETS } from "./pack-payload";
 import {
@@ -47,6 +48,8 @@ export interface ShareDraft {
   /** Items it needs that aren't in the library, so they can't travel. */
   missing: string[];
   freshTexts: boolean;
+  /** A workflow: what was taken out of the copy and what is still in it. */
+  findings?: WorkflowFinding[];
 }
 
 /** What one publishable needs from the library, as ids. */

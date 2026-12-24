@@ -76,6 +76,7 @@ export { createApp, watch } from "vue";
 // chunk loaded from this one can reuse everything this one already holds (vue,
 // the stores, `reactive`), whereas one loaded from `main.ts` makes Rollup split
 // those shared modules back out into files of their own.
+export const loadExchange = () => import("./extension/canvas-exchange");
 export const loadToast = () => import("./components/shared/Toast.vue");
 export const loadPlayground = () => import("./components/settings/DisplayPlaygroundModal.vue");
 export const loadSubgraphBadge = () => import("./extension/subgraph-badge");

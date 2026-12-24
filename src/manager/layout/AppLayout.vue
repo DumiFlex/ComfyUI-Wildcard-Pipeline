@@ -16,6 +16,7 @@ import { useAiConfig } from "../composables/useAiConfig";
 import { useSavedRequests } from "../composables/useSavedRequests";
 import { useAiChatShell } from "../composables/aiChatShell";
 import { useAskHandoff } from "../composables/useAskHandoff";
+import { useWorkflowShare } from "../composables/useWorkflowShare";
 import { useCommandIndex } from "../composables/useCommandIndex";
 import { useRecentStore } from "../stores/recentStore";
 import { useStaleStore } from "../stores/staleStore";
@@ -55,6 +56,7 @@ const mascotPanelUsed = ref(false);
 watch(mascotPanel, (open) => { if (open) mascotPanelUsed.value = true; });
 // "Ask about this page" in the canvas help frame lands here (`?ask=`).
 useAskHandoff();
+useWorkflowShare();
 const commandIndex = useCommandIndex();
 const recent = useRecentStore();
 const stale = useStaleStore();
