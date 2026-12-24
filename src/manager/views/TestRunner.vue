@@ -36,7 +36,7 @@ import ConfirmModal from "@/kit/ConfirmModal.vue";
 import { buildUuidToName } from "../utils/wildcardSyntax";
 import { itemId, seedLabel } from "../utils/scenario";
 import { inspectItem } from "../utils/inspect";
-import type { LibraryStackItem, ScenarioRow, ScenarioStackItem } from "../api/types";
+import type { LibraryStackItem, ScenarioRow, ScenarioStackItem, StandinSpec } from "../api/types";
 import { isStandinItem } from "../utils/standins";
 
 const route = useRoute();
@@ -60,7 +60,15 @@ registerPageNote(() => {
         : item.instance && Object.keys(item.instance).length
           ? [{ item: item.module, instance: item.instance }] : [{ item: item.module }]);
   const pins = Object.fromEntries(Object.entries(draft.value.pins ?? {}).filter(([, v]) => v !== ""));
-  bits.push(`run_test args: ${JSON.stringify({ stack: runStack, ...(Object.keys(pins).length ? { pins } : {}) })}`);
+  // Only nodes above the whole stack: run_test has no place between items.
+  const firstItem = draft.value.stack.findIndex((item) => !isStandinItem(item));
+  const standins = draft.value.stack.slice(0, Math.max(0, firstItem))
+    .flatMap((item) => isStandinItem(item) && item.enabled !== false ? [item.standin] : []);
+  bits.push(`run_test args: ${JSON.stringify({
+    stack: runStack,
+    ...(Object.keys(pins).length ? { pins } : {}),
+    ...(standins.length ? { standins } : {}),
+  })}`);
   const r = result.value;
   if (r) {
     bits.push(`Last run: ${r.runs} seeds, ${r.failed} failed`);
@@ -195,6 +203,7 @@ async function openFirst(): Promise<void> {
   const using = usesId.value
     ? wb.scenarios.value.find((s) => s.stack.some((i) => itemId(i) === usesId.value))
     : undefined;
+  if (openNamed()) return;
   if (using) {
     wb.openScenario(using);
   } else if (item) {
@@ -205,6 +214,26 @@ async function openFirst(): Promise<void> {
     wb.openScenario(wb.scenarios.value[0]);
   }
 }
+
+/** `?scenario=<id>` (the chat's saved-test card) opens that scenario and
+ *  runs it, on Compare when it has a baseline. False when there is none. */
+function openNamed(): boolean {
+  const id = route.query.scenario;
+  const row = typeof id === "string" ? wb.scenarios.value.find((s) => s.id === id) : undefined;
+  if (!row) return false;
+  if (row.id !== draft.value.id) wb.openScenario(row);
+  if (row.baseline) tab.value = "compare";
+  void wb.run();
+  return true;
+}
+
+// The page is already open: ask first when the open scenario has unsaved edits.
+watch(() => route.query.scenario, async (id) => {
+  if (!id) return;
+  await ready;
+  if (id === draft.value.id) openNamed();
+  else guardDirty(() => { openNamed(); });
+});
 
 // The chat's `show_test`: set the stack (seeds, pins, output) up as a quick
 // run where the user can see it, run it unless told not to, save it when
@@ -238,7 +267,10 @@ registerAiAction("show_test", async (args) => {
       return "couldn't: the open scenario has unsaved changes; ask the user to save or discard them first";
     }
     wb.newQuickRun(stack[0]);
-    draft.value.stack = stack.map((item) => ({ ...item }));
+    const given = (Array.isArray(args.standins) ? args.standins : []) as StandinSpec[];
+    // A Loop is always the first item.
+    const above = [...given.filter((s) => s.kind === "loop"), ...given.filter((s) => s.kind !== "loop")];
+    draft.value.stack = [...above.map((standin) => ({ standin })), ...stack.map((item) => ({ ...item }))];
   }
   const from = typeof args.from === "number" ? Math.max(0, Math.floor(args.from)) : null;
   if (!editing || from !== null || typeof args.seeds === "number") {

@@ -19,7 +19,7 @@
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import Input from "@/kit/Input.vue";
-import Card from "@/kit/Card.vue";
+import FoldCard from "../FoldCard.vue";
 import Chip from "@/kit/Chip.vue";
 import DropdownMenu from "@/kit/DropdownMenu.vue";
 import type { ContextMenuEntry } from "@/kit/ContextMenu.vue";
@@ -74,6 +74,17 @@ const toast = useToast();
 
 const groups = computed(() => buildSubcatGroups(tagGroups.value, subCategories.value));
 const summary = computed(() => subcatSummaryText(subCategories.value, tagGroups.value));
+/** The folded line names this many tags; the rest are counted. */
+const LINE_TAGS = 14;
+const line = computed(() => {
+  let left = LINE_TAGS;
+  const shown = groups.value.filter((g) => g.tags.length).map((g) => {
+    const tags = g.tags.slice(0, left);
+    left -= tags.length;
+    return { ...g, tags };
+  }).filter((g) => g.tags.length);
+  return { groups: shown, more: subCategories.value.length - shown.reduce((n, g) => n + g.tags.length, 0) };
+});
 
 function chipStyle(tag: string): Record<string, string> {
   return tagChipStyle(tagGroups.value, tag);
@@ -318,32 +329,28 @@ function onGroupDrop(axis: string): void {
 </script>
 
 <template>
-  <Card title="Sub-Categories">
-    <template #actions>
+  <!-- A fully tagged wildcard shows every axis and every pill at once, which
+       pushed the options table (the thing being edited) off screen. Folded,
+       the line still names the groups and how many options carry each tag. -->
+  <FoldCard v-model:open="open" title="Sub-Categories" edit-label="Edit groups" toggle-test="subcat-collapse" lazy>
+    <template #hint>
       <span class="wp-card__hint">Group tags into axes — used to filter the pool</span>
-      <!-- A fully tagged wildcard shows every axis and every pill at once,
-           which pushed the options table — the thing being edited — off
-           screen. `+` expands, `×` collapses; the count keeps the section
-           informative while shut. -->
-      <Button
-        variant="outline"
-        size="sm"
-        :icon="open ? 'pi-times' : 'pi-plus'"
-        class="subcat-collapse"
-        :class="{ 'subcat-collapse--nudge': !open }"
-        :aria-expanded="open"
-        :aria-label="open ? 'Collapse sub-categories' : 'Expand sub-categories'"
-        data-test="subcat-collapse"
-        @click="open = !open"
-      />
     </template>
-    <div v-if="!open" class="subcat-collapsed" data-test="subcat-collapsed">
-      {{ summary }}
-    </div>
+    <template #summary>
+      <span class="subcat-collapsed" data-test="subcat-collapsed">
+        <strong class="subcat-collapsed__title">Sub-Categories</strong>
+        <span v-if="!subCategories.length" class="subcat-collapsed__none">{{ summary }}</span>
+        <span v-for="g in line.groups" :key="g.axis" class="subcat-collapsed__group">
+          <span v-if="!g.isOther || line.groups.length > 1" class="subcat-collapsed__axis">{{ g.isOther ? "ungrouped" : g.axis }}</span>
+          <Chip v-for="t in g.tags" :key="t" size="sm" :color="axisHue(g.axis)" :count="tagUsageCount(t)">{{ t }}</Chip>
+        </span>
+        <span v-if="line.more" class="subcat-collapsed__none">+{{ line.more }} more</span>
+      </span>
+    </template>
     <!-- Group boxes: one per tag_groups axis + a trailing ungrouped
          box. Each box owns its pills (⠿ name (count) ⋯) + an inline
          "+ tag". Adding is contextual per group — no global add bar. -->
-    <div v-else class="subcat-groups">
+    <div class="subcat-groups">
       <section
         v-for="group in groups"
         :key="group.axis"
@@ -526,7 +533,7 @@ function onGroupDrop(axis: string): void {
         @click.stop="addGroup"
       >Group</Button>
     </div>
-  </Card>
+  </FoldCard>
 </template>
 
 <style scoped>
@@ -536,19 +543,16 @@ function onGroupDrop(axis: string): void {
   flex-direction: column;
   gap: var(--wp-space-4);
 }
-/* Sub-Categories disclosure — `+` / `×` in the card header. Accented while
-   collapsed so a first-time user reads it as "there is more here, press me"
-   rather than as a dim decoration. Deliberately a static tint, not an
-   animation — this sits on screen for the whole editing session. */
-.subcat-collapse { margin-left: var(--wp-space-3); }
-.subcat-collapse.subcat-collapse--nudge {
-  color: var(--wp-accent-text, var(--wp-accent));
-  border-color: color-mix(in oklab, var(--wp-accent) 55%, transparent);
-  background: color-mix(in oklab, var(--wp-accent) 14%, transparent);
-}
-.subcat-collapsed {
-  font-size: var(--wp-text-sm);
+.subcat-collapsed,
+.subcat-collapsed__group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--wp-space-2); }
+.subcat-collapsed { gap: var(--wp-space-2) var(--wp-space-4); }
+.subcat-collapsed__title { font-size: var(--wp-text-md); font-weight: 600; }
+.subcat-collapsed__none { font-size: var(--wp-text-sm); color: var(--wp-text-muted); }
+.subcat-collapsed__axis {
+  font-size: var(--wp-text-xs);
+  letter-spacing: 0.04em;
   color: var(--wp-text-muted);
+  text-transform: uppercase;
 }
 .subcat-group {
   border: 1px solid var(--wp-border);

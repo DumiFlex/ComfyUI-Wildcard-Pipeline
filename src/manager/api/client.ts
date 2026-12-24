@@ -2,7 +2,9 @@ import { aiRequestContext } from "../utils/ai-context";
 import type { CommitOk, CommitPayload } from "../import-export/commit";
 import { startDebug } from "./ai-debug";
 import { endAiRequest, startAiRequest, watchesProgress } from "./ai-progress";
-import type { WildcardFilesResult, WildcardFolder } from "../import-export/wildcard-files";
+import { watchRequest } from "../mascots/signals";
+import type { MascotKind } from "../mascots/unsent";
+import type { WildcardFilesResult, WildcardFixLine, WildcardFolder } from "../import-export/wildcard-files";
 import type {
   BundleCreateInput, BundleListResponse, BundleRow, BundleUpdateInput,
   CategoryCreateInput, CategoryRow,
@@ -36,7 +38,7 @@ import type {
   AiChatSummary,
   AiSavedRequest,
   AiBundleSplitGroup,
-  AiVersionCheck,
+  AiImportLines, AiImportPlan, AiImportRow, AiVersionCheck,
   AiVersionPlan,
   AiVersionSaved,
   AiVersionTexts,
@@ -125,11 +127,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (progress) headers["X-WP-Progress"] = progress;
   const debug = startDebug(path, init.method);
   if (debug) headers["X-WP-Debug"] = debug;
-  let resp: Response;
+  const finished = watchRequest(path, init.method);
+  let resp: Response | undefined;
   try {
     resp = await fetch(path, { ...init, headers });
   } finally {
     if (progress) endAiRequest(progress);
+    finished(resp?.ok === true);
   }
   checkStartupId(resp);
   if (resp.status === 204) return undefined as T;
@@ -407,6 +411,33 @@ export const api = {
      *  added while the server runs is invisible until something asks again. */
     refresh() {
       return request<ModelSourceStatus>("/wp/api/models/refresh", { method: "POST" });
+    },
+  },
+
+  /** Share links of link-only community posts (community-links.ts). */
+  communityLinks: {
+    list() {
+      return request<{ links: Record<string, string> }>("/wp/api/community/links", { method: "GET" });
+    },
+    save(slug: string, token: string) {
+      return request<{ slug: string }>("/wp/api/community/links", {
+        method: "PUT", body: JSON.stringify({ slug, token }),
+      });
+    },
+  },
+
+  /** The mascots' settings and progress, kept with the library. */
+  mascots: {
+    get(kind?: MascotKind) {
+      return request<Partial<Record<MascotKind, { value: unknown; rev: number }>>>(`/wp/api/mascots${kind ? `?kind=${kind}` : ""}`);
+    },
+    /** `rev`: the write this one was built on; a newer one there comes back instead of being lost. */
+    put(kind: MascotKind, value: unknown, rev?: number) {
+      const body = JSON.stringify({ value, rev });
+      return request<{ saved: boolean; rev: number; value?: unknown }>(`/wp/api/mascots/${kind}`, {
+        // The last one goes out while the page closes. Browsers let a request outlive it up to 64 KB.
+        method: "PUT", body, keepalive: body.length < 60_000,
+      });
     },
   },
 
@@ -746,6 +777,29 @@ export const api = {
       signal?: AbortSignal,
     ) {
       return request<{ groups: AiBundleSplitGroup[]; model: string }>("/wp/api/ai/bundle/split", {
+        method: "POST", body: JSON.stringify(body), signal,
+      });
+    },
+    /** Check with AI on a wildcard pack's review: repair lossy lines … */
+    importLines(
+      body: { lines: WildcardFixLine[]; wildcards: Array<{ id: string; name: string; tags: string[] }> },
+      signal?: AbortSignal,
+    ) {
+      return request<AiImportLines>("/wp/api/ai/import/lines", { method: "POST", body: JSON.stringify(body), signal });
+    },
+    /** … suggest names, tag groups and which lists belong together … */
+    importPlan(body: { pack: string; rows: AiImportRow[]; taken: string[] }, signal?: AbortSignal) {
+      return request<AiImportPlan>("/wp/api/ai/import/plan", { method: "POST", body: JSON.stringify(body), signal });
+    },
+    /** … and say what the pack makes. */
+    importSummary(
+      body: {
+        pack: string; counts: string; lost: string[];
+        rows: Array<{ id: string; name: string; role: string; samples: string[] }>;
+      },
+      signal?: AbortSignal,
+    ) {
+      return request<{ text: string; start: string[] }>("/wp/api/ai/import/summary", {
         method: "POST", body: JSON.stringify(body), signal,
       });
     },

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiChatSummary, HealthFinding } from "../../api/types";
 import { chatDay, chatNote, pickUp } from "../chat-changes";
+import { _resetMentionsForTests, withMentionIds } from "../chat-completions";
 import { findingAsk, fixAsk, startSubjects, topFinding } from "../chat-start";
 
 const chat = (id: string, day: number, waiting = 0, applied = 0): AiChatSummary => ({
@@ -32,6 +33,18 @@ describe("start page", () => {
     expect(topFinding(all, new Set(["p"]))?.key).toBe("w");
     expect(topFinding(all, new Set(["p", "w"]))).toBeNull();
     expect(findingAsk(all[1] as HealthFinding, "Wildcards with the same options")).toContain("@Weather");
+  });
+
+  it("names every item of a shared finding, each under its own id", () => {
+    _resetMentionsForTests();
+    const twins = { ...finding("warning", "w"), check: "duplicate_name",
+      others: [{ kind: "module" as const, id: "b0000007", name: "Weather", type: "wildcard" }] };
+    const ask = findingAsk(twins, "Same name twice");
+    expect(ask).toContain("@Weather and @Weather (2): Same name twice");
+    expect(withMentionIds(ask)).toContain("[[b0000006#Weather]] and [[b0000007#Weather]]:");
+    expect(withMentionIds(fixAsk([twins], "Same name twice"))).toContain("[[b0000007#Weather]]");
+    const many = { ...twins, others: Array.from({ length: 7 }, (_, i) => ({ ...twins.item, id: `c000000${i}`, name: `W${i}` })) };
+    expect(findingAsk(many, "x")).toContain("@W3 and 3 more: x");
   });
 
   it("only offers what the library can do", () => {

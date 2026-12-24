@@ -12,12 +12,13 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from engine.ai import announce as ai_announce
 from engine.ai import chat as ai_chat
 
 #: Note texts the turn sends, by name: every ``*_NUDGE`` / ``*_NOTE``
-#: string in `engine/ai/chat.py`, matched on its start.
+#: string in `engine/ai/chat.py` and `announce.py`, matched on its start.
 _KNOWN: tuple[tuple[str, str], ...] = tuple(sorted(
-    ((v[:48], k.lower()) for k, v in vars(ai_chat).items()
+    ((v[:48], k.lower()) for k, v in (*vars(ai_chat).items(), *vars(ai_announce).items())
      if k.isupper() and k.endswith(("_NUDGE", "_NOTE")) and isinstance(v, str) and len(v) >= 24),
     key=lambda kv: -len(kv[0])))
 

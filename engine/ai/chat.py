@@ -44,12 +44,15 @@ from engine.ai import vocab as ai_vocab
 from engine.ai import wildcard as ai_wildcard
 from engine.ai import wildcard_edit as ai_wildcard_edit
 from engine.ai.chat_care import CareTools
+from engine.ai.chat_community import CommunityTools
+from engine.ai.chat_history import HistoryTools
 from engine.ai.chat_manage import (
     ManageTools,
     bulk_key,
     default_style,
     typo_of,
 )
+from engine.ai.chat_tests import Nodes, TestTools
 from engine.ai.chat_tools import MoreTools, _num, _reach, _reach_text
 from engine.ai.pack import recommend as pack_recommend
 from engine.modules.constraint_handler import ConstraintHandler
@@ -63,7 +66,8 @@ CHANGE_TOOLS = ai_tools.CHANGE
 PAUSE_TOOLS = ai_tools.CLIENT + ai_tools.WEB + ai_tools.ASK
 #: Tools that change one existing item (its id is `args.id`).
 ITEM_TOOLS = ("add_options", "edit_options", "edit_values", "edit_combine", "add_rules",
-              "edit_rules", "edit_constraint", "edit_template", "edit_bundle", "update_info")
+              "edit_rules", "edit_constraint", "edit_template", "edit_bundle", "update_info",
+              "restore_version")
 #: Manager pages `open` can go to: route name → what it is for.
 APP_PAGES: dict[str, str] = {
     "dashboard": "overview of the library",
@@ -174,7 +178,11 @@ _WILL_LOOK = re.compile(
     r"(?:let me|I(?:'ll|’ll| will)|I(?:'m|’m| am) going to)\s+(?:(?:now|just|first|quickly)\s+)?"
     r"(?:check|look|search|read|find|fetch|pull up|see|test|run)\b"
     r"(?![^.!?]*\b(?:once|when|if|after|as soon as)\b)[^.!?]*[.!…]*$", re.I)
-_LOOK_CHARS = 240
+_LOOK_CHARS = 600
+#: A step the model drew as folded HTML instead of calling its tool. Qwen 4,
+#: 23/12/2026: "Let me read both first …", then "<details><summary>Reading
+#: both Act plan items</summary>" with a list, and no call.
+_FOLDED = re.compile(r"<details\b[^>]*>.*?(?:</details>|\Z)", re.I | re.S)
 #: The model's own notes sent as the answer: "The user wants to fix a broken
 #: reference. … I need to read Hat phrase to see …".
 _OWN_NOTES = re.compile(r"^the user (?:wants|wants? to|asks|asked|is asking|needs|would like)\b",
@@ -186,6 +194,8 @@ def unfinished(said: str) -> bool:
     quick summary of the key concepts:"), is only a promise to look, or is the
     model's notes to itself."""
     said = said.strip()
+    # A folded block after the promise hides it, but reads nothing.
+    said = _FOLDED.sub("", said).strip() or said
     return (said.endswith(":") or bool(_OWN_NOTES.match(said))
             or (len(said) <= _LOOK_CHARS and bool(_WILL_LOOK.search(said))))
 
@@ -818,7 +828,7 @@ def use_instead(kind: str, create: bool = False) -> str:
     return (f": use {tool} (if you don't have it, call more_tools with "
             f'{{"group": "{group}"}}' + (f" ({what})" if what else "") + " first)")
 
-class Library(MoreTools, ManageTools, CareTools):
+class Library(MoreTools, ManageTools, CareTools, HistoryTools, TestTools, CommunityTools):
     """The rows one chat request may look at, plus the change compilers."""
 
     def __init__(self, modules: list[dict[str, Any]], bundles: list[dict[str, Any]],
@@ -870,7 +880,19 @@ class Library(MoreTools, ManageTools, CareTools):
         #: and showed the user's Weather, then refused to add negatives to it
         #: because "you haven't named it" (2026-10-21).
         self.edit_read = False
-        #: The last run_test as card data (`chat_tools._test_card`), taken by the route.
+        #: The online service the open workflow would be sent to, "" when the
+        #: model runs locally or the user allowed it for this chat.
+        self.canvas_to = ""
+        #: Posts the chat may read on the community site: what its searches
+        #: found. And whether the user still has to allow asking the site.
+        self.community_slugs: list[str] = []
+        self.community_ask = True
+        #: Saved Test Runner tests, and what runs their stand-ins
+        #: (`chat_tests`); the API fills both in.
+        self.tests: list[dict[str, Any]] = []
+        self.nodes: Nodes | None = None
+        #: The last test run as card data (`chat_tools._test_card`,
+        #: `chat_tests.run_saved_test`), taken by the route.
         self.last_card: dict[str, Any] | None = None
         #: The emoji `react` put on the user's message this turn, else "".
         self.reaction = ""
@@ -3062,7 +3084,7 @@ def _item_name(raw: Any, lib: Library | None) -> Any:
 #: What `args_note`'s past-tense line becomes while the call runs.
 _DOING = (("Read the docs", "Reading the docs"), ("Searched", "Searching"),
           ("Read ", "Reading "), ("Ran ", "Testing "), ("Looked for", "Looking for"),
-          ("Looked up", "Looking up"), ("Listed", "Listing"))
+          ("Looked up", "Looking up"), ("Looked at", "Looking at"), ("Listed", "Listing"))
 
 
 def doing_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> str:
@@ -3121,6 +3143,19 @@ def args_note(tool: str, args: dict[str, Any], lib: Library | None = None) -> st
     if tool == "find_duplicates":
         kind = _short(args.get("type"), 20).replace("_", " ")
         return "Looked for duplicates" + (f" among {kind}s" if kind else "")
+    if tool == "saved_tests":
+        return "Looked at the saved tests"
+    if tool == "run_saved_test":
+        name = str(args.get("test") or "").strip().strip('"')
+        return "Ran the saved tests" if name.lower() in ("", "all") else f"Ran the test {name[:60]}"
+    if tool == "versions":
+        item = lib.get(args.get("id")) if lib else None
+        return ("Looked at earlier versions of "
+                + _short(item.get("name") if item else args.get("id"), 40))
+    if tool == "publish_draft":
+        item = lib.get(args.get("id")) if lib else None
+        return "Wrote the community post for " + _short(
+            item.get("name") if item else args.get("id"), 40)
     if tool == "library_health":
         return "Checked the library's health"
     if tool == "more_tools":

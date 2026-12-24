@@ -103,7 +103,8 @@ Open it from the ComfyUI sidebar. It's where your modules live between workflows
   images. See how often each option comes up and which rules fired, save a
   baseline, and after an edit see exactly which outputs changed.
 - **Community:** browse and install modules other people have shared on the
-  [community site](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme), and publish your own.
+  [community site](https://wp.dumiflex.dev/?utm_source=github&utm_medium=readme), and share your own with
+  everything they use, for everyone or only for people with the link.
 - **Import / Export:** move modules between machines as JSON files, or bring in
   wildcard packs from A1111 or Forge (Dynamic Prompts, PPP, Impact Pack and Umi AI
   `.txt`, `.yaml`, `.json` or a `.zip`, or an installed extension's wildcard folder)
@@ -121,6 +122,10 @@ Open it from the ComfyUI sidebar. It's where your modules live between workflows
 - **Themes:** six colour themes (Orbit, Native, Nebula, Tide, Ember, High
   contrast) and seven looks (Orbit, Crisp, Soft, Terminal, Editorial, Compact,
   TUI) in **Settings › Appearance**. Mix any colours with any look, in dark or light.
+- **Mascots (optional, off by default):** pixel characters that walk around the
+  manager and react to saves, errors, test runs and the assistant. Pick who is out,
+  their colours, hats and outfits, how much they roam and when they keep quiet in
+  **Settings › Mascots**. They work without the AI assistant.
 - **Documentation:** the full guide, built into the app.
 
 ## AI agents

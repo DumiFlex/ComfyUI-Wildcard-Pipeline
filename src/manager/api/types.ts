@@ -1,3 +1,6 @@
+import type { CanvasWorkflow } from "../../extension/canvas-workflow";
+import type { PostPreview } from "@/kit/post-card";
+
 export type ModuleType =
   | "wildcard"
   | "fixed_values"
@@ -1591,6 +1594,11 @@ export type AiCallAnswer =
   | { id: string; text: string }
   | { id: string; denied: true }
   | { id: string; approve: "once" | "chat" }
+  /** `read_workflow`: the open canvas (`approve` when the user was asked). */
+  | ({ id: string; approve?: "once" | "chat" } & CanvasWorkflow)
+  /** The community tools: what the site answered. */
+  | { id: string; approve?: "once" | "chat"; posts: unknown[] }
+  | { id: string; approve?: "once" | "chat"; post: { detail: unknown; payload: unknown; notes: unknown[] } }
   | { id: string; answers: AiAskAnswer[] };
 
 /** One answer of an `ask` question, as the server checked it. */
@@ -1647,6 +1655,11 @@ export type AiPendingCall =
   | { id: string; tool: "show_test"; label: string; args: AiShowTestArgs }
   | { id: string; tool: "use_panel"; label: string;
       args: { id: string; type: string; panel: string; request: string } }
+  | { id: string; tool: "read_workflow"; label: string;
+      args: { about?: string; runs?: number; /** The online service it goes to: ask first. */ to?: string } }
+  | { id: string; tool: "community_search"; label: string;
+      args: { query: string; kind?: "module" | "bundle"; sort?: "new" | "stars" | "downloads"; nsfw?: true; /** Ask the user first. */ ask?: true } }
+  | { id: string; tool: "community_read"; label: string; args: { post: string; ask?: true } }
   | { id: string; tool: "web_search"; label: string; args: { query: string } }
   | { id: string; tool: "read_result"; label: string; args: { url: string } }
   | { id: string; tool: "danbooru"; label: string; args: { tag: string } }
@@ -1672,7 +1685,7 @@ export interface AiChatStep {
   item?: { id: string; type: string; name: string };
   /** The docs page (and section) a step read, linked under the answer. */
   doc?: { page: string; title: string; section: string };
-  card?: AiTestCard;
+  card?: AiTestCard | AiSavedTestsCard | AiWorkflowCard | AiCommunityCard | AiPublishCard;
 }
 
 /** A run_test as data (`chat_tools._test_card`). `was` is the share before
@@ -1686,12 +1699,93 @@ export interface AiTestCard {
   /** The saved items of the run, for "Open in Test Runner". */
   stack: Array<{ module: string } | { bundle: string }>;
   pins?: Record<string, string>;
+  /** The WP nodes it ran below. */
+  standins?: StandinSpec[];
   /** `set`: how many runs set it, when not all did (shares are of those). */
   vars: Array<{ name: string; distinct: number; internal?: boolean; set?: number;
     tops: Array<{ v: string; pct: number; was?: number }> }>;
   never: Array<{ name: string; values: string[]; more: number }>;
   warnings: Array<{ text: string; count: number }>;
   prompts: Array<{ p: string; n?: string }>;
+}
+
+/** One saved Test Runner scenario run again (`chat_tests.run_saved_test`).
+ *  `new` has no saved result to compare with; `failed` couldn't run. */
+export interface AiSavedTest {
+  id: string;
+  name: string;
+  status: "same" | "changed" | "new" | "failed";
+  runs?: number;
+  note?: string;
+  /** Seeds whose output differs, of those compared. */
+  changed?: number;
+  compared?: number;
+  /** What differs, one line per variable or warning. */
+  lines?: string[];
+  seeds?: Array<{ seed: number; was: string; now: string }>;
+}
+
+/** What `read_workflow` handed the model: the WP nodes it read. */
+export interface AiWorkflowCard {
+  kind: "workflow";
+  nodes: Array<{ id: string; name: string; rows: number }>;
+  /** Nodes of other packs that stayed in the browser. */
+  left_out: number;
+}
+
+/** One community post in the chat (`engine/ai/chat_community.py`). */
+export interface AiCommunityPost {
+  slug: string;
+  name: string;
+  /** Its plain title and look inside, for the card. Older chats have none. */
+  title?: string;
+  preview?: PostPreview | null;
+  kind: "module" | "bundle";
+  subtype: ModuleType | null;
+  holds: { count: number; names: string[] } | null;
+  description: string;
+  stars: number;
+  downloads: number;
+  nsfw: boolean;
+  version: number;
+  updated: string;
+  tags: string[];
+  samples: string[];
+  /** The library item that came from it. */
+  mine?: { id: string; name: string; version: number };
+  /** What updating would change in that item. */
+  changes?: string[];
+}
+
+/** `community_search` / `community_read`: posts found, or the one read. */
+export interface AiCommunityCard {
+  kind: "community";
+  query: string;
+  posts: AiCommunityPost[];
+}
+
+/** `publish_draft`: the publish form's texts for a library item. */
+export interface AiPublishCard {
+  kind: "publish";
+  id: string;
+  bundle: boolean;
+  item: string;
+  name: string;
+  description: string;
+  tags: string[];
+  change_note: string;
+  nsfw: boolean;
+  /** The post the item is linked to, "" when none. */
+  slug: string;
+  notes: string[];
+}
+
+/** The chat's `run_saved_test` as data. */
+export interface AiSavedTestsCard {
+  kind: "saved_tests";
+  /** Ran with the chat's changes that are not applied yet. */
+  proposed: boolean;
+  tests: AiSavedTest[];
 }
 
 /** What the chat's `show_test` sets up in the Test Runner. Everything past
@@ -1703,6 +1797,8 @@ export interface AiShowTestArgs {
   from?: number;
   /** Variables set from outside, like an Injector. */
   pins?: Record<string, string>;
+  /** WP nodes above the stack. */
+  standins?: StandinSpec[];
   /** The variable the results show first. */
   output?: string;
   /** Save the scenario under this name after it runs. */
@@ -2530,6 +2626,39 @@ export interface AiPackInstallResult {
   tag: string;
   /** How to wire the pack on the canvas. */
   notes: string[];
+}
+
+/** A lossy line **Check with AI** repaired; `text` null leaves it out. */
+export interface AiImportFix {
+  option: string;
+  wildcard: string;
+  name: string;
+  before: string;
+  after: string;
+  text: string | null;
+}
+
+export interface AiImportLines {
+  fixes: AiImportFix[];
+  /** Lines the model gave no usable answer for. */
+  left: Array<{ name: string; before: string; why: string }>;
+}
+
+export interface AiImportPlan {
+  names: Array<{ id: string; before: string; after: string }>;
+  groups: Array<{ id: string; wildcard: string; before: string; after: string; tags: string[] }>;
+  joins: Array<{ name: string; group: string; members: Record<string, string>; lists: string[]; why: string }>;
+  apart: Array<{ id: string; name: string; lists: string[]; why: string }>;
+}
+
+export interface AiImportRow {
+  id: string;
+  name: string;
+  options: number;
+  samples: string[];
+  lists?: string[];
+  single?: boolean;
+  groups?: Array<{ name: string; tags: string[] }>;
 }
 
 /** An item of a bundle a version can change (`POST /ai/version/plan`). */

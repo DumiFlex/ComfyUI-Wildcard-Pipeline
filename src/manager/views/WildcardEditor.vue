@@ -64,6 +64,7 @@ import {
   collectLibraryWildcardRefs,
 } from "../utils/library-suggestions";
 import { appendSnapshot, readHistory } from "../utils/history";
+import type { VersionNow } from "../utils/version-diff";
 import type {
   ModuleHistoryEntry,
   WildcardOption,
@@ -1490,6 +1491,14 @@ function currentPayload(binding = varBinding.value.trim() || toIdentifier(name.v
   };
 }
 
+/** The item as it is in the editor now, for Version history. */
+function versionNow(): VersionNow {
+  return {
+    type: "wildcard", name: name.value, description: description.value, category_id: categoryId.value,
+    tags: tags.value, payload: currentPayload() as unknown as Record<string, unknown>,
+  };
+}
+
 async function save() {
   // Update varBindingError synchronously so the rollup picks it up
   // in the same tick. The validation computed reads this ref.
@@ -1645,6 +1654,7 @@ defineExpose({
     :save-error="saveError"
     :dirty="dirty"
     :history-entries="historyEntries"
+    :history-now="versionNow"
     :errors="visibleErrors"
     @save="save"
     @cancel="cancel"
@@ -1673,6 +1683,7 @@ defineExpose({
     </template>
     <div id="editor-section-identity">
       <IdentityCard
+        :saved="isEdit"
         ref="identityCard"
         ai-kind="wildcard"
         :ai-payload="() => ({ var_binding: varBinding, sub_categories: subCategories, options })"

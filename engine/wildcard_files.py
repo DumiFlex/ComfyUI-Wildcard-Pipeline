@@ -147,7 +147,11 @@ _CLOSE_KINDS = frozenset({
     "default_params_dropped", "label_dropped", "extra_else_dropped",
     "inline_else_dropped", "multi_pick_range_capped", "merged_fallback_dropped",
     "affixes_per_pick", "immediate_variable_as_macro", "negative_moved_to_option",
+    "line_repaired",
 })
+#: Lines the report lists for a repair (`fix_lines`), most a pack sends.
+MAX_FIX_LINES = 400
+_MAX_FIX_TEXT = 2000
 
 # Merging: a folder of small related lists (hair/colors/red.txt,
 # hair/colors/blonde.txt, …) becomes ONE wildcard whose options carry the
@@ -234,6 +238,10 @@ class _Merge:
     # every member shares. Members are then tagged by the folders BETWEEN
     # the root and that name, and the wildcard is named ``root/leaf``.
     leaf: str | None = None
+    # A join the user picked in the review (``joins``): lists from anywhere
+    # in the pack, each with the tag it was given, in one tag group.
+    join: dict[str, str] | None = None
+    axis: str = ""
 
     @property
     def display(self) -> str:
@@ -241,8 +249,17 @@ class _Merge:
 
     @property
     def separate_key(self) -> str:
-        """What ``keep_separate`` takes to undo this merge."""
+        """What ``keep_separate`` takes to undo this merge (a join is
+        undone by leaving it out of ``joins``)."""
         return f"{self.root}/*/{self.leaf}" if self.leaf else self.root
+
+
+@dataclass
+class _LossyLine:
+    wc: _Wildcard
+    option: str
+    source: str
+    notes: list[dict[str, str]]
 
 
 class _Report:
@@ -255,6 +272,10 @@ class _Report:
         # Per wildcard, for the plan: every kind it raised, a few details.
         self.by_wildcard: dict[str, list[dict[str, str]]] = {}
         self.kinds_by_wildcard: dict[str, set[str]] = {}
+        # What the line being converted raised (see _convert_wildcard), and
+        # how many lossy notes each wildcard holds.
+        self.line: list[dict[str, str]] | None = None
+        self.lossy: dict[str, int] = {}
 
     def note(self, kind: str, wildcard: str, detail: str) -> None:
         row = self._notes.setdefault(kind, {"kind": kind, "count": 0, "examples": []})
@@ -262,9 +283,32 @@ class _Report:
         if len(row["examples"]) < _MAX_EXAMPLES:
             row["examples"].append({"wildcard": wildcard, "detail": detail[:200]})
         self.kinds_by_wildcard.setdefault(wildcard, set()).add(kind)
+        if kind in _LOSSY_KINDS:
+            self.lossy[wildcard] = self.lossy.get(wildcard, 0) + 1
+            if self.line is not None:
+                self.line.append({"kind": kind, "detail": detail[:200]})
         mine = self.by_wildcard.setdefault(wildcard, [])
         if len(mine) < _MAX_WILDCARD_NOTES:
             mine.append({"kind": kind, "detail": detail[:200]})
+
+    def repaired(self, wildcard: str, kinds: list[dict[str, str]], detail: str) -> None:
+        """A line of ``wildcard`` got a new text: what it raised no longer
+        counts against it."""
+        for k in kinds:
+            row = self._notes.get(k["kind"])
+            if row is not None:
+                row["count"] -= 1
+                row["examples"] = [e for e in row["examples"]
+                                   if e != {"wildcard": wildcard, "detail": k["detail"]}]
+                if row["count"] <= 0:
+                    del self._notes[k["kind"]]
+            mine = self.by_wildcard.get(wildcard, [])
+            if k in mine:
+                mine.remove(k)
+        self.lossy[wildcard] = self.lossy.get(wildcard, 0) - len(kinds)
+        if self.lossy[wildcard] <= 0:
+            self.kinds_by_wildcard.get(wildcard, set()).difference_update(_LOSSY_KINDS)
+        self.note("line_repaired", wildcard, detail)
 
     def notes(self) -> list[dict[str, Any]]:
         return list(self._notes.values())
@@ -602,6 +646,8 @@ class _Ctx:
     reads_memo: dict[str, set[str]] = field(default_factory=dict)
     umi_tagsets: dict[int, set[str]] = field(default_factory=dict)
     model_stacks: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Lines that lost something and became ONE option, for a repair.
+    lossy_lines: list[_LossyLine] = field(default_factory=list)
 
 
 def convert_files(
@@ -621,6 +667,9 @@ def convert_files(
     bundle_mode: str | None = None,
     samples: int = 3,
     fold_copies: bool = True,
+    names: dict[str, str] | None = None,
+    repairs: dict[str, str | None] | None = None,
+    joins: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Convert wildcard files into ``{"payload": envelope, "report": …}``.
 
@@ -647,6 +696,14 @@ def convert_files(
     engine, for the review. ``fold_copies`` folds entry points that differ
     only by one tag into one wildcard steered by a source (see
     :func:`_fold_copies`).
+
+    The last three carry what the user accepted from **Check with AI**
+    (`engine/ai/import_check.py`), so changing another setting keeps it:
+    ``names`` renames wildcards (``{id: name}``), ``repairs`` replaces the
+    text of an option the report listed in ``fix_lines`` (``{option id:
+    text}``, None leaves the option out) and ``joins`` puts lists into one
+    tagged wildcard (``[{"name", "group", "members": {id: tag}}]``). Each
+    is checked again here; one that no longer fits is skipped with a note.
     """
     if bundle_mode not in ("stacks", "entries", "none"):
         bundle_mode = "stacks"
@@ -721,11 +778,15 @@ def convert_files(
         # What the converter built stays as it is: never merged.
         base = [w for w in wildcards if not w.generated]
         ctx.merge_held = _condition_sources(ctx)
+        joined = _join_lists(base, ctx, joins or [])
+        taken = {id(w) for m in joined for w in m.members}
+        base = [w for w in base if id(w) not in taken]
         grids = _choose_grids(base, ctx, keep_separate or set())
-        merges = _choose_merges(base, ctx, keep_separate or set(), grids)
+        merges = _choose_merges(base, ctx, keep_separate or set(), [*joined, *grids])
     for m in merges:
-        kind = "grid" if m.leaf else "merge"
-        m.id = _unique_id(_short_hash(kind, _norm(m.display)), used_ids)
+        kind = "join" if m.join else "grid" if m.leaf else "merge"
+        key = "|".join(sorted(m.join)) if m.join else _norm(m.display)
+        m.id = _unique_id(_short_hash(kind, key), used_ids)
         m.name = _display_name(m.display)
         _tag_merge(m, ctx)
         _rename_axes(m, (axis_names or {}).get(m.name) or {})
@@ -757,6 +818,7 @@ def convert_files(
                 for ph, ref in placeholders.items():
                     opt["value"] = opt["value"].replace(ph, ref)
             opt["value"] = point(opt["value"])
+    _repair_lines(repairs or {}, ctx, merges, collapsed)
 
     categories: dict[str, dict[str, Any]] = {}
 
@@ -863,6 +925,7 @@ def convert_files(
                     rows.append(row)
                 else:
                     logic_rows.append(row)
+    _apply_names(names or {}, [*rows, *logic_rows])
     stacks = _finish_stacks(ctx, rows_by_id, retarget)
     plan = _plan(rows, wildcards, ctx, merges, collapsed)
     plan.extend(_stack_plan(stacks, ctx))
@@ -914,6 +977,7 @@ def convert_files(
             "dialect_detected": detected["dialect"],
             "dialect_evidence": detected["evidence"],
             "plan": plan,
+            **_fix_lines(ctx, rows, repairs or {}),
         },
     }
 
@@ -1010,7 +1074,7 @@ def _merge_plan(
         kinds |= ctx.report.kinds_by_wildcard.get(w.path, set())
         for n in ctx.report.by_wildcard.get(w.path, []):
             if len(notes) < _MAX_WILDCARD_NOTES:
-                rel = w.path[len(m.root) + 1:]
+                rel = w.path if m.join else w.path[len(m.root) + 1:]
                 notes.append({"kind": n["kind"], "detail": f"{rel}: {n['detail']}"})
     fidelity = (
         "lossy" if kinds & _LOSSY_KINDS else "close" if kinds & _CLOSE_KINDS else "exact"
@@ -1018,7 +1082,8 @@ def _merge_plan(
     return {
         "id": row["id"],
         "name": row["name"],
-        "domain": m.root.split("/", 1)[0] if "/" in m.root else "",
+        "domain": (m.members[0].path if m.join else m.root).split("/", 1)[0]
+        if "/" in (m.members[0].path if m.join else m.root) else "",
         "role": role,
         "options": len(row["payload"]["options"]),
         "refs": refs,
@@ -1028,10 +1093,12 @@ def _merge_plan(
         "source": m.members[0].source,
         "merge_root": m.root,
         "separate_key": m.separate_key,
-        "structure": "table" if m.leaf else "folder",
+        "structure": "join" if m.join else "table" if m.leaf else "folder",
+        "axis_key": m.name,
+        **({"leaf": m.leaf} if m.leaf else {}),
         "merged_from": [
             {
-                "name": w.path[len(m.root) + 1:],
+                "name": w.path if m.join else w.path[len(m.root) + 1:],
                 "tag": m.expr[_norm(w.path)],
                 "options": len(w.options),
             }
@@ -1262,6 +1329,178 @@ def _choose_grids(
     return grids
 
 
+def _join_lists(
+    wildcards: list[_Wildcard], ctx: _Ctx, joins: list[dict[str, Any]],
+) -> list[_Merge]:
+    """The joins the user picked in the review, each as a merge with one tag
+    per list. A list another join took, one a constraint needs on its own
+    and one that points at itself stay out; a join with fewer than two
+    lists left, two lists with one tag, or a tag the options already carry
+    is skipped."""
+    by_id = {w.id: w for w in wildcards}
+    out: list[_Merge] = []
+    done: set[str] = set()
+    for j in joins:
+        name = _NAME_FORBIDDEN.sub("_", str(j.get("name") or "")).strip()[:_MAX_NAME_LEN]
+        given = j.get("members")
+        if not name or not isinstance(given, dict):
+            continue
+        members: list[_Wildcard] = []
+        tags: dict[str, str] = {}
+        for wid, raw in given.items():
+            w = by_id.get(wid)
+            tag = _slug_tag(str(raw))
+            if w is None or not w.options or tag is None or wid in done \
+                    or _norm(w.path) in ctx.merge_held \
+                    or any(f"@{{{w.id}#" in o["value"] for o in w.options):
+                continue
+            members.append(w)
+            tags[_norm(w.path)] = tag
+        labels = {t.lower() for w in members for o in w.options for t in o["sub_categories"]}
+        low = [t.lower() for t in tags.values()]
+        if len(members) < 2 or len(set(low)) < len(low) or labels & set(low) \
+                or sum(len(w.options) for w in members) > GRID_MAX_OPTIONS:
+            ctx.report.note("join_skipped", name, ", ".join(w.path for w in members))
+            continue
+        done.update(w.id for w in members)
+        axis = str(j.get("group") or "").strip()[:_MAX_NAME_LEN] or "list"
+        out.append(_Merge(root=name.replace("/", "-"), members=members, join=tags, axis=axis))
+    return out
+
+
+def _repair_lines(
+    repairs: dict[str, str | None], ctx: _Ctx, merges: list[_Merge], collapsed: dict[str, str],
+) -> None:
+    """Write the accepted texts over the options of lossy lines. A text that
+    points at a wildcard this import no longer makes (the merges changed
+    since), or that would make a wildcard reach itself, is skipped."""
+    if not repairs:
+        return
+    owner = {id(w): m.id for m in merges for w in m.members}
+    key_of: dict[str, str] = {}
+    links: dict[str, set[str]] = {}
+    for w in ctx.all_wildcards:
+        own = owner.get(id(w), w.id)
+        if w.options:
+            key_of.setdefault(own, _norm(w.path))
+        links.setdefault(own, set()).update(
+            m.group(1) for o in w.options for m in _OWN_REF_RE.finditer(o["value"]))
+    for p, g in ctx.groups.items():
+        if p not in collapsed:
+            key_of[g.id] = p
+            links[g.id] = {owner.get(id(w), w.id) for w in g.members}
+
+    def reaches(start: str, goal: str) -> bool:
+        stack, seen = [start], set()
+        while stack:
+            cur = stack.pop()
+            if cur == goal:
+                return True
+            if cur not in seen:
+                seen.add(cur)
+                stack.extend(links.get(cur, ()))
+        return False
+
+    for line in ctx.lossy_lines:
+        if line.option not in repairs:
+            continue
+        text = repairs[line.option]
+        opt = next((o for o in line.wc.options if o["id"] == line.option), None)
+        if opt is None:
+            continue
+        was = _short_text(line.source)
+        if text is None:
+            if len(line.wc.options) > 1:
+                line.wc.options.remove(opt)
+                ctx.report.repaired(line.wc.path, line.notes, f"{was} → left out")
+            continue
+        text = " ".join(text.replace("\x00", "").split())[:_MAX_FIX_TEXT]
+        own = owner.get(id(line.wc), line.wc.id)
+        targets = {m.group(1) for m in _OWN_REF_RE.finditer(text)}
+        if not text or any(
+            (t not in key_of and t not in ctx.library_ids) or reaches(t, own) for t in targets
+        ):
+            ctx.report.note("repair_skipped", line.wc.path, f"{was} → {_short_text(text)}")
+            continue
+        had = {m.group(1) for m in _OWN_REF_RE.finditer(opt["value"])}
+        opt["value"] = text
+        links.setdefault(own, set()).update(targets)
+        key = _norm(line.wc.path)
+        for t in targets - had:
+            ctx.ref_counts[key] = ctx.ref_counts.get(key, 0) + 1
+            if t in key_of:
+                ctx.edges.setdefault(key, set()).add(key_of[t])
+        ctx.report.repaired(line.wc.path, line.notes, f"{was} → {_readable(text)}")
+
+
+def _fix_lines(
+    ctx: _Ctx, rows: list[dict[str, Any]], repairs: dict[str, str | None],
+) -> dict[str, Any]:
+    """The lossy lines still open, each with the text it became: what
+    **Check with AI** can repair. ``fix_total`` counts them all."""
+    where = {o["id"]: (r, o) for r in rows for o in r["payload"]["options"]}
+    out: list[dict[str, Any]] = []
+    total = 0
+    for line in ctx.lossy_lines:
+        hit = where.get(line.option)
+        if hit is None or line.option in repairs:
+            continue
+        total += 1
+        if len(out) < MAX_FIX_LINES:
+            row, opt = hit
+            out.append({
+                "option": line.option, "wildcard": row["id"], "name": row["name"],
+                "source": line.source[:_MAX_FIX_TEXT], "value": opt["value"],
+                "notes": line.notes[:_MAX_WILDCARD_NOTES],
+            })
+    return {"fix_lines": out, "fix_total": total}
+
+
+def _apply_names(names: dict[str, str], rows: list[dict[str, Any]]) -> None:
+    """Rename wildcards (``{id: name}``) and every place that shows their
+    name: references in texts, and what a constraint calls its two ends. A
+    name another row has already is skipped."""
+    taken = {r["name"].lower() for r in rows}
+    new: dict[str, str] = {}
+    for row in rows:
+        name = _NAME_FORBIDDEN.sub("_", names.get(row["id"], "")).strip()[:_MAX_NAME_LEN]
+        if row["type"] != "wildcard" or not name or name == row["name"]:
+            continue
+        if name.lower() in taken and name.lower() != row["name"].lower():
+            continue
+        taken.add(name.lower())
+        new[row["id"]] = row["name"] = name
+    if not new:
+        return
+
+    def text(value: str) -> str:
+        return _OWN_REF_RE.sub(
+            lambda m: m.group(0) if m.group(1) not in new else
+            f"@{{{m.group(1)}#{new[m.group(1)]}"
+            + (f":{m.group(3)}" if m.group(3) else "") + "}", value)
+
+    def walk(value: Any) -> Any:
+        if isinstance(value, str):
+            return text(value) if "@{" in value else value
+        if isinstance(value, list):
+            return [walk(v) for v in value]
+        if isinstance(value, dict):
+            return {k: walk(v) for k, v in value.items()}
+        return value
+
+    for row in rows:
+        payload = walk(row["payload"])
+        for end in ("source", "target") if row["type"] == "constraint" else ():
+            wid = payload.get(f"{end}_wildcard_id")
+            if wid in new:
+                payload[f"{end}_wildcard_name"] = new[wid]
+        if payload != row["payload"] or row["id"] in new:
+            row["payload"] = payload
+            row["payload_hash"] = payload_hash(payload)
+            row.pop("snapshot_fingerprint", None)
+            row["snapshot_fingerprint"] = module_fingerprint(row)
+
+
 def _tags_tell_apart(ws: list[_Wildcard], base: int) -> bool:
     """True when each list's folders (level, name) pick it alone: no
     list's folders are all among another's, as with ``x/female/top``
@@ -1366,6 +1605,13 @@ def _tag_merge(m: _Merge, ctx: _Ctx) -> None:
     that is also a folder (its own options get ``<name>_list``). A tag
     that would clash with one of the lists' own labels is suffixed too.
     """
+    if m.join:
+        # `_break_cycles` may have taken a list out again.
+        for key in (_norm(w.path) for w in m.members):
+            m.member_tags[key] = [m.join[key]]
+            m.expr[key] = m.join[key]
+        m.tag_groups[m.axis] = list(m.expr.values())
+        return
     base = m.root.count("/") + 1
     labels = {t.lower() for w in m.members for o in w.options for t in o["sub_categories"]}
     cut = -1 if m.leaf else None
@@ -1483,7 +1729,13 @@ def _merge_row(
                 has_fallback = True
             options.append(opt)
     example = next(iter(m.expr.values()))
-    if m.leaf:
+    if m.join:
+        description = (
+            f"Joined from {len(m.members)} lists (imported). Each option is tagged with the "
+            f"list it came from, so filtering by a tag (for example {example}) draws from one list."
+        )
+        binding = _ident(m.root).lower()
+    elif m.leaf:
         description = (
             f"The {m.leaf} list of {len(m.members)} folders under {m.root}/ "
             "(imported), as one wildcard. Each option is tagged with the "
@@ -1635,11 +1887,13 @@ def _convert_wildcard(wc: _Wildcard, ctx: _Ctx) -> None:
     collect = not wc.generated and _norm(wc.path) in ctx.entry_keys
     stack_lines: list[dict[str, Any]] = []
     for idx, item in enumerate(items):
+        ctx.report.line = lost = []
         ctx.env = dict(wc.copy_env or {})
         ctx.line_vars = {} if collect else None
         ctx.negatives = []
         ctx.depth = 0
         choices = _parse_choice(item, ctx, conds=True)
+        ctx.report.line = None
         line_vars, negatives = ctx.line_vars, ctx.negatives
         ctx.line_vars = None
         ctx.env = {}
@@ -1689,6 +1943,8 @@ def _convert_wildcard(wc: _Wildcard, ctx: _Ctx) -> None:
                 ctx.option_conds.append((wc, opt["id"], cond))
             seen_values[dedupe] = opt
             wc.options.append(opt)
+            if lost and len(choices) == 1:
+                ctx.lossy_lines.append(_LossyLine(wc, opt["id"], _raw_text(item), lost))
     # Option ids come from the position in the file; keep them unique if a
     # pathological file still collides on the 8-char hash.
     used: set[str] = set()
@@ -1701,6 +1957,10 @@ def _convert_wildcard(wc: _Wildcard, ctx: _Ctx) -> None:
     if renamed:
         ctx.option_conds = [
             (w, renamed.get(oid, oid) if w is wc else oid, c) for w, oid, c in ctx.option_conds
+        ]
+        # Which of two colliding lines kept the id can't be told any more.
+        ctx.lossy_lines = [
+            n for n in ctx.lossy_lines if n.wc is not wc or n.option not in renamed
         ]
     wc.sub_categories = list(tags)
     if wc.umi and ctx.umi_axes:

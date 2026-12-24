@@ -70,8 +70,12 @@ export interface PlanItem {
    *  table, the folder otherwise). */
   separate_key?: string;
   /** `table`: one list name repeated across subfolders; `folder`: the
-   *  lists of one folder. */
-  structure?: "table" | "folder";
+   *  lists of one folder; `join`: lists put together in Check with AI. */
+  structure?: "table" | "folder" | "join";
+  /** What `axisNames` is keyed by: the name before any rename. */
+  axis_key?: string;
+  /** For a table: the list name every folder shares. */
+  leaf?: string;
   /** Module type; `bundle` for a stack. */
   type?: string;
   /** For a stack: what built it, the variable it renders and its
@@ -106,7 +110,27 @@ export interface WildcardFilesReport {
   constraints?: number;
   combines?: number;
   bundle_mode?: BundleMode;
+  /** Lossy lines a repair can replace (at most 400), and how many there are. */
+  fix_lines?: WildcardFixLine[];
+  fix_total?: number;
   plan: PlanItem[];
+}
+
+/** A line that lost something and what it became, for Check with AI. */
+export interface WildcardFixLine {
+  option: string;
+  wildcard: string;
+  name: string;
+  source: string;
+  value: string;
+  notes: Array<{ kind: string; detail: string }>;
+}
+
+/** Lists put into one tagged wildcard: `members` is `{id: tag}`. */
+export interface WildcardJoin {
+  name: string;
+  group: string;
+  members: Record<string, string>;
 }
 
 /** Which bundles the import makes. */
@@ -168,6 +192,12 @@ export interface WildcardImportOptions {
   axisNames?: Record<string, Record<string, string>>;
   /** Fold entry points that differ by one tag. On unless false. */
   foldCopies?: boolean;
+  /** Accepted in Check with AI: new names by wildcard id … */
+  names?: Record<string, string>;
+  /** … new texts by option id (null leaves the option out) … */
+  repairs?: Record<string, string | null>;
+  /** … and lists to put into one wildcard. */
+  joins?: WildcardJoin[];
   /** Read this folder on the machine (a `WildcardFolder.id`) instead of
    *  uploaded files. */
   folder?: string;
@@ -275,6 +305,9 @@ export function buildWildcardForm(
     axis_names: opts.axisNames && Object.keys(opts.axisNames).length ? opts.axisNames : undefined,
     fold_copies: opts.foldCopies !== false,
     folder: opts.folder,
+    names: opts.names,
+    repairs: opts.repairs,
+    joins: opts.joins,
   }));
   for (const s of sources) form.append("file", s.file, s.file.name);
   return form;
@@ -331,6 +364,9 @@ const NOTE_TEXT: Record<string, string> = {
   variable_kept_as_text: "Variables nothing sets stay as plain text",
   wrap_kept_as_text: "Wrap commands %{…} stay as plain text",
   multi_pick_range_capped: "Open-ended repeating picks like __r2-$$name__ were capped at the list size",
+  line_repaired: "Lines repaired in Check with AI",
+  repair_skipped: "A repair points at a wildcard this import no longer makes, so the line stays as converted",
+  join_skipped: "Lists that couldn't be joined stay separate",
   filter_dropped: "Some reference filters couldn't be kept",
   merged_fallback_dropped: "A merged wildcard keeps one fallback: the other lists' else choices became normal options",
 };

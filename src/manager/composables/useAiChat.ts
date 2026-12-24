@@ -24,7 +24,7 @@
  * (`retry`), and older turns summarised to make room (`compact`).
  */
 import { markLibraryChanged } from "./useLibraryChanged";
-import { computed, nextTick, ref, shallowRef, triggerRef } from "vue";
+import { computed, nextTick, ref, shallowRef, triggerRef, watch } from "vue";
 import { api, ApiError } from "../api/client";
 import { aiDone } from "./useAiDone";
 import type {
@@ -45,7 +45,11 @@ import { cardTicks, draftRoute, draftType, withoutOptions } from "./aiCards";
 import { MAX_IMAGES, MAX_SOURCE_BYTES, prepareImage, type ChatImage } from "../utils/chat-image";
 import { droppedList, droppedPrompt, isTextFile, splitDropped, withDropped } from "../utils/dropped-text";
 import { pngPrompt } from "../utils/png-text";
-import { isWebCall } from "../utils/web-calls";
+import { appendSnapshot } from "../utils/history";
+import { chatPacking, chatWaits, tellMascots } from "../mascots/signals";
+import { isCommunityCall, needsAllow, type AllowCall, type CommunityCall } from "../utils/web-calls";
+import { askCommunity } from "../utils/community-calls";
+import { askWorkflow } from "../utils/ai-context";
 import { withMentionIds, withMentionLabels } from "../utils/chat-completions";
 import { chatDropped as dropped, chatInput, chatLive, chatLoading, chatOpen, chatWorking, EMPTY_LIVE } from "./aiChatShell";
 
@@ -106,6 +110,7 @@ export type ChatEntry = ChatUserEntry | ChatAssistantEntry;
 /** Tell the user the chat answered while the drawer was closed or the tab
  *  hidden (`useAiDone`). */
 function chatDone(): void {
+  tellMascots(error.value ? "failed" : "done");
   if (error.value) {
     aiDone({ job: "chat", summary: "The AI chat stopped", detail: error.value, severity: "error", shown: () => open.value, open: openDrawer });
     return;
@@ -689,12 +694,23 @@ async function answerCalls(
   const out: AiCallAnswer[] = [];
   for (const call of calls) {
     if (signal.aborted) return null;
-    if (isWebCall(call)) {
-      const choice = await approval(call.id, signal);
+    if (call.tool === "read_workflow" && !call.args.to) {
+      out.push(await openWorkflow(call));
+      continue;
+    }
+    if (isCommunityCall(call) && !call.args.ask) {
+      out.push(await openCommunity(call));
+      continue;
+    }
+    if (needsAllow(call)) {
+      const choice = await approval(call, signal);
       if (!choice) return null;
       entry.approved = { ...entry.approved, [call.id]: choice };
       touch();
-      out.push(choice === "deny" ? { id: call.id, denied: true } : { id: call.id, approve: choice });
+      out.push(choice === "deny" ? { id: call.id, denied: true }
+        : call.tool === "read_workflow" ? { ...await openWorkflow(call), approve: choice }
+          : isCommunityCall(call) ? { ...await openCommunity(call), approve: choice }
+            : { id: call.id, approve: choice });
       continue;
     }
     running.value = call.label;
@@ -707,7 +723,26 @@ async function answerCalls(
   return signal.aborted ? null : out;
 }
 
-function approval(id: string, signal: AbortSignal): Promise<SearchApproval | null> {
+/** The open canvas's WP nodes, for `read_workflow`. */
+async function openWorkflow(call: AiPendingCall): Promise<AiCallAnswer> {
+  running.value = call.label;
+  const library = [...useModuleStore().catalog, ...useBundleStore().catalog].map((x) => x.id);
+  const got = await askWorkflow(library);
+  running.value = "";
+  return got ? { id: call.id, ...got }
+    : { id: call.id, text: "couldn't: no open ComfyUI tab answered; ask the user to open the workflow in ComfyUI (a reload of that tab may help)" };
+}
+
+/** The community site's answer, for `community_search` / `community_read`. */
+async function openCommunity(call: CommunityCall): Promise<AiCallAnswer> {
+  running.value = call.label;
+  const got = await askCommunity(call);
+  running.value = "";
+  return { id: call.id, ...got };
+}
+
+function approval(call: AllowCall, signal: AbortSignal): Promise<SearchApproval | null> {
+  const { id } = call;
   return new Promise((resolve) => {
     const done = (choice: SearchApproval | null): void => {
       approvals.delete(id);
@@ -719,7 +754,9 @@ function approval(id: string, signal: AbortSignal): Promise<SearchApproval | nul
     approvals.set(id, done);
     asking.value = new Set([...asking.value, id]);
     aiDone({
-      job: "chat", summary: "The assistant asks to search the web", detail: "It waits for your Allow or Deny.",
+      job: "chat", summary: call.tool === "read_workflow" ? "The assistant asks to read your workflow"
+        : isCommunityCall(call) ? "The assistant asks to look on the community site" : "The assistant asks to search the web",
+      detail: "It waits for your Allow or Deny.",
       severity: "info", shown: () => open.value, open: openDrawer,
     });
     signal.addEventListener("abort", () => done(null), { once: true });
@@ -743,6 +780,10 @@ function openAsks(): { entry: ChatAssistantEntry; calls: AskCall[] } | null {
   const calls = askCalls(entry).filter((c) => !entry.answered?.[c.id]);
   return calls.length ? { entry, calls } : null;
 }
+
+// A mascot points at a question that waits, also while the chat is closed.
+watch(compacting, (on) => { chatPacking.value = on; });
+watch(() => asking.value.size > 0 || openAsks() !== null, (waits) => { chatWaits.value = waits; });
 
 /** How answers read once sent, as the server words them for the model:
  *  "Style: Anime · Negatives: you decide". */
@@ -836,7 +877,8 @@ async function openTest(card: AiTestCard): Promise<string> {
   if (!card.stack.length) return "couldn't: everything in that run is still a card";
   return runCall({
     id: "test-card", tool: "show_test", label: "Open in Test Runner",
-    args: { stack: card.stack, seeds: card.seeds, ...(card.pins ? { pins: card.pins } : {}) },
+    args: { stack: card.stack, seeds: card.seeds, ...(card.pins ? { pins: card.pins } : {}),
+      ...(card.standins ? { standins: card.standins } : {}) },
   }, host);
 }
 
@@ -1242,6 +1284,15 @@ function settlePage(entry: ChatAssistantEntry, p: AiChatProposal, kept: boolean,
   touch();
 }
 
+/** A change to a module's content, with the version it replaces kept in the
+ *  item's Version history, as Save in its editor does. */
+async function withVersion<T extends { payload?: Record<string, unknown> }>(id: string, body: T): Promise<T> {
+  if (!body.payload) return body;
+  const row = await useModuleStore().get(id);
+  if (!row?.payload) return body;
+  return { ...body, payload: { ...body.payload, history: appendSnapshot(row, row.payload as Record<string, unknown>) } };
+}
+
 async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<void> {
   const skip = skipped(entry, p0);
   const p = skip.size ? { ...p0, op: withoutOptions(p0.op, skip) } : p0;
@@ -1298,7 +1349,7 @@ async function apply(entry: ChatAssistantEntry, p0: AiChatProposal): Promise<voi
         touch();
         return;
       }
-      if (op.kind === "module") await modules.update(op.id, body);
+      if (op.kind === "module") await modules.update(op.id, await withVersion(op.id, body));
       else if (op.kind === "template") await templates.update(op.id, body);
       else await bundles.update(op.id, body);
       await showInEditor(op.id, body);

@@ -185,7 +185,12 @@ def test_assistant_tools_page_lists_every_tool_once():
     from engine.ai import docs
     from engine.ai.tools import catalog
 
-    text = docs.read("assistant-tools")
+    page = docs.page("assistant-tools")
+    assert page is not None
+    # The whole page is longer than one read, so take it a section at a time.
+    parts = [docs.read("assistant-tools", sec["title"]) for sec in page["sections"]]
+    assert not any("(cut; read one section" in part for part in parts)
+    text = "\n".join(parts)
     for t in catalog.TOOLS:
         if t.name != "more_tools":
             assert f"- {t.name}: " in text

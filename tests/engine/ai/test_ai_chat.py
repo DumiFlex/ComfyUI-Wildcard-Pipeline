@@ -318,6 +318,14 @@ def test_stalls_spots_asking_leave_and_repeats():
                            "to see where it sits.")
     assert chat.unfinished("The user wants a shared vocabulary wildcard for 6 colours, so other "
                            "wildcards can reference it.")
+    # The look-up drawn as a folded block instead of called (Qwen 4, 23/12/2026).
+    promise = ("Two items share the same name, which makes them easy to mix up. I'll rename one: "
+               "the two copies differ in their options, so I'll give each a distinguishing "
+               "suffix. Let me read both first to pick a clear name for each.")
+    block = "\n\n<details>\n<summary>Reading both</summary>\n\n- [[aaaa0001#Act plan]]\n"
+    assert chat.unfinished(promise)
+    assert chat.unfinished(promise + block + "\n</details>") and chat.unfinished(promise + block)
+    assert not chat.unfinished("Both hold 5 options." + block + "\n</details>")
     for whole in ("A row shows the name the user wants on the node.",
                   "Let me know if you want another one.",
                   "Backups are on the Backups page. Let me know what you find.",

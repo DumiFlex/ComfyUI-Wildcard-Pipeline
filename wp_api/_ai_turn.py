@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import asyncio
 import json as _json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from aiohttp import web
 
+from engine.ai import announce as ai_announce
 from engine.ai import ask as ai_ask
 from engine.ai import budget as ai_budget
 from engine.ai import cards as ai_cards
@@ -49,8 +52,10 @@ from wp_api import (
     _ai_search,
     _ai_vocab,
     _ai_web,
+    _ai_workflow,
 )
 from wp_api._ai_common import (
+    _MAX_CHAT_BODY_BYTES,
     _body,
     _enabled_cfg,
     _web_result,
@@ -110,7 +115,7 @@ async def post_chat(request: web.Request) -> web.StreamResponse:
     lines above the reply list), `reaction` (an emoji on the user's message,
     as soon as it is decided), then `done` with the same JSON the plain
     request returns, or `error`."""
-    body = await _body(request)
+    body = await _body(request, limit=_MAX_CHAT_BODY_BYTES)
     if isinstance(body, web.Response):
         return body
     if not body.get("stream"):
@@ -691,7 +696,7 @@ async def _prepare(
         meta.pop("pending", None)
         got = {a["id"]: a for a in (ask.answers or []) if isinstance(a, dict)
                and isinstance(a.get("id"), str)} if ask.resume else {}
-        items, first_steps, first_done = await _paused_results(cfg, meta, paused, got)
+        items, first_steps, first_done = await _paused_results(cfg, meta, paused, got, lib)
         tail = ""
         if ask.resume:
             step = int(paused.get("step") or 0)
@@ -1413,7 +1418,8 @@ async def _run_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any]) -> Non
                              "name": str(row.get("name") or "")}
         if tool in ("explain", "docs_read") and (src := ai_docs.source(tool, args)):
             step_["doc"] = src  # linked under the answer ("From the docs")
-        card = getattr(t.lib, "last_card", None) if tool == "run_test" else None
+        card = getattr(t.lib, "last_card", None) if tool in (
+            "run_test", "run_saved_test", "publish_draft") else None
         if card:
             # The run as a card the user can open in the Test Runner.
             step_["card"] = card
@@ -1490,6 +1496,12 @@ async def _pause_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any],
         # Its anchors would be guesses, and the browser would
         # only say "no part" after a pause.
         raise ValueError(ai_client_tools.READ_PAGE_FIRST)
+    if tool in ai_tools.CANVAS:
+        t.lib.canvas_to = _canvas_to(t.cfg, t.meta)
+    if tool in ai_tools.COMMUNITY:
+        t.lib.community_slugs = list(t.meta.get("community_slugs") or [])
+        t.lib.community_ask = not (_recent(t.meta.get("community_ok"))
+                                   or t.cfg.get("web_always_allow"))
     try:
         cargs, label = ai_client_tools.prepare(
             t.lib, tool, args, t.check)
@@ -1548,7 +1560,9 @@ async def _pause_call(t: _Turn, run: _Calls, at: int, call: dict[str, Any],
         return
     # The browser runs it, or the user allows it: pause.
     t.pause.append({"id": call["id"], "tool": tool, "args": cargs, "label": label})
-    t.steps.append({"tool": tool, "note": label, "ok": True})
+    # These two get their step with the answer: it shows what was read.
+    if tool not in ai_tools.CANVAS + ai_tools.COMMUNITY:
+        t.steps.append({"tool": tool, "note": label, "ok": True})
 
 
 def _repeated(t: _Turn, run: _Calls, call: dict[str, Any], key: str) -> bool:
@@ -1747,6 +1761,18 @@ def _settle(t: _Turn, said: str, calls: list[dict[str, Any]], cut: bool,
     cards = t.all_cards()
     if can_nudge and not cards and not cut and ai_chat.unfinished(said):
         return _nudge(t, said, ai_chat.UNFINISHED_NUDGE if said.rstrip().endswith(":")
+                      else ai_chat.LOOK_NUDGE)
+    announced = (ai_announce.announced(said, worked=any(s.get("ok") for s in t.all_steps()))
+                 if can_nudge and not cards and not cut else "")
+    if announced:
+        if announced == "change" and t.short is not None and t.asks_kind != "task":
+            # Asked as a question, so no change tools were offered: now the
+            # answer itself says which kind it needs.
+            more = ai_tools.shortlist(t.meta["tools"], f"{t.check}\n{said}", kind="task")
+            t.short = None if more is None else [
+                n for n in t.meta["tools"] if n in t.short or n in more]
+            t.asks_kind = "task"
+        return _nudge(t, said, ai_announce.CHANGE_NUDGE if announced == "change"
                       else ai_chat.LOOK_NUDGE)
     promised = ai_chat.promised_call(said)
     if can_nudge and not cards and promised:
@@ -2328,7 +2354,7 @@ def _named_by_answers(lib: Any, paused: dict[str, Any] | None, answers: Any) -> 
 
 async def _paused_results(
     cfg: dict[str, Any], meta: dict[str, Any], paused: dict[str, Any],
-    got: dict[str, dict[str, Any]],
+    got: dict[str, dict[str, Any]], lib: Any = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """The results entry for a paused step, in the step's call order: the
     server results made before the pause plus each paused call's answer;
@@ -2357,7 +2383,19 @@ async def _paused_results(
                 asked[c["id"]] = ai_ask.shown(got_)
             meta["asked"] = asked
         else:
+            if c["tool"] in ai_tools.CANVAS and isinstance(answer.get("workflow"), dict):
+                answer, card = await _open_workflow(meta, c["args"], answer)
+                if card:
+                    steps.append({"tool": c["tool"], "ok": True, "card": card,
+                                  "note": f"Read {len(card['nodes'])} WP nodes"})
+            elif c["tool"] in ai_tools.COMMUNITY and ("posts" in answer or "post" in answer):
+                answer, card = _community(meta, lib, c["args"], answer)
+                if card:
+                    steps.append({"tool": c["tool"], "ok": True, "card": card,
+                                  "note": str(c.get("label") or c["tool"])})
             text = ai_client_tools.result_text(c["tool"], answer)
+            if answer.get("whole"):  # cut to size already
+                text = f"{c['tool']}: {answer['text']}"
             if answer.get("denied"):
                 steps.append({"tool": c["tool"], "note": "You declined: "
                               + (c.get("label") or c["tool"]), "ok": False})
@@ -2391,6 +2429,59 @@ async def _paused_results(
     return [by_id[i] for i in order], steps, done
 
 
+async def _open_workflow(
+    meta: dict[str, Any], args: dict[str, Any], answer: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The browser's workflow as the text the model reads and the card the
+    user sees. The workflow itself is not kept."""
+    if answer.get("approve") == "chat":
+        meta["canvas_ok"] = time.time()
+    try:
+        text, card = await asyncio.get_running_loop().run_in_executor(
+            None, _ai_workflow.read, answer, args)
+    except _ai_workflow.WorkflowProblem as exc:
+        return {"text": f"couldn't: {exc}"}, None
+    except Exception:  # noqa: BLE001 - someone else's workflow must not end the chat
+        logging.getLogger(__name__).exception("wildcard-pipeline: read_workflow failed")
+        return {"text": "couldn't: the open workflow couldn't be read"}, None
+    return {"text": text, "whole": True}, card
+
+
+#: Community posts a chat remembers for community_read.
+MAX_COMMUNITY_SLUGS = 60
+
+
+def _community(
+    meta: dict[str, Any], lib: Any, args: dict[str, Any], answer: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """The community site's answer, fetched by the browser, as the text the
+    model reads and the card the user sees."""
+    if answer.get("approve") == "chat":
+        meta["community_ok"] = time.time()
+    try:
+        if "posts" in answer:
+            text, card = lib.posts_found(answer["posts"], args)
+        else:
+            post = answer["post"] if isinstance(answer["post"], dict) else {}
+            text, card = lib.post_read(post)
+    except Exception:  # noqa: BLE001 - someone else's pack must not end the chat
+        logging.getLogger(__name__).exception("wildcard-pipeline: community answer unreadable")
+        return {"text": "couldn't: the community site's answer couldn't be read"}, None
+    slugs = [*(meta.get("community_slugs") or []), *(p["slug"] for p in card["posts"])]
+    meta["community_slugs"] = list(dict.fromkeys(slugs))[-MAX_COMMUNITY_SLUGS:]
+    return {"text": text, "whole": True}, card
+
+
+def _canvas_to(cfg: dict[str, Any], meta: dict[str, Any]) -> str:
+    """The online service the workflow would go to, "" when nothing has to be
+    asked: a local model, or allowed for this chat."""
+    if ai_config.runs_local(str(cfg["provider"]), str(cfg.get("base_url") or "")) \
+            or _recent(meta.get("canvas_ok")):
+        return ""
+    host = urlsplit(str(cfg.get("base_url") or "")).hostname
+    return str(host or ai_config.PRESETS[cfg["provider"]]["label"])
+
+
 #: Most result links a chat remembers for read_result.
 MAX_WEB_URLS = 60
 
@@ -2416,7 +2507,10 @@ def _web_pre_allowed(cfg: dict[str, Any], meta: dict[str, Any]) -> bool:
     """Web calls run without a card: allowed for this chat in the last
     `WEB_OK_SECONDS` (an older chat's `True` has expired), or the user chose
     "Don't ask before web calls" in Settings."""
-    at = meta.get("web_ok")
-    recent = isinstance(at, (int, float)) and not isinstance(at, bool) \
+    return bool(_recent(meta.get("web_ok")) or cfg.get("web_always_allow"))
+
+
+def _recent(at: Any) -> bool:
+    """Whether an "Allow for this chat" given at ``at`` still counts."""
+    return isinstance(at, (int, float)) and not isinstance(at, bool) \
         and 0 <= time.time() - at < WEB_OK_SECONDS
-    return bool(recent or cfg.get("web_always_allow"))

@@ -1,6 +1,6 @@
 import { defineStore } from "pinia";
 import { computed, ref, watch } from "vue";
-import { useUiStore, type DensityMode } from "./uiStore";
+import { useUiStore, type DensityMode, type ThemeMode } from "./uiStore";
 import {
   comfyPalette,
   deriveManagerTokens,
@@ -133,6 +133,13 @@ export const ACCENT_LABELS: Record<AccentName, string> = {
   amber: "Amber",
   custom: "Custom",
 };
+
+/** Dark, light or the system's (Tweaks + Settings › Appearance). */
+export const THEME_MODE_OPTIONS: { value: ThemeMode; label: string; icon: string }[] = [
+  { value: "dark", label: "Dark", icon: "pi-moon" },
+  { value: "light", label: "Light", icon: "pi-sun" },
+  { value: "auto", label: "Auto", icon: "pi-desktop" },
+];
 
 export interface PaletteOption {
   id: PaletteName;
@@ -440,6 +447,7 @@ export const useTweaksStore = defineStore("tweaks", () => {
     accent.value = DEFAULT_ACCENT;
     accentPicked.value = false;
     customHex.value = DEFAULT_CUSTOM_HEX;
+    ui.setThemeMode("dark");
     ui.setDensity("comfortable");
     sidebarMode.value = "expanded";
     clearAccent();

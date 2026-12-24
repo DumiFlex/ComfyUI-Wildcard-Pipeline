@@ -20,6 +20,8 @@
  * and an over-stamp skips a migration a genuinely old pack needs.
  */
 
+import { packMain } from "../import-export/pack-payload";
+
 type Bucket =
   | "bundles"
   | "wildcards"
@@ -54,7 +56,9 @@ function bucketOf(kind: "module" | "bundle", subtype: string | null): Bucket {
 }
 
 /**
- * Wrap a single payload into a runtime-import-ready envelope.
+ * Wrap a single payload into a runtime-import-ready envelope. A pack already
+ * is one and keeps its own schema_version: the post's stamp only says that
+ * the version is a pack.
  *
  * IMPORTANT note about `new Date()`: this is called only when the
  * user explicitly clicks "Install as new entry" — interactive flow,
@@ -68,6 +72,7 @@ export function wrapAsEngineExport(args: {
   /** The downloaded version's `schema_version`. */
   schema_version: number;
 }): EngineExportEnvelope {
+  if (packMain(args.payload)) return args.payload as unknown as EngineExportEnvelope;
   const envelope: EngineExportEnvelope = {
     schema_version: args.schema_version,
     exported_at: new Date().toISOString(),

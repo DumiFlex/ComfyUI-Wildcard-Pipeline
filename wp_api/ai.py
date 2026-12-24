@@ -107,6 +107,7 @@ from wp_api._ai_drafts import (
     post_wildcard_edit,
 )
 from wp_api._ai_guard import guarded
+from wp_api._ai_import import post_import_lines, post_import_plan, post_import_summary
 from wp_api._ai_pack import (
     post_bundle_split,
     post_pack_change,
@@ -337,6 +338,9 @@ def register(router: web.UrlDispatcher) -> None:
     add("POST", "/wp/api/ai/library-note/suggest", post_library_note)
     add("POST", "/wp/api/ai/chat", post_chat)
     add("POST", "/wp/api/ai/compare", post_compare)
+    add("POST", "/wp/api/ai/import/lines", post_import_lines)
+    add("POST", "/wp/api/ai/import/plan", post_import_plan)
+    add("POST", "/wp/api/ai/import/summary", post_import_summary)
     add("POST", "/wp/api/ai/version/plan", post_version_plan)
     add("POST", "/wp/api/ai/version/item", post_version_item)
     add("POST", "/wp/api/ai/version/check", post_version_check)

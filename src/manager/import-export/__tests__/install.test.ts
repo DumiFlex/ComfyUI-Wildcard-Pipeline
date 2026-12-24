@@ -4,6 +4,8 @@ import {
   detectInstallCollisions,
   enforceClashSafety,
   installEnvelope,
+  librarySnapshot,
+  MAX_KNOWN_SCHEMA_VERSION,
   normalizeInvalidIds,
   type CollisionDecision,
   type InstallCollision,
@@ -122,19 +124,19 @@ describe("enforceClashSafety — replace can never clobber a different kind", ()
   });
 });
 
-describe("installEnvelope — natively-supported future versions install as-is", () => {
-  function fakeCommit(): {
-    importExport: InstallOptions["importExport"];
-    seen: CommitPayload[];
-  } {
-    const seen: CommitPayload[] = [];
-    const commit = vi.fn(async (payload: CommitPayload): Promise<CommitOk> => {
-      seen.push(payload);
-      return { ok: true, undo_entry_id: "deadbeefdeadbeef" };
-    });
-    return { importExport: { commit } as unknown as InstallOptions["importExport"], seen };
-  }
+function fakeCommit(): {
+  importExport: InstallOptions["importExport"];
+  seen: CommitPayload[];
+} {
+  const seen: CommitPayload[] = [];
+  const commit = vi.fn(async (payload: CommitPayload): Promise<CommitOk> => {
+    seen.push(payload);
+    return { ok: true, undo_entry_id: "deadbeefdeadbeef" };
+  });
+  return { importExport: { commit } as unknown as InstallOptions["importExport"], seen };
+}
 
+describe("installEnvelope — natively-supported future versions install as-is", () => {
   it("installs a v4 constraint payload (target_select reach) without rejecting or migrating", async () => {
     const v4Envelope = {
       schema_version: 4,
@@ -400,13 +402,13 @@ describe("installEnvelope — natively-supported future versions install as-is",
     expect((added.entity.payload as { options: Array<{ value: string }> }).options[0].value).toBe("(details:{= 1 + 0.2})");
   });
 
-  it("rejects a v18 envelope (> MAX_KNOWN) at parse with the future-version error", async () => {
-    const v17Envelope = {
-      schema_version: 18,
+  it("rejects an envelope from the future (> MAX_KNOWN) at parse with the future-version error", async () => {
+    const futureEnvelope = {
+      schema_version: MAX_KNOWN_SCHEMA_VERSION + 1,
       bundles: [], wildcards: [], fixed_values: [], combines: [], derivations: [], constraints: [], categories: [], templates: [],
     };
     const { importExport, seen } = fakeCommit();
-    const result = await installEnvelope({ envelope: v17Envelope }, { importExport });
+    const result = await installEnvelope({ envelope: futureEnvelope }, { importExport });
 
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe("parse_failed");
@@ -484,17 +486,6 @@ describe("reattach type surface", () => {
 });
 
 describe("installEnvelope reattach pass", () => {
-  function fakeCommit(): {
-    importExport: InstallOptions["importExport"];
-    seen: CommitPayload[];
-  } {
-    const seen: CommitPayload[] = [];
-    const commit = vi.fn(async (payload: CommitPayload): Promise<CommitOk> => {
-      seen.push(payload);
-      return { ok: true, undo_entry_id: "deadbeefdeadbeef" };
-    });
-    return { importExport: { commit } as unknown as InstallOptions["importExport"], seen };
-  }
 
   // Publisher uuids must be valid 8-hex: both the nested-`@{}` detector
   // (`REF_TOKEN_RE`) and the rewrite (`uuid-remap`'s `REF_RE`) are hex-gated,
@@ -636,5 +627,65 @@ describe("installEnvelope reattach pass", () => {
     expect(inner.id).toBe("localinner");
     // The leaf wildcard child is untouched.
     expect(children.find((c) => c.type === "wildcard")?.id).toBe("wcleaf01");
+  });
+});
+
+describe("installEnvelope: a pack", () => {
+  const row = (id: string, name: string, value: string, more: Record<string, unknown> = {}) => ({
+    id, type: "wildcard", name, payload: { var_binding: name, options: [{ id: "o1", value, weight: 1 }] }, ...more,
+  });
+  const pack = (...helpers: Array<Record<string, unknown>>) => ({
+    schema_version: 4, pack: { main: "aaaa0001" },
+    wildcards: [row("aaaa0001", "hat", "@{aaaa0002} beret"), ...helpers],
+    bundles: [], fixed_values: [], combines: [], derivations: [], constraints: [], categories: [], templates: [],
+  });
+  const origin = { post_slug: "mira/hat", version_number: 4, content_rating: "nsfw" as const };
+
+  it("links only the shared item to the post; helpers keep a real post of their own", async () => {
+    const { importExport, seen } = fakeCommit();
+    await installEnvelope({ envelope: pack(
+      row("aaaa0002", "colour", "red"),
+      row("aaaa0003", "coat", "coat", { community_post_slug: "ana/coat", community_version_number: 2 }),
+      row("aaaa0004", "shoe", "boot", { community_post_slug: "javascript:x", community_version_number: 2 }),
+    ) }, { importExport, origin });
+    expect(seen[0].adds.map((a) => [a.entity.id, a.entity.community_post_slug, a.entity.community_version_number])).toEqual([
+      ["aaaa0001", "mira/hat", 4], ["aaaa0002", undefined, undefined], ["aaaa0003", "ana/coat", 2], ["aaaa0004", undefined, undefined],
+    ]);
+    expect(seen[0].adds.map((a) => a.entity.content_rating)).toEqual(["nsfw", undefined, undefined, undefined]);
+  });
+
+  it("leaves out helpers the library already holds, and asks only about real differences", async () => {
+    const { importExport, seen } = fakeCommit();
+    const same = row("aaaa0002", "colour", "red");
+    const mine = { ...same, payload: { ...same.payload, history: [{ name: "old" }] } };
+    const changed = row("aaaa0003", "coat", "my own coat");
+    const asked: string[] = [];
+    await installEnvelope({ envelope: pack(same, row("aaaa0003", "coat", "coat")) }, {
+      importExport, origin,
+      library: librarySnapshot([mine, changed] as never, []),
+      resolveCollisions: async (rows) => {
+        asked.push(...rows.map((r) => r.id));
+        return { aaaa0003: { kind: "skip" } };
+      },
+    });
+    expect(asked).toEqual(["aaaa0003"]);
+    expect(seen[0].adds.map((a) => a.entity.id)).toEqual(["aaaa0001"]);
+  });
+
+  it("points a bundle's children at a helper installed under a new id", async () => {
+    const { importExport, seen } = fakeCommit();
+    const envelope = {
+      ...pack(row("aaaa0002", "colour", "red")),
+      pack: { main: "bbbb0001" },
+      bundles: [{ id: "bbbb0001", name: "Looks", children: [row("cccc0001", "hat", "@{aaaa0002#colour} beret")] }],
+    };
+    await installEnvelope({ envelope }, {
+      importExport, origin,
+      library: librarySnapshot([row("aaaa0002", "colour", "blue")] as never, []),
+      resolveCollisions: async () => ({ aaaa0002: { kind: "rename", new_name: "colour 2" } }),
+    });
+    const newId = seen[0].renames[0].new_id;
+    const kids = seen[0].adds.find((a) => a.kind === "bundle")?.entity.children;
+    expect(JSON.stringify(kids)).toContain(`@{${newId}#colour}`);
   });
 });

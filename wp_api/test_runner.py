@@ -215,6 +215,20 @@ def _stages(between: list[tuple[int, dict[str, Any]]]) -> list[Stage]:
     return stages
 
 
+def node_args(placed: list[tuple[int, dict[str, Any]]],
+              given: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """`run_scenario`'s arguments for a stack's stand-ins: ``placed`` with
+    the number of modules above each, ``given`` upstream of the whole stack
+    (before any placed at its top). Raises StandinError."""
+    upstream = [*(given or []), *(spec for at, spec in placed if at == 0)]
+    between = [(at, spec) for at, spec in placed if at > 0]
+    return {
+        "frames": build_frames(upstream) if upstream else None,
+        "seed_from": seed_from_of(upstream + [spec for _at, spec in between]),
+        "stages": _stages(between),
+    }
+
+
 def _bounded_int(body: dict, key: str, default: int, upper: int) -> int:
     raw = body.get(key, default)
     try:
@@ -264,14 +278,12 @@ async def run_scenario_route(request: web.Request) -> web.Response:
         # of the whole stack, before any placed at its top.
         upstream = list(body.get("standins") or [])
         upstream += [spec for at, spec in placed if at == 0]
-        between = [(at, spec) for at, spec in placed if at > 0]
         try:
-            frames = build_frames(upstream) if upstream else None
-            seed_from = body.get("seed_from") or seed_from_of(
-                upstream + [spec for _at, spec in between])
-            stages = _stages(between)
+            nodes = node_args(placed, list(body.get("standins") or []))
         except StandinError as exc:
             raise ScenarioError(str(exc)) from exc
+        frames, stages = nodes["frames"], nodes["stages"]
+        seed_from = body.get("seed_from") or nodes["seed_from"]
         if not isinstance(seed_from, str) or not (
             seed_from in ("auto", "loop", "own") or seed_from.startswith("row:")
         ):

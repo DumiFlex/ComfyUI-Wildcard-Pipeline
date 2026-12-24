@@ -71,6 +71,30 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
       </ul>
     </DocSection>
 
+    <DocSection title="Check a wildcard pack before you import it">
+      <p>
+        <b>Check with AI</b> sits on the review step of <b>Import / Export → Wildcard packs</b>. The
+        converter still does the conversion; the assistant reads samples of the result and lists
+        suggestions. Nothing is imported until you continue.
+      </p>
+      <ul>
+        <li><b>Repaired lines.</b> Lines marked <b>Needs a look</b> get a version that works here: a
+          reference to a missing list points at one you have, a leftover command goes. Each repair is
+          checked: it must be valid, keep the line's references and most of its words, and add almost
+          nothing.</li>
+        <li><b>Clearer names</b> for wildcards ("hats_v2" becomes "Hats") and for tag groups
+          ("clothes (2)" becomes "era"). References follow.</li>
+        <li><b>Lists that look like one</b>, such as hair_red and hair_blonde, and merged lists that
+          don't belong together. These start unticked, since they change the pack's shape.</li>
+        <li><b>A short summary</b>: what the pack makes and which wildcards to start with.</li>
+      </ul>
+      <p>
+        Tick what you want and press <b>Use suggestions</b>: the pack converts again with them, and
+        <b>Undo</b> takes them back. A big pack goes out in small requests; one check reads up to 400
+        lines that need a look and the 300 wildcards that matter most.
+      </p>
+    </DocSection>
+
     <DocSection title="Tidy up an imported wildcard pack">
       <p>
         Packs imported in <b>Import / Export → Wildcard packs</b> arrive as flat lists. After the

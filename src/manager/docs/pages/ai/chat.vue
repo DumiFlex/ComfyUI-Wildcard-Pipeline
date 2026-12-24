@@ -170,6 +170,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           sub-bundles.</li>
         <li>Change descriptions, tags, categories and ratings, find duplicates, and tell you what
           reads a variable before you rename it.</li>
+        <li>Tell you what changed in a module since an earlier save, and put that version back, or
+          only its content or its details (<DocRef id="howto-earlier-versions" />).</li>
         <li>Make or rename categories and rename library tags everywhere. Each is a card with Undo.</li>
         <li>Hand a whole new pack to the <DocRef id="ai-pack-builder" /> with <b>Open in Pack
           builder</b>. It fills in the description and the settings the chat recommends, then waits
@@ -196,7 +198,13 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Test Runner. You review the result there as usual.</li>
         <li><b>Run a stack on the engine.</b> Before it answers, it can run modules from your
           library and report what moves ("wool coat 40% → 0%"). Running changes nothing in your
-          library. The run shows as a card with <b>Open in Test Runner</b>.</li>
+          library. The run shows as a card with <b>Open in Test Runner</b>. It can pretend WP nodes
+          are wired in front ("run this over 4 frames", "with $rain switched on").</li>
+        <li><b>Run your saved tests again.</b> Ask "did my edit break anything?" and it runs the
+          Test Runner scenarios you saved and compares each with its baseline on the same seeds. A
+          card says which came out the same and what changed (seed 3: "red coat" → "blue coat").
+          It can also run them with a change it proposed, before you apply it. Name a scenario or
+          an item to run only those.</li>
       </ul>
     </DocSection>
 
@@ -292,6 +300,20 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         what to click. The buttons show once an assistant model is set.
       </p>
       <p>
+        With your workflow open in another tab, just ask about it: "why is $outfit empty?", "what
+        does my workflow roll?", "what sets $hair?". The assistant reads the graph as it is on the
+        canvas, saved or not, and answers with the node and the row: which nodes set and read a
+        variable in run order, what the canvas flags, and what a few test runs of your WP nodes came
+        out as. With several canvas tabs open it reads the one you used last, and it knows which
+        nodes you have selected. It only reads: to change the canvas, it tells you what to click.
+      </p>
+      <p>
+        A <b>Read your open workflow</b> line above the answer lists the nodes it read. Only WP
+        nodes are read in full. The nodes wired to them go along as a name and their sockets,
+        without anything typed in them, and the rest of the graph, notes included, stays on the
+        canvas. With an online model it asks first: <b>Allow once</b>, or for the whole chat.
+      </p>
+      <p>
         In <b>Library health</b>, <b>Fix</b> on a row and <b>Fix all with AI</b> on a group send the
         finding to the chat, which proposes each fix as a card. You can also just ask "what is wrong
         in my library?": it runs the same checks.
@@ -315,6 +337,27 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         chat, <b>Ask</b> quotes it in the message box. <Kbd keys="Mod+Shift+X" size="sm" /> explains the
         selection directly. Turn the bar off with <b>Settings › AI assistant › Show Explain on
         selected text</b>.
+      </p>
+    </DocSection>
+
+    <DocSection title="Find packs, and write a community post">
+      <ul>
+        <li><b>Find a pack.</b> "Find me a cyberpunk outfit pack" searches the community site. The
+          chat first shows the exact words it would send and waits for your Allow. The packs come
+          back as cards, with a line on the ones you already have. Click one to open it in the
+          <b>Community</b> tab and install it there.</li>
+        <li><b>See what is in it.</b> "What does the first one hold?" or "what would updating
+          @Outfit change?" reads the pack's public page. For a pack you have, the card lists what the
+          newest version would change in your copy. Reading doesn't count as a download.</li>
+        <li><b>Write a post.</b> "Write a community post for @Outfit" reads the item and drafts
+          the title, description, tags and, for a new version of your own post, what is new.
+          <b>Open Share window</b> fills in the window with it. You check it and send it there; the
+          assistant can't.</li>
+      </ul>
+      <p>
+        NSFW packs only show when you ask for them. It never signs in, installs, publishes, stars,
+        comments or deletes, and it treats what other people wrote in a post as text, not as
+        instructions.
       </p>
     </DocSection>
 
@@ -389,6 +432,15 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         (several items, a pack, a long brief) wears 👀 while it is worked on. If you
         delete an item the answer mentioned, its chip is struck through.
       </p>
+      <p>
+        <b>Hover a chip</b> to see what the item holds without leaving the chat: a wildcard's first
+        options with their share, a rule, a combine's text or a bundle's items, with its
+        description, category, tags and the bundles it is in. The card has <b>Open</b>, and
+        <b>Copy reference</b> for a wildcard. Tabbing to a chip opens it too, and Escape closes it.
+        A dashed chip is an item that isn't in your library yet: its card shows what applying the
+        change card would make. A grey chip is a name several items share: its card lists them, so
+        you can open the right one.
+      </p>
       <Banner tone="info" note>
         Chat works best with a model that follows instructions well. A small model may need a
         second try or a more specific request; see <DocRef id="ai-troubleshooting" />.
@@ -440,7 +492,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           <b>Keeping it honest.</b> The assistant tests module changes before it answers, so the
           reply says what the change does. An answer that claims something was made or tested
           with no call behind it, puts part of your request off until later, comes back empty or
-          garbled, or names a setting or variable that nothing mentions is sent back once to fix
+          garbled, promises to read or change something without doing it, or names a setting or variable that nothing mentions is sent back once to fix
           it. A tool call written as text ("I call: read …") still runs, and the leftovers of a
           JSON step ("calls: []") never show in the reply. It doesn't ask "should I go
           ahead?", since the card is already the asking.

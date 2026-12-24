@@ -29,7 +29,7 @@
  */
 import { defineStore } from "pinia";
 import { computed, ref } from "vue";
-import { WPC_API_URL } from "../config/links";
+import { fetchCommunityPost } from "../community/community-links";
 
 /** localStorage key for user-dismissed (slug → version) pairs.
  *  Synced with CommunityUpdateDialog.onDismiss — keep in lockstep. */
@@ -140,7 +140,7 @@ export const useCommunityUpdateStore = defineStore("communityUpdates", () => {
         const slice = uniqueSlugs.slice(i, i + CHUNK);
         const results = await Promise.allSettled(
           slice.map((slug) =>
-            fetch(`${WPC_API_URL}/api/v1/posts/${slug}`)
+            fetchCommunityPost(slug)
               .then((r) => (r.ok ? r.json() : null))
               .then((j: CommunityPostMeta | null) => ({ slug, latest: j?.data?.latest_version_number ?? null })),
           ),

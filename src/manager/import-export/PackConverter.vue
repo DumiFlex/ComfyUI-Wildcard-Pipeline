@@ -30,6 +30,8 @@ import Input from "@/kit/Input.vue";
 import Select from "@/kit/Select.vue";
 import type { SelectOption } from "@/kit/select-types";
 import SearchInput from "@/kit/SearchInput.vue";
+import PackCheck from "./PackCheck.vue";
+import { checkParts, withSuggestions, type Suggestion } from "./pack-check";
 import { type IntegrityWarning } from "./parse";
 import { parseCheckedPayload } from "./shape-check";
 import type { RawPayload } from "./migrations";
@@ -117,6 +119,7 @@ async function convert(next: WildcardSource[], opts: WildcardImportOptions): Pro
 
 function start(next: WildcardSource[]): Promise<void> {
   resetFilters();
+  resetCheck();
   return convert(next, {
     packTag: suggestPackTag(next),
     packName: suggestPackName(next),
@@ -137,6 +140,7 @@ onMounted(() => {
 
 function startFolder(f: WildcardFolder): Promise<void> {
   resetFilters();
+  resetCheck();
   const name = f.label.replace(/\s*\(wildcards\)$/, "");
   return convert([], {
     folder: f.id,
@@ -182,6 +186,7 @@ function startOver(): void {
   options.value = {};
   errorMsg.value = "";
   resetFilters();
+  resetCheck();
   if (props.payloadLoaded) emit("back");
 }
 
@@ -326,6 +331,9 @@ function currentOptions(): WildcardImportOptions {
     keepSeparate: [...keptSeparate.value],
     dialect: dialect.value === "auto" ? undefined : dialect.value,
     folder: options.value.folder,
+    names: options.value.names,
+    repairs: options.value.repairs,
+    joins: options.value.joins,
   };
 }
 
@@ -338,7 +346,7 @@ function apply(): void {
 function renameGroup(item: PlanItem, current: string, ev: Event): void {
   const next = (ev.target as HTMLInputElement).value.trim();
   if (!next || next === current) return;
-  axisNames.value = renameAxis(axisNames.value, item.name, current, next);
+  axisNames.value = renameAxis(axisNames.value, item.axis_key ?? item.name, current, next);
   apply();
 }
 
@@ -351,6 +359,48 @@ function setSeparate(root: string, separate: boolean): void {
   keptSeparate.value = next;
   openRow.value = null;
   apply();
+}
+
+/** Take one of Check with AI's joins apart again. */
+function splitJoin(item: PlanItem): void {
+  const joins = (options.value.joins ?? []).filter((j) => j.name !== (item.axis_key ?? item.name));
+  openRow.value = null;
+  void convert(sources.value, { ...currentOptions(), joins });
+}
+
+// Check with AI: the ticked suggestions become options of the conversion, so
+// they stay when another setting changes. Undo puts back what was there.
+const used = ref(0);
+const beforeCheck = ref<WildcardImportOptions | null>(null);
+/** A new pack starts a new check. */
+const checkKey = ref(0);
+
+function resetCheck(): void {
+  used.value = 0;
+  beforeCheck.value = null;
+  checkKey.value += 1;
+}
+
+async function useSuggestions(list: Suggestion[]): Promise<void> {
+  const now = currentOptions();
+  beforeCheck.value ??= checkParts(now);
+  await convert(sources.value, withSuggestions(now, list));
+  if (!errorMsg.value) used.value += list.length;
+}
+
+async function undoSuggestions(): Promise<void> {
+  await convert(sources.value, { ...currentOptions(), ...beforeCheck.value });
+  if (errorMsg.value) return;
+  used.value = 0;
+  beforeCheck.value = null;
+}
+
+function showRow(id: string): void {
+  const item = plan.value.find((p) => p.id === id);
+  if (!item) return;
+  resetFilters();
+  query.value = item.name;
+  openRow.value = id;
 }
 
 function toggleFile(path: string): void {
@@ -573,6 +623,11 @@ const PAGE = 150;
         <Button variant="ghost" icon="replay" data-test="pack-start-over" @click="startOver">Start over</Button>
       </header>
 
+      <PackCheck
+        v-if="payload" :key="checkKey" :report="report" :payload="payload" :pack-name="options.packName ?? ''"
+        :busy="busy || dirty" :used="used" @use="useSuggestions" @undo="undoSuggestions" @show="showRow"
+      />
+
       <div class="wp-pack__stats" role="group" aria-label="Filter by role">
         <Chip
           v-for="role in statRoles"
@@ -716,10 +771,14 @@ const PAGE = 150;
               </div>
               <div v-if="item.merged_from && item.merge_root" class="wp-pack__merge" data-test="pack-merge-detail">
                 <p v-if="item.structure === 'table'" class="wp-pack__detail-line">
-                  The list <code>{{ item.name.split("/").pop() }}</code> of
+                  The list <code>{{ item.leaf ?? item.name.split("/").pop() }}</code> of
                   {{ plural(item.merged_from.length, "folder", "folders") }} under
                   <code>{{ item.merge_root }}/</code>, as one wildcard. Each option is tagged with the
                   folders it came from, so a reference to one folder's list became a filter on its tags.
+                </p>
+                <p v-else-if="item.structure === 'join'" class="wp-pack__detail-line">
+                  {{ plural(item.merged_from.length, "list", "lists") }} joined in Check with AI. Each option is
+                  tagged with the list it came from.
                 </p>
                 <p v-else class="wp-pack__detail-line">
                   One wildcard made from {{ plural(item.merged_from.length, "list", "lists") }} under
@@ -750,7 +809,7 @@ const PAGE = 150;
                 <Button
                   size="sm" icon="clone" :disabled="busy"
                   data-test="pack-keep-separate"
-                  @click="setSeparate(item.separate_key ?? item.merge_root, true)"
+                  @click="item.structure === 'join' ? splitJoin(item) : setSeparate(item.separate_key ?? item.merge_root, true)"
                 >Keep these lists separate</Button>
               </div>
               <div v-if="item.samples?.length" class="wp-pack__samples" data-test="pack-samples">

@@ -15,6 +15,7 @@ from typing import Any
 
 from engine.ai import ask as ai_ask
 from engine.ai import asked as ai_asked
+from engine.ai import chat_community as ai_community
 from engine.ai import docs as ai_docs
 from engine.ai import lang as ai_lang
 from engine.ai import safety
@@ -187,6 +188,56 @@ def _read_page(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
     return {}, "Read the page"
 
 
+def _read_workflow(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    out: dict[str, Any] = {}
+    about = _text(args.get("about"), 120)
+    if about:
+        out["about"] = about
+    if args.get("runs"):
+        out["runs"] = max(1, min(int(args["runs"]), 20))
+    # Leaves the computer with an online model: the browser asks first.
+    to = str(getattr(lib, "canvas_to", "") or "")
+    if to:
+        out["to"] = to
+    return out, "Looked at the open workflow" + (f": {about}" if about else "")
+
+
+def _community_search(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    query = _text(args.get("query"), 80)
+    if len(query) < 2:
+        raise ValueError("community_search needs a query: one to three plain words")
+    out: dict[str, Any] = {"query": query}
+    for key, allowed in (("kind", ai_community.KINDS), ("sort", ai_community.SORTS)):
+        value = _text(args.get(key), 20).lower().rstrip("s" if key == "kind" else "")
+        if value in allowed:
+            out[key] = value
+    if args.get("nsfw") and ai_community.ADULT_ASK.search(str(getattr(lib, "user_text", ""))):
+        out["nsfw"] = True
+    if getattr(lib, "community_ask", True):
+        out["ask"] = True
+    return out, f"Community search: {query}"
+
+
+def _community_read(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    slug = _text(args.get("post"), 140).strip("/ ")
+    row = lib.get(args.get("id")) if args.get("id") else None
+    if row is not None:
+        slug = str(row.get("community_post_slug") or "")
+        if not slug:
+            raise ValueError(f"{row.get('name')} didn't come from the community site")
+    if not ai_community.SLUG.match(slug):
+        raise ValueError("community_read needs post (owner/name, from community_search) or the id "
+                         "of a library item that came from the site")
+    # Only posts the user can expect: found here, installed, or typed.
+    if not (slug in getattr(lib, "community_slugs", []) or lib.community_copy(slug)
+            or slug.lower() in str(getattr(lib, "user_text", "")).lower()):
+        raise ValueError(f"{slug} isn't a post this chat found; use community_search first")
+    out: dict[str, Any] = {"post": slug}
+    if getattr(lib, "community_ask", True):
+        out["ask"] = True
+    return out, f"Read the community post {slug}"
+
+
 def _anchor(raw: Any) -> str:
     # read_page lists parts as "[key] label"; models copy the brackets.
     return _text(raw, 80).strip().strip("[]").strip()
@@ -313,6 +364,10 @@ def _show_test(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
         out["output"] = _text(args.get("output"), 60).lstrip("$")
     if args.get("save"):
         out["save"] = _text(args.get("save"), 80)
+    given = [x for x in args.get("standins") or [] if isinstance(x, dict)]
+    if given and change == "replace":
+        lib.node_args([], given)  # refused here rather than on the page
+        out["standins"] = given
     run = args.get("run") is not False
     if not run:
         out["run"] = False
@@ -384,7 +439,9 @@ def _ask(lib: Any, args: dict[str, Any]) -> tuple[dict[str, Any], str]:
 
 
 _PREPARE = {
-    "open": _open, "read_page": _read_page, "highlight": _highlight,
+    "open": _open, "read_page": _read_page,
+    "read_workflow": _read_workflow, "community_search": _community_search,
+    "community_read": _community_read, "highlight": _highlight,
     "select_rows": _select_rows, "organize": _organize, "draft_options": _draft_options,
     "show_test": _show_test, "use_panel": _use_panel, "web_search": _web_search, "ask": _ask,
     "read_result": _read_result, "danbooru": _danbooru,

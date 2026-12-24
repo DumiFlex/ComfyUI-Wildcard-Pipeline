@@ -35,7 +35,7 @@ function nextDrawerId(): number {
 import { textareaEl } from "../../utils/kit-field-el";
 import Banner from "@/kit/Banner.vue";
 import Textarea from "@/kit/Textarea.vue";
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from "vue";
 import { isNavigationFailure, useRoute, useRouter, type RouteLocationRaw } from "vue-router";
 import Button from "@/kit/Button.vue";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
@@ -63,6 +63,12 @@ import { splitDropped, isTextFile, lineCount, type DroppedText } from "../../uti
 import { chatFull } from "../../composables/aiChatShell";
 import { answerChanges, changeName, chatChanges, isWaiting, plural } from "../../utils/chat-changes";
 import { cardGroups, groupKey, groupOf, type CardGroup } from "../../utils/card-groups";
+import AiSavedTestsCard from "./AiSavedTestsCard.vue";
+import AiWorkflowCard from "./AiWorkflowCard.vue";
+import AiCommunityCard from "./AiCommunityCard.vue";
+import AiPublishCard from "./AiPublishCard.vue";
+import { useToast } from "@/kit/useToast";
+import { openPublishForm } from "../../utils/community-calls";
 import AiTestCard from "./AiTestCard.vue";
 import AiCardPreview from "./AiCardPreview.vue";
 import AiReviewModal from "./AiReviewModal.vue";
@@ -75,6 +81,8 @@ import ChatInputMarks from "./ChatInputMarks.vue";
 import { fullTime, shortTime, spentLabel, tookLabel } from "../../utils/chat-took";
 import { findPage } from "../../docs/registry";
 import { mentionItems, mentionRefs } from "../../utils/chat-completions";
+import { TWIN_NOTES, twinNotes } from "../../utils/twin-notes";
+import { CHIP_PROPOSALS } from "../../utils/chip-card";
 import { useModuleStore } from "../../stores/moduleStore";
 import { useBundleStore } from "../../stores/bundleStore";
 import { useAiChat, type ChatAssistantEntry, type SearchApproval } from "../../composables/useAiChat";
@@ -82,7 +90,7 @@ import { clearPointer, EDIT_ROUTES, pointers } from "../../composables/useAiActi
 import { useUiStore } from "../../stores/uiStore";
 import { deletedIds } from "../../composables/useLibraryChanged";
 import { useAiChatWidth } from "../../composables/useAiChatWidth";
-import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiTestCard as TestCard } from "../../api/types";
+import type { AiChatCardPart, AiChatPage, AiChatProposal, AiChatStep, AiPackSettings, AiSavedTestsCard as SavedTests, AiWorkflowCard as WorkflowRead, AiCommunityCard as CommunityPosts, AiPublishCard as PublishText, AiTestCard as TestCard } from "../../api/types";
 import { currentPageNote, editorForPage } from "../../composables/useOpenEditor";
 import { usePackBuilder } from "../../composables/usePackBuilder";
 import { useCategoryStore } from "../../stores/categoryStore";
@@ -90,7 +98,7 @@ import { useTemplateStore } from "../../stores/templateStore";
 import { starterQuestions, type StarterLibrary } from "../../utils/chat-starters";
 import { cardMeta, cardOptions, cardTicks, cardViews, draftRoute, otherPreview, type CardOption, type CardView } from "../../composables/aiCards";
 import { useCardViewContext } from "../../composables/card-views/context";
-import { isWebCall, webCallCard, type WebCall } from "../../utils/web-calls";
+import { needsAllow, webCallCard, type AllowCall } from "../../utils/web-calls";
 
 const PREVIEW_LINES = 6;
 const chat = useAiChat();
@@ -99,7 +107,43 @@ const ui = useUiStore();
 
 /** The run_test steps' cards, in order. */
 function testCards(steps: AiChatStep[]): TestCard[] {
-  return steps.flatMap((x) => (x.card ? [x.card] : []));
+  return steps.flatMap((x) => (x.card?.kind === "test" ? [x.card] : []));
+}
+function savedTests(steps: AiChatStep[]): SavedTests[] {
+  return steps.flatMap((x) => (x.card?.kind === "saved_tests" ? [x.card] : []));
+}
+function workflows(steps: AiChatStep[]): WorkflowRead[] {
+  return steps.flatMap((x) => (x.card?.kind === "workflow" ? [x.card] : []));
+}
+function communityCards(steps: AiChatStep[]): CommunityPosts[] {
+  return steps.flatMap((x) => (x.card?.kind === "community" ? [x.card] : []));
+}
+/** The last text written for each item: a rewrite replaces the one before. */
+function publishTexts(steps: AiChatStep[]): PublishText[] {
+  return [...new Map(steps.flatMap((x) => (x.card?.kind === "publish" ? [[x.card.id, x.card] as const] : []))).values()];
+}
+/** The item whose publish form is being opened. */
+const toast = useToast();
+const publishing = ref("");
+async function openForm(card: PublishText): Promise<void> {
+  if (publishing.value) return;
+  publishing.value = card.id;
+  try {
+    await openPublishForm(card, moduleStore.catalog, bundleStore.catalog);
+  } catch (e) {
+    toast.push({ severity: "error", summary: "Can't open the Share window", detail: e instanceof Error ? e.message : String(e), life: 6000 });
+  } finally {
+    publishing.value = "";
+  }
+}
+/** An answer that only stopped to look at the canvas or the community site: the one after it says
+ *  what was read, so this one needs no footer of its own. */
+function onlyPaused(r: ChatAssistantEntry["result"]): boolean {
+  return !!r.pending?.length && !r.message.trim() && !r.steps.length;
+}
+/** The saved scenario on the page, run again there. */
+function openSaved(id: string): void {
+  void router.push({ name: "test", query: { scenario: id } });
 }
 
 const testError = ref("");
@@ -116,6 +160,16 @@ const moduleStore = useModuleStore();
 const bundleStore = useBundleStore();
 /** Items picked with `@` show as chips in the user's own bubble. */
 const libraryItems = computed(() => mentionItems(moduleStore.catalog, bundleStore.catalog));
+/** Chips of items that share a name say what differs. */
+provide(TWIN_NOTES, computed(() => twinNotes(moduleStore.catalog, bundleStore.catalog)));
+/** A chip of an item a card makes: that card, and the item once applied. */
+provide(CHIP_PROPOSALS, (pid) => {
+  for (const e of chat.entries.value) {
+    const proposal = e.role === "assistant" ? e.result.proposals.find((x) => x.pid === pid) : undefined;
+    if (proposal && e.role === "assistant") return { proposal, created: e.status[pid] === "applied" ? e.created[pid] : undefined };
+  }
+  return null;
+});
 const expanded = ref(new Set<string>());
 
 /* ── The review window: an answer's changes one by one, or the chat's ── */
@@ -473,8 +527,8 @@ watch(() => ui.sidebarCollapsed, measure);
 onMounted(() => { measure(); window.addEventListener("resize", measure); });
 onBeforeUnmount(() => { window.removeEventListener("resize", measure); full.value = false; });
 
-function searches(entry: ChatAssistantEntry): WebCall[] {
-  return (entry.result.pending ?? []).filter(isWebCall);
+function searches(entry: ChatAssistantEntry): AllowCall[] {
+  return (entry.result.pending ?? []).filter(needsAllow);
 }
 
 const ANSWERED: Record<SearchApproval, string> = {
@@ -1018,8 +1072,28 @@ onMounted(() => {
               @open="openTest(card)"
               @zoom="zoomTest = card"
             />
+            <AiSavedTestsCard
+              v-for="(card, j) in savedTests(entry.result.steps)"
+              :key="`s${j}`"
+              :card="card"
+              @open="openSaved"
+            />
+            <AiWorkflowCard v-for="(card, j) in workflows(entry.result.steps)" :key="`w${j}`" :card="card" />
+            <AiCommunityCard
+              v-for="(card, j) in communityCards(entry.result.steps)"
+              :key="`c${j}`"
+              :card="card"
+              @open="(slug) => router.push(`/community/p/${slug}`)"
+            />
             <Banner v-if="testError" tone="warn" size="sm">{{ testError }}</Banner>
             <AiMessage :text="entry.result.message" :refs="entry.result.refs" answer />
+            <AiPublishCard
+              v-for="card in publishTexts(entry.result.steps)"
+              :key="`p${card.id}`"
+              :card="card"
+              :busy="publishing === card.id"
+              @open="openForm(card)"
+            />
             <div v-if="docsUsed(entry)" class="wp-ai-chat__docs" data-test="ai-chat-docs">
               <span>From the docs</span>
               <AiMessage :text="docsUsed(entry)" />
@@ -1292,7 +1366,7 @@ onMounted(() => {
 
             <!-- Last, so an answer's cards are never cut off from it. -->
             <div
-              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || tookLabel(entry.result.elapsed_ms) || entry.result.at"
+              v-if="entry.result.message.trim() || (canRetry && i === chat.entries.value.length - 1) || (!onlyPaused(entry.result) && (tookLabel(entry.result.elapsed_ms) || entry.result.at))"
               class="wp-ai-chat__msg-tools"
             >
               <Button

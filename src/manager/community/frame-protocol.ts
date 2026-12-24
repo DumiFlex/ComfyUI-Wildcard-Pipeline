@@ -9,13 +9,19 @@
  * `id`; the other side answers `{ type: "reply", id, ok, result | error }`.
  *
  * - Frame → host requests: `install` `{ envelope, opts, collisions }`
- *   (opts = origin + dependencies), `markPublished` `{ id, kind, slug, version }`.
+ *   (opts = origin + dependencies), `markPublished`
+ *   `{ id, kind, slug, version, share? }`. `share` and `origin.share_token` are
+ *   the token of a post only people with the link can open.
  * - Host → frame requests: `resolveCollisions` `{ call, rows }` (`call` = the
  *   install request's id); the reply is the decision map, or null to cancel.
- * - Frame → host events: `ready`, `navigate` (target), `close`, `tokens-adopted`.
- * - Host → frame: `hello` once after each `ready`; events `navigate` (target),
- *   `theme`, `appearance` (FrameAppearance), `publish` (the publish form's
- *   hash string).
+ * - Frame → host events: `ready`, `navigate` (target), `close`, `tokens-adopted`,
+ *   `ledges` (FrameLedge[], what a mascot can stand on; only while asked for).
+ * - Host → frame: `hello` once after each `ready`; events `navigate` (target;
+ *   `{ view: "detail", share }` opens a share link),
+ *   `theme`, `appearance` (FrameAppearance), `share` (a ShareDraft,
+ *   import-export/pack.ts: the item to share with everything it needs),
+ *   `ledges` (boolean: mascots are on, keep sending yours). Older
+ *   versions sent `publish` with the item in a hash string.
  */
 export const FRAME_PROTOCOL = 1;
 
@@ -28,6 +34,10 @@ export interface FrameAppearance {
   look: string;
   tokens: Record<string, string>;
 }
+
+/** `[id, x, y, width, height]` in the frame's own pixels. The id stays with its
+ *  element, so whoever stands on it stays on it while the list changes. */
+export type FrameLedge = [id: number, x: number, y: number, width: number, height: number];
 
 export interface FrameTokenPair {
   access: string;

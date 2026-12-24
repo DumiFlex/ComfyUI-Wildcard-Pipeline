@@ -5,6 +5,9 @@
 *.sh         text eol=lf
 .husky/*     text eol=lf
 
+# Built elsewhere, see scripts/sync-mascots.mjs
+src/manager/mascots/player/pixel-mascots.mjs linguist-generated=true -diff
+
 # Binary files — never touch
 *.png        binary
 *.jpg        binary

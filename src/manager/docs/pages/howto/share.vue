@@ -13,7 +13,7 @@ import VarToken from "../../../components/docs/VarToken.vue";
     title="Share a pack or workflow"
     icon="pi pi-share-alt"
     tone="neutral"
-    blurb="Send someone your workflow, a file of modules, or publish a pack to the community."
+    blurb="Send someone your workflow, a file of modules, or a link to a whole pack."
   >
     <DocSection title="Share a workflow">
       <p>
@@ -66,16 +66,48 @@ import VarToken from "../../../components/docs/VarToken.vue";
       <p>The community site offers the same download on every pack.</p>
     </DocSection>
 
-    <DocSection title="Publish to the community">
+    <DocSection title="Share by link, or with everyone">
       <p>
-        On a module or bundle, the <b>Publish to community</b> button opens the publish form with
-        everything filled in; the Export tab has the same button for a selection. Others find it
-        in the <b>Community</b> tab and install it in one click, with the wildcards it needs.
+        On a module or bundle, <b>Share</b> opens the Share window; the Export tab has the same
+        button for a selection. Everything the item uses travels with it in one pack: wildcards
+        it references, bundles inside a bundle, and their categories. The window says how many
+        that is before you send it.
+      </p>
+      <ol>
+        <li>Pick who gets it. <b>People with the link</b> keeps it out of every list and search;
+          <b>Everyone</b> also puts it in the <b>Community</b> tab.</li>
+        <li>Check the title, the example prompts, the description and the rating, then press
+          <b>Get link</b>. The first time, you sign in to the community site there.</li>
+        <li>Copy the link and send it. <b>List it for everyone</b> makes it public later, and you
+          can add pictures.</li>
+      </ol>
+      <p>
+        Share the same item again to send an update: the link stays the same, and people who have
+        it are offered the new version. The assistant can write the description, tags and change
+        note for you: ask it to "write a community post for" the item.
       </p>
       <Banner tone="info" note>
         A pack that uses a newer feature asks people on an older version to update before it
         installs, so nothing gets dropped on the way.
       </Banner>
+    </DocSection>
+
+    <DocSection title="Install and update a pack">
+      <p>
+        Someone sent you a link? Press <b>Add to ComfyUI</b> on its page: the post opens in your
+        own <b>Community</b> tab. The first time, the page asks where your ComfyUI runs (usually
+        <code>127.0.0.1:8188</code>). Or paste the link here, under <b>Import / Export</b> ›
+        <b>Paste JSON or a link…</b>. Both work for posts only people with the link can see.
+      </p>
+      <p>
+        <b>Install</b> in the Community tab adds the item with everything it needs. Things you
+        already have are left alone, and you are only asked about ones that differ from yours.
+      </p>
+      <p>
+        When the author sends a new version, the item shows <b>v2 available</b>. <b>Update in
+        place</b> replaces it and the items that came with it, and keeps what you had in each
+        module's version history. An item that follows another post is left as it is.
+      </p>
     </DocSection>
 
     <DocSection title="Coming from A1111 or Forge">

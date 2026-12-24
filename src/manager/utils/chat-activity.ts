@@ -14,14 +14,15 @@
 import type { AiChatStep } from "../api/types";
 import { tookLabel } from "./chat-took";
 
-export type ActivityCat = "read" | "search" | "docs" | "web" | "test" | "change" | "page" | "other";
+export type ActivityCat = "read" | "search" | "docs" | "web" | "test" | "change" | "page" | "canvas" | "community" | "other";
 
 const CATS: Record<string, ActivityCat> = {
   read: "read", variables: "read", explain: "docs",
-  search: "search", lookup: "search", find_duplicates: "search", library_health: "read",
+  search: "search", lookup: "search", find_duplicates: "search", library_health: "read", versions: "read",
   docs_search: "docs", docs_read: "docs",
   web_search: "web", read_result: "web", danbooru: "web",
-  run_test: "test",
+  run_test: "test", run_saved_test: "test", saved_tests: "read",
+  read_workflow: "canvas", community_search: "community", community_read: "community", publish_draft: "community",
   open: "page", read_page: "page", highlight: "page", select_rows: "page",
   organize: "page", draft_options: "page", show_test: "page", use_panel: "page",
 };
@@ -30,14 +31,14 @@ const CATS: Record<string, ActivityCat> = {
 export function categoryOf(tool: string): ActivityCat {
   const c = CATS[tool];
   if (c) return c;
-  if (/^(create|edit|add|update|delete)_/.test(tool) || tool === "plan_pack" || tool === "remember") return "change";
+  if (/^(create|edit|add|update|delete|restore)_/.test(tool) || tool === "plan_pack" || tool === "remember") return "change";
   return "other";
 }
 
 /** A PrimeIcons name per kind, shown on a group's header. */
 export const CAT_ICON: Record<ActivityCat | "think", string> = {
   think: "pi-lightbulb", read: "pi-book", search: "pi-search", docs: "pi-question-circle",
-  web: "pi-globe", test: "pi-play", change: "pi-pencil", page: "pi-window-maximize",
+  web: "pi-globe", test: "pi-play", change: "pi-pencil", page: "pi-window-maximize", canvas: "pi-sitemap", community: "pi-users",
   other: "pi-cog",
 };
 
@@ -85,6 +86,8 @@ const DONE: Record<ActivityCat, (n: number) => string> = {
   test: (n) => `ran ${count(n, "test")}`,
   change: (n) => `drafted ${count(n, "change")}`,
   page: (n) => count(n, "page action"),
+  canvas: () => "read your open workflow",
+  community: (n) => count(n, "community step"),
   other: (n) => count(n, "other step"),
 };
 

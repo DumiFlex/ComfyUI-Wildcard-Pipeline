@@ -105,6 +105,27 @@
     "h": 860
   },
   {
+    "id": "mascots-own",
+    "label": "Mascots own",
+    "file": "docs/mascots-own.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
+    "id": "mascots-panel",
+    "label": "Mascots panel",
+    "file": "docs/mascots-panel.png",
+    "w": 1720,
+    "h": 1040
+  },
+  {
+    "id": "mascots",
+    "label": "Mascots",
+    "file": "docs/mascots.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
     "id": "no-repeats",
     "label": "No repeats",
     "file": "docs/no-repeats.png",
@@ -143,6 +164,13 @@
     "id": "test-runner",
     "label": "Test runner",
     "file": "docs/test-runner.png",
+    "w": 1720,
+    "h": 860
+  },
+  {
+    "id": "version-history",
+    "label": "Version history",
+    "file": "docs/version-history.png",
     "w": 1720,
     "h": 860
   },

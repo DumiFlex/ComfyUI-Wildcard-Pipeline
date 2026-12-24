@@ -10,14 +10,15 @@
  * `migrations.ts` for the CURRENT vs MAX_KNOWN fork.
  */
 import { api as managerApi } from "../api/client";
+import { rememberCommunityLink } from "./community-links";
 import {
   MAX_KNOWN_SCHEMA_VERSION,
   installEnvelope,
+  librarySnapshot,
   type CollisionDecision,
   type InstallCollision,
   type InstallOrigin,
   type InstallResult,
-  type LibrarySnapshot,
 } from "../import-export/install";
 import { useBundleStore } from "../stores/bundleStore";
 import { useModuleStore } from "../stores/moduleStore";
@@ -27,6 +28,8 @@ export interface HostInstallOpts {
   resolveCollisions?: (rows: InstallCollision[]) => Promise<Record<string, CollisionDecision> | null>;
   /** Community post + version stamped on every inserted row. */
   origin?: InstallOrigin;
+  /** Opens the post when only people with the link can (community-links.ts). */
+  shareToken?: string;
   /** The post's dependency edges, for install-time reference reattachment. */
   dependencies?: Array<{ module_id?: string; slug: string }>;
 }
@@ -42,37 +45,33 @@ export interface HostRuntime {
     kind: "module" | "bundle",
     postSlug: string,
     versionNumber: number,
+    shareToken?: string,
   ): Promise<boolean>;
-}
-
-/** Fresh per install so a long-lived embed sees library changes in between. */
-function snapshotLibrary(): LibrarySnapshot {
-  const modules = new Map<string, { id: string; name: string; type?: string; community_post_slug?: string }>();
-  for (const m of useModuleStore().catalog) {
-    modules.set(m.id, { id: m.id, name: m.name, type: m.type, community_post_slug: m.community_post_slug ?? undefined });
-  }
-  const bundles = new Map<string, { id: string; name: string; community_post_slug?: string }>();
-  for (const b of useBundleStore().catalog) {
-    bundles.set(b.id, { id: b.id, name: b.name, community_post_slug: b.community_post_slug ?? undefined });
-  }
-  return { modules, bundles };
 }
 
 export function createHostRuntime(): HostRuntime {
   return {
     abi: 1,
     schemaVersion: MAX_KNOWN_SCHEMA_VERSION,
-    install: (envelope, opts) => installEnvelope(
-      { envelope },
-      {
-        importExport: managerApi.importExport,
-        library: snapshotLibrary(),
-        ...(opts?.resolveCollisions ? { resolveCollisions: opts.resolveCollisions } : {}),
-        ...(opts?.origin ? { origin: opts.origin } : {}),
-        ...(opts?.dependencies ? { dependencies: opts.dependencies } : {}),
-      },
-    ),
-    async markPublished(localId, kind, postSlug, versionNumber) {
+    async install(envelope, opts) {
+      const result = await installEnvelope(
+        { envelope },
+        {
+          importExport: managerApi.importExport,
+          // Fresh per install, so a long-open page sees library changes in between.
+          library: librarySnapshot(useModuleStore().catalog, useBundleStore().catalog),
+          ...(opts?.resolveCollisions ? { resolveCollisions: opts.resolveCollisions } : {}),
+          ...(opts?.origin ? { origin: opts.origin } : {}),
+          ...(opts?.dependencies ? { dependencies: opts.dependencies } : {}),
+        },
+      );
+      if (result.ok && opts?.origin && opts.shareToken) {
+        await rememberCommunityLink(opts.origin.post_slug, opts.shareToken);
+      }
+      return result;
+    },
+    async markPublished(localId, kind, postSlug, versionNumber, shareToken) {
+      if (shareToken) await rememberCommunityLink(postSlug, shareToken);
       try {
         const origin = { post_slug: postSlug, version_number: versionNumber };
         if (kind === "bundle") await managerApi.bundles.setCommunityOrigin(localId, origin);

@@ -22,7 +22,8 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           Requests to OpenAI ask it not to store the response.</li>
         <li>Chats are stored only in ComfyUI's own database on your PC.</li>
         <li>Web search, page reading and Danbooru lookups only run after you set them up, and ask
-          each time unless you turn that off.</li>
+          each time unless you turn that off. The same goes for searching the community site, which
+          needs no setup.</li>
       </ul>
       <Banner tone="warn" note>
         ComfyUI has no login, so anyone who can reach its port can use the assistant while it is on,
@@ -38,11 +39,14 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
           { term: 'Values, combines, templates', desc: 'The item and the variables your library sets.' },
           { term: 'Describe / Organize', desc: 'What each item holds and the tags your library uses; Organize adds your category names.' },
           { term: 'Chat', desc: 'A list of your items (names, types, variables), the conversation so far, the items and docs it reads, results of stacks it runs (they run on your PC), and a short note of what your page shows.' },
+          { term: 'Open workflow', desc: 'Only when you ask about it, and an online model asks you first: what your WP nodes hold and roll, and the names of the nodes wired to them. Nothing typed in other nodes, no notes, no images.' },
           { term: 'Make a version', desc: 'Your request, the bundle\'s names, variables and texts, those of the wildcards it points at, and the template that prints it.' },
           { term: 'Pack builder', desc: 'Your description, settings and answers, a sample prompt if given, a summary of your library\'s style, the bundle\'s modules when extending, and what the pack has built so far.' },
+          { term: 'Check with AI (wildcard packs)', desc: 'The pack\'s list names, some lines of each list, and the lines that lost something in the conversion.' },
           { term: 'Sub-bundle suggestions', desc: 'The children\'s names, types and variables.' },
           { term: 'Images', desc: 'Go to the model with their message, shrunk and re-saved first, which drops camera details and location.' },
           { term: 'Meaning search', desc: 'Each item\'s name, variable, tags, description and first options, and your search phrases, go to the embedding server.' },
+          { term: 'Community site', desc: 'A search sends only its words, reading a pack only its address, both from your browser and without your account. The model then reads the public text of those packs.' },
           { term: 'Web', desc: 'A search sends only its words to your search engine; a page read fetches that page; a Danbooru lookup sends one tag.' },
         ]"
       />
@@ -58,7 +62,7 @@ import CrossLinks from "../../../components/docs/CrossLinks.vue";
         <li>It can search and read your library and these docs, run test stacks in memory, open
           pages and point at things, and propose changes as cards.</li>
         <li>It can't touch files, change its own settings, install or publish packs, or open web pages
-          outside the web search you allow.</li>
+          outside the web and community searches you allow.</li>
         <li>Nothing is saved until you press <b>Apply</b>, unless you turned on <b>Apply small changes
           automatically</b> for descriptions, tags and categories (still with Undo).</li>
         <li>It can only propose deleting when you allow it, and every delete waits for you.</li>

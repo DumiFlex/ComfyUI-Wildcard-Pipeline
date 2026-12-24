@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { collectCanvasLibraryUse, collectCanvasVars, type LiteGraphLike, type LiteNodeLike } from "./graph";
 import { answerCanvasFacts } from "./canvas-facts";
 import { CANVAS_FACTS_CHANNEL } from "./canvas-facts-channel";
-import { _resetAiContextForTests, askCanvas, askCanvasFacts } from "../manager/utils/ai-context";
+import { _resetAiContextForTests, askCanvas, askCanvasFacts, askWorkflow } from "../manager/utils/ai-context";
 
 function graph(nodes: LiteNodeLike[]): LiteGraphLike {
   const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
@@ -49,7 +49,7 @@ describe("canvas facts for the AI", () => {
   });
 
   it("an open canvas tab answers the manager's ask", async () => {
-    const stop = answerCanvasFacts(() => graph(NODES));
+    const stop = answerCanvasFacts(() => ({ graph: graph(NODES) }));
     const vars = await askCanvas(50);
     expect(vars?.map((v) => v.name)).toContain("style_lora");
     stop();
@@ -102,10 +102,34 @@ describe("canvas facts for Library health", () => {
   });
 
   it("the canvas answer carries ids and reads", async () => {
-    const stop = answerCanvasFacts(() => graph(USE_NODES));
+    const stop = answerCanvasFacts(() => ({ graph: graph(USE_NODES) }));
     const facts = await askCanvasFacts(50);
     expect(facts?.ids).toContain("cccc0003");
     expect(facts?.reads).toContain("hair");
+    stop();
+  });
+});
+
+describe("the open workflow for the assistant", () => {
+  const RAW = { nodes: [{ id: 1, type: "WP_Context", widgets_values: ["{}"] }], links: [] };
+  const live = (title: string): LiteGraphLike => Object.assign(
+    graph([{ id: 1, type: "WP_Context", widgets: [] }]),
+    { serialize: () => ({ ...RAW, nodes: [{ ...RAW.nodes[0], title }] }) },
+  );
+
+  it("comes from the canvas tab that was in front last", async () => {
+    const old = answerCanvasFacts(() => ({ graph: live("old tab") }));
+    await new Promise((r) => { setTimeout(r, 5); });
+    const latest = answerCanvasFacts(() => ({ graph: live("latest tab") }));
+    const got = await askWorkflow(["aaaa0001"]);
+    expect(got?.workflow.nodes.map((n) => n.title)).toEqual(["latest tab"]);
+    old();
+    latest();
+  });
+
+  it("is null when no canvas answers, or its graph can't be saved", async () => {
+    const stop = answerCanvasFacts(() => ({ graph: graph([]) }));
+    expect(await askWorkflow([], 60)).toBeNull();
     stop();
   });
 });

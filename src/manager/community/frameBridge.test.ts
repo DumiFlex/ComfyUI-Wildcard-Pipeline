@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanDecisions, cleanTarget, connectFrame } from "./frameBridge";
+import { cleanDecisions, cleanLedges, cleanTarget, connectFrame } from "./frameBridge";
 import { FRAME_PROTOCOL } from "./frame-protocol";
+import { reactive } from "vue";
+import type { ShareDraft } from "../import-export/pack";
 import type { HostRuntime } from "./hostRuntime";
 
 const ORIGIN = "https://wp.example";
@@ -43,6 +45,8 @@ function last() {
   return lastSent[lastSent.length - 1]!;
 }
 
+const TOKEN = "abcdefghijklmnop_-123456";
+
 describe("community frame bridge", () => {
   it("answers ready with hello, to the community origin only", () => {
     const onReady = vi.fn();
@@ -67,6 +71,19 @@ describe("community frame bridge", () => {
     });
   });
 
+  it("asks for the page's ledges and passes on only sound ones", () => {
+    const onLedges = vi.fn();
+    const { ready, send, bridge } = setup({ onLedges });
+    ready();
+    bridge.setLedges(true);
+    expect(last().msg).toEqual({ wpc: FRAME_PROTOCOL, type: "event", name: "ledges", data: true });
+    send({ type: "event", name: "ledges", data: [[1, 0, 80, 300, 120], [2, 0, "80", 300, 120]] });
+    expect(onLedges).toHaveBeenCalledWith([[1, 0, 80, 300, 120]]);
+    expect(cleanLedges("no")).toEqual([]);
+    expect(cleanLedges([[1, 0, 0, 9, 9], [1, 5, 5, 9, 9], [2, 0, Number.NaN, 9, 9], [3, 0, 0, 0, 9]])).toHaveLength(1);
+    expect(cleanLedges(Array.from({ length: 99 }, (_, i) => [i, 0, 0, 9, 9]))).toHaveLength(40);
+  });
+
   it("ignores messages from another window or origin", () => {
     const onReady = vi.fn();
     const { send } = setup({ onReady });
@@ -87,12 +104,12 @@ describe("community frame bridge", () => {
 
   it("queues events until the frame is greeted", () => {
     const { bridge, ready, sent } = setup();
-    bridge.publish("payload=abc");
+    bridge.share(reactive({ title: "Hat", payload: { id: "aabb0001" } }) as unknown as ShareDraft);
     bridge.navigate({ view: "publish" });
     expect(sent).toHaveLength(0);
     ready();
-    expect(sent.map((s) => s.msg.type === "hello" ? "hello" : s.msg.name)).toEqual(["hello", "publish", "navigate"]);
-    expect(sent[1]!.msg.data).toBe("payload=abc");
+    expect(sent.map((s) => s.msg.type === "hello" ? "hello" : s.msg.name)).toEqual(["hello", "share", "navigate"]);
+    expect(sent[1]!.msg.data).toEqual({ title: "Hat", payload: { id: "aabb0001" } });
   });
 
   it("refuses requests before hello", async () => {
@@ -156,7 +173,10 @@ describe("community frame bridge", () => {
     send({ type: "request", id: "f3", method: "markPublished", params: { id: "../x", kind: "module", slug: "a/b", version: 3 } });
     await flush();
     expect(runtime.markPublished).toHaveBeenCalledTimes(1);
-    expect(runtime.markPublished).toHaveBeenCalledWith("a1b2c3d4", "bundle", "a/b", 3);
+    expect(runtime.markPublished).toHaveBeenCalledWith("a1b2c3d4", "bundle", "a/b", 3, undefined);
+    send({ type: "request", id: "f5", method: "markPublished", params: { id: "a1b2c3d4", kind: "bundle", slug: "a/b", version: 4, share: TOKEN } });
+    await flush();
+    expect(runtime.markPublished).toHaveBeenLastCalledWith("a1b2c3d4", "bundle", "a/b", 4, TOKEN);
     expect(sent.find((s) => s.msg.id === "f3")!.msg).toMatchObject({ ok: true, result: false });
   });
 
@@ -206,6 +226,8 @@ describe("cleaners", () => {
   it("cleanTarget keeps known views and well-formed names", () => {
     expect(cleanTarget({ view: "profile", username: "dumi" })).toEqual({ view: "profile", username: "dumi" });
     expect(cleanTarget({ view: "detail", slug: "a/b/c" })).toEqual({ view: "detail" });
+    expect(cleanTarget({ view: "detail", share: TOKEN })).toEqual({ view: "detail", share: TOKEN });
+    expect(cleanTarget({ view: "detail", share: "../x" })).toEqual({ view: "detail" });
     expect(cleanTarget({ view: "admin" })).toBeNull();
   });
 

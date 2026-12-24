@@ -28,6 +28,12 @@ export function onlyAdds(before: readonly Obj[], after: readonly Obj[]): boolean
 
 const weightOf = (o: Obj): number => (typeof o.weight === "number" ? o.weight : 1);
 
+/** Tag groups as one line: "hue: red, blue; length: long". */
+function groupText(groups: unknown): string {
+  if (!isObj(groups)) return "";
+  return Object.entries(groups).map(([g, tags]) => `${g}: ${strings(tags).join(", ")}`).join("; ");
+}
+
 function fieldRows(was: Obj, now: Obj): InfoRowView[] {
   const rows: InfoRowView[] = [];
   if ("var_binding" in now && str(now.var_binding) !== str(was.var_binding)) {
@@ -38,6 +44,8 @@ function fieldRows(was: Obj, now: Obj): InfoRowView[] {
     const tags = diffTags(strings(was.sub_categories), strings(now.sub_categories));
     if (tagsChanged(tags)) rows.push({ field: "tags", label: "Option tags", tags });
   }
+  const [from, to] = [groupText(was.tag_groups), groupText(now.tag_groups)];
+  if (from !== to) rows.push({ field: "text", label: "Tag groups", from, to });
   return rows;
 }
 
@@ -80,7 +88,16 @@ export function wildcardView(op: AiChatOp): CardView | null {
   if (onlyAdds(before, after)) {
     return fields.length ? { kind: "options", rows: [], same: 0, before: before.length, after: after.length, fields } : null;
   }
+  return optionsView(wasPayload, nowPayload);
+}
+
+/** Every option and setting two versions of a wildcard differ in; null when
+ *  they are the same. */
+export function optionsView(was: Obj, now: Obj): Extract<CardView, { kind: "options" }> | null {
+  const before = objects(was.options);
+  const after = objects(now.options);
   const rows = optionRows(before, after);
+  const fields = fieldRows(was, now);
   const same = rows.filter((r) => r.change === "same").length;
   if (same === rows.length && !fields.length) return null;
   return { kind: "options", rows, same, before: before.length, after: after.length, fields };

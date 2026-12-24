@@ -14,6 +14,7 @@ vi.mock("../../community/hostRuntime", () => ({
 
 import Community from "../../views/Community.vue";
 import { WPC_EMBED_FRAME_URL } from "../../config/links";
+import { setMascotsOn } from "../../mascots/switch";
 import { useUiStore } from "../../stores/uiStore";
 
 const ORIGIN = new URL(WPC_EMBED_FRAME_URL).origin;
@@ -94,15 +95,26 @@ describe("Community tab iframe", () => {
     wrap.unmount();
   });
 
-  it("hands the publish hash to the frame and strips it", async () => {
-    const { wrap, router, posted, fromFrame } = await mountCommunity();
+  it("lays the page's card edges over the frame while mascots are on", async () => {
+    setMascotsOn(true);
+    const { wrap, iframe, posted, fromFrame } = await mountCommunity();
+    Object.defineProperties(iframe, { clientWidth: { value: 800 }, clientHeight: { value: 600 } });
     fromFrame({ type: "event", name: "ready" });
-    await router.push("/community/publish");
-    window.location.hash = "payload=abc";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
+    expect(posted.at(-1)).toMatchObject({ name: "ledges", data: true });
+    fromFrame({ type: "event", name: "ledges", data: [[7, -20, 90, 300, 100], [8, 0, 900, 300, 100]] });
     await flushPromises();
-    expect(posted.find((m) => m.name === "publish")?.data).toBe("payload=abc");
-    expect(window.location.hash).toBe("");
+    const edges = wrap.findAll<HTMLElement>(".wp-community-ledge");
+    expect(edges).toHaveLength(1);
+    expect(edges[0]!.element.style.transform).toBe("translate(0px, 90px)");
+    expect(edges[0]!.element.style.width).toBe("280px");
+    // Same id, other place: the same element moves, so whoever stands on it goes along.
+    fromFrame({ type: "event", name: "ledges", data: [[9, 0, 10, 100, 9], [7, -20, 50, 300, 100]] });
+    await flushPromises();
+    expect(edges[0]!.element.style.transform).toBe("translate(0px, 50px)");
+    setMascotsOn(false);
+    await flushPromises();
+    expect(posted.at(-1)).toMatchObject({ name: "ledges", data: false });
+    expect(wrap.find(".wp-community-ledge").exists()).toBe(false);
     wrap.unmount();
   });
 

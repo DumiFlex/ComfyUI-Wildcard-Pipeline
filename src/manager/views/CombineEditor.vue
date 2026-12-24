@@ -57,6 +57,7 @@ import {
 } from "../utils/library-suggestions";
 import type { VarProducerLike } from "../components/RefChip.vue";
 import { appendSnapshot, readHistory } from "../utils/history";
+import type { VersionNow } from "../utils/version-diff";
 import { useCascadeStore } from "../cascade/cascade-store";
 import { useCascadeApply } from "../cascade/useCascadeApply";
 import { registerCascadeUndo } from "../cascade/undo-stack-integration";
@@ -516,6 +517,25 @@ function applyRestore(entry: ModuleHistoryEntry): void {
   });
 }
 
+/** The payload as Save stores it. */
+function currentPayload(output = outputVar.value.trim() || toIdentifier(name.value)): CombinePayload {
+  return {
+    template: template.value,
+    output_var: output,
+    input_vars: [...detected.value],
+    // Empty negative → absent key, so v8 is stamped only when it is used.
+    ...(isBlankNegative(negative.value) ? {} : { negative: negative.value }),
+  };
+}
+
+/** The item as it is in the editor now, for Version history. */
+function versionNow(): VersionNow {
+  return {
+    type: "combine", name: name.value, description: description.value, category_id: categoryId.value,
+    tags: tags.value, payload: currentPayload() as unknown as Record<string, unknown>,
+  };
+}
+
 async function save() {
   if (!name.value.trim()) {
     toast.push({ severity: "warn", summary: "Name required" });
@@ -532,13 +552,7 @@ async function save() {
   setSaveState("saving");
   saving.value = true;
   try {
-    const payload: CombinePayload = {
-      template: template.value,
-      output_var: finalOutput,
-      input_vars: [...detected.value],
-      // Empty negative → absent key, so v8 is stamped only when it is used.
-      ...(isBlankNegative(negative.value) ? {} : { negative: negative.value }),
-    };
+    const payload = currentPayload(finalOutput);
     const newPayload = payload as unknown as Record<string, unknown>;
     if (isEdit.value && props.id) {
       // Rename intercept: if the output_var changed, open CascadeRenameDialog
@@ -645,6 +659,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
     :save-error="saveError"
     :dirty="dirty"
     :history-entries="historyEntries"
+    :history-now="versionNow"
     @save="save"
     @cancel="cancel"
     @restore="applyRestore"
@@ -679,6 +694,7 @@ const breadcrumb = computed<BreadcrumbItem[]>(() => [
       >Delete</Button>
     </template>
     <IdentityCard
+      :saved="isEdit"
       ref="identityCard"
       ai-kind="combine"
       :ai-payload="() => ({ template, output_var: outputVar, negative })"

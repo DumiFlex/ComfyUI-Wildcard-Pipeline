@@ -84,7 +84,10 @@ MORE_GROUPS: dict[str, str] = {
              "categories",
     "test": "show a run in the Test Runner",
     "note": "remember a rule for every later chat",
+    "history": "an item's earlier versions: what changed, put one back",
     "pack": "the Pack builder",
+    "community": "the community site: find packs, what one holds or an update changes, write a "
+                 "post",
     "web": "web search and reading result pages, when the user set it up",
     "danbooru": "Danbooru tag lookup, when the user turned it on",
 }
@@ -190,7 +193,10 @@ TOOLS: list[Tool] = [
         'outside, like an Injector}, "seeds": 100, "template": a template name or id for '
         'sample prompts, "proposed": true to run it with the changes you proposed in this '
         "answer (was → now)}: runs the stack on the engine and reports each variable's top "
-        "values, options never picked, warnings with counts and sample prompts. Use it to "
+        "values, options never picked, warnings with counts and sample prompts. "
+        '"standins" puts nodes above the stack: [{"kind": "loop", "count": 4}, {"kind": '
+        '"toggles", "rows": [{"var", "on"}]}, {"kind": "slider", "rows": [{"var", "value"}]}, '
+        '{"kind": "model", "family": "sdxl"}]. Use it to '
         'check a change before or after proposing it, and to answer "why do I never get X?".',
         obj({
             "stack": arr(any_of(s("name or id"), obj({"item": s("name or id"), "use": _USE,
@@ -200,6 +206,8 @@ TOOLS: list[Tool] = [
             "seeds": n("how many seeds, default 100", integer=True),
             "template": s("template name or id for sample prompts"),
             "proposed": b("run with the changes proposed in this answer"),
+            "standins": arr(obj(desc="kind + count, rows, family or values"),
+                            "WP nodes above the stack"),
         }, ("stack",)),
         ("core",),
     ),
@@ -521,6 +529,27 @@ TOOLS: list[Tool] = [
         ("note",),
     ),
     Tool(
+        "versions", "read",
+        "What changed in one item since each version of it that was saved before, newest "
+        "first.",
+        '{"id": item, "n"?: one version by its number, for its full list}: the item\'s earlier '
+        "versions (1 = the last one saved over) and what changed from each to now. Modules "
+        "only; bundles and templates keep none.",
+        obj({"id": s("item id or name"), "n": n("one version, 1 = newest", integer=True)},
+            ("id",)),
+        ("history",),
+    ),
+    Tool(
+        "restore_version", "change",
+        "Propose putting an earlier version of an item back.",
+        '{"id": item, "n": version number from versions, "only"?: "details" (name, '
+        'description, tags, category) or "content"}: a card that puts that version back. Use '
+        "versions first to pick the number.",
+        obj({"id": s("item id or name"), "n": n("version number, 1 = newest", integer=True),
+             "only": s("details or content; left out, both")}, ("id", "n")),
+        ("history",),
+    ),
+    Tool(
         "update_many", "change",
         "Propose one change to many items at once: move them into a category (or out of "
         "one), add or remove library tags, or set their rating.",
@@ -610,6 +639,56 @@ TOOLS: list[Tool] = [
         ("core",),
     ),
     Tool(
+        "read_workflow", "client",
+        "Read the user's open ComfyUI workflow: its WP nodes and rows in run order, what the "
+        "canvas flags, who sets and reads a $variable, and a run without images. It can't "
+        "change the workflow.",
+        '{"about"?: "$var" (who sets and reads it, and its values over some runs), a node '
+        '(number or title), "selected" (the node the user selected) or a row\'s name, "runs"?: '
+        "1-20 to run the WP nodes and see the prompts}: the user's open ComfyUI workflow; {} "
+        "lists every WP node with its rows, in the order they run, and what the canvas flags.",
+        obj({"about": s("$variable, node number or title, \"selected\", or a row's name"),
+             "runs": n("run the WP nodes this many times and show the prompts", integer=True)}),
+        ("canvas",),
+    ),
+    Tool(
+        "community_search", "client",
+        "Search the community site for packs other users published. The user allows it first "
+        "and sees the results as cards.",
+        '{"query": one to three plain words, "kind"?: "module" or "bundle", "sort"?: "new", '
+        '"stars" or "downloads", "nsfw"?: true only when the user asks for adult packs}: packs '
+        "on the community site, with what they hold and examples.",
+        obj({"query": s("one to three plain words; the site matches them literally"),
+             "kind": s("module or bundle"), "sort": s("new, stars or downloads"),
+             "nsfw": b("only when the user asks for adult packs")}, ("query",)),
+        ("community",),
+    ),
+    Tool(
+        "community_read", "client",
+        "What one community pack holds, and what updating would change in the user's copy. It "
+        "installs nothing.",
+        '{"post"?: "owner/name" from community_search, "id"?: a library item that came from the '
+        "site}: what the pack holds, its change notes and, when the user has it, what an update "
+        "would change.",
+        obj({"post": s("owner/name of a post"), "id": s("library item that came from the site")}),
+        ("community",),
+    ),
+    Tool(
+        "publish_draft", "read",
+        "Write a community post for a library item: title, description, tags and change note, as "
+        "a card that opens the Share window filled in. It shares nothing. Read the "
+        "item first and describe only what it holds.",
+        '{"id": item, "description": what it makes, what it holds and how to use it, "tags": '
+        'up to 8 short tags, "name"?: a plain title, "change_note"?: what is new, for '
+        'an item already published, "rating"?: "nsfw" for adult content}: the text of a '
+        "community post as a card; the user opens the Share window from it and sends it.",
+        obj({"id": s("item id"), "description": s("plain text, a few sentences or lines"),
+             "tags": arr(s()), "name": s("a plain title"),
+             "change_note": s("what is new since the published version"),
+             "rating": s("nsfw for adult content")}, ("id", "description")),
+        ("community",),
+    ),
+    Tool(
         "highlight", "client",
         "Point at parts of the user's page: scroll to them and outline each with a short "
         "caption; text marks a quote inside the part (a sentence in a docs paragraph).",
@@ -662,18 +741,40 @@ TOOLS: list[Tool] = [
         'the stack that is open), "seeds": how many runs (20), '
         '"from": first seed for a fixed run (random when left out), "pins": {"var": value '
         'set from outside}, "output": variable to show first, "save": scenario name to save '
-        'it as, "run": false to only set it up}: opens the Test Runner with that set-up and '
-        "runs it for the user to see. The stack runs in order: put what sets a variable "
-        "before what reads it; a constraint gets its source and target wildcards added. Use "
-        "run_test to check something yourself.",
+        'it as, "run": false to only set it up, "standins": as in run_test}: opens '
+        "the Test Runner with that set-up and runs it for the user to see. The stack runs in "
+        "order: put what sets a variable before what reads it; a constraint gets its source and "
+        "target wildcards added. Use run_test to check something yourself.",
         obj({"stack": arr(s("name or id")),
              "change": s("replace, add or remove", enum=["replace", "add", "remove"]),
              "seeds": n("how many runs", integer=True),
              "from": n("first seed (fixed seeds)", integer=True),
              "pins": obj(desc="variable -> value set from outside, like an Injector"),
              "output": s("variable to show first"), "save": s("save as a scenario named"),
-             "run": b("false to set it up without running")},
+             "run": b("false to set it up without running"),
+             "standins": arr(obj(desc="as in run_test"), "WP nodes above the stack")},
             ("stack",)),
+        ("test",),
+    ),
+    Tool(
+        "saved_tests", "read",
+        "The user's saved Test Runner tests: what each runs, and whether it has a saved result "
+        "to compare with.",
+        '{"item"?: only tests that run this item}: the saved tests of the Test Runner, with '
+        "ids.",
+        obj({"item": s("only tests that run this item (id or name)")}),
+        ("test",),
+    ),
+    Tool(
+        "run_saved_test", "read",
+        "Run saved tests again and say what came out differently from their saved result. Use "
+        "it for \"did my edit break anything?\".",
+        '{"test"?: a saved test\'s name or id, "item"?: every test that runs this item, '
+        '"proposed"?: true to run with the changes you proposed in this answer}: runs them '
+        "again on the same seeds and lists what differs from the saved result. {} runs all.",
+        obj({"test": s("name or id of one saved test"),
+             "item": s("every test that runs this item (id or name)"),
+             "proposed": b("run with the changes proposed in this answer")}),
         ("test",),
     ),
     Tool(
@@ -823,6 +924,14 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
     "remember": ("the user says to remember something or to do it that way from now on, or "
                  "corrects you with a rule that holds for every chat; not for facts about one "
                  "item (update_info).", {"line": "I never want text or watermarks in options"}),
+    "saved_tests": ("the user asks which tests they saved.", {}),
+    "run_saved_test": ("the user asks if an edit broke or changed anything, or to rerun their "
+                       "saved tests; for a stack that isn't saved, run_test.",
+                       {"item": "Weather"}),
+    "versions": ("the user asks what changed in an item, or wants an older version; not for "
+                 "its content now (read).", {"id": "Weather"}),
+    "restore_version": ("the user wants an item back the way it was; never rebuild an old "
+                        "version by hand with edit tools.", {"id": "Weather", "n": 1}),
     "update_many": ("one change (category, tags, rating) to many items at once.", None),
     "plan_pack": ("a whole pack or a set of modules for one subject; one to a few items: "
                   "the create tools.", None),
@@ -831,6 +940,17 @@ _GUIDE: dict[str, tuple[str, dict[str, Any] | None]] = {
              {"doc": "constraints"}),
     "read_page": ("the user asks about what is on their screen, or before highlight; not for "
                   "library items (read).", {}),
+    "read_workflow": ("the user asks about their workflow, canvas, nodes or rows, or why a "
+                      "$variable comes out empty or wrong there; not for the library (read).",
+                      {"about": "$outfit"}),
+    "community_search": ("the user wants packs from the community site; not for their own library "
+                         "(search).", {"query": "cyberpunk outfit"}),
+    "community_read": ("the user asks what a community pack holds, or what an update of an "
+                       "installed one changes.", {"post": "mira/street-outfits"}),
+    "publish_draft": ("the user wants to post or share an item; read it first.",
+                      {"id": "a1b2c3d4", "description": "Rolls a street outfit in three parts: "
+                       "coat, top and shoes. Put $outfit in your prompt.",
+                       "tags": ["outfit", "street"]}),
     "highlight": ("the user asks where something is on their page; read_page first for its "
                   "anchors.", {"anchor": "s2", "caption": "Target reach"}),
     "draft_options": ("the user wants option ideas to pick from; when you know the options, "
@@ -870,6 +990,7 @@ PAGE_GROUPS: dict[str, tuple[str, ...]] = {
     "pack-builder": ("pack", "wildcards"),
     "categories": ("lists",),
     "tags": ("lists",),
+    "community": ("community", "lists"),
 }
 #: Words in the user's message that load a tool group a scoped chat lacks
 #: (`groups_for`): the 9B called more_tools once in 69 turns of the
@@ -891,7 +1012,19 @@ ASK_GROUPS: tuple[tuple[str, re.Pattern[str]], ...] = (
                          r"|\b(?:broken|wrong)\b.*\bmy library\b")),
     ("note", re.compile(r"\bremember\b|\bfrom now on\b|\bkeep in mind\b|\bdon'?t forget\b"
                         r"|\babout my library\b")),
-    ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b")),
+    ("history", re.compile(r"\bversions?\b(?!\s+(?:for|of)\b)|\bhistory\b|\brestore\b|\brevert\b"
+                           r"|\b(?:put|get|bring|roll)\b.{0,40}\bback\b|\bwhat (?:did i|have i|has|"
+                           r"was|i) changed?\b|\bundo\b|\bearlier\b|\byesterday\b")),
+    ("community", re.compile(r"\bcommunity\b|\bpublish(?:ed|ing)?\b|\bupload\b"
+                             r"|\bshare\b.{0,30}\b(?:it|this|bundle|pack|wildcard)\b"
+                             r"|\b(?:other|some) (?:people|users)\b.{0,20}\b(?:made|share|packs?)\b"
+                             r"|\bupdates?\b.{0,30}\b(?:chang|bring|new|available)\w*")),
+    ("canvas", re.compile(r"\bworkflows?\b|\bcanvas\b|\bnodes?\b|\b(?:up|down)stream\b"
+                          r"|\bassembler\b|\bcontext loop\b|\bruns? (?:before|after)\b"
+                          r"|(?:\$\w+.{0,40}\b(?:empty|missing|blank|not set|nothing)\b)")),
+    ("test", re.compile(r"\btest(?:s|ing)?\b|\btest runner\b|\bbaselines?\b|\bscenarios?\b"
+                        r"|\b(?:break|broke|broken)\b.{0,20}\b(?:any|some)thing\b"
+                        r"|\b(?:any|some)thing\b.{0,12}\b(?:break|broke|broken)\b")),
 )
 
 
@@ -933,6 +1066,10 @@ DELETE = tuple(t.name for t in TOOLS if "delete" in t.groups)
 #: Offered only while a LoRA, embedding or tag autocomplete source is on
 #: and has data (`engine/ai/vocab.py`).
 VOCAB = tuple(t.name for t in TOOLS if "vocab" in t.groups)
+#: Offered once a canvas tab is open (`_ai_context._canvas_note`).
+CANVAS = tuple(t.name for t in TOOLS if "canvas" in t.groups)
+#: Ask the community site from the browser, after the user's Allow.
+COMMUNITY = tuple(t.name for t in TOOLS if "community" in t.groups and t.kind == "client")
 #: Offered while web search is set up (web_search; read_result also needs
 #: a page reader) and while the Danbooru lookup is on.
 WEB_SEARCH = ("web_search",)
@@ -967,7 +1104,8 @@ def toolset(route: str | None, *, scoped: bool, web: bool = False,
                                               danbooru=danbooru)
     if not scoped:
         return [t.name for t in TOOLS if t.name != "more_tools" and on(t)
-                and (delete or t.name not in DELETE) and (vocab or t.name not in VOCAB)]
+                and (delete or t.name not in DELETE) and (vocab or t.name not in VOCAB)
+                and t.name not in CANVAS]
     key = str(route or "")
     for suffix in ("-new", "-edit"):
         if key.endswith(suffix):
@@ -1029,6 +1167,12 @@ _QUESTION_START = re.compile(
     r"^\s*(?:how|where|what|why|which|when|explain|is\s+(?:there|it)|are\s+there|does|"
     r"do\s+(?:i|you|we)|can\s+i|could\s+i|should\s+i|tell\s+me\s+(?:how|what|why|where))\b",
     re.I)
+#: A question that goes on to ask for a change: "Why is it empty? Fix it.",
+#: "Which should I keep, and can you rename the other?".
+_THEN_CHANGE = re.compile(
+    r"(?:[.?!]\s+(?:(?:please|then|and|so|also|just)\s+)*(?:(?:can|could|would)\s+you\s+)?"
+    r"|\b(?:please|(?:can|could|would)\s+you)\s+(?:please\s+|also\s+|then\s+)?)"
+    + _CHANGE_WORDS.pattern, re.I)
 #: A short message with no change words is chat-like ("thanks!", "cool").
 _SHORT_WORDS = 6
 _TEST_WORDS = re.compile(r"\b(?:test|try|run|roll|rolls|rolled|pick|picks|picked|sample|"
@@ -1037,12 +1181,13 @@ _TEST_WORDS = re.compile(r"\b(?:test|try|run|roll|rolls|rolled|pick|picks|picked
 
 def message_kind(text: str, working: bool = False) -> str:
     """"question", "chat" or "task" for one user message (harness note H3).
-    A question opener wins; else change words make a task; else a "?" makes
+    A question opener wins, unless a later sentence or a "can you" asks for
+    a change; else change words make a task; else a "?" makes
     a question, and a short message with neither is chat. In a chat that
     already proposed cards (`working`) only an opener makes a question: a
     follow-up like "same for the eyes?" carries on the work."""
     text = text or ""
-    if _QUESTION_START.search(text):
+    if _QUESTION_START.search(text) and not _THEN_CHANGE.search(text):
         return "question"
     if _CHANGE_WORDS.search(text) or working:
         return "task"

@@ -32,6 +32,7 @@ import type {
 import { pendingResearch, useAiConversation } from "./useAiConversation";
 import { useAiImages } from "./useAiImages";
 import { aiDone, goTo } from "./useAiDone";
+import { packItems, tellMascots } from "../mascots/signals";
 import { USE_FITS, USE_PICKED, useSearchFound } from "./searchFound";
 
 export type ItemStatus =
@@ -417,6 +418,7 @@ watch(() => convo.loading.value, (now, was) => {
 
 /** A build, rebuild or Fix all ended on its own (not stopped). */
 function buildDone(what: "build" | "fix"): void {
+  tellMascots(error.value ? "failed" : "done");
   if (error.value) {
     packDone(what === "build" ? "Pack build stopped" : "Pack fix stopped", error.value, "error");
     return;
@@ -1473,6 +1475,7 @@ function doing(p: AiPackPlan, key: string, verb = ""): void {
   if (verb) next.set(key, verb);
   else next.delete(key);
   running.value = next;
+  packItems.value = [...next.keys()];
   if (!next.size) return;
   const verbs = new Set(next.values());
   const names = [...next.keys()].map((k) => p.items.find((i) => i.key === k)?.name ?? k);
