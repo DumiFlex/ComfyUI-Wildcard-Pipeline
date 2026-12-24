@@ -3,6 +3,7 @@ import DocPage from "../../../components/docs/DocPage.vue";
 import DocSection from "../../../components/docs/DocSection.vue";
 import DocImage from "../../../components/docs/DocImage.vue";
 import Banner from "@/kit/Banner.vue";
+import { MASCOT_GUIDE } from "../../../config/links";
 </script>
 
 <template>
@@ -104,6 +105,41 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Clothes for the season</b> (New Year, Valentine's Day, spring, Easter, summer, autumn, Halloween, winter and Christmas) are a present: be there once while it lasts and they are yours for good. With coins you can have them earlier.</li>
         <li><b>Let the next one in early</b> (Settings › Mascots) brings another mascot for 5 coins before there is room.</li>
       </ul>
+    </DocSection>
+
+    <DocSection title="Add your own">
+      <p>
+        <b>Settings › Mascots › Your own mascots</b> takes a mascot that somebody else made, or yours. Drop its file there or
+        choose it with <b>Browse</b>:
+      </p>
+      <ul>
+        <li>a <b>.mascot</b> file, which holds the pictures and a list of what the mascot can do,</li>
+        <li>a <b>Codex pet</b>: its <code>pet.json</code> and its sheet, both together,</li>
+        <li>a sheet from <b>Aseprite</b> with the JSON it exports, both together. Tags such as <code>idle</code> and <code>walk</code> name the animations.</li>
+      </ul>
+      <p>
+        You see it on a stage first and can try its animations. Nothing is kept until you press <b>Let … move in</b>.
+        When something in the file is wrong, the page says what and where. Then it has levels, snacks and a panel like the others,
+        needs no room of its own, and plays along with them.
+      </p>
+      <DocImage
+        src="images/docs/mascots-own.png"
+        ratio="1720 / 860"
+        caption="Morel, the example from the guide, before it moves in."
+      />
+      <ul>
+        <li><b>Replace</b>: drop a newer file of the same mascot. It keeps its level, snacks and secrets.</li>
+        <li><b>Save as file</b> gives the <code>.mascot</code> back, to share it or to keep it safe.</li>
+        <li><b>Remove</b> takes the file away. Its level waits in case it comes back.</li>
+      </ul>
+      <p>
+        <a :href="MASCOT_GUIDE" target="_blank" rel="noopener">How to make one</a> has an example to start from; it takes a picture with
+        a few animations, and no programming. Nothing in a file is ever run: the manager only reads its pictures and lists.
+      </p>
+      <Banner tone="info" note>
+        The files are kept in <code>user/wildcard-pipeline/mascots</code> in your ComfyUI folder, up to 60 of them with 8 MB each, so
+        every browser has them. The library's backups and <b>Export settings</b> don't include them: use <b>Save as file</b>.
+      </Banner>
     </DocSection>
 
     <DocSection title="Where they go, and how much">

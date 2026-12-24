@@ -24,6 +24,7 @@ from wp_api import image_filter as _image_filter
 from wp_api import import_export as _import_export
 from wp_api import label_grid as _label_grid
 from wp_api import library_tags as _library_tags
+from wp_api import mascot_files as _mascot_files
 from wp_api import mascots as _mascots
 from wp_api import models as _models
 from wp_api import modules as _modules
@@ -167,6 +168,7 @@ def register_routes(app: web.Application) -> None:
     _community.register(app.router)
     _health.register(app.router)
     _mascots.register(app.router)
+    _mascot_files.register(app.router)
     _models.register(app.router)
     _image_filter.register(app.router)
     _label_grid.register(app.router)

@@ -7,6 +7,8 @@
  * screenshot or diagram changes.
  */
 export const FIGURE_TEXT: Record<string, string> = {
+  "images/docs/mascots-own.png":
+    "Screenshot of Settings › Mascots › Your own mascots with a file just dropped. Morel, a small red mushroom by DumiFlex, stands on a snowy night stage. Under it: what it is about, how many animations it has drawn, that it brings outfits, things, snacks, secrets, scenes and special moves, buttons to show it standing, walking, working or dancing, and Let Morel move in or Not now.",
   "images/docs/mascots-panel.png":
     "Screenshot of a mascot's home in Settings › Mascots. On the left Moby the whale stands on a snowy night stage and tries on a party hat, with its name, level and the coins in pixel letters on the sky. On the right the tabs Care, Outfits and Finds, with Outfits open: the kinds Head, Face and tail, Costumes and Colours, and a grid of cards showing Moby in each hat with its price in coins and a dot for its rarity. A bar at the bottom says Party hat, Common, with Take off and Buy for 1 coin.",
   "images/docs/mascots.png":

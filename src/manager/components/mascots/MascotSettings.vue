@@ -23,6 +23,7 @@ import { asked } from "../../mascots/saving";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import MascotChoose from "./MascotChoose.vue";
 import MascotHome, { type MascotTab } from "./MascotHome.vue";
+import MascotOwn from "./MascotOwn.vue";
 import MascotPicture from "./MascotPicture.vue";
 import MascotPlaces from "./MascotPlaces.vue";
 import MascotPurse from "./MascotPurse.vue";
@@ -163,6 +164,10 @@ function startOver(): void {
           </template>
         </ChoiceCards>
       </SettingRow>
+    </SettingGroup>
+
+    <SettingGroup title="Your own mascots">
+      <MascotOwn />
     </SettingGroup>
 
     <SettingGroup title="Looks and coins">

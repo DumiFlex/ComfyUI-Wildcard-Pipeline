@@ -9,7 +9,7 @@
  */
 import { computed, shallowRef, triggerRef, type ComputedRef, type ShallowRef } from "vue";
 import {
-  bought, createMascots, levelOf, onShow, packs,
+  bought, createMascots, createShelf, levelOf, onShow, packs,
   type Look, type MascotSettings, type MascotStore, type Pack, type Progress,
 } from "./player/pixel-mascots.mjs";
 import { chatOpen } from "../composables/aiChatShell";
@@ -64,6 +64,9 @@ function messages(): Element[] {
   });
 }
 
+/** ComfyUI's side of the mascots people add as files (`wp_api/mascot_files.py`). */
+const FILES = "/wp/api/mascots/files";
+
 /** The project's own mascot first; the others as their build lists them. */
 const line = [...packs].sort((a, b) => Number(b.id === "rollo") - Number(a.id === "rollo"));
 
@@ -93,7 +96,7 @@ function create(): MascotStore {
 }
 
 let shared: ShallowRef<MascotStore> | null = null;
-let stopSaving: (() => void) | null = null;
+let stops: (() => void)[] = [];
 
 export interface Mascots {
   /** The player's store. Read it inside a computed or template: it changes in place. */
@@ -115,7 +118,7 @@ export function useMascots(): Mascots {
     const made = shallowRef(create());
     made.value.subscribe(() => triggerRef(made));
     shared = made;
-    stopSaving = keepSaved(made.value);
+    stops = [keepSaved(made.value), createShelf({ store: made.value, name: "wp-mascots", url: FILES }).start()];
   }
   const store = shared;
   const own = (pack: Pack): Progress => store.value.save.pets[pack.id];
@@ -134,6 +137,7 @@ export function useMascots(): Mascots {
 
 /** Forget the shared store (tests). */
 export function resetMascots(): void {
-  stopSaving?.();
-  stopSaving = shared = null;
+  for (const stop of stops) stop();
+  stops = [];
+  shared = null;
 }
