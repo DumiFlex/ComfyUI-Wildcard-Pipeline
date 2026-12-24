@@ -2,7 +2,7 @@
 /** The mascots' settings: Settings › Mascots under the on/off switch, and the Settings tab of the panel. */
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
-import Checkbox from "@/kit/Checkbox.vue";
+import ChoiceCards from "@/kit/ChoiceCards.vue";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
 import Disclosure from "@/kit/Disclosure.vue";
 import Select from "@/kit/Select.vue";
@@ -17,26 +17,33 @@ import {
   MAX_HELPERS, MAX_THINGS,
   type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
 } from "../../mascots/player/pixel-mascots.mjs";
-import { PLACES, useMascots } from "../../mascots/store";
+import { useMascots } from "../../mascots/store";
 import { forgetPageEggs } from "../../mascots/page-eggs";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import MascotChoose from "./MascotChoose.vue";
-import MascotLooks from "./MascotLooks.vue";
+import MascotHome, { type MascotTab } from "./MascotHome.vue";
 import MascotPicture from "./MascotPicture.vue";
+import MascotPlaces from "./MascotPlaces.vue";
 import MascotPurse from "./MascotPurse.vue";
 import MascotVolume from "./MascotVolume.vue";
 
 withDefaults(defineProps<{
-  /** In the panel, which has a Looks tab of its own. */
+  /** In the panel, which shows the mascots themselves above. */
   inPanel?: boolean;
 }>(), { inPanel: false });
 
 const { store, settings, level, coloured } = useMascots();
-const out = computed(() => store.value.packs.filter((p) => settings.value.pets.includes(p.id)));
 
-const SIZES: SegmentedOption<Size>[] = [
-  { value: "small", label: "Small" }, { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" }, { value: "huge", label: "Huge" },
+/** Whose stage this is: the one you picked, else the first who is out. */
+const looking = ref("");
+const tab = ref<MascotTab>("care");
+const shownPack = computed(() => here.value.find((p) => p.id === looking.value)
+  ?? here.value.find((p) => settings.value.pets.includes(p.id)) ?? here.value[0]);
+
+/** `zoom`: the four next to each other as they compare on the page. */
+const SIZES: { value: Size; label: string; zoom: number }[] = [
+  { value: "small", label: "Small", zoom: 0.5 }, { value: "medium", label: "Medium", zoom: 0.75 },
+  { value: "large", label: "Large", zoom: 1 }, { value: "huge", label: "Huge", zoom: 1.5 },
 ];
 const WANDER: SegmentedOption<Wander>[] = [
   { value: "none", label: "Stay put" }, { value: "little", label: "A little" },
@@ -89,6 +96,7 @@ function unlock(unlocked: boolean): void {
   set(unlocked && !pets.length ? { unlocked, pets: [store.value.packs[0].id] } : { unlocked });
 }
 const here = computed(() => store.value.packs.filter((p) => store.value.met.includes(p.id)));
+const sample = computed(() => shownPack.value ?? store.value.packs[0]);
 const nextLine = computed(() => {
   const { room, next } = store.value;
   return next && !room ? `The next one moves in when your mascots have ${next.of} levels together. Now: ${next.n}.` : "";
@@ -97,13 +105,9 @@ const nextLine = computed(() => {
 function pick(pack: Pack, on: boolean): void {
   const pets = store.value.packs.map((p) => p.id).filter((id) => (id === pack.id ? on : settings.value.pets.includes(id)));
   set({ pets });
+  if (on) store.value.hello(pack.id);
   if (on && !mascotsOn.value) setMascotsOn(true);
 }
-function place(id: string, on: boolean): void {
-  set({ places: PLACES.map((p) => p.id).filter((p) => (p === id ? on : settings.value.places.includes(p))) });
-}
-/** The last place left stays ticked: they have to stand somewhere. */
-const lastPlace = (id: string): boolean => settings.value.places.length === 1 && settings.value.places[0] === id;
 
 /** Whose progress is about to go: one mascot, or all of them. */
 const ALL = "all";
@@ -118,20 +122,17 @@ function startOver(): void {
 
 <template>
   <div class="wp-mascot-set" :data-in-panel="inPanel || undefined">
-    <MascotChoose class="wp-mascot-set__choose" />
-    <SettingGroup title="Who is out">
-      <SettingRow
-        v-for="pack in here"
-        :key="pack.id"
-        :label="store.nameOf(pack.id)"
-        :hint="inPanel ? `Level ${level(pack)}` : `${pack.about}. Level ${level(pack)}.`"
-        :setting-key="`mascot-${pack.id}`"
-      >
-        <span class="wp-mascot-set__who">
-          <span class="wp-mascot-set__pic"><MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="56" /></span>
-          <Button v-if="!inPanel && mascotsOn && settings.pets.includes(pack.id)" size="sm" :data-test="`mascot-open-${pack.id}`" @click="store.show(pack.id, 'care')">
-            Feed and play
-          </Button>
+    <template v-if="!inPanel">
+      <MascotChoose class="wp-mascot-set__choose" />
+      <div v-if="shownPack" class="wp-card wp-mascot-set__home">
+        <MascotHome :pack="shownPack" :tab="tab" :crew="here" @pick="(id) => { looking = id; }" @update:tab="(id) => { tab = id; }" />
+      </div>
+    </template>
+    <SettingGroup title="Who is out, and how big">
+      <div v-if="here.length" class="wp-mascot-set__crew">
+        <div v-for="pack in here" :key="pack.id" class="wp-mascot-set__one" :data-in="!settings.pets.includes(pack.id) || undefined">
+          <span class="wp-mascot-set__pic"><MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :zoom="1.5" /></span>
+          <span class="wp-mascot-set__name">{{ store.nameOf(pack.id) }}<small>Level {{ level(pack) }}</small></span>
           <WpSwitch
             :model-value="settings.pets.includes(pack.id)"
             size="md"
@@ -139,8 +140,8 @@ function startOver(): void {
             :data-test="`mascot-pick-${pack.id}`"
             @update:model-value="(on) => pick(pack, on)"
           />
-        </span>
-      </SettingRow>
+        </div>
+      </div>
       <p v-if="nextLine" class="wp-mascot-set__next" data-test="mascots-next">{{ nextLine }}</p>
       <Disclosure
         v-if="nextLine && store.roomPrice"
@@ -152,12 +153,18 @@ function startOver(): void {
       >
         <MascotChoose buying />
       </Disclosure>
-      <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size">
-        <WpSegmented :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })" />
+      <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size" stacked>
+        <ChoiceCards class="wp-mascot-set__sizes" compact :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })">
+          <template #preview="{ option }">
+            <span class="wp-mascot-set__size">
+              <MascotPicture v-if="sample" :pack="sample" :wear="store.wears(sample)" :colour="coloured(sample)" :zoom="SIZES.find((s) => s.value === option.value)?.zoom" />
+            </span>
+          </template>
+        </ChoiceCards>
       </SettingRow>
     </SettingGroup>
 
-    <SettingGroup title="Colours, hats and outfits">
+    <SettingGroup title="Looks and coins">
       <SettingRow
         label="Everything from the start"
         hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot, buy looks with the coins they find, and the others move in with the levels."
@@ -173,7 +180,7 @@ function startOver(): void {
       </SettingRow>
       <SettingRow
         label="Dress for the season"
-        hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself."
+        hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself or have just started over."
         setting-key="mascots-season"
       >
         <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
@@ -181,24 +188,11 @@ function startOver(): void {
       <SettingRow v-if="!settings.unlocked && !inPanel" label="Coins" hint="All mascots share them. You get one for the first visit of a day and for every level, and now and then a mascot finds one." setting-key="mascots-coins">
         <MascotPurse />
       </SettingRow>
-      <SettingRow v-for="pack in inPanel ? [] : out" :key="pack.id" :label="store.nameOf(pack.id)" stacked>
-        <MascotLooks :pack="pack" folded />
-      </SettingRow>
     </SettingGroup>
 
     <SettingGroup title="Where and how much">
       <SettingRow label="Where they may go" hint="A mascot steps aside when the pointer reaches a button behind it." setting-key="mascots-places" stacked>
-        <span class="wp-mascot-set__places">
-          <Checkbox
-            v-for="p in PLACES"
-            :key="p.id"
-            :model-value="settings.places.includes(p.id)"
-            :label="p.label"
-            :disabled="lastPlace(p.id)"
-            :data-test="`mascots-place-${p.id}`"
-            @update:model-value="(on) => place(p.id, on)"
-          />
-        </span>
+        <MascotPlaces />
       </SettingRow>
       <SettingRow label="How much they wander" hint="How far they stroll, and how often." setting-key="mascots-wander">
         <WpSegmented :model-value="settings.wander" :options="WANDER" aria-label="How much they wander" test-prefix="mascots-wander" @update:model-value="(wander) => set({ wander })" />
@@ -308,15 +302,21 @@ function startOver(): void {
 .wp-mascot-set { display: contents; }
 /* The panel is narrow, which stacks every row; one with only a switch or a picture still fits on a line. */
 .wp-mascot-set[data-in-panel] :deep(.wp-set-row:has(> .wp-set-row__control > .wp-switch)) { flex-direction: row; align-items: center; }
-.wp-mascot-set[data-in-panel] :deep(.wp-set-row:has(.wp-mascot-set__pic)) { flex-direction: row; align-items: center; padding-block: var(--wp-space-3); }
-.wp-mascot-set[data-in-panel] .wp-mascot-set__who:has(.wp-mascot-set__pic) { flex-wrap: nowrap; }
-.wp-mascot-set__pic { flex: none; width: 88px; }
+.wp-mascot-set__home { overflow: hidden; margin-bottom: var(--wp-space-7); padding: 0; }
+.wp-mascot-set__crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--wp-space-3); padding: var(--wp-space-5); }
+.wp-mascot-set__one { display: flex; flex-direction: column; align-items: center; gap: var(--wp-space-3); min-width: 0; padding: var(--wp-space-4) var(--wp-space-3); border: 1px solid var(--wp-border); border-radius: var(--wp-radius); }
+.wp-mascot-set__one[data-in] .wp-mascot-set__pic { opacity: 0.4; }
+.wp-mascot-set__pic { display: flex; align-items: flex-end; justify-content: center; height: 90px; }
+.wp-mascot-set__name { display: grid; max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); font-weight: 600; }
+.wp-mascot-set__name small { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); font-weight: 400; color: var(--wp-text-muted); }
+.wp-mascot-set__sizes.wp-choice-cards { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); max-width: 560px; }
+.wp-mascot-set__sizes :deep(.wp-choice-card) { text-align: center; }
+.wp-mascot-set__size { display: flex; align-items: flex-end; justify-content: center; height: 76px; overflow: hidden; }
 .wp-mascot-set__who { display: flex; align-items: center; gap: var(--wp-space-4); flex-wrap: wrap; }
 .wp-mascot-set__hours { display: flex; align-items: center; gap: var(--wp-space-4); }
 .wp-mascot-set__hour { display: block; width: 112px; }
 /* a setting row's Select is 200px wide at least; two of them stand side by side here */
 .wp-mascot-set__hours .wp-mascot-set__hour :deep(.wp-select) { min-width: 0; }
-.wp-mascot-set__places { display: flex; flex-wrap: wrap; gap: var(--wp-space-3) var(--wp-space-6); }
 .wp-mascot-set__choose { margin-bottom: var(--wp-space-7); }
 .wp-mascot-set__next { margin: 0; padding: var(--wp-space-4) var(--wp-space-6); font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
 .wp-mascot-set__buy { margin: 0 var(--wp-space-6) var(--wp-space-5); }

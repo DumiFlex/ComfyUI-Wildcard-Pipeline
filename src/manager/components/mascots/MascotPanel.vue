@@ -1,48 +1,51 @@
 <script setup lang="ts">
 /**
- * One mascot's drawer: feed it and play (Care), what it has found (Finds),
- * what it wears (Looks) and how all of them behave (Settings). Opens from the ⋯ on the mascot, a right-click on it,
- * or Settings › Mascots. It doesn't dim the page, so you see what you do.
+ * One mascot's drawer: its stage, and under it what you can do with it (Care),
+ * what it wears (Outfits), what it has found (Finds) and how all of them behave
+ * (Settings). Opens from the ⋯ on the mascot, a right-click on it, or the news
+ * it brings. It doesn't dim the page, so you see what you do.
  */
 import { computed } from "vue";
 import Button from "@/kit/Button.vue";
 import Drawer from "@/kit/Drawer.vue";
-import WpSegmented from "@/kit/WpSegmented.vue";
-import WpTabs from "@/kit/WpTabs.vue";
+import type { TabItem } from "@/kit/WpTabs.vue";
 import { PANEL_WIDTH, useMascots } from "../../mascots/store";
-import MascotCare from "./MascotCare.vue";
-import MascotFinds from "./MascotFinds.vue";
-import MascotLooks from "./MascotLooks.vue";
+import MascotHome, { MASCOT_TABS, type MascotTab } from "./MascotHome.vue";
 import MascotPurse from "./MascotPurse.vue";
 import MascotSettings from "./MascotSettings.vue";
 import MascotVolume from "./MascotVolume.vue";
 
-type Tab = "care" | "finds" | "looks" | "settings";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "care", label: "Care" },
-  { id: "finds", label: "Finds" },
-  { id: "looks", label: "Looks" },
-  { id: "settings", label: "Settings" },
-];
+const TABS: TabItem<MascotTab>[] = [...MASCOT_TABS, { id: "settings", label: "Settings" }];
 
 const { store, settings } = useMascots();
 const sound = computed(() => settings.value.sound);
+const quiet = computed(() => settings.value.quiet !== "off");
 
 const pack = computed(() => (store.value.open ? store.value.pack(store.value.open) : undefined));
-const tab = computed<Tab>(() => TABS.find((t) => t.id === store.value.tab)?.id ?? "care");
-const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: store.value.nameOf(id) })));
+const tab = computed<MascotTab>(() => TABS.find((t) => t.id === store.value.tab)?.id ?? "care");
+const out = computed(() => store.value.packs.filter((p) => settings.value.pets.includes(p.id)));
 </script>
 
 <template>
   <Drawer
     :open="!!pack"
-    :title="tab === 'settings' ? 'All mascots' : pack ? store.nameOf(pack.id) : ''"
+    title="Mascots"
     :width="PANEL_WIDTH"
     :modal="false"
     @update:open="store.show(null)"
   >
     <template #header>
       <MascotPurse />
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="pi-moon"
+        :pressed="quiet"
+        :hint="quiet ? 'End quiet mode' : 'Quiet for now'"
+        aria-label="Quiet mode"
+        data-test="mascot-quiet"
+        @click="store.set({ quiet: quiet ? 'off' : 'peek' })"
+      />
       <Button
         variant="ghost"
         size="sm"
@@ -55,37 +58,24 @@ const out = computed(() => settings.value.pets.map((id) => ({ value: id, label: 
       />
       <MascotVolume class="wp-mascot-panel__volume" />
     </template>
-    <div v-if="pack" class="wp-mascot-panel">
-      <WpSegmented
-        v-if="out.length > 1 && tab !== 'settings'"
-        :model-value="pack.id"
-        :options="out"
-        block
-        aria-label="Mascot"
-        @update:model-value="(id) => store.show(id)"
-      />
-      <WpTabs
-        :model-value="tab"
-        :tabs="TABS"
-        :aria-label="store.nameOf(pack.id)"
-        test-prefix="mascot-tab"
-        @update:model-value="(id) => store.show(store.open, id)"
-      >
-        <template #panel>
-          <div class="wp-mascot-panel__body">
-            <MascotCare v-if="tab === 'care'" :pack="pack" />
-            <MascotFinds v-else-if="tab === 'finds'" :key="pack.id" :pack="pack" />
-            <MascotLooks v-else-if="tab === 'looks'" :pack="pack" />
-            <MascotSettings v-else in-panel />
-          </div>
-        </template>
-      </WpTabs>
-    </div>
+    <MascotHome
+      v-if="pack"
+      class="wp-mascot-panel"
+      fill
+      :pack="pack"
+      :tab="tab"
+      :tabs="TABS"
+      :crew="out"
+      @pick="(id) => store.show(id, tab)"
+      @update:tab="(id) => store.show(store.open, id)"
+    >
+      <template #settings><MascotSettings in-panel /></template>
+    </MascotHome>
   </Drawer>
 </template>
 
 <style scoped>
-.wp-mascot-panel { display: flex; flex-direction: column; gap: var(--wp-space-5); }
-.wp-mascot-panel__volume { width: 72px; }
-.wp-mascot-panel__body { padding-top: var(--wp-space-5); }
+/* The stage reaches the drawer's edges, and only what is under it scrolls. */
+.wp-mascot-panel.wp-mascot-home { height: calc(100% + 2 * var(--wp-space-5)); margin: calc(-1 * var(--wp-space-5)); }
+.wp-mascot-panel__volume { width: 64px; }
 </style>

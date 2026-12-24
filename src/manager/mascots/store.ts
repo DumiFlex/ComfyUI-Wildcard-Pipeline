@@ -81,6 +81,7 @@ function create(): MascotStore {
     defaults: {
       pets: line.slice(0, 1).map((p) => p.id),
       places: PLACES.map((p) => p.id),
+      sound: true,
     },
     starter: true,
     t: say,

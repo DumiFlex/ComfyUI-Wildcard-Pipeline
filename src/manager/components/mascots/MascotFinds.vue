@@ -6,6 +6,7 @@ import ProgressBar from "@/kit/ProgressBar.vue";
 import WpSegmented from "@/kit/WpSegmented.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import { achievementsOf, secretsOf, type Pack, type SecretState } from "../../mascots/player/pixel-mascots.mjs";
+import { act } from "../../mascots/acting";
 import { mutePageEgg, PAGE_EGGS, pageEggs } from "../../mascots/page-eggs";
 import { playPageEgg } from "../../mascots/page-watch";
 import { useMascots } from "../../mascots/store";
@@ -25,25 +26,34 @@ const badges = computed(() => [...achievementsOf(props.pack, own(props.pack))]
 const pages = computed(() => PAGE_EGGS
   .map((e) => ({ ...e, found: pageEggs.value.found.includes(e.id), alone: !pageEggs.value.muted.includes(e.id) }))
   .sort((a, b) => Number(b.found) - Number(a.found)));
-const PARTS = [
-  { value: "secrets" as const, label: "Secrets" },
-  { value: "achievements" as const, label: "Achievements" },
-  { value: "pages" as const, label: "Pages" },
-];
+const tallies = computed(() => ({
+  secrets: [secrets.value.filter((s) => s.found).length, secrets.value.length],
+  achievements: [badges.value.filter((b) => b.got).length, badges.value.length],
+  pages: [pages.value.filter((e) => e.found).length, pages.value.length],
+}));
+const parts = computed(() => ([["secrets", "Secrets"], ["achievements", "Achievements"], ["pages", "Pages"]] as const)
+  .map(([value, label]) => ({ value, label: `${label} ${tallies.value[value].join("/")}` })));
 const tally = computed(() => {
-  if (part.value === "achievements") return `${badges.value.filter((b) => b.got).length} of ${badges.value.length} reached.`;
-  const list = part.value === "pages" ? pages.value : secrets.value;
-  return `${list.filter((x) => x.found).length} of ${list.length} found.`;
+  const [have, all] = tallies.value[part.value];
+  return { have, all, left: have < all ? `${all - have} to go` : "All of them" };
 });
+/** It plays on the page, and on the stage too when the drawing is its own. */
+function again(s: SecretState): void {
+  pet.value?.secret(s.id);
+  act(props.pack, s.id, { wear: s.wear?.[0] });
+}
 const alone = (s: SecretState): boolean => !settings.value.muted.includes(`${props.pack.id}:${s.id}`);
 const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s.hint);
 </script>
 
 <template>
   <div class="wp-mascot-finds">
-    <WpSegmented v-model="part" :options="PARTS" block aria-label="Secrets, achievements or pages" test-prefix="mascot-finds" />
+    <WpSegmented v-model="part" :options="parts" block size="sm" aria-label="Secrets, achievements or pages" test-prefix="mascot-finds" />
+    <div class="wp-mascot-finds__tally" data-test="mascot-tally">
+      <ProgressBar :value="tally.have" :max="tally.all" :label="`${tally.have} of ${tally.all}`" size="sm" />{{ tally.left }}
+    </div>
     <template v-if="part === 'pages'">
-      <p class="wp-mascot-finds__help"><b data-test="mascot-tally">{{ tally }}</b> Hidden on the pages of the manager. Whoever is free plays them, and one you find is found for all of them.</p>
+      <p class="wp-mascot-finds__help">Hidden on the pages of the manager. Whoever is free plays them, and one you find is found for all of them.</p>
       <ul class="wp-mascot-finds__list">
         <li v-for="e in pages" :key="e.id" class="wp-mascot-finds__row" :data-test="`mascot-page-${e.id}`">
           <span class="wp-mascot-finds__name">{{ e.found ? e.name : "???" }}<small>{{ e.found ? e.about : e.hint }}</small></span>
@@ -69,11 +79,11 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
       </ul>
     </template>
     <template v-else-if="part === 'secrets'">
-      <p class="wp-mascot-finds__help"><b data-test="mascot-tally">{{ tally }}</b> They happen on their own, or when you do something clever. Play one you have found to see it again. Switch it off, and it only plays when you press that.</p>
+      <p class="wp-mascot-finds__help">They happen on their own, or when you do something clever. Play one you have found to see it again. Switch it off, and it only plays when you press that.</p>
       <ul class="wp-mascot-finds__list">
         <li v-for="s in secrets" :key="s.id" class="wp-mascot-finds__row" :data-shut="!s.found || undefined">
           <span class="wp-mascot-finds__pic">
-            <MascotPicture :pack="pack" :anim="s.found ? s.id : ''" :wear="s.wear?.[0] ?? 'plain'" :size="44" />
+            <MascotPicture :pack="pack" :anim="s.found ? s.id : ''" :wear="s.wear?.[0] ?? pack.wear[0].id" :size="64" />
           </span>
           <span class="wp-mascot-finds__name">{{ s.found ? s.name : "???" }}<small>{{ hint(s) }}</small></span>
           <Button
@@ -83,7 +93,7 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
             icon="pi-play"
             :disabled="!free"
             :aria-label="`Show ${s.name} again`"
-            @click="pet?.secret(s.id)"
+            @click="again(s)"
           />
           <WpSwitch
             v-if="s.found"
@@ -98,7 +108,7 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
       </ul>
     </template>
     <template v-else>
-      <p class="wp-mascot-finds__help"><b data-test="mascot-tally">{{ tally }}</b> Each one gives a little experience.</p>
+      <p class="wp-mascot-finds__help">Each one gives a little experience.</p>
       <ul class="wp-mascot-finds__list">
         <li v-for="b in badges" :key="b.id" class="wp-mascot-finds__row">
           <span class="wp-mascot-finds__pic"><MascotPicture :pack="pack" :badge="b.id" :got="b.got" :size="48" /></span>
@@ -114,9 +124,9 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
 </template>
 
 <style scoped>
-.wp-mascot-finds { display: flex; flex-direction: column; gap: var(--wp-space-4); }
+.wp-mascot-finds { display: flex; flex-direction: column; gap: var(--wp-space-4); padding-bottom: var(--wp-space-5); }
+.wp-mascot-finds__tally { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--wp-space-4); font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-muted); }
 .wp-mascot-finds__help { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
-.wp-mascot-finds__help b { font-weight: 600; color: var(--wp-text); }
 .wp-mascot-finds__list { list-style: none; margin: 0; padding: 0; }
 .wp-mascot-finds__row {
   display: flex;
@@ -126,7 +136,7 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
   padding: var(--wp-space-3) 0;
   border-top: 1px solid var(--wp-border);
 }
-.wp-mascot-finds__pic { flex: 0 0 48px; }
+.wp-mascot-finds__pic { flex: 0 0 64px; }
 .wp-mascot-finds__row[data-shut] .wp-mascot-finds__pic { filter: contrast(0); opacity: 0.35; }
 .wp-mascot-finds__name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--wp-space-1); font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); }
 .wp-mascot-finds__name small { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }

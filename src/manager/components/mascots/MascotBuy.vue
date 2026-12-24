@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** The price of something, as the button that buys it. The first press asks, the second pays. */
-import { computed, ref } from "vue";
+/** The price of something, as the button that buys it. */
+import { computed } from "vue";
 import Button from "@/kit/Button.vue";
 import type { Look, Pack } from "../../mascots/player/pixel-mascots.mjs";
 import type { Kind } from "../../mascots/shop";
@@ -10,16 +10,10 @@ import MascotCoins from "./MascotCoins.vue";
 const props = defineProps<{ pack: Pack; kind: Kind; thing: Look }>();
 const emit = defineEmits<{ (e: "bought"): void }>();
 const { store } = useMascots();
-const sure = ref(false);
 const price = computed(() => store.value.priceOf(props.thing));
 const short = computed(() => price.value - store.value.coins);
 
 function press(): void {
-  if (!sure.value) {
-    sure.value = true;
-    return;
-  }
-  sure.value = false;
   if (store.value.buy(props.pack.id, props.kind, props.thing.id)) emit("bought");
 }
 </script>
@@ -27,16 +21,15 @@ function press(): void {
 <template>
   <Button
     size="sm"
-    :variant="sure ? 'primary' : undefined"
+    variant="primary"
     :disabled="short > 0"
     :hint="short > 0 ? `${short} more to go` : undefined"
-    :aria-label="`${sure ? 'Yes, buy' : 'Buy'} ${thing.name} for ${price} ${price === 1 ? 'coin' : 'coins'}`"
+    :aria-label="`Buy ${thing.name} for ${price} ${price === 1 ? 'coin' : 'coins'}`"
     :data-test="`mascot-buy-${pack.id}-${thing.id}`"
     @click="press"
-    @blur="sure = false"
-  ><span v-if="sure" class="wp-mascot-buy__ask">Buy?</span><MascotCoins :n="price" /></Button>
+  ><span class="wp-mascot-buy">Buy <MascotCoins :n="price" /></span></Button>
 </template>
 
 <style scoped>
-.wp-mascot-buy__ask { margin-right: var(--wp-space-3); }
+.wp-mascot-buy { display: inline-flex; align-items: center; gap: var(--wp-space-3); }
 </style>

@@ -9,7 +9,8 @@ export interface Look {
   reward?: string;
 }
 export interface Colour extends Look { swatch: string }
-export interface Food extends Look { eat: string }
+/** `after`: what it does instead of plain eating. `skip`: it is in the mouth already. */
+export interface Food extends Look { eat: string; after?: string; skip?: boolean }
 export interface Secret { id: string; name: string; hint: string; level?: number; wear?: string[]; on?: string }
 export interface SecretState extends Secret { found: boolean; locked: boolean }
 export interface AchievementState { id: string; name: string; how: string; got: boolean; n: number; of: number }
@@ -17,7 +18,7 @@ export type Pixels = (string | null)[];
 export interface Picture { w: number; h: number; px: Pixels }
 
 /** Something you can ask it for. */
-export interface Act { id: string; name: string }
+export interface Act { id: string; name: string; play?: unknown }
 /** What goes together: one thing of each kind, or a full costume alone. The first outfit can be in one too. */
 export interface Slots { head?: string[]; neck?: string[]; hand?: string[]; full?: string[] }
 
@@ -33,7 +34,7 @@ export interface Pack {
   H: number;
   feet: { x: number; y: number };
   body: { w: number; h: number; over?: number };
-  hang?: object;
+  hang?: { states: Record<string, string[]> };
   anims: Record<string, { name: string; group: string }>;
   states: Record<string, string[]>;
   foods: Food[];
@@ -48,6 +49,8 @@ export interface Pack {
   dress(wear: string, colour: string): object;
   total(id: string): number;
   fps(id: string): number;
+  /** The frames at the start that take a prop out. */
+  intro(id: string): number;
   thing(id: string, frame: number): Picture;
   /** An achievement's icon, 24 by 24; the grey one until it is reached. */
   badge(id: string, got: boolean): Picture;
@@ -76,7 +79,7 @@ export interface MascotSettings {
   bubbles: boolean;
   eyes: boolean;
   through: boolean;
-  /** Off by default. The player is silent in quiet mode, while you type and in a background window. */
+  /** The player is silent in quiet mode, while you type and in a background window. */
   sound: boolean;
   /** 0 to MAX_VOLUME. */
   volume: number;
@@ -171,6 +174,8 @@ export interface HostState { state: State; helpers: string[]; waiting: string | 
 export interface Together {
   /** The scenes that fit right now. */
   choices: string[];
+  /** All that these mascots can do together, whatever they are doing now. */
+  scenes(ids: string[]): string[];
   /** `asked`: somebody wants it now, so whatever they are doing can wait. No `lead`: whoever it suits starts it. */
   play(id: string, lead: Pet | null, asked?: boolean): void;
   /** Whether these mascots have it in them, whatever they are doing now. */
@@ -203,6 +208,8 @@ export interface MascotStore {
   places: Place[];
   open: string | null;
   tab: string;
+  /** Something changed that the store can't see: look again. */
+  tell(): void;
   world: MascotWorld | null;
   settings: MascotSettings;
   save: { pets: Record<string, Progress> };
@@ -222,13 +229,15 @@ export interface MascotStore {
   buy(id: string, kind: "wear" | "colours" | "foods", thing: string): boolean;
   /** Gives every mascot what its pack has as a reward for this, for good. True when that was new. */
   award(id: string): boolean;
-  /** Pays by itself when there is no room yet. */
+  /** Its hello in its own voice, when sound is on. Silent in quiet mode. */
+  hello(id: string): void;
+  /** Pays by itself when there is no room yet, and says hello. */
   choose(id: string): void;
   mount(layer: HTMLElement): () => void;
   subscribe(fn: () => void): () => void;
   set(change: Partial<MascotSettings>): void;
   reset(): void;
-  /** Progress starts over, for one mascot or for all. Settings stay. */
+  /** Progress starts over, for one mascot or for all, with nothing on. Settings stay. */
   restart(id?: string): void;
   edit(fn: (save: { pets: Record<string, Progress> }) => void): void;
   pet(id: string): Pet | undefined;
@@ -284,6 +293,8 @@ export function bought(kind: "wear" | "colours" | "foods", thing: Look, own: Pro
 export function onShow(kind: "wear" | "colours" | "foods", thing: Look, own: Progress): boolean;
 /** "common" as well for what is there from the start; `priceOf` is 0 then. */
 export function rarityOf(thing: Look): Rarity;
+/** What it wears with one more piece on. */
+export function putOn(pack: Pack, now: string, id: string): string;
 export function priceOf(thing: Look): number;
 /** What is there from the start first, then from common to legendary. */
 export function byRarity<T extends Look>(list: T[]): T[];

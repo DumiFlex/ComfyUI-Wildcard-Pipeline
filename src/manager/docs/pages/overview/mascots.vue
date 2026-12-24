@@ -14,7 +14,8 @@ import Banner from "@/kit/Banner.vue";
     blurb="Small pixel characters that walk around the manager, react to what you do, and can be fed, dressed and played with."
   >
     <p>
-      Mascots are off until you turn them on in <b>Settings › Mascots</b> with <b>Show mascots</b>. They
+      Mascots are off until you turn them on in <b>Settings › Mascots</b> with <b>Show mascots</b>
+      (the smiling face in the top bar opens it). They
       belong to the manager, not to the AI assistant: they work the same when the assistant is off. They
       stay with you from page to page, and they change nothing in your library.
     </p>
@@ -37,7 +38,7 @@ import Banner from "@/kit/Banner.vue";
       <p>
         You begin with one of them: turning mascots on asks who moves in first. The others follow when the
         levels of those you have add up to 3, 7, 12, 18, 25 and 32, and a mascot tells you when there is room. Each has
-        its own switch under <b>Who is out</b>.
+        its own switch under <b>Who is out, and how big</b>.
       </p>
       <p>
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
@@ -70,12 +71,18 @@ import Banner from "@/kit/Banner.vue";
     <DocSection title="Feed, play and dress">
       <p>
         Click a mascot to say hello, drag it to put it somewhere else, throw it, shake it, or drop it on somebody's head. The <b>⋯</b> beside it
-        (or a right-click) opens its panel:
+        (or a right-click) opens its panel, with the mascot on a stage, the others beside it to switch to, and its name (click it to rename) and level.
+        <b>Settings › Mascots</b> has the same at the top of the page:
       </p>
+      <DocImage
+        src="images/docs/mascots-panel.png"
+        ratio="1720 / 1040"
+        caption="Moby tries on a hat before buying it."
+      />
       <ul>
-        <li><b>Care</b>: its name, level and snacks, a ball to throw, a trick, its <b>Special moves</b> (Rollo fishes, Gus flies a round, Cobble shakes the ground), and <b>Quiet for now</b>. With two or more out, <b>All together</b> starts a party, a race or a hero scene: the others come over from wherever they are. Under it is what the ones who are out get up to with each other.</li>
+        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Cobble shakes the ground). With two or more out, <b>Everybody</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
-        <li><b>Looks</b>: its colour, something for the head, something round the neck, and costumes; some have more, such as Cobble's staffs. Those go together; a costume is worn alone. Under each group, <b>To collect</b> shows what it doesn't have yet, with its rarity and price. Press a price once to be asked, and again to buy.</li>
+        <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Cobble's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
         <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
@@ -107,8 +114,8 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
-        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b> (off at first): small bleeps like an old handheld for everything they do, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
+        <li><b>Sounds</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>

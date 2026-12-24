@@ -1,76 +1,93 @@
 <script lang="ts">
 import { ref } from "vue";
 /** Stays as you left it: starting a scene closes the panel. */
-const more = ref(false);
+const kindNow = ref("");
 </script>
 
 <script setup lang="ts">
-/** Name, level, snacks and things to do together. */
+/** Snacks, tricks and things to do together. */
 import { computed } from "vue";
+import Banner from "@/kit/Banner.vue";
 import Button from "@/kit/Button.vue";
-import Disclosure from "@/kit/Disclosure.vue";
-import Input from "@/kit/Input.vue";
-import ProgressBar from "@/kit/ProgressBar.vue";
+import WpSegmented from "@/kit/WpSegmented.vue";
 import { useToast } from "@/kit/useToast";
-import { MAX_LEVEL, progress, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
+import { act } from "../../mascots/acting";
+import { byRarity, type Act, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
+import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import { tierOf } from "../../mascots/shop";
-import MascotBuy from "./MascotBuy.vue";
-import MascotChoose from "./MascotChoose.vue";
+import MascotCoins from "./MascotCoins.vue";
+import MascotOffer from "./MascotOffer.vue";
 import MascotPicture from "./MascotPicture.vue";
 
-const props = defineProps<{ pack: Pack }>();
-const { store, settings, own: ownOf, level: levelOf, opened, shown, coloured } = useMascots();
+const props = defineProps<{ pack: Pack; inPanel?: boolean }>();
+const emit = defineEmits<{ (e: "invite"): void }>();
+const { store, settings, own: ownOf, opened, shown } = useMascots();
 
 const own = computed(() => ownOf(props.pack));
-const level = computed(() => levelOf(props.pack));
+const name = computed(() => store.value.nameOf(props.pack.id));
 const pet = computed(() => store.value.pet(props.pack.id));
 const hidden = computed(() => store.value.world?.mode() === "hidden");
 const free = computed(() => !!pet.value && !hidden.value);
-const quiet = computed(() => settings.value.quiet !== "off");
+const isOut = computed(() => settings.value.pets.includes(props.pack.id));
 const toast = useToast();
 const HUNGRY_AFTER = 90;
-const GROUP_NAMES: Record<string, string> = {
-  party: "Have a party",
-  heroes: "Heroes, assemble",
-  race: "Run a race",
-  snow: "Snowball fight",
+
+type Kind = "games" | "cosy" | "pranks";
+const KINDS: { value: Kind; label: string }[] = [{ value: "games", label: "Games" }, { value: "cosy", label: "Cosy" }, { value: "pranks", label: "Pranks" }];
+/** What they do together. `lead`: the one whose panel this is starts it; anything else is up to whoever has it in mind. */
+const SCENES: Record<string, { name: string; kind: Kind; lead?: boolean }> = {
+  race: { name: "Run a race", kind: "games", lead: true },
+  heroes: { name: "Heroes, assemble", kind: "games", lead: true },
+  snow: { name: "Snowball fight", kind: "games", lead: true },
+  goal: { name: "Play football", kind: "games" },
+  hide: { name: "Play hide and seek", kind: "games" },
+  tower: { name: "Build a tower", kind: "games" },
+  chase: { name: "Start a chase", kind: "games" },
+  ice: { name: "Slip on the ice", kind: "games" },
+  fountain: { name: "Ride the fountain", kind: "games" },
+  ride: { name: "Give somebody a ride", kind: "games" },
+  copy: { name: "Copy somebody", kind: "games" },
+  party: { name: "Have a party", kind: "cosy", lead: true },
+  campfire: { name: "Sit round a campfire", kind: "cosy" },
+  carol: { name: "Sing a carol", kind: "cosy" },
+  band: { name: "Start a band", kind: "cosy" },
+  story: { name: "Tell a story", kind: "cosy" },
+  photo: { name: "Take a group photo", kind: "cosy" },
+  sit: { name: "Sit together", kind: "cosy" },
+  share: { name: "Share a snack", kind: "cosy" },
+  bath: { name: "Take a bath together", kind: "cosy" },
+  lullaby: { name: "Sing everyone to sleep", kind: "cosy" },
+  yawn: { name: "Pass on a yawn", kind: "cosy" },
+  morning: { name: "Say good morning", kind: "cosy" },
+  setfree: { name: "Let the fish go", kind: "cosy" },
+  wake: { name: "Wake the sleeper", kind: "pranks" },
+  peck: { name: "Set the bird on somebody", kind: "pranks" },
+  nest: { name: "Move into a hat", kind: "pranks" },
+  spell: { name: "Enchant a snack", kind: "pranks" },
+  hatjet: { name: "Juggle a hat", kind: "pranks" },
+  fish: { name: "Steal a fish", kind: "pranks" },
+  hat: { name: "Take somebody's hat", kind: "pranks" },
+  tongue: { name: "Snatch a snack", kind: "pranks" },
+  huff: { name: "Bicker about room", kind: "pranks" },
+  revenge: { name: "Get their own back", kind: "pranks" },
+  steal: { name: "Steal somebody's surprise", kind: "pranks" },
+  block: { name: "Stand in the way", kind: "pranks" },
+  unplug: { name: "Pull the plug", kind: "pranks" },
+  soak: { name: "Rain on somebody", kind: "pranks" },
+  shock: { name: "Give a small shock", kind: "pranks" },
+  behind: { name: "Tap and hide", kind: "pranks" },
+  shove: { name: "Shove somebody along", kind: "pranks" },
 };
-/** What they do to each other: whoever has it in mind starts it, not the one whose panel this is. */
-const PRANK_NAMES: Record<string, string> = {
-  chase: "Start a chase",
-  wake: "Wake the sleeper",
-  fish: "Steal a fish",
-  ice: "Slip on the ice",
-  lullaby: "Sing everyone to sleep",
-  tower: "Build a tower",
-  campfire: "Sit round a campfire",
-  fountain: "Ride the fountain",
-  bath: "Take a bath together",
-  ride: "Give somebody a ride",
-  hat: "Take somebody's hat",
-  tongue: "Snatch a snack",
-  hide: "Play hide and seek",
-  goal: "Play football",
-  copy: "Copy somebody",
-  band: "Start a band",
-  story: "Tell a story",
-  photo: "Take a group photo",
-  yawn: "Pass on a yawn",
-  share: "Share a snack",
-  sit: "Sit together",
-  huff: "Bicker about room",
-  revenge: "Get their own back",
-  steal: "Steal somebody's surprise",
-};
-const pranks = computed(() => {
+const scenes = computed(() => {
   const together = store.value.world?.together;
   const out = settings.value.pets;
-  return together && out.length > 1 ? Object.keys(PRANK_NAMES).filter((id) => together.possible(id, out)) : [];
+  if (!together || out.length < 2) return [];
+  const fit = together.scenes(out);
+  return Object.keys(SCENES).filter((id) => fit.includes(id));
 });
-const group = computed(() => (settings.value.pets.length > 1
-  ? (store.value.world?.together.choices ?? []).filter((id) => GROUP_NAMES[id])
-  : []));
+const kinds = computed(() => KINDS.filter((k) => scenes.value.some((id) => SCENES[id].kind === k.value)));
+const kind = computed(() => (kinds.value.find((k) => k.value === kindNow.value) ?? kinds.value[0])?.value);
 
 /** How it gets along with the others: they remember who shares and who honks. */
 const company = computed(() => {
@@ -84,184 +101,148 @@ const company = computed(() => {
   return [friends && `Friends with ${friends}.`, rivals && `Not on speaking terms with ${rivals}.`].filter(Boolean).join(" ");
 });
 
-const levelLine = computed(() => (level.value >= MAX_LEVEL
-  ? `Level ${level.value}, as high as it goes`
-  : `Level ${level.value}, ${Math.floor(progress(own.value.xp) * 100)}% to the next`));
 const count = (key: string): number => own.value.n[key] ?? 0;
+const facts = computed(() => [
+  settings.value.hunger && (own.value.empty >= HUNGRY_AFTER ? "Could eat something." : "Well fed."),
+  `Fed ${count("feed")} times, played ${count("play")} times, days in a row: ${own.value.days || 1}.`,
+].filter(Boolean).join(" "));
 
-function rename(name: string): void {
-  store.value.edit((save) => { save.pets[props.pack.id].name = name.slice(0, 24); });
-}
-function snackLine(food: Food): string {
-  return opened(food, props.pack, "foods") ? `${own.value.snacks[food.id] ?? 0} left` : tierOf(food)?.label ?? "";
-}
-function feed(food: Food): void {
+const foods = computed(() => byRarity(shown(props.pack.foods, props.pack, "foods")));
+const wanted = ref("");
+const want = computed(() => foods.value.find((f) => f.id === wanted.value && !opened(f, props.pack, "foods")));
+
+function snack(food: Food): void {
+  if (!opened(food, props.pack, "foods")) {
+    wanted.value = wanted.value === food.id ? "" : food.id;
+    return;
+  }
   pet.value?.feed(food.id);
-  store.value.show(props.pack.id);
+  act(props.pack, food.after ?? food.eat, { item: food.id, skip: food.skip });
+  store.value.tell();
+}
+function ball(): void {
+  if (!store.value.world?.toy) act(props.pack, "kick");
+  store.value.world?.ball(pet.value);
+  store.value.tell();
+}
+function trick(): void {
+  pet.value?.trick();
+  act(props.pack, "moment");
+}
+function special(move: Act): void {
+  pet.value?.special(move.id);
+  const anim = [move.play, move.id].find((x): x is string => typeof x === "string" && x in props.pack.anims);
+  act(props.pack, anim ?? "moment");
 }
 function playTogether(id: string): void {
   const together = store.value.world?.together;
   if (!pet.value || !together) return;
-  const prank = id in PRANK_NAMES;
-  if (prank ? !together.ready(id, null, true) : !together.others(pet.value, true).length) {
+  const lead = SCENES[id].lead ? pet.value : null;
+  if (lead ? !together.others(lead, true).length : !together.ready(id, null, true)) {
     toast.push({ severity: "info", summary: "The others are busy", detail: "Try again in a moment." });
     return;
   }
-  const lead = prank ? null : pet.value;
-  store.value.show(null);
+  if (props.inPanel) store.value.show(null);
   // Closing the panel widens the floor and moves everybody on it, which breaks off a scene that has already begun.
   requestAnimationFrame(() => requestAnimationFrame(() => together.play(id, lead, true)));
 }
-function ball(): void {
-  store.value.world?.ball(pet.value);
-  store.value.show(props.pack.id);
+function comeOut(): void {
+  const pets = store.value.packs.map((p) => p.id).filter((id) => id === props.pack.id || settings.value.pets.includes(id));
+  store.value.set({ pets });
+  if (!mascotsOn.value) setMascotsOn(true);
 }
 </script>
 
 <template>
   <div class="wp-mascot-care">
-    <MascotChoose />
-    <div class="wp-mascot-care__who">
-      <div class="wp-mascot-care__pic">
-        <MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :size="96" />
-      </div>
-      <div class="wp-mascot-care__facts">
-        <Input
-          :model-value="own.name"
-          :placeholder="pack.name"
-          aria-label="Name"
-          data-test="mascot-name"
-          @update:model-value="rename"
-        />
-        <ProgressBar :value="progress(own.xp) * 100" :label="levelLine" size="sm" />
-        <p class="wp-mascot-care__line">{{ levelLine }}</p>
-        <p class="wp-mascot-care__line">
-          Fed {{ count("feed") }} times, played {{ count("play") }} times, days in a row: {{ own.days || 1 }}
-        </p>
-        <p v-if="company" class="wp-mascot-care__line" data-test="mascot-company">{{ company }}</p>
-        <p v-if="settings.hunger" class="wp-mascot-care__line">
-          {{ own.empty >= HUNGRY_AFTER ? "Could eat something" : "Well fed" }}
-        </p>
-      </div>
-    </div>
-
-    <p v-if="hidden" class="wp-mascot-care__line">Quiet mode is hiding them right now.</p>
+    <Banner v-if="inPanel && store.room" tone="info" data-test="mascot-invite">
+      Somebody new can move in.
+      <template #actions><Button size="sm" variant="primary" @click="emit('invite')">Choose</Button></template>
+    </Banner>
+    <Banner v-if="!isOut || !mascotsOn" tone="info">
+      {{ isOut ? "The mascots are switched off." : `${name} is not on the page.` }}
+      <template #actions><Button size="sm" data-test="mascot-come-out" @click="comeOut">Bring {{ name }} out</Button></template>
+    </Banner>
+    <Banner v-else-if="hidden" tone="info">
+      Quiet mode is hiding them right now.
+      <template v-if="settings.quiet === 'hidden'" #actions><Button size="sm" @click="store.set({ quiet: 'off' })">End quiet mode</Button></template>
+    </Banner>
 
     <section>
-      <h4 class="wp-mascot-care__title">Do something</h4>
-      <div class="wp-mascot-care__acts">
-        <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">
-          {{ store.world?.toy ? "Put the ball away" : "Play ball" }}
-        </Button>
-        <Button size="sm" :disabled="!free || !settings.things" @click="pet?.fetch()">Bring me something</Button>
-        <Button size="sm" :disabled="!free" @click="pet?.trick()">Show a trick</Button>
-        <Button size="sm" :pressed="quiet" data-test="mascot-quiet" @click="store.set({ quiet: quiet ? 'off' : 'peek' })">
-          {{ quiet ? "End quiet" : "Quiet for now" }}
-        </Button>
-      </div>
-    </section>
-
-    <section>
-      <h4 class="wp-mascot-care__title">Snacks</h4>
-      <p class="wp-mascot-care__line">
-        Saving your work earns snacks. A mascot that hasn't eaten for a while only daydreams about food; it never starves.
-      </p>
-      <ul class="wp-mascot-care__snacks">
-        <li v-for="food in shown(pack.foods, pack, 'foods')" :key="food.id" class="wp-mascot-care__snack" :data-shut="!opened(food, pack, 'foods') || undefined">
-          <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
-          <span class="wp-mascot-care__name">{{ food.name }}<small>{{ snackLine(food) }}</small></span>
-          <Button
-            v-if="opened(food, pack, 'foods')"
-            size="sm"
-            :disabled="!own.snacks[food.id] || !free"
-            :aria-label="`Give ${food.name}`"
-            :data-test="`mascot-feed-${food.id}`"
-            @click="feed(food)"
-          >Give</Button>
-          <MascotBuy v-else :pack="pack" kind="foods" :thing="food" />
-        </li>
-      </ul>
-    </section>
-
-    <section v-if="pack.acts?.length">
-      <h4 class="wp-mascot-care__title">Special moves</h4>
-      <div class="wp-mascot-care__acts">
+      <h4 class="wp-mascot-care__title">Snacks <small>Saving your work earns more</small></h4>
+      <div class="wp-mascot-care__snacks">
         <Button
-          v-for="act in pack.acts"
-          :key="act.id"
+          v-for="food in foods"
+          :key="food.id"
+          class="wp-mascot-care__snack"
+          :data-shut="!opened(food, pack, 'foods') || undefined"
+          :pressed="opened(food, pack, 'foods') ? undefined : want === food"
+          :disabled="opened(food, pack, 'foods') && (!own.snacks[food.id] || !free)"
+          :hint="tierOf(food)?.label"
+          :aria-label="opened(food, pack, 'foods') ? `Give ${food.name}, ${own.snacks[food.id] ?? 0} left` : `${food.name}, ${store.priceOf(food)} coins`"
+          :data-test="`mascot-feed-${food.id}`"
+          @click="snack(food)"
+        >
+          <span class="wp-mascot-care__food"><MascotPicture :pack="pack" :thing="food.id" :size="32" /></span>
+          <span class="wp-mascot-care__name">{{ food.name }}</span>
+          <span v-if="opened(food, pack, 'foods')" class="wp-mascot-care__count">{{ own.snacks[food.id] ?? 0 }}</span>
+          <span v-else class="wp-mascot-care__count"><MascotCoins :n="store.priceOf(food)" /></span>
+        </Button>
+      </div>
+      <MascotOffer v-if="want" class="wp-mascot-care__below" :pack="pack" kind="foods" :thing="want" cancel="Not now" @cancel="wanted = ''" @bought="wanted = ''" />
+    </section>
+
+    <section>
+      <h4 class="wp-mascot-care__title">With {{ name }}</h4>
+      <div class="wp-mascot-care__acts">
+        <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">{{ store.world?.toy ? "Put the ball away" : "Play ball" }}</Button>
+        <Button size="sm" :disabled="!free || !settings.things" @click="pet?.fetch()">Bring me something</Button>
+        <Button size="sm" :disabled="!free" data-test="mascot-trick" @click="trick">Show a trick</Button>
+        <Button
+          v-for="move in pack.acts"
+          :key="move.id"
           size="sm"
           :disabled="!free"
-          :data-test="`mascot-act-${act.id}`"
-          @click="pet?.special(act.id)"
-        >{{ act.name }}</Button>
+          :data-test="`mascot-act-${move.id}`"
+          @click="special(move)"
+        >{{ move.name }}</Button>
       </div>
+      <p class="wp-mascot-care__line wp-mascot-care__below">{{ facts }}</p>
+      <p v-if="company" class="wp-mascot-care__line" data-test="mascot-company">{{ company }}</p>
     </section>
 
-    <section v-if="group.length">
-      <h4 class="wp-mascot-care__title">All together</h4>
-      <p class="wp-mascot-care__line">The others come over from wherever they are.</p>
-      <div class="wp-mascot-care__acts wp-mascot-care__acts--below">
+    <section v-if="kind">
+      <h4 class="wp-mascot-care__title">
+        Everybody
+        <Button size="sm" variant="ghost" icon="pi-sparkles" class="wp-mascot-care__any" :disabled="!free" data-test="mascot-surprise" @click="playTogether(scenes[Math.floor(Math.random() * scenes.length)])">Surprise me</Button>
+      </h4>
+      <WpSegmented :model-value="kind" :options="kinds" block size="sm" aria-label="What to do together" test-prefix="mascot-together" @update:model-value="(k) => { kindNow = k; }" />
+      <div class="wp-mascot-care__acts wp-mascot-care__below">
         <Button
-          v-for="id in group"
+          v-for="id in scenes.filter((x) => SCENES[x].kind === kind)"
           :key="id"
           size="sm"
           :disabled="!free"
           :data-test="`mascot-group-${id}`"
           @click="playTogether(id)"
-        >{{ GROUP_NAMES[id] }}</Button>
+        >{{ SCENES[id].name }}</Button>
       </div>
-      <Disclosure
-        v-if="pranks.length"
-        v-model:open="more"
-        class="wp-mascot-care__acts--below"
-        label="What they get up to with each other"
-        size="sm"
-        :count="pranks.length"
-        :trigger-attrs="{ 'data-test': 'mascot-pranks' }"
-      >
-        <div class="wp-mascot-care__acts">
-          <Button
-            v-for="id in pranks"
-            :key="id"
-            size="sm"
-            :disabled="!free"
-            :data-test="`mascot-group-${id}`"
-            @click="playTogether(id)"
-          >{{ PRANK_NAMES[id] }}</Button>
-        </div>
-      </Disclosure>
     </section>
   </div>
 </template>
 
 <style scoped>
-.wp-mascot-care { display: flex; flex-direction: column; gap: var(--wp-space-6); }
-.wp-mascot-care__who { display: flex; gap: var(--wp-space-5); align-items: center; }
-.wp-mascot-care__pic { flex: 0 0 104px; }
-.wp-mascot-care__facts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--wp-space-3); }
+.wp-mascot-care { display: flex; flex-direction: column; gap: var(--wp-space-6); padding-bottom: var(--wp-space-5); }
 .wp-mascot-care__line { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
-.wp-mascot-care__title { margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
+.wp-mascot-care__title { display: flex; align-items: center; gap: var(--wp-space-3); min-height: 24px; margin: 0 0 var(--wp-space-3); font-size: var(--wp-text-base); line-height: var(--wp-line-base); font-weight: 600; }
+.wp-mascot-care__title small { font-size: var(--wp-text-xs); font-weight: 400; color: var(--wp-text-muted); }
+.wp-mascot-care__any { margin-left: auto; }
 .wp-mascot-care__acts { display: flex; flex-wrap: wrap; gap: var(--wp-space-3); }
-.wp-mascot-care__acts--below { margin-top: var(--wp-space-3); }
-.wp-mascot-care__snacks {
-  list-style: none;
-  margin: var(--wp-space-3) 0 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-  gap: var(--wp-space-3);
-}
-.wp-mascot-care__snack {
-  display: flex;
-  align-items: center;
-  gap: var(--wp-space-3);
-  min-width: 0;
-  padding: var(--wp-space-3);
-  border: 1px solid var(--wp-border);
-  border-radius: min(8px, var(--wp-radius-cap, 999px));
-}
-.wp-mascot-care__snack[data-shut] .wp-mascot-care__food { opacity: 0.4; }
-.wp-mascot-care__food { flex: 0 0 40px; }
-.wp-mascot-care__name { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); }
-.wp-mascot-care__name small { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-dim); }
+.wp-mascot-care__below { margin-top: var(--wp-space-4); }
+.wp-mascot-care__snacks { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--wp-space-3); }
+.wp-mascot-care__snacks .wp-mascot-care__snack { position: relative; flex-direction: column; gap: var(--wp-space-2); height: auto; min-width: 0; padding: var(--wp-space-4) var(--wp-space-2) var(--wp-space-3); }
+.wp-mascot-care__food { display: flex; align-items: center; justify-content: center; height: 36px; }
+.wp-mascot-care__snack[data-shut] .wp-mascot-care__food { opacity: 0.6; }
+.wp-mascot-care__name { font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); white-space: normal; text-align: center; }
+.wp-mascot-care__count { position: absolute; top: 4px; right: 8px; font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); font-variant-numeric: tabular-nums; color: var(--wp-text-muted); }
 </style>

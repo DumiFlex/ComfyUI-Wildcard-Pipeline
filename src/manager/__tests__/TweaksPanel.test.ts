@@ -1,6 +1,7 @@
 import { DOMWrapper, mount } from "@vue/test-utils";
 import { setActivePinia, createPinia } from "pinia";
 import { beforeEach, describe, expect, it } from "vitest";
+import { nextTick } from "vue";
 
 import TweaksPanel from "../components/TweaksPanel.vue";
 import { useTweaksStore, ACCENT_PALETTES } from "../stores/tweaksStore";
@@ -58,6 +59,24 @@ describe("TweaksPanel.vue", () => {
       await wrap.find(`[data-test="tweaks-accent-${name}"]`).trigger("click");
       expect(tweaks.accent).toBe(name);
     }
+  });
+
+  it("Mode picks dark, light or auto, and Reset puts it back", async () => {
+    const wrap = mountOpen();
+    const ui = useUiStore();
+    const before = ui.themeMode;
+    await wrap.find('[data-test="tweaks-theme-light"]').trigger("click");
+    expect(ui.themeMode).toBe("light");
+    await wrap.find('[data-test="tweaks-reset"]').trigger("click");
+    expect(ui.themeMode).toBe(before);
+  });
+
+  it("rests Mode while the ComfyUI palette decides dark or light", async () => {
+    const wrap = mountOpen();
+    useUiStore().schemeOverride = "light";
+    await nextTick();
+    expect(wrap.find('[data-test="tweaks-theme-dark"]').attributes("disabled")).toBeDefined();
+    expect(document.body.textContent).toContain("Your ComfyUI palette decides dark or light");
   });
 
   it("density radio toggles setDensity", async () => {
