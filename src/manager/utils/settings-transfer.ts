@@ -14,6 +14,7 @@
  */
 import { api } from "../api/client";
 import type { ServerSettings } from "../api/types";
+import { markUnsent, MASCOT_KINDS } from "../mascots/unsent";
 import { writeCanvasSetting } from "../composables/useCanvasSettings";
 
 export const SETTINGS_FILE_KIND = "wildcard-pipeline-settings";
@@ -27,6 +28,7 @@ const NOT_EXPORTED = new Set([
   "wp-last-route",
   "wp-last-seen-version",
   "wp-onboarding-dismissed",
+  "wp-mascots.unsent",
 ]);
 
 export interface SettingsFile {
@@ -115,6 +117,15 @@ export async function applySettingsFile(file: SettingsFile): Promise<ImportSumma
     } catch {
       /* quota / unavailable */
     }
+  }
+  // The mascots' part goes on to ComfyUI; mascots on the page take it over like
+  // a change in another tab, or they would write what they had over it.
+  for (const kind of MASCOT_KINDS) {
+    const key = `wp-mascots.${kind}`;
+    const newValue = file.browser?.[key];
+    if (typeof newValue !== "string") continue;
+    markUnsent(kind);
+    window.dispatchEvent(new StorageEvent("storage", { key, newValue }));
   }
   for (const [k, v] of Object.entries(file.canvas ?? {})) {
     if (!k.startsWith("wildcardPipeline.") || k.includes("._")) continue;

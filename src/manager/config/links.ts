@@ -24,6 +24,9 @@ export const GITHUB_REPO = "https://github.com/DumiFlex/ComfyUI-Wildcard-Pipelin
 export const KIT_REPO = "https://github.com/DumiFlex/wp-kit";
 export const KIT_SITE = "https://dumiflex.github.io/wp-kit/";
 
+/** Whose characters, films and games the mascots nod to. */
+export const MASCOT_CREDITS = "https://github.com/DumiFlex/pixel-mascots/blob/main/CREDITS.md";
+
 /**
  * How the About card names the kit version: the installed
  * @dumiflex/wp-kit version ("v0.3.0"), linked to that release's notes.

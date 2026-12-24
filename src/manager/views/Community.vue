@@ -24,6 +24,7 @@ const target = computed<FrameTarget>(() => {
 
 <template>
   <CommunityFrame
+    ledges
     :target="target"
     @navigate="(next) => router.replace(communityPath(next))"
     @close="router.replace('/dashboard')"

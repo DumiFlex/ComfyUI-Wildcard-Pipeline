@@ -81,18 +81,6 @@ const UpdateDialog = defineAsyncComponent(() => import("../components/UpdateDial
 const updateDialogUsed = ref(false);
 function openUpdateDialog(): void { updateDialogOpen.value = true; updateDialogUsed.value = true; }
 
-/** Theme button icon — mirrors prototype (current state, not next). */
-const themeIcon = computed(() => {
-  // The ComfyUI palette theme decides dark or light: show what it picked.
-  switch (ui.schemeOverride ?? ui.themeMode) {
-    case "light": return "pi-sun";
-    case "dark":  return "pi-moon";
-    default:      return "pi-desktop";
-  }
-});
-const themeLabel = computed(() =>
-  ui.schemeOverride ? `Theme: ${ui.schemeOverride}, set by your ComfyUI palette` : `Theme: ${ui.themeMode}`);
-
 const router = useRouter();
 const { canGoBack } = useBrowserHistory();
 
@@ -226,14 +214,15 @@ function openPalette(): void {
       @click="onBack"
     />
 
-    <Button
-      variant="ghost"
-      :icon="themeIcon"
-      :aria-label="themeLabel"
-      :disabled="ui.schemeOverride !== null"
-      data-test="topbar-theme"
-      @click="ui.cycleTheme"
-    />
+    <RouterLink
+      to="/settings/mascots"
+      class="wp-topbar__icon-btn"
+      aria-label="Mascots"
+      title="Mascots"
+      data-test="topbar-mascots" data-ai-anchor="mascots" data-ai-label="Mascots (opens their settings)"
+    >
+      <Icon name="pi-face-smile" />
+    </RouterLink>
 
     <Button
       variant="ghost"

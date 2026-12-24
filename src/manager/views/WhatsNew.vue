@@ -111,7 +111,7 @@ onMounted(() => {
         <h2 class="wp-hero__title">What's new</h2>
         <p class="wp-hero__sub">
           Release notes for
-          <strong>v{{ notesVersion }}</strong>
+          <strong data-mascot-version>v{{ notesVersion }}</strong>
           <template v-if="!isInstalled"> — you are running v{{ release.current }}</template>.
         </p>
       </div>

@@ -12,11 +12,12 @@ import {
   ACCENT_OPTIONS,
   DENSITY_OPTIONS,
   SWATCH_PREVIEW,
+  THEME_MODE_OPTIONS,
   useTweaksStore,
   type AccentName,
   type Density,
 } from "../stores/tweaksStore";
-import { useUiStore } from "../stores/uiStore";
+import { useUiStore, type ThemeMode } from "../stores/uiStore";
 
 const tweaks = useTweaksStore();
 const ui = useUiStore();
@@ -63,6 +64,21 @@ function onCustomHex(hex: string) {
     @update:open="(v) => { if (!v) tweaks.closePanel(); }"
   >
     <div class="wp-tweaks" data-test="tweaks-panel">
+      <section class="wp-tweaks__section">
+        <h3 class="wp-tweaks__section-title">Mode</h3>
+        <WpSegmented
+          :model-value="ui.themeMode"
+          :options="THEME_MODE_OPTIONS"
+          :disabled="ui.schemeOverride !== null"
+          size="sm"
+          block
+          aria-label="Mode"
+          test-prefix="tweaks-theme"
+          @update:model-value="(v) => ui.setThemeMode(v as ThemeMode)"
+        />
+        <p v-if="ui.schemeOverride" class="wp-tweaks__note">Your ComfyUI palette decides dark or light.</p>
+      </section>
+
       <section class="wp-tweaks__section">
         <h3 class="wp-tweaks__section-title">Colours</h3>
         <ThemeChoices kind="palette" compact test-prefix="tweaks-palette" />

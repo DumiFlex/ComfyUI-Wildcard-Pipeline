@@ -11,7 +11,7 @@ import ThemeChoices from "../ThemeChoices.vue";
 import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
 import { useUiStore, type DensityMode, type MotionMode, type StartPage, type ThemeMode } from "../../../stores/uiStore";
 import { computed } from "vue";
-import { ACCENT_LABELS, ACCENT_OPTIONS, SWATCH_PREVIEW, useTweaksStore, type AccentName } from "../../../stores/tweaksStore";
+import { ACCENT_LABELS, ACCENT_OPTIONS, SWATCH_PREVIEW, THEME_MODE_OPTIONS, useTweaksStore, type AccentName } from "../../../stores/tweaksStore";
 
 const ui = useUiStore();
 const tweaks = useTweaksStore();
@@ -28,11 +28,6 @@ function swatchStyle(name: AccentName): Record<string, string | undefined> {
   return { background: SWATCH_PREVIEW[name] };
 }
 
-const THEMES: SegmentedOption<ThemeMode>[] = [
-  { value: "dark", label: "Dark", icon: "pi-moon" },
-  { value: "light", label: "Light", icon: "pi-sun" },
-  { value: "auto", label: "Auto", icon: "pi-desktop" },
-];
 const DENSITIES: SegmentedOption<DensityMode>[] = [
   { value: "compact", label: "Compact" },
   { value: "comfortable", label: "Comfortable" },
@@ -89,7 +84,7 @@ function setSidebar(v: SidebarChoice): void {
       <WpSegmented
         :model-value="ui.themeMode"
         :disabled="ui.schemeOverride !== null"
-        :options="THEMES"
+        :options="THEME_MODE_OPTIONS"
         aria-label="Theme"
         test-prefix="settings-theme"
         @update:model-value="(v) => ui.setThemeMode(v as ThemeMode)"
