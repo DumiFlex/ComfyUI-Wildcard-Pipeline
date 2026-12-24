@@ -108,7 +108,7 @@ function poke(): void {
 <template>
   <div class="wp-mascot-stage" data-test="mascot-stage">
     <canvas ref="land" class="wp-mascot-stage__land" aria-hidden="true" />
-    <div class="wp-mascot-stage__hud">
+    <div class="wp-mascot-stage__hud" data-font-exempt>
       <div class="wp-mascot-stage__who"><slot /></div>
       <slot name="corner" />
     </div>
