@@ -1,1 +1,2 @@
 - **Share a whole workflow.** Right-click the canvas and pick **WP: Share this workflow**. Keys and passwords are taken out of the shared copy, folders are cut from file paths, and the window lists what is still in it before you send it. **Open in ComfyUI** on a shared workflow puts it in a new workflow tab, without touching the ones you have open or running anything.
+- **Mascots no longer freeze** in browsers that lose track of the screen's pixel density.
