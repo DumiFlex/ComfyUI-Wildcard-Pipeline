@@ -27,6 +27,7 @@ import MascotChoose from "./MascotChoose.vue";
 import MascotFinds from "./MascotFinds.vue";
 import MascotLooks from "./MascotLooks.vue";
 import MascotPicture from "./MascotPicture.vue";
+import MascotPurse from "./MascotPurse.vue";
 import MascotStage from "./MascotStage.vue";
 
 const props = withDefaults(defineProps<{
@@ -86,13 +87,14 @@ function rename(to: string): void {
             :required="false"
             :maxlength="24"
             size="lg"
-            class="wp-mascot-home__name"
+            class="wp-mascot-stage__name wp-mascot-home__name"
             data-test="mascot-name"
             @update:model-value="rename"
           />
           <span v-tooltip="levelHint" class="wp-mascot-home__level">
-            Level {{ level }}<ProgressBar :value="xp" :label="`Level ${level}. ${levelHint}`" size="sm" class="wp-mascot-home__bar" />
+            <ProgressBar :value="xp" :label="`Level ${level}. ${levelHint}`" class="wp-mascot-home__bar" />Level {{ level }}
           </span>
+          <template #corner><MascotPurse /></template>
         </MascotStage>
         <ChoiceCards
           v-if="faces.length > 1"
@@ -139,11 +141,19 @@ function rename(to: string): void {
 .wp-mascot-home__page { display: flex; flex-direction: column; padding: var(--wp-space-5) var(--wp-space-5) 0; }
 .wp-mascot-home__page > * { flex: 1 0 auto; min-width: 0; }
 .wp-mascot-home__new { display: grid; justify-items: start; gap: var(--wp-space-4); padding: var(--wp-space-5); overflow: auto; }
-.wp-mascot-home__name { margin-left: -5px; font-weight: 600; }
+/* The room for its hover box hangs out to the left, so the letters line up with the bar. */
+.wp-mascot-home__name.wp-inline-edit { margin-left: -5px; }
+.wp-mascot-home__name :deep(:is(button, input)) { text-shadow: inherit; }
+/* It cuts off what is too long, but not the outline. */
+.wp-mascot-home__name :deep(.wp-inline-edit__text) { margin: -2px; padding: 2px; }
+.wp-mascot-home__name :deep(.wp-inline-edit__pen) { position: absolute; left: 100%; }
 .wp-mascot-home__level {
-  display: grid; gap: var(--wp-space-2); width: 112px; margin-top: var(--wp-space-1); padding: 0 1px;
-  font-size: var(--wp-text-xs); line-height: var(--wp-line-xs); color: var(--wp-text-muted);
+  display: grid; gap: 5px; margin-left: 2px;
 }
+.wp-mascot-home__bar { width: 100px; }
+.wp-mascot-home__bar :deep(.wp-progress__track) { box-sizing: border-box; height: 10px; border: 2px solid var(--_ink); border-radius: 0; background: rgb(82 75 112); }
+/* A first step from the start, so an empty bar still reads as one. */
+.wp-mascot-home__bar :deep(.wp-progress__fill) { min-width: 4px; border-radius: 0; background: rgb(255 192 77); }
 /* All seven fit in two even rows, and a short row stands in the middle. */
 .wp-mascot-home__crew.wp-choice-cards { display: flex; flex-wrap: wrap; justify-content: center; padding: var(--wp-space-4); }
 .wp-mascot-home__crew :deep(.wp-choice-card) { flex: 0 1 76px; align-items: center; padding: var(--wp-space-2); text-align: center; }

@@ -71,7 +71,7 @@ import Banner from "@/kit/Banner.vue";
     <DocSection title="Feed, play and dress">
       <p>
         Click a mascot to say hello, drag it to put it somewhere else, throw it, shake it, or drop it on somebody's head. The <b>⋯</b> beside it
-        (or a right-click) opens its panel, with the mascot on a stage, the others beside it to switch to, and its name (click it to rename) and level.
+        (or a right-click) opens its panel, with the mascot on a stage, the others beside it to switch to, and its name (click it to rename), level and your coins.
         <b>Settings › Mascots</b> has the same at the top of the page:
       </p>
       <DocImage
@@ -95,7 +95,7 @@ import Banner from "@/kit/Banner.vue";
 
     <DocSection title="Coins, rarity and seasons">
       <p>
-        Colours, outfits and a few snacks cost coins. All mascots share one purse, shown at the top of the panel.
+        Colours, outfits and a few snacks cost coins. All mascots share one purse, counted at the top right of the stage.
         You get a coin for the first visit of a day, one for every level and three for every fifth; now and then
         a mascot digs one up. What you buy belongs to the mascot you bought it for.
       </p>

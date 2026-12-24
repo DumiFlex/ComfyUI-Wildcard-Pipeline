@@ -274,9 +274,9 @@ describe("coins", () => {
     expect(store.value.met).toEqual(["cobble", "moby"]);
   });
 
-  it("needs no purse and no prices when everything is open", () => {
+  it("counts them on the stage, also at zero, and has no prices when everything is open", () => {
     const w = show(MascotSettings);
-    expect(w.find('[data-test="mascot-purse"]').exists()).toBe(false);
+    expect(w.findAll('[data-test="mascot-purse"]').map((p) => p.text())).toEqual([String(useMascots().store.value.coins)]);
     expect(w.find('[data-test^="mascot-buy-"]').exists()).toBe(false);
   });
 });

@@ -56,9 +56,9 @@ function take(): void {
       <p class="wp-mascot-choose__line">{{ line }}</p>
     </div>
     <MascotStage class="wp-mascot-choose__stage" :pack="pack" :wear="pack.wear[0].id" :colour="pack.colours[0]?.id ?? ''" :name="pack.name" @poke="store.hello(pack.id)">
-      <strong class="wp-mascot-choose__name">{{ pack.name }}</strong>
-      <p class="wp-mascot-choose__line">{{ pack.about }}.</p>
+      <strong class="wp-mascot-stage__name">{{ pack.name }}</strong>
     </MascotStage>
+    <p class="wp-mascot-choose__line wp-mascot-choose__about">{{ pack.about }}.</p>
     <ChoiceCards
       class="wp-mascot-choose__faces"
       compact
@@ -100,6 +100,6 @@ function take(): void {
   .wp-mascot-choose__face { height: 80px; transform: scale(1.5); transform-origin: bottom; }
 }
 .wp-mascot-choose__title { margin: 0; font-size: var(--wp-text-lg); line-height: var(--wp-line-lg); font-weight: 600; }
-.wp-mascot-choose__name { font-size: var(--wp-text-lg); line-height: var(--wp-line-lg); }
+.wp-mascot-choose__about { padding: var(--wp-space-4) var(--wp-space-5) 0; text-align: center; }
 .wp-mascot-choose__line { margin: 0; font-size: var(--wp-text-sm); line-height: var(--wp-line-sm); color: var(--wp-text-muted); }
 </style>

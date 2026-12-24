@@ -2,8 +2,9 @@
 /**
  * A mascot on a small stage: the season's landscape, by day in light mode and
  * by night in dark mode, with the mascot alive in the middle in what it wears
- * or tries on. It plays what `act()` asks for in between. The slot is the
- * plate at the top left.
+ * or tries on. It plays what `act()` asks for in between. The slot is written
+ * straight on the sky at the top left, in pixel letters, and `corner` at the
+ * top right. The mascot is drawn over both, so what it says is never covered.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import Button from "@/kit/Button.vue";
@@ -106,8 +107,11 @@ function poke(): void {
 
 <template>
   <div class="wp-mascot-stage" data-test="mascot-stage">
-    <div v-if="$slots.default" class="wp-mascot-stage__plate"><slot /></div>
     <canvas ref="land" class="wp-mascot-stage__land" aria-hidden="true" />
+    <div class="wp-mascot-stage__hud">
+      <div class="wp-mascot-stage__who"><slot /></div>
+      <slot name="corner" />
+    </div>
     <canvas ref="actor" class="wp-mascot-stage__actor" aria-hidden="true" :style="place" />
     <Button variant="ghost" class="wp-mascot-stage__poke" :style="reach" :aria-label="`Pet ${name}`" hint="" data-test="mascot-poke" @click="poke" />
   </div>
@@ -118,9 +122,17 @@ function poke(): void {
 .wp-mascot-stage__land { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .wp-mascot-stage__actor { position: absolute; left: 60%; image-rendering: pixelated; pointer-events: none; }
 .wp-mascot-stage .wp-mascot-stage__poke { position: absolute; left: 60%; translate: -50% 0; background: none; }
-.wp-mascot-stage__plate {
-  position: absolute; z-index: 1; top: var(--wp-space-4); left: var(--wp-space-4); max-width: calc(100% - 2 * var(--wp-space-4));
-  padding: var(--wp-space-3) var(--wp-space-4); border: 1px solid var(--wp-border); border-radius: var(--wp-radius);
-  background: color-mix(in oklab, var(--wp-bg-1) 93%, transparent);
+/* Jersey 10 (OFL, font/OFL-Jersey10.txt), the letters of the mascots' other panels. */
+@font-face { font-family: "WP Mascots"; src: url("../../mascots/font/jersey-10.woff2") format("woff2"); font-display: swap; }
+/* White on a dark outline reads on every sky, so it needs no box. */
+.wp-mascot-stage__hud {
+  --_ink: rgb(23 19 43);
+  --wp-text: white; --wp-text-dim: white; --wp-bg-1: var(--_ink); --wp-row-hover: rgb(23 19 43 / 0.55); --wp-border-soft: transparent;
+  position: absolute; inset: var(--wp-space-3) var(--wp-space-4) auto; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--wp-space-4);
+  color: white; font: 19px/1 "WP Mascots", var(--wp-font-mono);
+  text-shadow: 2px 0 var(--_ink), -2px 0 var(--_ink), 0 2px var(--_ink), 0 -2px var(--_ink), 2px 2px var(--_ink);
 }
+.wp-mascot-stage__who { display: grid; flex: 1; justify-items: start; min-width: 0; }
+.wp-mascot-stage__hud > :slotted(.wp-mascot-purse) { height: var(--wp-control-h-lg); }
+.wp-mascot-stage__who :slotted(.wp-mascot-stage__name) { max-width: 100%; margin: 0; font-size: 28px; line-height: 32px; font-weight: 400; }
 </style>

@@ -11,7 +11,6 @@ import Drawer from "@/kit/Drawer.vue";
 import type { TabItem } from "@/kit/WpTabs.vue";
 import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import MascotHome, { MASCOT_TABS, type MascotTab } from "./MascotHome.vue";
-import MascotPurse from "./MascotPurse.vue";
 import MascotSettings from "./MascotSettings.vue";
 import MascotVolume from "./MascotVolume.vue";
 
@@ -35,7 +34,6 @@ const out = computed(() => store.value.packs.filter((p) => settings.value.pets.i
     @update:open="store.show(null)"
   >
     <template #header>
-      <MascotPurse />
       <Button
         variant="ghost"
         size="sm"

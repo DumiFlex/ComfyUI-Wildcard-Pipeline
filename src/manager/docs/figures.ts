@@ -8,7 +8,7 @@
  */
 export const FIGURE_TEXT: Record<string, string> = {
   "images/docs/mascots-panel.png":
-    "Screenshot of a mascot's home in Settings › Mascots. On the left Moby the whale stands on a snowy night stage with a name plate (Moby, Level 1) and tries on a party hat. On the right the tabs Care, Outfits and Finds, with Outfits open: the kinds Head, Face and tail, Costumes and Colours, and a grid of cards showing Moby in each hat with its price in coins and a dot for its rarity. A bar at the bottom says Party hat, Common, with Take off and Buy for 1 coin.",
+    "Screenshot of a mascot's home in Settings › Mascots. On the left Moby the whale stands on a snowy night stage and tries on a party hat, with its name, level and the coins in pixel letters on the sky. On the right the tabs Care, Outfits and Finds, with Outfits open: the kinds Head, Face and tail, Costumes and Colours, and a grid of cards showing Moby in each hat with its price in coins and a dot for its rarity. A bar at the bottom says Party hat, Common, with Take off and Buy for 1 coin.",
   "images/docs/mascots.png":
     "Screenshot of the manager's Dashboard with all four mascots out, standing on the top edges of the cards: Cobble the boulder with his hat and staff, Rollo the green chameleon, Bruno the capybara with a small bird, and Gus the white goose. The cards and buttons behind them look and work as usual.",
   "images/docs/conflicts-warning.png":
