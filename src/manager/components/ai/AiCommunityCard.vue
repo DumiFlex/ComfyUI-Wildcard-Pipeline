@@ -8,6 +8,7 @@
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import PostCard from "@/kit/PostCard.vue";
+import { postTitle } from "@/kit/post-card";
 import type { AiCommunityCard, AiCommunityPost } from "../../api/types";
 
 const props = defineProps<{ card: AiCommunityCard }>();
@@ -36,11 +37,10 @@ function mine(p: AiCommunityPost): string {
         as="button"
         type="button"
         class="wp-ai-comm__card"
-        :aria-label="`Open ${p.slug} in the Community tab`"
+        :aria-label="`Open ${postTitle(p)} in the Community tab`"
         :post="{
-          slug: p.slug, kind: p.kind, subtype: p.subtype, description: p.description, tags: p.tags,
-          stars: p.stars, downloads: p.downloads, updatedAt: p.updated, rating: p.nsfw ? 'nsfw' : 'sfw',
-          version: p.version || null, samples: p.samples, bundleModules: p.holds,
+          slug: p.slug, title: p.title, kind: p.kind, subtype: p.subtype, description: p.description,
+          stars: p.stars, downloads: p.downloads, rating: p.nsfw ? 'nsfw' : 'sfw', preview: p.preview,
         }"
         data-test="ai-community-post"
         @click="emit('open', p.slug)"

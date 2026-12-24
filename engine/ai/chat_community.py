@@ -26,6 +26,7 @@ RESULTS = 8
 TITLE = 80
 BLURB = 240
 SAMPLE = 120
+PREVIEW_ROWS = 4
 #: Lines of a pack's content, children listed, lines per child, change notes.
 LINES = 60
 CHILDREN = 40
@@ -95,6 +96,26 @@ def _held(post: dict[str, Any]) -> dict[str, Any] | None:
     return {"count": _number(raw["count"]), "names": _words(raw.get("names"), 8)}
 
 
+def _preview(post: dict[str, Any]) -> dict[str, Any] | None:
+    """The site's look inside, for the card only. A site that doesn't send one
+    yet still has the post's sample values."""
+    raw = post.get("preview")
+    if not isinstance(raw, dict):
+        rows = [{"text": s} for s in _words(post.get("samples"), 3, SAMPLE)]
+        # Without a total the card says no count: samples are only a few of them.
+        return {"rows": rows, "total": 0} if rows and post.get("subtype") == "wildcard" else None
+    rows = []
+    for row in _dicts(raw.get("rows"))[:PREVIEW_ROWS]:
+        kept = {k: v for k in ("text", "name", "rel", "type") if (v := clean(row.get(k), SAMPLE))}
+        if "text" in kept:
+            rows.append(kept)
+    counts = raw.get("counts")
+    out: dict[str, Any] = {"rows": rows, "total": _number(raw.get("total"))}
+    if isinstance(counts, dict):
+        out["counts"] = {clean(k, 20): _number(v) for k, v in list(counts.items())[:8]}
+    return out
+
+
 class CommunityTools:
     """The community tools, for `chat.Library`."""
 
@@ -109,6 +130,7 @@ class CommunityTools:
             return None
         out: dict[str, Any] = {
             "slug": slug, "name": clean(post.get("name"), TITLE) or slug.split("/")[1],
+            "title": clean(post.get("title"), TITLE), "preview": _preview(post),
             "what": _what(post), "kind": "bundle" if _is_bundle(post) else "module",
             "subtype": clean(post.get("subtype"), 20) or None, "holds": _held(post),
             "updated": clean(post.get("updated_at"), 40),
