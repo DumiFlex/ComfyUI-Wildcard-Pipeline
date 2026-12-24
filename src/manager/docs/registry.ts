@@ -63,7 +63,7 @@ export const DOC_PAGES: DocPageMeta[] = [
     ...page(() => import("./pages/overview/themes.vue")) },
   { id: "mascots", title: "Mascots", group: "overview", icon: "pi pi-face-smile", tone: "neutral",
     blurb: "Pixel characters that walk around the manager: feed, dress and play with them, or send them away.",
-    keywords: ["mascot", "pet", "rollo", "chameleon", "cobble", "wizard", "pixel", "hat", "outfit", "snack", "secret", "achievement"],
+    keywords: ["mascot", "pet", "rollo", "chameleon", "cobble", "bruno", "gus", "moby", "brick", "nimbo", "wizard", "pixel", "hat", "outfit", "snack", "secret", "achievement"],
     ...page(() => import("./pages/overview/mascots.vue")) },
   { id: "glossary", title: "Glossary", group: "overview", icon: "pi pi-book", tone: "neutral",
     blurb: "The words you'll see in these docs, one line each.",

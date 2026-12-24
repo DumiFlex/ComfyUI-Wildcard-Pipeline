@@ -26,22 +26,24 @@ import Banner from "@/kit/Banner.vue";
 
     <DocSection title="Who there is">
       <ul>
-        <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He comes in seven colours with seven hats, from a woolly one to a crown, and hangs under the top bar when he feels like it.</li>
+        <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He hangs under the top bar when he feels like it.</li>
         <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
         <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
         <li><b>Gus</b>, a goose. He knows what he did, and he can fly away from it.</li>
         <li><b>Moby</b>, a small whale. Everything you lose is probably in him.</li>
+        <li><b>Brick</b>, a small block of clay: our take on Claude.</li>
+        <li><b>Nimbo</b>, a small cloud with a screen for a face: our take on ChatGPT. He charges and takes batteries instead of eating, and he and Brick start out as rivals.</li>
       </ul>
       <p>
         You begin with one of them: turning mascots on asks who moves in first. The others follow when the
-        levels of those you have add up to 3, 7, 12 and 18, and a mascot tells you when there is room. Each has
+        levels of those you have add up to 3, 7, 12, 18, 25 and 32, and a mascot tells you when there is room. Each has
         its own switch under <b>Who is out</b>.
       </p>
       <p>
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
-        under a tower, Cobble lights a campfire and Moby sings everybody to sleep. Whoever slides leaves ice
+        under a tower, Cobble lights a campfire Moby sings everybody to sleep, Brick gets in the way and Nimbo rains on people. Whoever slides leaves ice
         behind, and somebody may slip on it. They hide and seek, start a band, take a bath, tell stories by the
         fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
@@ -106,7 +108,7 @@ import Banner from "@/kit/Banner.vue";
         <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps and so does everyone on it.</li>
         <li><b>Start progress over</b>: one mascot, or all of them, back to level 1. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b> (off at first): small bleeps like an old handheld, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Sounds</b> (off at first): small bleeps like an old handheld for everything they do, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them too. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>
@@ -123,9 +125,10 @@ import Banner from "@/kit/Banner.vue";
 
     <DocSection title="Credits">
       <p>
-        Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, and Moby one based on the <b>DeepSeek</b> whale.
+        Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
+        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, and Nimbo on <b>ChatGPT</b> and the companion in the Codex app.
         Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
-        Docker's whale. None of them is affiliated with those projects. Many easter eggs and costumes are a nod to
+        Docker's whale. None of them is affiliated with those projects or companies. Many easter eggs and costumes are a nod to
         films, games and memes. The drawings and the player live in
         the open <b>DumiFlex/pixel-mascots</b> repository on GitHub, with a page to see every animation.
       </p>
