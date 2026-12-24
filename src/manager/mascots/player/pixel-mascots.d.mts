@@ -45,6 +45,12 @@ export interface Pack {
   acts?: Act[];
   colours: Colour[];
   secrets: Secret[];
+  /** Added as a file. */
+  custom?: boolean;
+  /** Who made it. */
+  by?: string;
+  /** The animations its file brings; the rest is played with those. */
+  drawn?: string[];
   draw(id: string, frame: number, options: object): Pixels;
   dress(wear: string, colour: string): object;
   total(id: string): number;
@@ -212,7 +218,46 @@ export interface MascotWorld {
 /** `high`: only those who fly get there alone. `fresh`: added later, so it starts on for everybody. */
 export interface Place { id: string; elements?: () => Element[]; hang?: boolean; high?: boolean; fresh?: boolean }
 
+/** `at`: where in the file, like `animations.walk.row`. Anything that is no error only could be better. */
+export interface MascotProblem { at: string; text: string; level: string }
+/** What a dropped file turned out to be. */
+export interface FoundMascot {
+  /** Null when an error is among the problems. */
+  pack: Pack | null;
+  /** What its file says, cleaned. */
+  mascot: Record<string, unknown> | null;
+  /** The tidy .mascot to keep. */
+  file: Uint8Array | null;
+  from: "mascot" | "codex" | "aseprite" | "";
+  problems: MascotProblem[];
+  /** The one it would take the place of. */
+  old: Pack | null;
+}
+/** Where the mascots people add are kept. */
+export interface MascotShelf {
+  /** Kept, but can't be used. */
+  broken: { file: string; problems: MascotProblem[] }[];
+  /** The kept ones have been read. */
+  ready: boolean;
+  /** ComfyUI has them; otherwise only this browser. */
+  readonly shared: boolean;
+  bytes(id: string): Uint8Array | undefined;
+  /** Only looks: a .mascot, its files one by one, a Codex pet, or Aseprite's sheet and JSON. */
+  look(files: File[]): Promise<FoundMascot>;
+  /** It moves in and stays. Throws when it can't be kept. */
+  keep(found: FoundMascot): Promise<void>;
+  remove(id: string): Promise<void>;
+  /** Take out a broken one. */
+  drop(file: string): Promise<void>;
+  /** Read what is kept; gives the way to stop. */
+  start(): () => void;
+}
+
 export interface MascotStore {
+  shelf?: MascotShelf;
+  /** One from a file, in the place of an older one with its id. `out`: onto the page as well. The shelf does this. */
+  add(pack: Pack, out?: boolean): boolean;
+  remove(id: string): void;
   packs: Pack[];
   places: Place[];
   open: string | null;
@@ -294,6 +339,8 @@ export function createMascots(options: {
   /** What shakes with the `shake` setting. */
   quakes?: () => Element | null;
 }): MascotStore;
+/** `name`: this browser's own drawer. `url`: where the host keeps the files; the browser does when nothing answers there. */
+export function createShelf(options: { store: MascotStore; name: string; url?: string }): MascotShelf;
 export function achievementsOf(pack: Pack, own: Progress): AchievementState[];
 export function secretsOf(pack: Pack, own: Progress): SecretState[];
 /** Whether a look, colour or snack is theirs: free, bought, given by its season, or `unlocked`. */

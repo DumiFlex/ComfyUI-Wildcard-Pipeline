@@ -13,6 +13,7 @@ import WpSegmented from "@/kit/WpSegmented.vue";
 import { useToast } from "@/kit/useToast";
 import { act } from "../../mascots/acting";
 import { byRarity, type Act, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
+import { mascotPanel } from "../../mascots/panel";
 import { useMascots } from "../../mascots/store";
 import { mascotsOn, setMascotsOn } from "../../mascots/switch";
 import { tierOf } from "../../mascots/shop";
@@ -142,7 +143,7 @@ function playTogether(id: string): void {
     toast.push({ severity: "info", summary: "The others are busy", detail: "Try again in a moment." });
     return;
   }
-  if (props.inPanel) store.value.show(null);
+  if (props.inPanel) mascotPanel.value = false;
   // Closing the panel widens the floor and moves everybody on it, which breaks off a scene that has already begun.
   requestAnimationFrame(() => requestAnimationFrame(() => together.play(id, lead, true)));
 }

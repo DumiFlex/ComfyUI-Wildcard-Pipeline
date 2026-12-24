@@ -13,7 +13,14 @@ import { GROUND_PX, landscape } from "../../mascots/landscape";
 import { paint, sharp, type Pack } from "../../mascots/player/pixel-mascots.mjs";
 import { useUiStore } from "../../stores/uiStore";
 
-const props = defineProps<{ pack: Pack; wear: string; colour: string; name: string }>();
+const props = defineProps<{
+  pack: Pack;
+  wear: string;
+  colour: string;
+  name: string;
+  /** Keeps doing this (an animation or a state) instead of standing there. */
+  doing?: string;
+}>();
 const emit = defineEmits<{ (e: "poke"): void }>();
 
 /** The size of one drawn pixel of the mascot. */
@@ -29,7 +36,8 @@ watch(() => ui.resolvedTheme, scenery, { flush: "post" });
 
 interface Act { anim: string; frame: number; opts: Cue["opts"]; asked: boolean }
 function idle(): Act {
-  const l = props.pack.states.idle;
+  const { pack, doing = "" } = props;
+  const l = pack.states[doing] ?? (pack.anims[doing] ? [doing] : pack.states.idle);
   return { anim: (Math.random() < 0.7 ? undefined : l[Math.floor(Math.random() * l.length)]) ?? l[0], frame: 0, opts: {}, asked: false };
 }
 let now = idle();
@@ -61,7 +69,7 @@ function restart(wait: number): void {
   draw();
   timer = setTimeout(step, wait);
 }
-watch(() => props.pack.id, () => { now = idle(); restart(100); }, { flush: "post" });
+watch([() => props.pack, () => props.doing], () => { now = idle(); restart(100); }, { flush: "post" });
 watch([() => props.wear, () => props.colour], draw, { flush: "post" });
 watch(cue, (c) => {
   const { pack } = props;

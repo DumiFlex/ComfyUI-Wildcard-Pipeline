@@ -9,9 +9,12 @@ import { trying } from "../../../mascots/acting";
 import { chatWaits, tellMascots, testRuns } from "../../../mascots/signals";
 import { resetMascots, useMascots } from "../../../mascots/store";
 import { mascotsOn, setMascotsOn } from "../../../mascots/switch";
+import { mascotPanel } from "../../../mascots/panel";
+import { asked } from "../../../mascots/saving";
 import { forgetPageEggs, foundPageEgg, mutePageEgg, PAGE_EGGS, pageEggs } from "../../../mascots/page-eggs";
 import NotFound from "../../../views/NotFound.vue";
 import MascotLayer from "../MascotLayer.vue";
+import MascotPanel from "../MascotPanel.vue";
 import MascotPicture from "../MascotPicture.vue";
 import MascotSettings from "../MascotSettings.vue";
 
@@ -22,9 +25,11 @@ const router = createRouter({
     { path: "/whats-new", name: "whats-new", component: Empty }, { path: "/test", name: "test", component: Empty }],
 });
 let open: VueWrapper[] = [];
-function show(component: typeof MascotLayer | typeof MascotSettings | typeof NotFound): VueWrapper {
+function show(component: typeof MascotLayer | typeof MascotPanel | typeof MascotSettings | typeof NotFound): VueWrapper {
   const w = mount(component, { global: { plugins: [router], directives: { tooltip: {} } }, attachTo: document.body });
   open.push(w);
+  // The shell shows both; the panel can also open alone.
+  if (component === MascotLayer) show(MascotPanel);
   return w;
 }
 const inPage = (test: string): HTMLElement | null => document.querySelector(`[data-test="${test}"]`);
@@ -34,6 +39,7 @@ beforeEach(async () => {
   localStorage.clear();
   setMascotsOn(true);
   resetMascots();
+  mascotPanel.value = false;
   useMascots().store.value.set({ unlocked: true, pets: ["rollo"] }); // everybody lives here, unless a test starts from nothing
   // jsdom draws nothing: enough of a canvas for the player to paint on.
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
@@ -44,7 +50,9 @@ beforeEach(async () => {
   } as unknown as CanvasRenderingContext2D);
   await router.push("/");
 });
-afterEach(() => {
+afterEach(async () => {
+  mascotPanel.value = false;
+  await flushPromises();
   for (const w of open) w.unmount();
   open = [];
   useToast().toasts.value = [];
@@ -60,7 +68,7 @@ describe("the mascots on the page", () => {
     expect(store.value.world).not.toBeNull();
     expect(document.querySelector("style[data-wp-mascots]")).not.toBeNull();
     w.unmount();
-    open = [];
+    open = open.filter((x) => x !== w);
     expect(store.value.world).toBeNull();
     expect(document.querySelector("style[data-wp-mascots]")).toBeNull();
   });
@@ -278,6 +286,67 @@ describe("coins", () => {
     const w = show(MascotSettings);
     expect(w.findAll('[data-test="mascot-purse"]').map((p) => p.text())).toEqual([String(useMascots().store.value.coins)]);
     expect(w.find('[data-test^="mascot-buy-"]').exists()).toBe(false);
+  });
+});
+
+describe("the button in the top bar", () => {
+  it("lets you choose the first one, and shows its panel right after", async () => {
+    const { store } = useMascots();
+    store.value.set({ unlocked: false });
+    setMascotsOn(false);
+    asked.value = true;
+    show(MascotPanel);
+    mascotPanel.value = true;
+    await flushPromises();
+    expect(store.value.open).toBeNull();
+    inPage("mascot-choose-gus")?.click();
+    await flushPromises();
+    inPage("mascot-take")?.click();
+    await flushPromises();
+    expect(mascotsOn.value).toBe(true);
+    expect(store.value.open).toBe("gus");
+    expect(inPage("mascot-name")).not.toBeNull();
+    expect(inPage("mascot-come-out")).toBeNull();
+  });
+
+  it("comes back to whom you looked at last, and closes on a second press", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.set({ pets: ["rollo", "gus"] });
+    store.value.show("gus", "finds");
+    await flushPromises();
+    expect(mascotPanel.value).toBe(true);
+    mascotPanel.value = false;
+    await flushPromises();
+    expect(store.value.open).toBeNull();
+    mascotPanel.value = true;
+    await flushPromises();
+    expect(store.value.open).toBe("gus");
+    expect(store.value.tab).toBe("finds");
+  });
+
+  it("opens while they are off, and offers to turn them on", async () => {
+    setMascotsOn(false);
+    show(MascotPanel);
+    mascotPanel.value = true;
+    await flushPromises();
+    expect(useMascots().store.value.open).toBe("rollo");
+    inPage("mascot-come-out")?.click();
+    await flushPromises();
+    expect(mascotsOn.value).toBe(true);
+    expect(inPage("mascot-come-out")).toBeNull();
+    expect(mascotPanel.value).toBe(true);
+  });
+
+  it("stays open when the one it shows goes in", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    mascotPanel.value = true;
+    await flushPromises();
+    store.value.set({ pets: [] });
+    await flushPromises();
+    expect(mascotPanel.value).toBe(true);
+    expect(store.value.open).toBe("rollo");
   });
 });
 

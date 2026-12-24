@@ -12,9 +12,9 @@ import { useToast } from "@/kit/useToast";
 import { chatLive, chatLoading, chatOpen } from "../../composables/aiChatShell";
 import { css } from "../../mascots/player/pixel-mascots.mjs";
 import { chatPacking, chatWaits, hostState, onMoment, packItems, working, type Moment } from "../../mascots/signals";
+import { mascotPanel } from "../../mascots/panel";
 import { PANEL_WIDTH, useMascots } from "../../mascots/store";
 import { watchPages } from "../../mascots/page-watch";
-import MascotPanel from "./MascotPanel.vue";
 
 /** Several saves in a row are one piece of good news. About as often as an assistant finishes an
  *  answer, which is what the player's calm pace was measured with. */
@@ -82,16 +82,14 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  store.value.show(null);
   for (const off of offs.splice(0)) off();
 });
 </script>
 
 <template>
-  <div class="wp-mascots" :style="{ top: `${top}px`, right: store.open ? `min(${PANEL_WIDTH}, 100vw)` : '0' }" data-test="mascot-layer">
+  <div class="wp-mascots" :style="{ top: `${top}px`, right: mascotPanel ? `min(${PANEL_WIDTH}, 100vw)` : '0' }" data-test="mascot-layer">
     <div ref="layer" />
   </div>
-  <MascotPanel />
 </template>
 
 <style scoped>

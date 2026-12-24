@@ -20,7 +20,8 @@ const { store } = useMascots();
 const picked = ref("");
 const price = computed(() => store.value.roomPrice ?? 0);
 const short = computed(() => price.value - store.value.coins);
-const first = computed(() => !store.value.met.length);
+/** One you added yourself needs no room, so it is never the first. */
+const first = computed(() => !store.value.packs.some((p) => !p.custom && store.value.met.includes(p.id)));
 const waiting = computed(() => (store.value.room || (props.buying && price.value) ? store.value.packs.filter((p) => !store.value.met.includes(p.id)) : []));
 const options = computed(() => waiting.value.map((p) => ({ value: p.id, label: p.name })));
 /** Somebody always stands on the stage. */

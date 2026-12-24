@@ -24,6 +24,9 @@ export const GITHUB_REPO = "https://github.com/DumiFlex/ComfyUI-Wildcard-Pipelin
 export const KIT_REPO = "https://github.com/DumiFlex/wp-kit";
 export const KIT_SITE = "https://dumiflex.github.io/wp-kit/";
 
+/** How to make a mascot of your own, with a starter file. */
+export const MASCOT_GUIDE = "https://dumiflex.github.io/pixel-mascots/make.html";
+
 /** Whose characters, films and games the mascots nod to. */
 export const MASCOT_CREDITS = "https://github.com/DumiFlex/pixel-mascots/blob/main/CREDITS.md";
 
