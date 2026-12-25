@@ -320,6 +320,10 @@ async def import_standins_route(request: web.Request) -> web.Response:
     except Exception:
         return json_error("invalid JSON body", status=400)
     workflow = body.get("workflow") if isinstance(body, dict) else None
+    # The workflow itself, never a path to one: anything that reaches this
+    # port could name any file.
+    if not isinstance(workflow, dict):
+        return json_error("workflow must be the workflow's JSON object", status=400)
     try:
         found = await asyncio.to_thread(standins_from_workflow, workflow)
     except (WorkflowError, ValueError) as exc:

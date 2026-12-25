@@ -114,10 +114,10 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["WP_DB_PATH"] = args.library
     from wp_agent import report
     from wp_agent.runner import run_workflow
-    from wp_agent.workflow import WorkflowError, load_workflow
+    from wp_agent.workflow import WorkflowError, load_workflow_file
 
     try:
-        graph = load_workflow(args.workflow)
+        graph = load_workflow_file(args.workflow)
     except (WorkflowError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

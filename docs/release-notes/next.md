@@ -1,0 +1,1 @@
+- **The Test Runner no longer opens files a request names.** Importing stand-ins took a file path where it expects a workflow, so anyone who could reach ComfyUI's port could read workflow files from your disk and find out which files exist (since 2.24.0). It now takes only the workflow itself. The ComfyUI Registry flagged 2.26.0 to 2.28.0 for a file read.

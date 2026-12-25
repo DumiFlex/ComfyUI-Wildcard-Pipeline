@@ -19,7 +19,7 @@ from wp_agent.checks import (
     structure_findings,
     widget_values,
 )
-from wp_agent.workflow import load_workflow
+from wp_agent.workflow import load_workflow, load_workflow_file
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "example_workflows"))
@@ -69,7 +69,7 @@ MOOD = wildcard("Mood", "mood", opts("calm", "angry"))
 
 def test_examples_have_no_structure_errors():
     for path in EXAMPLES:
-        found = structure_findings(load_workflow(path))
+        found = structure_findings(load_workflow_file(path))
         assert not [f for f in found if f.severity == "error"], (path.name, found)
 
 
