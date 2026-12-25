@@ -726,8 +726,10 @@ describe("a mascot's picture", () => {
         const px = pack.draw(anim, Math.floor(pack.total(anim) * 0.55), pack.dress(id, ""));
         const xs = px.flatMap((c, i) => (c ? [i % pack.W] : []));
         const ys = px.flatMap((c, i) => (c ? [Math.floor(i / pack.W)] : []));
+        sizes.mockClear();
         const w = mount(MascotPicture, { props: { pack, wear: id } });
-        expect(sizes, `${pack.id} ${id}`).toHaveBeenLastCalledWith(Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
+        // The first one: at a size like 1.5 it is painted again, larger.
+        expect(sizes, `${pack.id} ${id}`).toHaveBeenNthCalledWith(1, Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
         w.unmount();
       }
     }

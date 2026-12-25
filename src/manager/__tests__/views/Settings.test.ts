@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, flushPromises } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, mount, flushPromises } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { ref } from "vue";
 
@@ -7,6 +7,8 @@ import Settings from "../../views/Settings.vue";
 import * as releaseCheck from "../../composables/useReleaseCheck";
 import { settingsRouter } from "../helpers/settingsRouter";
 import { useUiStore } from "../../stores/uiStore";
+
+enableAutoUnmount(afterEach);
 
 (globalThis as unknown as { __APP_VERSION__: string }).__APP_VERSION__ = "2.9.0";
 (globalThis as unknown as { __APP_LICENSE__: string }).__APP_LICENSE__ = "MIT";

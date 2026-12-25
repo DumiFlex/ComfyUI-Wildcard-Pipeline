@@ -36,17 +36,18 @@ import { MASCOT_GUIDE } from "../../../config/links";
         <li><b>Moby</b>, a small whale. Everything you lose is probably in him.</li>
         <li><b>Brick</b>, a small block of clay: our take on Claude.</li>
         <li><b>Nimbo</b>, a small cloud with a screen for a face: our take on ChatGPT. He charges and takes batteries instead of eating, and he and Brick start out as rivals.</li>
+        <li><b>Nook</b>, a small house on two legs, and somebody is home: our take on OpenCode. What he needs comes out through the window and goes back in.</li>
       </ul>
       <p>
         You begin with one of them: turning mascots on asks who moves in first. The others follow when the
-        levels of those you have add up to 3, 7, 12, 18, 25 and 32, and a mascot tells you when there is room. Each has
+        levels of those you have add up to 3, 7, 12, 18, 25, 32 and 39, and a mascot tells you when there is room. Each has
         its own switch under <b>Who is out, and how big</b>.
       </p>
       <p>
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
-        under a tower, Cobble lights a campfire Moby sings everybody to sleep, Brick gets in the way and Nimbo rains on people. Whoever slides leaves ice
+        under a tower, Cobble lights a campfire, Moby sings everybody to sleep, Brick gets in the way, Nimbo rains on people and Nook lets them in. Whoever slides leaves ice
         behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
         fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
@@ -173,7 +174,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
     <DocSection title="Credits">
       <p>
         Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
-        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, and Nimbo on <b>ChatGPT</b> and the companion in the Codex app.
+        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, Nimbo on <b>ChatGPT</b> and the companion in the Codex app, and Nook on the logo of <b>OpenCode</b>.
         Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
         Docker's whale. None of them is affiliated with those projects or companies. Many easter eggs and costumes are a nod to
         films, games and memes. The drawings and the player live in

@@ -1,3 +1,6 @@
+- **Nook moves in.** The eighth mascot is our take on OpenCode: a small house on two legs, and somebody is home. Everything he needs comes out through the window and goes back in. He has 28 secrets, plays the accordion in the band and lets the others in, up on the roof, and now and then into the wrong room.
+- **Nothing comes out of thin air.** The mascots take out what they need, use it and put it away, each in their own way: Bruno's bird fetches it, Moby had it in his mouth all along, Brick has a drawer. Books open, turn their pages and close, and hands really touch what they use.
+- **Everybody peeks in their own way.** In quiet hours you see Cobble's hat over the edge, Moby comes up for air and Nook opens the roof.
 - **Mascots are silent when sounds are off.** A mascot that jumped, up to the top bar for example, was still heard with sounds switched off. In quiet mode moving the volume plays no sample anymore, and what is playing stops.
 - **No more footsteps.** Mascots walk, run and carry things without a sound. You only hear feet in a gag.
 - **Mascot music plays to the end.** A tune goes on until its scene is over, however wide your screen is.

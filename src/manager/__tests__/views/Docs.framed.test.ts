@@ -37,6 +37,9 @@ describe("Docs.vue in the canvas help frame", () => {
     expect(u.searchParams.get("ask")).toBe('Explain the docs page "WP Context" in simpler words');
     // Nothing to open here: the frame has no chat.
     expect(useAiChat().open.value).toBe(false);
+    // The page itself still loads: a chunk that arrives after the test is over fails the whole run.
+    await vi.dynamicImportSettled();
+    w.unmount();
     opened.mockRestore();
     cfg.mockRestore();
     _resetAiConfigForTests();
