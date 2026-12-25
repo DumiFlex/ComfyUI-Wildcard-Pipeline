@@ -3,8 +3,8 @@
 import { computed, ref } from "vue";
 import Button from "@/kit/Button.vue";
 import ProgressBar from "@/kit/ProgressBar.vue";
-import WpSegmented from "@/kit/WpSegmented.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
+import WpTabs from "@/kit/WpTabs.vue";
 import { achievementsOf, secretsOf, type Pack, type SecretState } from "../../mascots/player/pixel-mascots.mjs";
 import { act } from "../../mascots/acting";
 import { mutePageEgg, PAGE_EGGS, pageEggs } from "../../mascots/page-eggs";
@@ -32,7 +32,7 @@ const tallies = computed(() => ({
   pages: [pages.value.filter((e) => e.found).length, pages.value.length],
 }));
 const parts = computed(() => ([["secrets", "Secrets"], ["achievements", "Achievements"], ["pages", "Pages"]] as const)
-  .map(([value, label]) => ({ value, label: `${label} ${tallies.value[value].join("/")}` })));
+  .map(([id, label]) => ({ id, label: `${label} ${tallies.value[id].join("/")}` })));
 const tally = computed(() => {
   const [have, all] = tallies.value[part.value];
   return { have, all, left: have < all ? `${all - have} to go` : "All of them" };
@@ -48,7 +48,7 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
 
 <template>
   <div class="wp-mascot-finds">
-    <WpSegmented v-model="part" :options="parts" block size="sm" aria-label="Secrets, achievements or pages" test-prefix="mascot-finds" />
+    <WpTabs v-model="part" :tabs="parts" size="sm" aria-label="Secrets, achievements or pages" test-prefix="mascot-finds" />
     <div class="wp-mascot-finds__tally" data-test="mascot-tally">
       <ProgressBar :value="tally.have" :max="tally.all" :label="`${tally.have} of ${tally.all}`" size="sm" />{{ tally.left }}
     </div>

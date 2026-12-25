@@ -82,14 +82,14 @@ import { MASCOT_GUIDE } from "../../../config/links";
         caption="Moby tries on a hat before buying it."
       />
       <ul>
-        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Cobble shakes the ground). With two or more out, <b>Everybody</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
+        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Cobble shakes the ground). With two or more out, <b>All together</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
         <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Cobble's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
-        <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
+        <li><b>Settings</b>: the same six tabs as in <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
         A mascot gains levels from your saves, snacks, games and secrets. Levels make room for the next mascot
-        and bring coins. Don't want to wait? <b>Everything from the start</b> in the
+        and bring coins. Don't want to wait? <b>Open everything now</b> (Snacks) in the
         settings opens it all, the other mascots included. A mascot that hasn't
         eaten for a while only daydreams about food. Nothing is ever lost.
       </p>
@@ -144,16 +144,16 @@ import { MASCOT_GUIDE } from "../../../config/links";
     </DocSection>
 
     <DocSection title="Where they go, and how much">
-      <p>All of it is in <b>Settings › Mascots</b>:</p>
+      <p>All of it is in <b>Settings › Mascots</b>, in six tabs. They are the same wherever the mascots live: <b>Mascots</b>, <b>Places</b>, <b>Behaviour</b>, <b>Sound</b>, <b>Snacks</b> and <b>App</b>.</p>
       <ul>
-        <li><b>Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
-        <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
-        <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
-        <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
-        <li><b>How often something happens</b>: they keep calm while you work. With <b>Surprises</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
+        <li><b>Places › Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
+        <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Everybody back home</b> undoes a spot you dragged them to.</li>
+        <li><b>Behaviour › Things lying around</b> (0 for none, counted over all of them; they stay where you put them), and after how long they are <b>Tidied up</b>.</li>
+        <li><b>Secrets happen</b> and <b>Little helpers</b>: how often, and how many.</li>
+        <li><b>How often something happens</b>: they keep calm while you work. With <b>Secrets happen</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
-        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>App › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
+        <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
       </ul>
