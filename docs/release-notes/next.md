@@ -1,5 +1,6 @@
 - **Mascots are silent when sounds are off.** A mascot that jumped, up to the top bar for example, was still heard with sounds switched off. In quiet mode moving the volume plays no sample anymore, and what is playing stops.
 - **No more footsteps.** Mascots walk, run and carry things without a sound. You only hear feet in a gag.
+- **Mascot music plays to the end.** A tune goes on until its scene is over, however wide your screen is.
 - **What lies around says what it is.** Rest the pointer on something a mascot brought, a coin or the ball, and it shows its name and what a click does.
 - **Stereo or single sound for the mascots.** You hear them from the side they are on, or the same in both ears: **Settings › Mascots › Sound**.
 - **Heavy mascots make an impression.** When one comes down, the others hop, wobble or are thrown away, depending on how near they are. **Shake the page** only decides whether the page jumps too.
