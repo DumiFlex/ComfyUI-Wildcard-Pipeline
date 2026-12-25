@@ -258,7 +258,7 @@ function startOver(): void {
           <SettingRow label="Look at the pointer" hint="They watch where you go." setting-key="mascots-eyes">
             <WpSwitch :model-value="settings.eyes" size="md" aria-label="Look at the pointer" @update:model-value="(eyes) => set({ eyes })" />
           </SettingRow>
-          <SettingRow label="Shake the page" hint="When something heavy lands, the page jumps and whoever stands nearby is thrown in the air." setting-key="mascots-shake">
+          <SettingRow label="Shake the page" hint="They always throw each other in the air when a heavy one lands. This shakes the page too." setting-key="mascots-shake">
             <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />
           </SettingRow>
           <SettingRow label="Little helpers" hint="How many small ones show up while the Pack Builder writes several items at once." setting-key="mascots-helpers">

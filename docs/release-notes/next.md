@@ -2,4 +2,6 @@
 - **No more footsteps.** Mascots walk, run and carry things without a sound. You only hear feet in a gag.
 - **What lies around says what it is.** Rest the pointer on something a mascot brought, a coin or the ball, and it shows its name and what a click does.
 - **Stereo or single sound for the mascots.** You hear them from the side they are on, or the same in both ears: **Settings › Mascots › Sound**.
+- **Heavy mascots make an impression.** When one comes down, the others hop, wobble or are thrown away, depending on how near they are. **Shake the page** only decides whether the page jumps too.
+- **No more dots over mascots you can't click.** While clicks go through them, the button with the three dots stays away.
 - **The mascots' settings are in six tabs.** Mascots, Places, Behaviour, Sound, Progress and App, the same as in DeepSeek Harness, OpenCode and the Windows app, with the same names. Games, Cosy and Pranks, the outfits and the finds are tabs you can tell from buttons, and **Play ball** no longer pushes the others away. **Clicks go through them** is also a button beside the moon at the top of the panel.

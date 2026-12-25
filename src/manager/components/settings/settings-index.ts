@@ -125,7 +125,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-tidy", section: "mascots", label: "Tidied up after", hint: "They take back what nobody plays with.", keywords: "mascot pet objects clean" },
   { key: "mascots-helpers", section: "mascots", label: "Little helpers", hint: "Small ones that show up while the Pack Builder writes several items at once.", keywords: "mascot pet subagents pack builder little" },
   { key: "mascots-surprises", section: "mascots", label: "Secrets happen", hint: "How often a secret happens on its own.", keywords: "mascot pet easter egg secret surprises" },
-  { key: "mascots-shake", section: "mascots", label: "Shake the page", hint: "When something heavy lands, the page jumps.", keywords: "mascot pet quake boulder drop motion" },
+  { key: "mascots-shake", section: "mascots", label: "Shake the page", hint: "When something heavy lands, the page jumps too.", keywords: "mascot pet quake boulder drop motion" },
   { key: "mascots-snacks", section: "mascots", label: "Earn snacks", hint: "A snack for every save, to feed them with.", keywords: "mascot pet feed food" },
   { key: "mascots-hunger", section: "mascots", label: "Get peckish now and then", hint: "They daydream about food now and then.", keywords: "mascot pet hungry food" },
   { key: "mascots-quiet", section: "mascots", label: "Quiet mode", hint: "Calm them down, or send them away for a while.", keywords: "mascot pet hide peek still calm" },
