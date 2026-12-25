@@ -357,6 +357,10 @@ function startOver(): void {
 /* The panel is narrow, which stacks every row; one with only a switch or a picture still fits on a line. */
 .wp-mascot-set[data-in-panel] :deep(.wp-set-row:has(> .wp-set-row__control > .wp-switch)) { flex-direction: row; align-items: center; }
 .wp-mascot-set__groups { flex: none; margin-bottom: var(--wp-space-5); }
+/* All six are to be seen on a phone too. */
+@media (max-width: 480px) {
+  .wp-mascot-set__groups :deep(.wp-tabset__tab) { padding-inline: 5px; }
+}
 /* In the panel they stay in reach while a long one scrolls under them. */
 .wp-mascot-set[data-in-panel] .wp-mascot-set__groups { position: sticky; top: calc(-1 * var(--wp-space-5)); z-index: 1; background: var(--wp-bg-1); }
 .wp-mascot-set__home { overflow: hidden; margin-bottom: var(--wp-space-7); padding: 0; }
