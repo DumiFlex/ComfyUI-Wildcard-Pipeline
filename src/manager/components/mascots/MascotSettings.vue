@@ -330,15 +330,15 @@ function startOver(): void {
             </span>
           </SettingRow>
         </SettingGroup>
-        <div class="wp-mascot-set__credit" data-test="mascots-credits">
-          <p>Settings and progress are saved with your library, so every browser you open the manager in has them.</p>
-          <p v-for="line in credits" :key="line">{{ line }}</p>
-          <p>
-            Many easter eggs and costumes are a nod to films, games and memes.
-            <a :href="MASCOT_CREDITS" target="_blank" rel="noopener">All credits</a>
-          </p>
-        </div>
       </template>
+    </div>
+    <div v-if="group === 'app'" class="wp-mascot-set__credit" data-test="mascots-credits">
+      <p>Settings and progress are saved with your library, so every browser you open the manager in has them.</p>
+      <p v-for="line in credits" :key="line">{{ line }}</p>
+      <p>
+        Many easter eggs and costumes are a nod to films, games and memes.
+        <a :href="MASCOT_CREDITS" target="_blank" rel="noopener">All credits</a>
+      </p>
     </div>
     <ConfirmModal
       :open="!!asking"
