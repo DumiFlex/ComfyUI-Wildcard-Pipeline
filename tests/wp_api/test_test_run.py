@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from engine.db.connection import get_connection
 from engine.db.repositories import BundleRepository, ModuleRepository
 
@@ -383,3 +385,30 @@ async def test_import_standins_from_a_workflow(wp_client):
     assert body["variables"]["line"]["counts"] == {"a fox in the true": 1}
     bad = await wp_client.post("/wp/api/test/standins/import", json={"workflow": {"x": 1}})
     assert bad.status == 400
+
+
+async def test_standins_import_never_opens_a_file(wp_client, tmp_path):
+    """A string used to be opened as a path: any caller could read workflows
+    off the disk and learn which files exist."""
+    secret = tmp_path / "secret.json"
+    secret.write_text(json.dumps({"nodes": [
+        {"id": 1, "type": "WP_Toggles", "inputs": [], "outputs": [],
+         "widgets_values": [json.dumps({"rows": [{"var": "secret", "on": True}]})]},
+    ], "links": []}), encoding="utf-8")
+    answers = set()
+    for sent in (str(secret), str(tmp_path / "missing.json"), str(tmp_path), "/etc/passwd",
+                 r"\\somewhere\share\x.json", secret.read_text(encoding="utf-8"), [str(secret)]):
+        resp = await wp_client.post("/wp/api/test/standins/import", json={"workflow": sent})
+        assert resp.status == 400
+        answers.add(await resp.text())
+    assert len(answers) == 1  # nothing tells a file that is there from one that isn't
+
+
+def test_load_workflow_takes_no_path(tmp_path):
+    from wp_agent.workflow import WorkflowError, load_workflow
+
+    path = tmp_path / "wf.json"
+    path.write_text('{"nodes": [], "links": []}', encoding="utf-8")
+    for given in (path, str(path)):
+        with pytest.raises(WorkflowError):
+            load_workflow(given)
