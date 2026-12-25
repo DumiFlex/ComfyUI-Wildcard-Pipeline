@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { reindexInjectorSlots, reorderInjectorRows, type ReindexSurface } from "./injector";
 import type { InjectorRow } from "./_shared";
 
@@ -15,7 +15,7 @@ function makeRow(over: Partial<InjectorRow> = {}): InjectorRow {
 
 type MockInput = { name?: string; type?: string; link?: number | null };
 
-function makeNode(inputs: MockInput[]): ReindexSurface & { __inputs: MockInput[]; setDirtyCanvas: ReturnType<typeof vi.fn> } {
+function makeNode(inputs: MockInput[]): ReindexSurface & { __inputs: MockInput[]; setDirtyCanvas: Mock<(a: boolean, b: boolean) => void> } {
   const arr: MockInput[] = [...inputs];
   return {
     inputs: arr,

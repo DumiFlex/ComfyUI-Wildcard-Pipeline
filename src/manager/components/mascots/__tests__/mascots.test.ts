@@ -664,7 +664,8 @@ describe("Settings › Mascots", () => {
 });
 
 describe("a mascot's picture", () => {
-  it("shows all of it, whatever it wears", async () => {
+  // Draws every mascot in everything it can wear, a few seconds of work.
+  it("shows all of it, whatever it wears", { timeout: 30_000 }, async () => {
     const paper = document.createElement("canvas").getContext("2d");
     const sizes = vi.spyOn(paper as unknown as { createImageData: (w: number, h: number) => object }, "createImageData");
     for (const pack of packs) {

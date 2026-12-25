@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from "vitest";
 import {
   applyCollapsedLabels,
   attachCollapsableConnections,
@@ -23,9 +23,9 @@ interface MockNode {
   outputs: MockSlot[];
   properties: Record<string, unknown>;
   size?: [number, number];
-  setDirtyCanvas?: ReturnType<typeof vi.fn>;
-  setSize?: ReturnType<typeof vi.fn>;
-  graph?: { setDirtyCanvas?: ReturnType<typeof vi.fn> };
+  setDirtyCanvas?: Mock<(fg?: boolean, bg?: boolean) => void>;
+  setSize?: Mock<(size: [number, number]) => void>;
+  graph?: { setDirtyCanvas?: Mock<(fg?: boolean, bg?: boolean) => void> };
   getInputPos?: (slot: number) => [number, number];
   getOutputPos?: (slot: number) => [number, number];
   getConnectionPos?: (isInput: boolean, slot: number) => [number, number];

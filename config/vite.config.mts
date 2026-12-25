@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 
 import { copyFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 
-const PROJECT_ROOT = resolve(__dirname, "..");
+const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 
 // Inject package.json `version` + `license` into the bundle as
 // `__APP_VERSION__` + `__APP_LICENSE__`. AppTopbar.vue, the release
@@ -90,8 +90,8 @@ export default defineConfig(({ mode }) => {
         emptyOutDir: false,
         minify: false,
         sourcemap: false,
-        rollupOptions: {
-          output: { entryFileNames: "checks.mjs", format: "es" as const, inlineDynamicImports: true },
+        rolldownOptions: {
+          output: { entryFileNames: "checks.mjs", format: "es" as const, codeSplitting: false as const },
         },
       },
       ssr: { noExternal: true },
@@ -119,7 +119,7 @@ export default defineConfig(({ mode }) => {
           formats: ["es"] as const,
           fileName: "main",
         },
-        rollupOptions: {
+        rolldownOptions: {
           external: ["#comfyui/app"],
           output: {
             dir: "js",
@@ -134,12 +134,18 @@ export default defineConfig(({ mode }) => {
             // JavaScript on every Python we support (3.10+).
             chunkFileNames: "assets/[name]-[hash].mjs",
             assetFileNames: "assets/[name]-[hash][extname]",
+            // `src/boot.ts` and everything it imports statically in ONE chunk,
+            // so an empty canvas loads main.js + boot and nothing else.
+            // Rolldown splits what lazy chunks share with boot into files of
+            // their own otherwise (55 of them).
+            codeSplitting: {
+              groups: [{ name: "boot", test: /[\\/]src[\\/]boot\.ts$/, includeDependenciesRecursively: true }],
+            },
             // Rewrite the alias to ComfyUI's runtime URL so the browser can
             // resolve it. ComfyUI serves /scripts/app.js as the live app.
             paths: { "#comfyui/app": "/scripts/app.js" },
           },
         },
-        minify: "esbuild",
         // No maps by default. This used to be `"hidden"`, which still WRITES
         // every .map file and merely omits the `sourceMappingURL` comment — so
         // nothing ever loaded them and they shipped anyway. Measured on a real
@@ -223,7 +229,7 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: "web",
       emptyOutDir: true,
-      rollupOptions: {
+      rolldownOptions: {
         input: resolve(PROJECT_ROOT, "src/manager.html"),
       },
     },
