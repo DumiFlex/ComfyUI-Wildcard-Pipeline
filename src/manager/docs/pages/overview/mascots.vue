@@ -30,7 +30,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
     <DocSection title="Who there is">
       <ul>
         <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He hangs under the top bar when he feels like it.</li>
-        <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
+        <li><b>Salty</b>, a small boulder with a big hat and a staff.</li>
         <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
         <li><b>Gus</b>, a goose. He knows what he did, and he can fly away from it.</li>
         <li><b>Moby</b>, a small whale. Everything you lose is probably in him.</li>
@@ -47,7 +47,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
-        under a tower, Cobble lights a campfire, Moby sings everybody to sleep, Brick gets in the way, Nimbo rains on people and Nook lets them in. Whoever slides leaves ice
+        under a tower, Salty lights a campfire, Moby sings everybody to sleep, Brick gets in the way, Nimbo rains on people and Nook lets them in. Whoever slides leaves ice
         behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
         fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
@@ -83,9 +83,9 @@ import { MASCOT_GUIDE } from "../../../config/links";
         caption="Moby tries on a hat before buying it."
       />
       <ul>
-        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Cobble shakes the ground). With two or more out, <b>All together</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
+        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Salty shakes the ground). With two or more out, <b>All together</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
-        <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Cobble's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
+        <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Salty's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
         <li><b>Settings</b>: the same six tabs as in <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
@@ -173,7 +173,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
 
     <DocSection title="Credits">
       <p>
-        Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
+        Salty is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
         Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, Nimbo on <b>ChatGPT</b> and the companion in the Codex app, and Nook on the logo of <b>OpenCode</b>.
         Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
         Docker's whale. None of them is affiliated with those projects or companies. Many easter eggs and costumes are a nod to

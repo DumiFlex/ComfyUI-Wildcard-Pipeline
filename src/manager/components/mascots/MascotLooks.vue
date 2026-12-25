@@ -25,7 +25,7 @@ const props = defineProps<{ pack: Pack }>();
 const { store, settings, opened, shown, coloured } = useMascots();
 
 interface Rack { id: string; title: string; label: string; now: string; things: Look[]; none: string }
-/** Not an id a pack could use: Cobble has a look called "none". */
+/** Not an id a pack could use: Salty has a look called "none". */
 const NONE = "-";
 const COLOURS = "colours";
 const PARTS: { id: keyof Slots; title: string }[] = [
@@ -40,7 +40,7 @@ const racks = computed<Rack[]>(() => {
     ? PARTS.map(({ id, title: usual }) => {
       const ids = pack.slots?.[id] ?? [];
       const title = pack.slotNames?.[id] ?? usual;
-      // What it wears from the start can be a hat of its own (Cobble's), which then stands for "nothing else".
+      // What it wears from the start can be a hat of its own (Salty's), which then stands for "nothing else".
       const none = ids.includes(bare.value) ? "" : id === "hand" && title === usual ? "The hat's own" : "Nothing";
       return { id, title, label: `${name}: ${title.toLowerCase()}`, now: ids.find((x) => store.value.isOn(pack.id, x)) ?? NONE, things: wear.filter((w) => ids.includes(w.id)), none };
     })
