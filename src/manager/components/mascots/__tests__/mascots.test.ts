@@ -633,6 +633,14 @@ describe("Settings › Mascots", () => {
     expect(store.value.settings).toMatchObject({ sound: true, volume: 1 });
   });
 
+  it("sounds from the side they are on, or the same in both ears", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    expect(store.value.settings.ears).toBe("stereo");
+    await w.find('[data-test="mascots-ears-single"]').trigger("click");
+    expect(store.value.settings.ears).toBe("single");
+  });
+
   it("starts one mascot's progress over, after asking", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();

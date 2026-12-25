@@ -15,7 +15,7 @@ import { MASCOT_CREDITS } from "../../config/links";
 import SettingRow from "../settings/SettingRow.vue";
 import {
   MAX_HELPERS, MAX_THINGS,
-  type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
+  type Ears, type MascotSettings, type Pack, type Quiet, type Side, type Size, type Surprises, type Wander,
 } from "../../mascots/player/pixel-mascots.mjs";
 import { useMascots } from "../../mascots/store";
 import { forgetPageEggs } from "../../mascots/page-eggs";
@@ -63,6 +63,7 @@ const QUIET: SegmentedOption<Quiet>[] = [
   { value: "off", label: "Off" }, { value: "calm", label: "Sit still" },
   { value: "peek", label: "Peek over the edge" }, { value: "hidden", label: "Hide" },
 ];
+const EARS: SegmentedOption<Ears>[] = [{ value: "stereo", label: "Stereo" }, { value: "single", label: "Single" }];
 type Minutes = "1" | "5" | "15" | "0";
 const MINUTES: SegmentedOption<Minutes>[] = [
   { value: "1", label: "1 min" }, { value: "5", label: "5 min" },
@@ -247,6 +248,9 @@ function startOver(): void {
       </SettingRow>
       <SettingRow label="Volume" hint="You hear a sample when you move it." setting-key="mascots-volume">
         <MascotVolume with-input />
+      </SettingRow>
+      <SettingRow label="Stereo or single" hint="Stereo comes from the side they are on. Single sounds the same in both ears." setting-key="mascots-ears">
+        <WpSegmented :model-value="settings.ears" :options="EARS" aria-label="Stereo or single" test-prefix="mascots-ears" @update:model-value="(ears) => set({ ears })" />
       </SettingRow>
     </SettingGroup>
 

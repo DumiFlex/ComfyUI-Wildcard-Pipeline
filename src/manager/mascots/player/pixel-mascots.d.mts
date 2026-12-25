@@ -67,6 +67,7 @@ export type Wander = "none" | "little" | "some" | "lots";
 export type Side = "auto" | "left" | "middle" | "right";
 export type Surprises = "never" | "rarely" | "sometimes" | "often";
 export type Quiet = "off" | "calm" | "peek" | "hidden";
+export type Ears = "stereo" | "single";
 export interface MascotSettings {
   pets: string[];
   places: string[];
@@ -89,6 +90,8 @@ export interface MascotSettings {
   sound: boolean;
   /** 0 to MAX_VOLUME. */
   volume: number;
+  /** From the side each is on, or the same in both ears. */
+  ears: Ears;
   /** The page jumps when something heavy lands. */
   shake: boolean;
   snacks: boolean;
