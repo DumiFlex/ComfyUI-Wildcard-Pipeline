@@ -2,7 +2,7 @@ import { defineConfig } from "vitest/config";
 import vue from "@vitejs/plugin-vue";
 import { resolve } from "node:path";
 
-const PROJECT_ROOT = resolve(__dirname, "..");
+const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 
 /** The kit's source inside its npm package; `@/kit/<file>` points here. */
 const KIT_DIR = resolve(PROJECT_ROOT, "node_modules/@dumiflex/wp-kit/src");
@@ -66,21 +66,23 @@ export default defineConfig({
         "src/extension/reactive.ts",
         "src/extension/settings.ts",
         "src/extension/subgraph-badge.ts",
+        // A build of another repository (pixel-mascots), tested there.
+        "src/manager/mascots/player/**",
         // Toast singleton uses Teleport + ResizeObserver + canvas rect.
         "src/components/shared/Toast.vue",
       ],
       // Anchored a few points under the measured baseline of the testable
-      // surface (2026-10-17: 84% lines/statements, 81% branches, 71%
-      // functions).
+      // surface (2026-12-25: 80.9% lines, 78.0% statements, 72.7% branches,
+      // 75.6% functions). Vitest 4 and later count what runs in templates
+      // and expressions too, so the same tests read lower than they did with
+      // Vitest 2 (84% lines, 81% branches) and functions read higher.
       // Tighten alongside new tests; loosen only with explicit PR
-      // justification. Functions stays low because every Vue SFC has
-      // helper functions only invoked under specific user-interaction
-      // paths the existing tests don't cover yet.
+      // justification.
       thresholds: {
-        lines: 80,
-        functions: 66,
-        branches: 77,
-        statements: 80,
+        lines: 79,
+        functions: 73,
+        branches: 70,
+        statements: 76,
       },
     },
   },
