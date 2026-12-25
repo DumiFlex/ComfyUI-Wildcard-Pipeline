@@ -58,6 +58,8 @@ checkbox or range input, an inline `<svg>`, its own `role="dialog"`, a raw
 
 ## Releases
 
+[docs/RELEASING.md](../docs/RELEASING.md) is the guide all DumiFlex repositories share. In this one:
+
 Merging `dev` into `main` (a merge commit, never a squash) is how a release
 ships. release-please then opens a release PR that bumps the version from the
 Conventional Commits since the last tag (`feat` → minor; `fix`, `perf`,
