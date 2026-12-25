@@ -41,7 +41,7 @@
     "pinia": "^3.0.4",
     "primeicons": "^8.1.0",
     "vue": "^3.5.48",
-    "vue-router": "^4.6.5",
+    "vue-router": "^5.7.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
