@@ -1,0 +1,27 @@
+name: Dependabot merge
+
+# Small updates (the group minor-and-patch in dependabot.yml) merge themselves
+# into dev once the required checks are green. Everything else waits for somebody
+# to read it. docs/RELEASING.md, Dependabot.
+
+on:
+  pull_request:
+    types: [opened, reopened]
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && contains(github.head_ref, '/minor-and-patch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge "$PR" --auto --squash --body ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}

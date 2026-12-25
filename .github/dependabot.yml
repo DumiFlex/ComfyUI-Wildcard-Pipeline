@@ -1,6 +1,5 @@
-# Weekly dependency updates, grouped so they arrive as a few PRs, not dozens.
-# Feature work lands on `dev`, so updates target it too. No pip entry: the
-# package has no runtime Python dependencies (ComfyUI provides them).
+# Dependabot, set up the same way in all DumiFlex repositories: docs/RELEASING.md, Dependabot.
+# No Python entry: ComfyUI brings the Python packages.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -8,25 +7,38 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
-    open-pull-requests-limit: 5
+      day: monday
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: build
       include: scope
     groups:
-      production:
-        dependency-type: production
+      minor-and-patch:
         update-types: [minor, patch]
-      development:
-        dependency-type: development
-        update-types: [minor, patch]
+      # These only work in the same version.
+      vitest:
+        patterns: [vitest, '@vitest/*']
+        update-types: [major]
+    ignore:
+      # Our own kit. Raised by hand in both apps together.
+      - dependency-name: '@dumiflex/wp-kit'
+      # Follows the Node version we run on, raised together with it.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # typescript-eslint stops at TypeScript 6.0 (its peerDependencies).
+      - dependency-name: 'typescript'
+        update-types: ['version-update:semver-major']
 
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
     schedule:
       interval: monthly
+    cooldown:
+      default-days: 7
     commit-message:
       prefix: ci
     groups:
       actions:
-        patterns: ["*"]
+        patterns: ['*']
