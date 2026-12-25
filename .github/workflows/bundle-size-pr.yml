@@ -71,7 +71,7 @@ jobs:
       - name: Diff manifests
         run: node head/scripts/bundle-size-diff.mjs sizes/base.json sizes/head.json > report.md
       - name: Upsert PR comment
-        uses: marocchino/sticky-pull-request-comment@v3
+        uses: marocchino/sticky-pull-request-comment@v4
         with:
           header: bundle-size
           path: report.md
