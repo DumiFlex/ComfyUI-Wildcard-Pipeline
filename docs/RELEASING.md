@@ -228,7 +228,7 @@ jobs:
       version: ${{ steps.release.outputs.version }}
     steps:
       - id: release
-        uses: googleapis/release-please-action@v5
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ secrets.RELEASE_TOKEN }}
           config-file: release-please-config.json
@@ -361,6 +361,8 @@ jobs:
 ```
 
 `npm run check` stands for everything CI runs. Use the repository's own package manager.
+
+In every workflow that receives a token of ours, or has `id-token: write`, an action that isn't from GitHub itself (`actions/…`) is pinned to a full commit, with its version behind it as a comment. A tag like `@v5` can be moved to other code, which would then hold the token. Dependabot raises both the commit and the comment.
 
 ### 4. The notes script
 
