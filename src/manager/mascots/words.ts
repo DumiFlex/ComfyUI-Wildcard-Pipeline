@@ -13,6 +13,10 @@ const WORDS = {
   room: "There is room for one more!",
   needsYou: "The assistant needs you",
   ball: "Ball",
+  /** Under the name of a thing, a coin or the ball while the pointer rests on it. */
+  ballTip: "Drag it to throw it",
+  coinTip: "Click to pick it up",
+  thingTip: "Brought by {name}\nClick to use, right-click to remove",
   open: "Open {name}'s panel",
 } as const;
 

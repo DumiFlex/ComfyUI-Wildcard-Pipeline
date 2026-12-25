@@ -134,6 +134,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-coins", section: "mascots", label: "Coins", hint: "Buy colours, hats and costumes.", keywords: "mascot pet purse price rarity shop" },
   { key: "mascots-sound", section: "mascots", label: "Sounds, like an old handheld", hint: "Small bleeps from the mascots. On at first.", keywords: "mascot pet audio noise mute" },
   { key: "mascots-volume", section: "mascots", label: "Volume", hint: "How loud the mascots are.", keywords: "mascot pet audio sound loud" },
+  { key: "mascots-ears", section: "mascots", label: "Stereo or single", hint: "Hear the mascots from the side they are on, or the same in both ears.", keywords: "mascot pet audio sound mono ear headphones" },
   { key: "mascots-eyes", section: "mascots", label: "Eyes follow the pointer", hint: "They watch where you go.", keywords: "mascot pet mouse cursor look" },
   { key: "mascots-through", section: "mascots", label: "Clicks go through them", hint: "They are only to look at.", keywords: "mascot pet click ignore pointer" },
   { key: "mascots-reset", section: "mascots", label: "Reset mascot settings", hint: "Puts their settings back. Levels, secrets and snacks stay.", keywords: "mascot pet default" },

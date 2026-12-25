@@ -1,0 +1,3 @@
+- **Mascots are silent when sounds are off.** A mascot that jumped, up to the top bar for example, was still heard with sounds switched off. In quiet mode moving the volume plays no sample anymore, and what is playing stops.
+- **What lies around says what it is.** Rest the pointer on something a mascot brought, a coin or the ball, and it shows its name and what a click does.
+- **Stereo or single sound for the mascots.** You hear them from the side they are on, or the same in both ears: **Settings › Mascots › Stereo or single**.
