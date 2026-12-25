@@ -1,6 +1,29 @@
+<script lang="ts">
+import { computed, ref, watch } from "vue";
+import type { TabItem } from "@/kit/WpTabs.vue";
+
+type Group = "who" | "where" | "does" | "sound" | "progress" | "app";
+const GROUPS: TabItem<Group>[] = [
+  { id: "who", label: "Mascots" }, { id: "where", label: "Places" }, { id: "does", label: "Behaviour" },
+  { id: "sound", label: "Sound" }, { id: "progress", label: "Progress" }, { id: "app", label: "App" },
+];
+/** Which tab each setting is on, so a search or a link to one opens it. */
+export const GROUP_OF: Record<string, Group> = {
+  "mascots-size": "who", "mascots-season": "who", "mascots-own": "who",
+  "mascots-places": "where", "mascots-wander": "where", "mascots-side": "where", "mascots-home": "where",
+  "mascots-surprises": "does", "mascots-things": "does", "mascots-tidy": "does", "mascots-sleep": "does", "mascots-hunger": "does",
+  "mascots-bubbles": "does", "mascots-eyes": "does", "mascots-shake": "does", "mascots-helpers": "does", "mascots-through": "does",
+  "mascots-volume": "sound", "mascots-ears": "sound", "mascots-quiet": "sound", "mascots-hours": "sound", "mascots-typing": "sound",
+  "mascots-unlocked": "progress", "mascots-snacks": "progress", "mascots-coins": "progress", "mascots-restart": "progress",
+  "mascots-reset": "app",
+};
+/** Stays where you left it when the panel closes. */
+const group = ref<Group>("who");
+</script>
+
 <script setup lang="ts">
 /** The mascots' settings: Settings › Mascots under the on/off switch, and the Settings tab of the panel. */
-import { computed, ref } from "vue";
+import { useRoute } from "vue-router";
 import Button from "@/kit/Button.vue";
 import ChoiceCards from "@/kit/ChoiceCards.vue";
 import ConfirmModal from "@/kit/ConfirmModal.vue";
@@ -10,6 +33,7 @@ import SettingGroup from "@/kit/SettingGroup.vue";
 import Slider from "@/kit/Slider.vue";
 import WpSegmented, { type SegmentedOption } from "@/kit/WpSegmented.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
+import WpTabs from "@/kit/WpTabs.vue";
 import type { SelectOption } from "@/kit/select-types";
 import { MASCOT_CREDITS } from "../../config/links";
 import SettingRow from "../settings/SettingRow.vue";
@@ -29,12 +53,21 @@ import MascotPlaces from "./MascotPlaces.vue";
 import MascotPurse from "./MascotPurse.vue";
 import MascotVolume from "./MascotVolume.vue";
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   /** In the panel, which shows the mascots themselves above. */
   inPanel?: boolean;
 }>(), { inPanel: false });
 
 const { store, settings, level, coloured } = useMascots();
+
+const route = useRoute();
+watch(() => route?.hash, (hash) => {
+  const to = GROUP_OF[hash?.slice(1) ?? ""];
+  if (to && !props.inPanel) group.value = to;
+}, { immediate: true });
+/** Another group begins at its top. */
+const root = ref<HTMLElement | null>(null);
+watch(group, () => { root.value?.closest(".wp-mascot-home__page")?.scrollTo?.({ top: 0 }); });
 
 /** Whose stage this is: the one you picked, else the first who is out. */
 const looking = ref("");
@@ -61,7 +94,7 @@ const SURPRISES: SegmentedOption<Surprises>[] = [
 ];
 const QUIET: SegmentedOption<Quiet>[] = [
   { value: "off", label: "Off" }, { value: "calm", label: "Sit still" },
-  { value: "peek", label: "Peek over the edge" }, { value: "hidden", label: "Hide" },
+  { value: "peek", label: "Only peek" }, { value: "hidden", label: "Hide" },
 ];
 const EARS: SegmentedOption<Ears>[] = [{ value: "stereo", label: "Stereo" }, { value: "single", label: "Single" }];
 type Minutes = "1" | "5" | "15" | "0";
@@ -124,172 +157,189 @@ function startOver(): void {
 </script>
 
 <template>
-  <div class="wp-mascot-set" :data-in-panel="inPanel || undefined">
+  <div ref="root" class="wp-mascot-set" :data-in-panel="inPanel || undefined">
     <template v-if="!inPanel">
       <MascotChoose v-if="asked" class="wp-mascot-set__choose" />
       <div v-if="shownPack" class="wp-card wp-mascot-set__home">
         <MascotHome :pack="shownPack" :tab="tab" :crew="here" @pick="(id) => { looking = id; }" @update:tab="(id) => { tab = id; }" />
       </div>
     </template>
-    <SettingGroup title="Who is out, and how big">
-      <SettingRow v-if="inPanel" label="Show mascots" hint="Off, nobody is out on the page. They keep their levels and finds.">
-        <WpSwitch :model-value="mascotsOn" size="md" aria-label="Show mascots" data-test="mascot-panel-switch" @update:model-value="setMascotsOn" />
-      </SettingRow>
-      <div v-if="here.length" class="wp-mascot-set__crew">
-        <div v-for="pack in here" :key="pack.id" class="wp-mascot-set__one" :data-in="!settings.pets.includes(pack.id) || undefined">
-          <span class="wp-mascot-set__pic"><MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :zoom="1.5" /></span>
-          <span class="wp-mascot-set__name">{{ store.nameOf(pack.id) }}<small>Level {{ level(pack) }}</small></span>
-          <WpSwitch
-            :model-value="settings.pets.includes(pack.id)"
-            size="md"
-            :aria-label="`Show ${store.nameOf(pack.id)}`"
-            :data-test="`mascot-pick-${pack.id}`"
-            @update:model-value="(on) => pick(pack, on)"
-          />
-        </div>
-      </div>
-      <p v-if="nextLine" class="wp-mascot-set__next" data-test="mascots-next">{{ nextLine }}</p>
-      <Disclosure
-        v-if="nextLine && store.roomPrice"
-        v-model:open="early"
-        class="wp-mascot-set__buy"
-        size="sm"
-        label="Let the next one in early"
-        :trigger-attrs="{ 'data-test': 'mascots-early' }"
-      >
-        <MascotChoose buying />
-      </Disclosure>
-      <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size" stacked>
-        <ChoiceCards class="wp-mascot-set__sizes" compact :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })">
-          <template #preview="{ option }">
-            <span class="wp-mascot-set__size">
-              <MascotPicture v-if="sample" :pack="sample" :wear="store.wears(sample)" :colour="coloured(sample)" :zoom="SIZES.find((s) => s.value === option.value)?.zoom" />
+    <!-- The same groups in the same order as in every other place the mascots live: docs/panel.md in DumiFlex/pixel-mascots. -->
+    <WpTabs v-model="group" class="wp-mascot-set__groups" :tabs="GROUPS" :size="inPanel ? 'sm' : 'md'" aria-label="Mascot settings" test-prefix="mascots-group" />
+    <div :key="group" class="wp-mascot-set__group">
+      <template v-if="group === 'who'">
+        <SettingGroup title="Who is here">
+          <SettingRow v-if="inPanel" label="Show mascots" hint="Off, nobody is out on the page. They keep their levels and finds.">
+            <WpSwitch :model-value="mascotsOn" size="md" aria-label="Show mascots" data-test="mascot-panel-switch" @update:model-value="setMascotsOn" />
+          </SettingRow>
+          <div v-if="here.length" class="wp-mascot-set__crew">
+            <div v-for="pack in here" :key="pack.id" class="wp-mascot-set__one" :data-in="!settings.pets.includes(pack.id) || undefined">
+              <span class="wp-mascot-set__pic"><MascotPicture :pack="pack" :wear="store.wears(pack)" :colour="coloured(pack)" :zoom="1.5" /></span>
+              <span class="wp-mascot-set__name">{{ store.nameOf(pack.id) }}<small>Level {{ level(pack) }}</small></span>
+              <WpSwitch
+                :model-value="settings.pets.includes(pack.id)"
+                size="md"
+                :aria-label="`Show ${store.nameOf(pack.id)}`"
+                :data-test="`mascot-pick-${pack.id}`"
+                @update:model-value="(on) => pick(pack, on)"
+              />
+            </div>
+          </div>
+          <p v-if="nextLine" class="wp-mascot-set__next" data-test="mascots-next">{{ nextLine }}</p>
+          <Disclosure
+            v-if="nextLine && store.roomPrice"
+            v-model:open="early"
+            class="wp-mascot-set__buy"
+            size="sm"
+            label="Let the next one in early"
+            :trigger-attrs="{ 'data-test': 'mascots-early' }"
+          >
+            <MascotChoose buying />
+          </Disclosure>
+          <SettingRow label="Size" hint="How big they are drawn." setting-key="mascots-size" stacked>
+            <ChoiceCards class="wp-mascot-set__sizes" compact :model-value="settings.size" :options="SIZES" aria-label="Size" test-prefix="mascots-size" @update:model-value="(size) => set({ size })">
+              <template #preview="{ option }">
+                <span class="wp-mascot-set__size">
+                  <MascotPicture v-if="sample" :pack="sample" :wear="store.wears(sample)" :colour="coloured(sample)" :zoom="SIZES.find((s) => s.value === option.value)?.zoom" />
+                </span>
+              </template>
+            </ChoiceCards>
+          </SettingRow>
+          <SettingRow
+            label="Dress for the season"
+            hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself or have just started over."
+            setting-key="mascots-season"
+          >
+            <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
+          </SettingRow>
+        </SettingGroup>
+        <SettingGroup title="Your own mascots">
+          <MascotOwn />
+        </SettingGroup>
+      </template>
+
+      <template v-else-if="group === 'where'">
+        <SettingGroup>
+          <SettingRow label="Where they may go" hint="A mascot steps aside when the pointer reaches a button behind it." setting-key="mascots-places" stacked>
+            <MascotPlaces />
+          </SettingRow>
+          <SettingRow label="How much they wander" hint="How far they stroll, and how often." setting-key="mascots-wander">
+            <WpSegmented :model-value="settings.wander" :options="WANDER" aria-label="How much they wander" test-prefix="mascots-wander" @update:model-value="(wander) => set({ wander })" />
+          </SettingRow>
+          <SettingRow label="Home side" hint="Where they rest. Drag a mascot to give it its own spot." setting-key="mascots-side">
+            <WpSegmented :model-value="settings.side" :options="SIDES" aria-label="Home side" test-prefix="mascots-side" @update:model-value="(side) => set({ side })" />
+          </SettingRow>
+          <SettingRow label="Everybody back home" hint="After you dragged them around." setting-key="mascots-home">
+            <Button size="sm" data-test="mascots-home" @click="store.goHome()">Send</Button>
+          </SettingRow>
+        </SettingGroup>
+      </template>
+
+      <template v-else-if="group === 'does'">
+        <SettingGroup>
+          <SettingRow label="Secrets happen" hint="How often a secret happens on its own." setting-key="mascots-surprises">
+            <WpSegmented :model-value="settings.surprises" :options="SURPRISES" aria-label="Secrets happen" test-prefix="mascots-surprises" @update:model-value="(surprises) => set({ surprises })" />
+          </SettingRow>
+          <SettingRow label="Things lying around" hint="Books, balls and other finds they bring you, all mascots together. 0 keeps the page clean." setting-key="mascots-things">
+            <Slider :model-value="settings.things" :min="0" :max="MAX_THINGS" with-input aria-label="Things lying around" @update:model-value="(things) => set({ things })" />
+          </SettingRow>
+          <SettingRow label="Tidied up after" hint="They take back what nobody plays with." setting-key="mascots-tidy">
+            <WpSegmented :model-value="(String(settings.tidy) as Minutes)" :options="MINUTES" aria-label="Tidied up after" @update:model-value="(v) => set({ tidy: Number(v) })" />
+          </SettingRow>
+          <SettingRow label="Fall asleep after" hint="How long nothing happens before they doze off." setting-key="mascots-sleep">
+            <WpSegmented :model-value="(String(settings.sleep) as Minutes)" :options="MINUTES" aria-label="Fall asleep after" @update:model-value="(v) => set({ sleep: Number(v) })" />
+          </SettingRow>
+          <SettingRow label="Get peckish now and then" hint="They daydream about food now and then. They never starve." setting-key="mascots-hunger">
+            <WpSwitch :model-value="settings.hunger" size="md" aria-label="Get peckish now and then" @update:model-value="(hunger) => set({ hunger })" />
+          </SettingRow>
+          <SettingRow label="Speech bubbles" hint="News, secrets and snacks they tell you about." setting-key="mascots-bubbles">
+            <WpSwitch :model-value="settings.bubbles" size="md" aria-label="Speech bubbles" @update:model-value="(bubbles) => set({ bubbles })" />
+          </SettingRow>
+          <SettingRow label="Look at the pointer" hint="They watch where you go." setting-key="mascots-eyes">
+            <WpSwitch :model-value="settings.eyes" size="md" aria-label="Look at the pointer" @update:model-value="(eyes) => set({ eyes })" />
+          </SettingRow>
+          <SettingRow label="Shake the page" hint="When something heavy lands, the page jumps and whoever stands nearby is thrown in the air." setting-key="mascots-shake">
+            <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />
+          </SettingRow>
+          <SettingRow label="Little helpers" hint="How many small ones show up while the Pack Builder writes several items at once." setting-key="mascots-helpers">
+            <Slider :model-value="settings.helpers" :min="0" :max="MAX_HELPERS" with-input aria-label="Little helpers" @update:model-value="(helpers) => set({ helpers })" />
+          </SettingRow>
+          <SettingRow v-if="!inPanel" label="Clicks go through them" hint="They are only to look at: you can't pick one up, and nothing is ever in the way." setting-key="mascots-through">
+            <WpSwitch :model-value="settings.through" size="md" aria-label="Clicks go through them" @update:model-value="(through) => set({ through })" />
+          </SettingRow>
+        </SettingGroup>
+      </template>
+
+      <template v-else-if="group === 'sound'">
+        <SettingGroup>
+          <SettingRow label="Volume" hint="All the way down is off. One sound at a time, and none while you type, in quiet mode or when you are in another window." setting-key="mascots-volume">
+            <MascotVolume with-input />
+          </SettingRow>
+          <SettingRow label="Stereo or single" hint="Stereo comes from the side they are on. Single sounds the same in both ears." setting-key="mascots-ears">
+            <WpSegmented :model-value="settings.ears" :options="EARS" aria-label="Stereo or single" test-prefix="mascots-ears" @update:model-value="(ears) => set({ ears })" />
+          </SettingRow>
+          <SettingRow label="Quiet mode" hint="Calm them down, or send them away for a while." setting-key="mascots-quiet">
+            <WpSegmented :model-value="settings.quiet" :options="QUIET" aria-label="Quiet mode" test-prefix="mascots-quiet" @update:model-value="(quiet) => set({ quiet })" />
+          </SettingRow>
+          <SettingRow label="Quiet hours" hint="Between these times they only peek over the edge." setting-key="mascots-hours">
+            <span class="wp-mascot-set__hours">
+              <span class="wp-mascot-set__hour"><Select :model-value="settings.quietFrom" :options="HOURS" :filterable="false" aria-label="Quiet from" @update:model-value="(v) => set({ quietFrom: String(v) })" /></span>
+              <span>to</span>
+              <span class="wp-mascot-set__hour"><Select :model-value="settings.quietTo" :options="HOURS" :filterable="false" aria-label="Quiet until" @update:model-value="(v) => set({ quietTo: String(v) })" /></span>
             </span>
-          </template>
-        </ChoiceCards>
-      </SettingRow>
-    </SettingGroup>
+          </SettingRow>
+          <SettingRow label="Hold still while I type" hint="No walking or tricks until you pause." setting-key="mascots-typing">
+            <WpSwitch :model-value="settings.quietTyping" size="md" aria-label="Hold still while I type" @update:model-value="(quietTyping) => set({ quietTyping })" />
+          </SettingRow>
+        </SettingGroup>
+      </template>
 
-    <SettingGroup title="Your own mascots">
-      <MascotOwn />
-    </SettingGroup>
+      <template v-else-if="group === 'progress'">
+        <SettingGroup>
+          <SettingRow
+            label="Open everything now"
+            hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot, buy looks with the coins they find, and the others move in with the levels."
+            setting-key="mascots-unlocked"
+          >
+            <WpSwitch
+              :model-value="settings.unlocked"
+              size="md"
+              aria-label="Open everything now"
+              data-test="mascots-unlocked"
+              @update:model-value="unlock"
+            />
+          </SettingRow>
+          <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
+            <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
+          </SettingRow>
+          <SettingRow v-if="!settings.unlocked && !inPanel" label="Coins" hint="All mascots share them. You get one for the first visit of a day and for every level, and now and then a mascot finds one." setting-key="mascots-coins">
+            <MascotPurse />
+          </SettingRow>
+          <SettingRow label="Start over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay. All of them also lets you choose your first one again." setting-key="mascots-restart">
+            <span class="wp-mascot-set__who">
+              <Button v-for="pack in here" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
+              <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
+            </span>
+          </SettingRow>
+        </SettingGroup>
+      </template>
 
-    <SettingGroup title="Looks and coins">
-      <SettingRow
-        label="Everything from the start"
-        hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot, buy looks with the coins they find, and the others move in with the levels."
-        setting-key="mascots-unlocked"
-      >
-        <WpSwitch
-          :model-value="settings.unlocked"
-          size="md"
-          aria-label="Everything from the start"
-          data-test="mascots-unlocked"
-          @update:model-value="unlock"
-        />
-      </SettingRow>
-      <SettingRow
-        label="Dress for the season"
-        hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself or have just started over."
-        setting-key="mascots-season"
-      >
-        <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
-      </SettingRow>
-      <SettingRow v-if="!settings.unlocked && !inPanel" label="Coins" hint="All mascots share them. You get one for the first visit of a day and for every level, and now and then a mascot finds one." setting-key="mascots-coins">
-        <MascotPurse />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Where and how much">
-      <SettingRow label="Where they may go" hint="A mascot steps aside when the pointer reaches a button behind it." setting-key="mascots-places" stacked>
-        <MascotPlaces />
-      </SettingRow>
-      <SettingRow label="How much they wander" hint="How far they stroll, and how often." setting-key="mascots-wander">
-        <WpSegmented :model-value="settings.wander" :options="WANDER" aria-label="How much they wander" test-prefix="mascots-wander" @update:model-value="(wander) => set({ wander })" />
-      </SettingRow>
-      <SettingRow label="Home side" hint="Where they rest. Drag a mascot to give it its own spot." setting-key="mascots-side">
-        <span class="wp-mascot-set__who">
-          <WpSegmented :model-value="settings.side" :options="SIDES" aria-label="Home side" test-prefix="mascots-side" @update:model-value="(side) => set({ side })" />
-          <Button size="sm" data-test="mascots-home" @click="store.goHome()">Send them home</Button>
-        </span>
-      </SettingRow>
-      <SettingRow label="Fall asleep after" hint="How long nothing happens before they doze off." setting-key="mascots-sleep">
-        <WpSegmented :model-value="(String(settings.sleep) as Minutes)" :options="MINUTES" aria-label="Fall asleep after" @update:model-value="(v) => set({ sleep: Number(v) })" />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Things and surprises">
-      <SettingRow label="Things they may leave around" hint="Books, balls and other finds they bring you, all mascots together. 0 keeps the page clean." setting-key="mascots-things">
-        <Slider :model-value="settings.things" :min="0" :max="MAX_THINGS" with-input aria-label="Things they may leave around" @update:model-value="(things) => set({ things })" />
-      </SettingRow>
-      <SettingRow label="Tidy things up after" hint="They take back what nobody plays with." setting-key="mascots-tidy">
-        <WpSegmented :model-value="(String(settings.tidy) as Minutes)" :options="MINUTES" aria-label="Tidy things up after" @update:model-value="(v) => set({ tidy: Number(v) })" />
-      </SettingRow>
-      <SettingRow label="Little helpers" hint="How many small ones show up while the Pack Builder writes several items at once." setting-key="mascots-helpers">
-        <Slider :model-value="settings.helpers" :min="0" :max="MAX_HELPERS" with-input aria-label="Little helpers" @update:model-value="(helpers) => set({ helpers })" />
-      </SettingRow>
-      <SettingRow label="Surprises" hint="How often a secret happens on its own." setting-key="mascots-surprises">
-        <WpSegmented :model-value="settings.surprises" :options="SURPRISES" aria-label="Surprises" test-prefix="mascots-surprises" @update:model-value="(surprises) => set({ surprises })" />
-      </SettingRow>
-      <SettingRow label="Shake the page" hint="When something heavy lands, the page jumps and whoever stands nearby is thrown in the air." setting-key="mascots-shake">
-        <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />
-      </SettingRow>
-      <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
-        <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
-      </SettingRow>
-      <SettingRow label="Get peckish" hint="They daydream about food now and then. They never starve." setting-key="mascots-hunger">
-        <WpSwitch :model-value="settings.hunger" size="md" aria-label="Get peckish" @update:model-value="(hunger) => set({ hunger })" />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Sound">
-      <SettingRow label="Sounds, like an old handheld" hint="One at a time, and never while you type, in quiet mode or when you are in another window." setting-key="mascots-sound">
-        <WpSwitch :model-value="settings.sound" size="md" aria-label="Sounds" data-test="mascots-sound" @update:model-value="(sound) => set({ sound })" />
-      </SettingRow>
-      <SettingRow label="Volume" hint="You hear a sample when you move it." setting-key="mascots-volume">
-        <MascotVolume with-input />
-      </SettingRow>
-      <SettingRow label="Stereo or single" hint="Stereo comes from the side they are on. Single sounds the same in both ears." setting-key="mascots-ears">
-        <WpSegmented :model-value="settings.ears" :options="EARS" aria-label="Stereo or single" test-prefix="mascots-ears" @update:model-value="(ears) => set({ ears })" />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Quiet">
-      <SettingRow label="Quiet mode" hint="Calm them down, or send them away for a while." setting-key="mascots-quiet">
-        <WpSegmented :model-value="settings.quiet" :options="QUIET" aria-label="Quiet mode" test-prefix="mascots-quiet" @update:model-value="(quiet) => set({ quiet })" />
-      </SettingRow>
-      <SettingRow label="Hold still while I type" hint="No walking or tricks until you pause." setting-key="mascots-typing">
-        <WpSwitch :model-value="settings.quietTyping" size="md" aria-label="Hold still while I type" @update:model-value="(quietTyping) => set({ quietTyping })" />
-      </SettingRow>
-      <SettingRow label="Quiet hours" hint="Between these times they only peek over the edge." setting-key="mascots-hours">
-        <span class="wp-mascot-set__hours">
-          <span class="wp-mascot-set__hour"><Select :model-value="settings.quietFrom" :options="HOURS" :filterable="false" aria-label="Quiet from" @update:model-value="(v) => set({ quietFrom: String(v) })" /></span>
-          <span>to</span>
-          <span class="wp-mascot-set__hour"><Select :model-value="settings.quietTo" :options="HOURS" :filterable="false" aria-label="Quiet until" @update:model-value="(v) => set({ quietTo: String(v) })" /></span>
-        </span>
-      </SettingRow>
-      <SettingRow label="Speech bubbles" hint="News, secrets and snacks they tell you about." setting-key="mascots-bubbles">
-        <WpSwitch :model-value="settings.bubbles" size="md" aria-label="Speech bubbles" @update:model-value="(bubbles) => set({ bubbles })" />
-      </SettingRow>
-      <SettingRow label="Eyes follow the pointer" hint="They watch where you go." setting-key="mascots-eyes">
-        <WpSwitch :model-value="settings.eyes" size="md" aria-label="Eyes follow the pointer" @update:model-value="(eyes) => set({ eyes })" />
-      </SettingRow>
-      <SettingRow label="Clicks go through them" hint="They are only to look at: you can't pick one up, and nothing is ever in the way." setting-key="mascots-through">
-        <WpSwitch :model-value="settings.through" size="md" aria-label="Clicks go through them" @update:model-value="(through) => set({ through })" />
-      </SettingRow>
-    </SettingGroup>
-
-    <SettingGroup title="Start over">
-      <SettingRow label="Reset mascot settings" hint="Puts everything above back. Levels, secrets and snacks stay." setting-key="mascots-reset">
-        <Button size="sm" data-test="mascots-reset" @click="reset">Reset</Button>
-      </SettingRow>
-      <SettingRow label="Start progress over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay. All of them also lets you choose your first one again." setting-key="mascots-restart">
-        <span class="wp-mascot-set__who">
-          <Button v-for="pack in here" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
-          <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
-        </span>
-      </SettingRow>
-    </SettingGroup>
+      <template v-else>
+        <SettingGroup>
+          <SettingRow label="Reset settings" hint="Back to how they came. Mascots and progress stay." setting-key="mascots-reset">
+            <Button size="sm" data-test="mascots-reset" @click="reset">Reset</Button>
+          </SettingRow>
+        </SettingGroup>
+      </template>
+    </div>
+    <div v-if="group === 'app'" class="wp-mascot-set__credit" data-test="mascots-credits">
+      <p>Settings and progress are saved with your library, so every browser you open the manager in has them.</p>
+      <p v-for="line in credits" :key="line">{{ line }}</p>
+      <p>
+        Many easter eggs and costumes are a nod to films, games and memes.
+        <a :href="MASCOT_CREDITS" target="_blank" rel="noopener">All credits</a>
+      </p>
+    </div>
     <ConfirmModal
       :open="!!asking"
       :title="`Start ${askingName} over?`"
@@ -299,15 +349,6 @@ function startOver(): void {
       @confirm="startOver"
       @cancel="asking = ''"
     />
-
-    <div class="wp-mascot-set__credit" data-test="mascots-credits">
-      <p>Settings and progress are saved with your library, so every browser you open the manager in has them.</p>
-      <p v-for="line in credits" :key="line">{{ line }}</p>
-      <p>
-        Many easter eggs and costumes are a nod to films, games and memes.
-        <a :href="MASCOT_CREDITS" target="_blank" rel="noopener">All credits</a>
-      </p>
-    </div>
   </div>
 </template>
 
@@ -315,6 +356,13 @@ function startOver(): void {
 .wp-mascot-set { display: contents; }
 /* The panel is narrow, which stacks every row; one with only a switch or a picture still fits on a line. */
 .wp-mascot-set[data-in-panel] :deep(.wp-set-row:has(> .wp-set-row__control > .wp-switch)) { flex-direction: row; align-items: center; }
+.wp-mascot-set__groups { flex: none; margin-bottom: var(--wp-space-5); }
+/* All six are to be seen on a phone too. */
+@media (max-width: 480px) {
+  .wp-mascot-set__groups :deep(.wp-tabset__tab) { padding-inline: 5px; }
+}
+/* In the panel they stay in reach while a long one scrolls under them. */
+.wp-mascot-set[data-in-panel] .wp-mascot-set__groups { position: sticky; top: calc(-1 * var(--wp-space-5)); z-index: 1; background: var(--wp-bg-1); }
 .wp-mascot-set__home { overflow: hidden; margin-bottom: var(--wp-space-7); padding: 0; }
 .wp-mascot-set__crew { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: var(--wp-space-3); padding: var(--wp-space-5); }
 .wp-mascot-set__one { display: flex; flex-direction: column; align-items: center; gap: var(--wp-space-3); min-width: 0; padding: var(--wp-space-4) var(--wp-space-3); border: 1px solid var(--wp-border); border-radius: var(--wp-radius); }

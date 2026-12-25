@@ -9,7 +9,7 @@ const kindNow = ref("");
 import { computed } from "vue";
 import Banner from "@/kit/Banner.vue";
 import Button from "@/kit/Button.vue";
-import WpSegmented from "@/kit/WpSegmented.vue";
+import WpTabs, { type TabItem } from "@/kit/WpTabs.vue";
 import { useToast } from "@/kit/useToast";
 import { act } from "../../mascots/acting";
 import { byRarity, type Act, type Food, type Pack } from "../../mascots/player/pixel-mascots.mjs";
@@ -35,7 +35,7 @@ const toast = useToast();
 const HUNGRY_AFTER = 90;
 
 type Kind = "games" | "cosy" | "pranks";
-const KINDS: { value: Kind; label: string }[] = [{ value: "games", label: "Games" }, { value: "cosy", label: "Cosy" }, { value: "pranks", label: "Pranks" }];
+const KINDS: TabItem<Kind>[] = [{ id: "games", label: "Games" }, { id: "cosy", label: "Cosy" }, { id: "pranks", label: "Pranks" }];
 /** What they do together. `lead`: the one whose panel this is starts it; anything else is up to whoever has it in mind. */
 const SCENES: Record<string, { name: string; kind: Kind; lead?: boolean }> = {
   race: { name: "Run a race", kind: "games", lead: true },
@@ -87,8 +87,8 @@ const scenes = computed(() => {
   const fit = together.scenes(out);
   return Object.keys(SCENES).filter((id) => fit.includes(id));
 });
-const kinds = computed(() => KINDS.filter((k) => scenes.value.some((id) => SCENES[id].kind === k.value)));
-const kind = computed(() => (kinds.value.find((k) => k.value === kindNow.value) ?? kinds.value[0])?.value);
+const kinds = computed(() => KINDS.filter((k) => scenes.value.some((id) => SCENES[id].kind === k.id)));
+const kind = computed(() => (kinds.value.find((k) => k.id === kindNow.value) ?? kinds.value[0])?.id);
 
 /** How it gets along with the others: they remember who shares and who honks. */
 const company = computed(() => {
@@ -196,7 +196,6 @@ function comeOut(): void {
     <section>
       <h4 class="wp-mascot-care__title">With {{ name }}</h4>
       <div class="wp-mascot-care__acts">
-        <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">{{ store.world?.toy ? "Put the ball away" : "Play ball" }}</Button>
         <Button size="sm" :disabled="!free || !settings.things" @click="pet?.fetch()">Bring me something</Button>
         <Button size="sm" :disabled="!free" data-test="mascot-trick" @click="trick">Show a trick</Button>
         <Button
@@ -207,6 +206,8 @@ function comeOut(): void {
           :data-test="`mascot-act-${move.id}`"
           @click="special(move)"
         >{{ move.name }}</Button>
+        <!-- Last, so nothing moves when it says something else. -->
+        <Button size="sm" :disabled="!free" data-test="mascot-ball" @click="ball">{{ store.world?.toy ? "Put the ball away" : "Play ball" }}</Button>
       </div>
       <p class="wp-mascot-care__line wp-mascot-care__below">{{ facts }}</p>
       <p v-if="company" class="wp-mascot-care__line" data-test="mascot-company">{{ company }}</p>
@@ -214,10 +215,10 @@ function comeOut(): void {
 
     <section v-if="kind">
       <h4 class="wp-mascot-care__title">
-        Everybody
+        All together
         <Button size="sm" variant="ghost" icon="pi-sparkles" class="wp-mascot-care__any" :disabled="!free" data-test="mascot-surprise" @click="playTogether(scenes[Math.floor(Math.random() * scenes.length)])">Surprise me</Button>
       </h4>
-      <WpSegmented :model-value="kind" :options="kinds" block size="sm" aria-label="What to do together" test-prefix="mascot-together" @update:model-value="(k) => { kindNow = k; }" />
+      <WpTabs :model-value="kind" :tabs="kinds" size="sm" aria-label="What to do together" test-prefix="mascot-together" @update:model-value="(k) => { kindNow = k; }" />
       <div class="wp-mascot-care__acts wp-mascot-care__below">
         <Button
           v-for="id in scenes.filter((x) => SCENES[x].kind === kind)"

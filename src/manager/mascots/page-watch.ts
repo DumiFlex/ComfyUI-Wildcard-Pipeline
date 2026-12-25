@@ -4,7 +4,7 @@
  * runs while the mascots are on. A new one waits until the last big thing is a
  * while ago; one that was found only comes back when the mascots' own clock
  * says it is time for an easter egg (`player/odds.js`), so the pages never make
- * them livelier. Surprises on Never leaves only the ones you set off yourself.
+ * them livelier. Secrets happen on Never leaves only the ones you set off yourself.
  */
 import { watch } from "vue";
 import type { RouteLocationNormalizedLoaded } from "vue-router";
