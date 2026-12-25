@@ -376,10 +376,6 @@
    * always fall through to the canvas. */
   pointer-events: none;
 }
-.wp-empty-hero-glyph :deep(svg) {
-  width: 100%;
-  height: 100%;
-}
 .wp-empty-hero-title { font: 500 13px/1.3 var(--wp-font-sans); color: var(--wp-text); }
 .wp-empty-hero-sub   { font: 11px/1.5 var(--wp-font-sans); color: var(--wp-text-dim, var(--wp-text2)); max-width: 280px; }
 .wp-empty-hero-actions { display: flex; gap: 6px; margin-top: 4px; }

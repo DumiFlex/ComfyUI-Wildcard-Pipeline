@@ -105,7 +105,7 @@ export interface Mascots {
   /** What a mascot has done so far. */
   own: (pack: Pack) => Progress;
   level: (pack: Pack) => number;
-  /** Whether it is theirs: free, bought, a present of the season, or "Everything from the start". */
+  /** Whether it is theirs: free, bought, a present of the season, or "Open everything now". */
   opened: (thing: Look, pack: Pack, kind: Kind) => boolean;
   /** What to list: everything but the rewards it hasn't got. */
   shown: <T extends Look>(things: T[], pack: Pack, kind: Kind) => T[];

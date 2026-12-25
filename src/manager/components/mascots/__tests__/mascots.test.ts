@@ -16,7 +16,8 @@ import NotFound from "../../../views/NotFound.vue";
 import MascotLayer from "../MascotLayer.vue";
 import MascotPanel from "../MascotPanel.vue";
 import MascotPicture from "../MascotPicture.vue";
-import MascotSettings from "../MascotSettings.vue";
+import MascotSettings, { GROUP_OF } from "../MascotSettings.vue";
+import { SETTING_ENTRIES } from "../../settings/settings-index";
 
 const Empty = { template: "<div />" };
 const router = createRouter({
@@ -25,6 +26,10 @@ const router = createRouter({
     { path: "/whats-new", name: "whats-new", component: Empty }, { path: "/test", name: "test", component: Empty }],
 });
 let open: VueWrapper[] = [];
+/** The settings are in tabs, and stay on the one you left. */
+async function group(w: VueWrapper, id: string): Promise<void> {
+  await w.find(`[data-test="mascots-group-${id}"]`).trigger("click");
+}
 function show(component: typeof MascotLayer | typeof MascotPanel | typeof MascotSettings | typeof NotFound): VueWrapper {
   const w = mount(component, { global: { plugins: [router], directives: { tooltip: {} } }, attachTo: document.body });
   open.push(w);
@@ -122,6 +127,8 @@ describe("the mascots on the page", () => {
 
     inPage("mascot-tab-settings")?.click();
     await flushPromises();
+    inPage("mascots-group-where")?.click();
+    await flushPromises();
     inPage("mascots-wander-lots")?.click();
     expect(store.value.settings.wander).toBe("lots");
   });
@@ -186,6 +193,7 @@ describe("moving in", () => {
     store.value.set({ unlocked: false });
     show(MascotLayer);
     const w = show(MascotSettings);
+    await group(w, "who");
     expect(store.value.settings.pets).toEqual([]);
     expect(w.find('[data-test="mascot-pick-gus"]').exists()).toBe(false);
     const hello = vi.spyOn(store.value, "hello");
@@ -208,6 +216,7 @@ describe("moving in", () => {
     const { store } = useMascots();
     store.value.set({ unlocked: false });
     const w = show(MascotSettings);
+    await group(w, "progress");
     await w.find('[data-test="mascots-unlocked"]').trigger("click");
     expect(store.value.settings.pets).toEqual(["rollo"]);
     expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
@@ -272,6 +281,7 @@ describe("coins", () => {
   it("lets the next mascot in early for coins", async () => {
     const store = poor();
     const w = show(MascotSettings);
+    await group(w, "who");
     await w.find('[data-test="mascots-early"]').trigger("click");
     await w.find('[data-test="mascot-choose-gus"]').trigger("click");
     expect(w.find('[data-test="mascot-take"]').attributes("disabled")).toBeDefined();
@@ -362,6 +372,21 @@ describe("sound and rewards", () => {
     await nextTick();
     expect(store.value.settings.sound).toBe(false);
     expect(inPage("mascot-sound")?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("lets clicks go through them from the top of the panel, and not from its settings", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.show("rollo", "settings");
+    await flushPromises();
+    inPage("mascot-through")?.click();
+    await nextTick();
+    expect(store.value.settings.through).toBe(true);
+    expect(inPage("mascot-through")?.getAttribute("aria-pressed")).toBe("true");
+    inPage("mascots-group-does")?.click();
+    await nextTick();
+    expect(document.querySelector('[aria-label="Speech bubbles"]')).toBeTruthy();
+    expect(document.querySelectorAll('[aria-label="Clicks go through them"]')).toHaveLength(1);
   });
 
   it("lists a reward only once it was given", async () => {
@@ -545,15 +570,29 @@ describe("Settings › Mascots", () => {
   it("lists every mascot the build brings, and picking one switches them on", async () => {
     setMascotsOn(false);
     const w = show(MascotSettings);
+    await group(w, "who");
     for (const p of packs) expect(w.find(`[data-test="mascot-pick-${p.id}"]`).exists()).toBe(true);
     await w.find('[data-test="mascot-pick-cobble"]').trigger("click");
     expect(useMascots().settings.value.pets).toEqual(["rollo", "cobble"]);
     expect(mascotsOn.value).toBe(true);
   });
 
+  it("opens the tab of the setting a search or a link leads to", async () => {
+    const keys = SETTING_ENTRIES.filter((e) => e.section === "mascots" && e.key !== "mascots-on").map((e) => e.key);
+    expect(Object.keys(GROUP_OF).sort()).toEqual([...keys].sort());
+    const w = show(MascotSettings);
+    for (const key of keys) {
+      await router.push(`/settings/mascots#${key}`);
+      await nextTick();
+      // The purse only shows while there is something to buy.
+      if (key !== "mascots-coins") expect(w.find(`#${key}`).exists(), key).toBe(true);
+    }
+  });
+
   it("keeps one place to stand", async () => {
     const w = show(MascotSettings);
     const { settings } = useMascots();
+    await group(w, "where");
     for (const p of ["cards", "chat", "messages", "ceiling"]) await w.find(`[data-test="mascots-place-${p}"] [role=checkbox], [data-test="mascots-place-${p}"][role=checkbox]`).trigger("click");
     expect(settings.value.places).toEqual(["floor"]);
     const last = w.find('[data-test="mascots-place-floor"] [role=checkbox], [data-test="mascots-place-floor"][role=checkbox]');
@@ -568,7 +607,7 @@ describe("Settings › Mascots", () => {
     await w.find(`[data-test="mascot-wear-${pet}-${id}"]`).trigger("click");
   }
 
-  it("lets Cobble hold a staff and wear a scarf with his own hat, or no hat at all", async () => {
+  it("lets Salty hold a staff and wear a scarf with his own hat, or no hat at all", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();
     store.value.set({ season: false }); // no Santa hat in December
@@ -611,9 +650,11 @@ describe("Settings › Mascots", () => {
     expect(w.find('[data-test="mascot-come-out"]').exists()).toBe(false);
   });
 
-  it("says whose characters they are drawn after", () => {
-    const text = show(MascotSettings).find('[data-test="mascots-credits"]').text();
-    expect(text).toContain("Cobble is a fan-made mascot based on the mascot of Basalt. Not affiliated with the Basalt project.");
+  it("says whose characters they are drawn after", async () => {
+    const w = show(MascotSettings);
+    await group(w, "app");
+    const text = w.find('[data-test="mascots-credits"]').text();
+    expect(text).toContain("Salty is a fan-made mascot based on the mascot of Basalt. Not affiliated with the Basalt project.");
     expect(text).toContain("Some of Gus's tricks are inspired by Desktop Goose and Untitled Goose Game. Not affiliated with them.");
   });
 
@@ -621,16 +662,23 @@ describe("Settings › Mascots", () => {
     const w = show(MascotSettings);
     const { store } = useMascots();
     expect(store.value.settings.sound).toBe(true);
+    await group(w, "sound");
     const volume = () => w.find('[role="slider"][aria-label="Volume"]');
-    await w.find('[data-test="mascots-sound"]').trigger("click");
-    expect(volume().attributes("aria-valuenow")).toBe("0");
-    await w.find('[data-test="mascots-sound"]').trigger("click");
-    expect(store.value.settings.sound).toBe(true);
     expect(Number(volume().attributes("aria-valuenow"))).toBeGreaterThan(0);
     await volume().trigger("keydown", { key: "Home" });
     expect(store.value.settings.sound).toBe(false);
+    expect(volume().attributes("aria-valuenow")).toBe("0");
     await volume().trigger("keydown", { key: "ArrowRight" });
     expect(store.value.settings).toMatchObject({ sound: true, volume: 1 });
+  });
+
+  it("sounds from the side they are on, or the same in both ears", async () => {
+    const w = show(MascotSettings);
+    const { store } = useMascots();
+    expect(store.value.settings.ears).toBe("stereo");
+    await group(w, "sound");
+    await w.find('[data-test="mascots-ears-single"]').trigger("click");
+    expect(store.value.settings.ears).toBe("single");
   });
 
   it("starts one mascot's progress over, after asking", async () => {
@@ -639,6 +687,7 @@ describe("Settings › Mascots", () => {
     store.value.edit((save) => { save.pets.rollo.xp = 500; save.pets.gus.xp = 500; });
     const bare = store.value.pack("rollo")?.wear[0].id;
     store.value.wear("rollo", store.value.pack("rollo")?.wear[1].id ?? "");
+    await group(w, "progress");
     await w.find('[data-test="mascots-restart-rollo"]').trigger("click");
     await flushPromises();
     expect(store.value.save.pets.rollo.xp).toBe(500);
@@ -653,9 +702,12 @@ describe("Settings › Mascots", () => {
   it("changes a setting and puts it back, but not who is out", async () => {
     const w = show(MascotSettings);
     const { settings } = useMascots();
+    await group(w, "who");
     await w.find('[data-test="mascot-pick-cobble"]').trigger("click");
+    await group(w, "where");
     await w.find('[data-test="mascots-wander-none"]').trigger("click");
     expect(settings.value.wander).toBe("none");
+    await group(w, "app");
     await w.find('[data-test="mascots-reset"]').trigger("click");
     expect(settings.value.wander).toBe("some");
     expect(settings.value.unlocked).toBe(true);
@@ -664,7 +716,8 @@ describe("Settings › Mascots", () => {
 });
 
 describe("a mascot's picture", () => {
-  it("shows all of it, whatever it wears", async () => {
+  // Draws every mascot in everything it can wear, a few seconds of work.
+  it("shows all of it, whatever it wears", { timeout: 30_000 }, async () => {
     const paper = document.createElement("canvas").getContext("2d");
     const sizes = vi.spyOn(paper as unknown as { createImageData: (w: number, h: number) => object }, "createImageData");
     for (const pack of packs) {
@@ -673,8 +726,10 @@ describe("a mascot's picture", () => {
         const px = pack.draw(anim, Math.floor(pack.total(anim) * 0.55), pack.dress(id, ""));
         const xs = px.flatMap((c, i) => (c ? [i % pack.W] : []));
         const ys = px.flatMap((c, i) => (c ? [Math.floor(i / pack.W)] : []));
+        sizes.mockClear();
         const w = mount(MascotPicture, { props: { pack, wear: id } });
-        expect(sizes, `${pack.id} ${id}`).toHaveBeenLastCalledWith(Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
+        // The first one: at a size like 1.5 it is painted again, larger.
+        expect(sizes, `${pack.id} ${id}`).toHaveBeenNthCalledWith(1, Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
         w.unmount();
       }
     }

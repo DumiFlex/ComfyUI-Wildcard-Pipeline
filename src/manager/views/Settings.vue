@@ -10,7 +10,7 @@
  * Every row a search can land on is listed in `settings-index.ts`.
  */
 import SearchInput from "@/kit/SearchInput.vue";
-import { computed, nextTick, ref, watch, type Component } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch, type Component } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
 import Icon from "@/kit/Icon.vue";
 import ListRow from "@/kit/ListRow.vue";
@@ -76,12 +76,16 @@ function onSearchKey(ev: KeyboardEvent): void {
 }
 
 /** Bring a search target into view once its section has rendered. Sections
- *  load their data asynchronously, so retry briefly until the row exists. */
+ *  load their data asynchronously, so retry briefly until the row exists
+ *  or the page is left. */
+let left = false;
+onBeforeUnmount(() => { left = true; });
 async function revealHash(): Promise<void> {
   const id = route.hash.slice(1);
   if (!id) return;
   for (let attempt = 0; attempt < 20; attempt++) {
     await nextTick();
+    if (left) return;
     const el = document.getElementById(id);
     if (el) {
       if (el instanceof HTMLDetailsElement) el.open = true;

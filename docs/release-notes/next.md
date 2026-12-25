@@ -1,2 +1,12 @@
-- **Share a whole workflow.** Right-click the canvas and pick **WP: Share this workflow**. Keys and passwords are taken out of the shared copy, folders are cut from file paths, and the window lists what is still in it before you send it. **Open in ComfyUI** on a shared workflow puts it in a new workflow tab, without touching the ones you have open or running anything.
-- **Mascots no longer freeze** in browsers that lose track of the screen's pixel density.
+- **Nook moves in.** The eighth mascot is our take on OpenCode: a small house on two legs, and somebody is home. Everything he needs comes out through the window and goes back in. He has 28 secrets, plays the accordion in the band and lets the others in, up on the roof, and now and then into the wrong room.
+- **Cobble is called Salty now.** That is what the author of Basalt's mascot calls him. Everything he has learned, found and bought stays with him.
+- **Nothing comes out of thin air.** The mascots take out what they need, use it and put it away, each in their own way: Bruno's bird fetches it, Moby had it in his mouth all along, Brick has a drawer. Books open, turn their pages and close, and hands really touch what they use.
+- **Everybody peeks in their own way.** In quiet hours you see Salty's hat over the edge, Moby comes up for air and Nook opens the roof.
+- **Mascots are silent when sounds are off.** A mascot that jumped, up to the top bar for example, was still heard with sounds switched off. In quiet mode moving the volume plays no sample anymore, and what is playing stops.
+- **No more footsteps.** Mascots walk, run and carry things without a sound. You only hear feet in a gag.
+- **Mascot music plays to the end.** A tune goes on until its scene is over, however wide your screen is.
+- **What lies around says what it is.** Rest the pointer on something a mascot brought, a coin or the ball, and it shows its name and what a click does.
+- **Stereo or single sound for the mascots.** You hear them from the side they are on, or the same in both ears: **Settings › Mascots › Sound**.
+- **Heavy mascots make an impression.** When one comes down, the others hop, wobble or are thrown away, depending on how near they are. **Shake the page** only decides whether the page jumps too.
+- **No more dots over mascots you can't click.** While clicks go through them, the button with the three dots stays away.
+- **The mascots' settings are in six tabs.** Mascots, Places, Behaviour, Sound, Progress and App, the same as in DeepSeek Harness, OpenCode and the Windows app, with the same names. Games, Cosy and Pranks, the outfits and the finds are tabs you can tell from buttons, and **Play ball** no longer pushes the others away. **Clicks go through them** is also a button beside the moon at the top of the panel.

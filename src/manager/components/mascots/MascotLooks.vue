@@ -11,8 +11,8 @@ const kindNow = ref("");
  * mascot on the stage wears it, and the offer at the bottom sells it.
  */
 import { computed } from "vue";
-import Button from "@/kit/Button.vue";
 import ChoiceCards, { type ChoiceCardOption } from "@/kit/ChoiceCards.vue";
+import WpTabs from "@/kit/WpTabs.vue";
 import { act, trying } from "../../mascots/acting";
 import { byRarity, type Colour, type Look, type Pack, type Slots } from "../../mascots/player/pixel-mascots.mjs";
 import { freeFrom, tierOf } from "../../mascots/shop";
@@ -25,7 +25,7 @@ const props = defineProps<{ pack: Pack }>();
 const { store, settings, opened, shown, coloured } = useMascots();
 
 interface Rack { id: string; title: string; label: string; now: string; things: Look[]; none: string }
-/** Not an id a pack could use: Cobble has a look called "none". */
+/** Not an id a pack could use: Salty has a look called "none". */
 const NONE = "-";
 const COLOURS = "colours";
 const PARTS: { id: keyof Slots; title: string }[] = [
@@ -40,7 +40,7 @@ const racks = computed<Rack[]>(() => {
     ? PARTS.map(({ id, title: usual }) => {
       const ids = pack.slots?.[id] ?? [];
       const title = pack.slotNames?.[id] ?? usual;
-      // What it wears from the start can be a hat of its own (Cobble's), which then stands for "nothing else".
+      // What it wears from the start can be a hat of its own (Salty's), which then stands for "nothing else".
       const none = ids.includes(bare.value) ? "" : id === "hand" && title === usual ? "The hat's own" : "Nothing";
       return { id, title, label: `${name}: ${title.toLowerCase()}`, now: ids.find((x) => store.value.isOn(pack.id, x)) ?? NONE, things: wear.filter((w) => ids.includes(w.id)), none };
     })
@@ -98,16 +98,7 @@ function bought(thing: Look): void {
 
 <template>
   <div class="wp-mascot-looks">
-    <div class="wp-mascot-looks__kinds" role="group" aria-label="What to change">
-      <Button
-        v-for="r in racks"
-        :key="r.id"
-        size="sm"
-        :pressed="r.id === rack.id"
-        :data-test="`mascot-kind-${r.id}`"
-        @click="show(r.id)"
-      >{{ r.title }}</Button>
-    </div>
+    <WpTabs :model-value="rack.id" :tabs="racks.map((r) => ({ id: r.id, label: r.title }))" size="sm" aria-label="What to change" test-prefix="mascot-kind" @update:model-value="show" />
     <ChoiceCards
       :key="rack.id"
       :model-value="tried?.id ?? rack.now"
@@ -140,7 +131,6 @@ function bought(thing: Look): void {
 
 <style scoped>
 .wp-mascot-looks { display: flex; flex-direction: column; gap: var(--wp-space-4); }
-.wp-mascot-looks__kinds { display: flex; flex-wrap: wrap; gap: var(--wp-space-2); }
 .wp-mascot-looks__cards.wp-choice-cards { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .wp-mascot-looks__cards :deep(.wp-choice-card) { position: relative; text-align: center; }
 /* All standing on one line, however tall they are. */

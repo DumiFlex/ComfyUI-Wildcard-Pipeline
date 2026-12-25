@@ -30,23 +30,24 @@ import { MASCOT_GUIDE } from "../../../config/links";
     <DocSection title="Who there is">
       <ul>
         <li><b>Rollo</b>, the Wildcard Pipeline chameleon. He hangs under the top bar when he feels like it.</li>
-        <li><b>Cobble</b>, a small boulder with a big hat and a staff.</li>
+        <li><b>Salty</b>, a small boulder with a big hat and a staff.</li>
         <li><b>Bruno</b>, a capybara, and the little bird that lives on him.</li>
         <li><b>Gus</b>, a goose. He knows what he did, and he can fly away from it.</li>
         <li><b>Moby</b>, a small whale. Everything you lose is probably in him.</li>
         <li><b>Brick</b>, a small block of clay: our take on Claude.</li>
         <li><b>Nimbo</b>, a small cloud with a screen for a face: our take on ChatGPT. He charges and takes batteries instead of eating, and he and Brick start out as rivals.</li>
+        <li><b>Nook</b>, a small house on two legs, and somebody is home: our take on OpenCode. What he needs comes out through the window and goes back in.</li>
       </ul>
       <p>
         You begin with one of them: turning mascots on asks who moves in first. The others follow when the
-        levels of those you have add up to 3, 7, 12, 18, 25 and 32, and a mascot tells you when there is room. Each has
+        levels of those you have add up to 3, 7, 12, 18, 25, 32 and 39, and a mascot tells you when there is room. Each has
         its own switch under <b>Who is out, and how big</b>.
       </p>
       <p>
         Those on the same card play together: they chat, race, throw parties and snowballs, dress up as heroes,
         run from anything that rolls, and use, kick or steal each other's things.
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
-        under a tower, Cobble lights a campfire Moby sings everybody to sleep, Brick gets in the way and Nimbo rains on people. Whoever slides leaves ice
+        under a tower, Salty lights a campfire, Moby sings everybody to sleep, Brick gets in the way, Nimbo rains on people and Nook lets them in. Whoever slides leaves ice
         behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
         fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
@@ -82,14 +83,14 @@ import { MASCOT_GUIDE } from "../../../config/links";
         caption="Moby tries on a hat before buying it."
       />
       <ul>
-        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Cobble shakes the ground). With two or more out, <b>Everybody</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
+        <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Salty shakes the ground). With two or more out, <b>All together</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
         <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
-        <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Cobble's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
-        <li><b>Settings</b>: everything from <b>Settings › Mascots</b>, without leaving the page.</li>
+        <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Salty's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
+        <li><b>Settings</b>: the same six tabs as in <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
       <p>
         A mascot gains levels from your saves, snacks, games and secrets. Levels make room for the next mascot
-        and bring coins. Don't want to wait? <b>Everything from the start</b> in the
+        and bring coins. Don't want to wait? <b>Open everything now</b> (Progress) in the
         settings opens it all, the other mascots included. A mascot that hasn't
         eaten for a while only daydreams about food. Nothing is ever lost.
       </p>
@@ -144,18 +145,18 @@ import { MASCOT_GUIDE } from "../../../config/links";
     </DocSection>
 
     <DocSection title="Where they go, and how much">
-      <p>All of it is in <b>Settings › Mascots</b>:</p>
+      <p>All of it is in <b>Settings › Mascots</b>, in six tabs. They are the same wherever the mascots live: <b>Mascots</b>, <b>Places</b>, <b>Behaviour</b>, <b>Sound</b>, <b>Progress</b> and <b>App</b>.</p>
       <ul>
-        <li><b>Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
-        <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Send them home</b> undoes a spot you dragged them to.</li>
-        <li><b>Things they may leave around</b> (0 for none, counted over all of them; they stay where you put them), and when they tidy up.</li>
-        <li><b>Little helpers</b> and <b>Surprises</b>: how many, and how often.</li>
-        <li><b>How often something happens</b>: they keep calm while you work. With <b>Surprises</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
-        <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
-        <li><b>Start progress over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
-        <li><b>Sounds</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Places › Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
+        <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Everybody back home</b> undoes a spot you dragged them to.</li>
+        <li><b>Behaviour › Things lying around</b> (0 for none, counted over all of them; they stay where you put them), and after how long they are <b>Tidied up</b>.</li>
+        <li><b>Secrets happen</b> and <b>Little helpers</b>: how often, and how many.</li>
+        <li><b>How often something happens</b>: they keep calm while you work. With <b>Secrets happen</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
+        <li><b>Shake the page</b> (off at first): when something heavy lands, whoever stands near is thrown in the air, the higher the closer. Switched on, the page jumps too.</li>
+        <li><b>Progress › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
+        <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
-        <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
+        <li><b>Clicks go through them</b>, also the arrow beside the moon at the top of a mascot's panel: they are only to look at, and never in the way.</li>
       </ul>
       <p>
         A mascot in front of a button turns see-through as soon as your pointer gets there, and the click
@@ -172,8 +173,8 @@ import { MASCOT_GUIDE } from "../../../config/links";
 
     <DocSection title="Credits">
       <p>
-        Cobble is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
-        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, and Nimbo on <b>ChatGPT</b> and the companion in the Codex app.
+        Salty is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
+        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, Nimbo on <b>ChatGPT</b> and the companion in the Codex app, and Nook on the logo of <b>OpenCode</b>.
         Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
         Docker's whale. None of them is affiliated with those projects or companies. Many easter eggs and costumes are a nod to
         films, games and memes. The drawings and the player live in

@@ -154,8 +154,8 @@ function rename(to: string): void {
 .wp-mascot-home__bar :deep(.wp-progress__track) { box-sizing: border-box; height: 10px; border: 2px solid var(--_ink); border-radius: 0; background: rgb(82 75 112); }
 /* A first step from the start, so an empty bar still reads as one. */
 .wp-mascot-home__bar :deep(.wp-progress__fill) { min-width: 4px; border-radius: 0; background: rgb(255 192 77); }
-/* All seven fit in two even rows, and a short row stands in the middle. */
-.wp-mascot-home__crew.wp-choice-cards { display: flex; flex-wrap: wrap; justify-content: center; padding: var(--wp-space-4); }
+/* All eight fit in two even rows, and a short row stands in the middle. */
+.wp-mascot-home__crew.wp-choice-cards { display: flex; flex-wrap: wrap; justify-content: center; max-width: 380px; margin-inline: auto; padding: var(--wp-space-4); }
 .wp-mascot-home__crew :deep(.wp-choice-card) { flex: 0 1 76px; align-items: center; padding: var(--wp-space-2); text-align: center; }
 .wp-mascot-home__crew :deep(.wp-choice-card__name) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wp-mascot-home__face { display: flex; align-items: flex-end; justify-content: center; height: 60px; }
