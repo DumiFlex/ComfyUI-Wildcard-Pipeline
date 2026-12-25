@@ -37,10 +37,10 @@
     "announce": "node scripts/discord-announce.mjs"
   },
   "dependencies": {
-    "@dumiflex/wp-kit": "^0.30.0",
+    "@dumiflex/wp-kit": "^0.31.0",
     "pinia": "^3.0.4",
     "primeicons": "^8.1.0",
-    "vue": "^3.5.45",
+    "vue": "^3.5.48",
     "vue-router": "^4.6.5",
     "zod": "^4.6.7"
   },

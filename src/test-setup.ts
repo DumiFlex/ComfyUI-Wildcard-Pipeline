@@ -1,5 +1,14 @@
 // Stub the ComfyUI app module so widgets can import without a live ComfyUI.
-import { vi } from "vitest";
+import { afterAll, vi } from "vitest";
+
+// Components loaded on demand (defineAsyncComponent, import()) may still be on
+// their way when a file's last test ends. Let them arrive before jsdom goes,
+// or Vitest reports "environment was torn down" and fails a run whose tests
+// all passed.
+afterAll(async () => {
+  vi.useRealTimers();
+  await vi.dynamicImportSettled();
+});
 
 // Vite injects `__APP_VERSION__` + `__APP_LICENSE__` at build time via
 // the `define` config (see config/vite.config.mts). Vitest doesn't apply that

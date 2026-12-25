@@ -92,11 +92,14 @@ function take(): void {
 .wp-mascot-choose__foot { display: flex; justify-content: center; padding-top: 0; }
 .wp-mascot-choose__take { display: inline-flex; align-items: center; gap: var(--wp-space-3); }
 .wp-mascot-choose__stage { height: 220px; }
-/* All seven in one row, or four and three where it is narrow: nobody stands alone. */
-.wp-mascot-choose__faces.wp-choice-cards { display: flex; flex-wrap: wrap; justify-content: center; padding: var(--wp-space-5); }
+/* All eight in one row, or four and four where it is narrow: nobody stands alone. */
+.wp-mascot-choose__faces.wp-choice-cards { display: flex; flex-wrap: wrap; justify-content: center; max-width: 380px; margin-inline: auto; padding: var(--wp-space-5); }
 .wp-mascot-choose__faces :deep(.wp-choice-card) { flex: 0 1 76px; align-items: center; text-align: center; }
 .wp-mascot-choose__face { display: flex; align-items: flex-end; justify-content: center; height: 56px; }
-@container wp-mascot-choose (min-width: 780px) {
+@container wp-mascot-choose (min-width: 720px) {
+  .wp-mascot-choose__faces.wp-choice-cards { max-width: none; }
+}
+@container wp-mascot-choose (min-width: 980px) {
   .wp-mascot-choose__faces :deep(.wp-choice-card) { flex-basis: 108px; }
   .wp-mascot-choose__face { height: 80px; transform: scale(1.5); transform-origin: bottom; }
 }

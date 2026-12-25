@@ -607,7 +607,7 @@ describe("Settings › Mascots", () => {
     await w.find(`[data-test="mascot-wear-${pet}-${id}"]`).trigger("click");
   }
 
-  it("lets Cobble hold a staff and wear a scarf with his own hat, or no hat at all", async () => {
+  it("lets Salty hold a staff and wear a scarf with his own hat, or no hat at all", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();
     store.value.set({ season: false }); // no Santa hat in December
@@ -654,7 +654,7 @@ describe("Settings › Mascots", () => {
     const w = show(MascotSettings);
     await group(w, "app");
     const text = w.find('[data-test="mascots-credits"]').text();
-    expect(text).toContain("Cobble is a fan-made mascot based on the mascot of Basalt. Not affiliated with the Basalt project.");
+    expect(text).toContain("Salty is a fan-made mascot based on the mascot of Basalt. Not affiliated with the Basalt project.");
     expect(text).toContain("Some of Gus's tricks are inspired by Desktop Goose and Untitled Goose Game. Not affiliated with them.");
   });
 
@@ -726,8 +726,10 @@ describe("a mascot's picture", () => {
         const px = pack.draw(anim, Math.floor(pack.total(anim) * 0.55), pack.dress(id, ""));
         const xs = px.flatMap((c, i) => (c ? [i % pack.W] : []));
         const ys = px.flatMap((c, i) => (c ? [Math.floor(i / pack.W)] : []));
+        sizes.mockClear();
         const w = mount(MascotPicture, { props: { pack, wear: id } });
-        expect(sizes, `${pack.id} ${id}`).toHaveBeenLastCalledWith(Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
+        // The first one: at a size like 1.5 it is painted again, larger.
+        expect(sizes, `${pack.id} ${id}`).toHaveBeenNthCalledWith(1, Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1);
         w.unmount();
       }
     }
