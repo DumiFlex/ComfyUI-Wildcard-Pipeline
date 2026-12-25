@@ -105,8 +105,8 @@ If only `docs`, `ci` or `chore` commits reach `main`, no release pull request ap
 | `.github/workflows/ci.yml` | The checks. One job is called `check` |
 | `.github/workflows/pr-title.yml` | Checks the title. The job is called `pr-title` |
 | `.github/workflows/release.yml` | The release, below |
-| `.github/dependabot.yml` | Updates, with `target-branch: dev` |
-| `release-please-config.json`, `.release-please-manifest.json` | Settings, below |
+| `.github/dependabot.yml`, `.github/workflows/dependabot-merge.yml` | Updates of packages and actions, see [Dependabot](#dependabot) |
+| `release-please-config.json`, `.release-please-manifest.json` | Settings, below. At the top or in `.github/`; the workflow names the path |
 | `scripts/release-notes.mjs` | Reads and moves the notes, below |
 | `CHANGELOG.md` | Starts as `# Changelog` and `## Unreleased` |
 | `docs/RELEASING.md` | This file |
@@ -449,11 +449,110 @@ Do these **before the first merge of `dev` into `main`**. Without the first bran
 
 3. Settings, Secrets, Actions: `RELEASE_TOKEN`, a fine-grained personal access token for this repository with **Contents**, **Pull requests** and **Workflows** set to read and write. Note its end date: releases stop when it runs out.
 
-Cloud agents can't change rulesets. An agent on a computer where `gh` is signed in as the maintainer can, with `gh api repos/DumiFlex/<repo>/rulesets`, when the maintainer asks for it. Copy the rules of dsh-clean-paste, and save the old ones before changing any.
+4. Settings, Advanced Security: turn on **Dependabot alerts**, leave **Dependabot security updates** off.
+
+Cloud agents can't change rulesets or these settings. An agent on a computer where `gh` is signed in as the maintainer can, with `gh api repos/DumiFlex/<repo>/rulesets`, when the maintainer asks for it. Copy the rules of dsh-clean-paste, and save the old ones before changing any.
 
 "Allow GitHub Actions to create and approve pull requests" is **not** needed, because the workflow uses `RELEASE_TOKEN`. If a repository asks for that setting, its workflow still uses the built-in token.
 
 An admin can merge past red checks without a warning. Agents work with admin rights here, so look at the checks yourself before you merge.
+
+## Dependabot
+
+Dependabot opens pull requests into `dev` when a package or an action has a new version. The rules are the same everywhere:
+
+| What | How often | Who merges |
+| --- | --- | --- |
+| Packages, minor and patch | Weekly, one pull request for all of them | Itself, once the required checks are green |
+| Packages, a new major | Weekly, one pull request each (vitest and its parts together) | An agent, after reading what changed |
+| Actions, all of them | Monthly, one pull request | An agent. GitHub's built-in token can't merge changes to workflows, and these actions hold our token |
+| Docker images | Monthly | An agent |
+
+A version has to be 7 days old before it is offered, so a hacked release is usually found before it gets here. Nothing here releases anything: the commits are `build(deps)` and `ci`, and `dev` still goes into `main` only when the maintainer says so.
+
+**The files.** Each folder with a lock file gets an entry like this one in `.github/dependabot.yml` (`uv` instead of `npm` for Python):
+
+```yaml
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Follows the Node version we run on, raised together with it.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+```
+
+`.github/workflows/dependabot-merge.yml` (only where there is a package entry whose updates may merge themselves). It goes by the group name, so don't rename `minor-and-patch`:
+
+```yaml
+name: Dependabot merge
+
+# Small updates (the group minor-and-patch in dependabot.yml) merge themselves
+# into dev once the required checks are green. Everything else waits for somebody
+# to read it. docs/RELEASING.md, Dependabot.
+
+on:
+  pull_request:
+    types: [opened, reopened]
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  merge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && contains(github.head_ref, '/minor-and-patch-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - run: gh pr merge "$PR" --auto --squash --body ""
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.html_url }}
+```
+
+GitHub reads `dependabot.yml` from `main`. A change to it counts only after `dev` has gone into `main`.
+
+**What an agent does.** Before a `dev` to `main` pull request, and when the maintainer asks, look at the open Dependabot pull requests:
+
+1. Red checks: find out why. Fix it on that pull request if the fix is small.
+2. Green major: read its release notes for what breaks, try the app, then squash-merge.
+3. Not wanted: close it. Dependabot doesn't offer that version again. If we can't take the package's new majors for longer, add it to `ignore` with the reason in a comment, and remove it when the reason is gone.
+
+Users don't notice most updates, so they need no release note. Write one when an update fixes or changes something people see.
+
+**Security.** Dependabot alerts are on. Dependabot security updates are off, because GitHub opens those against `main` and past `dev`. For an alert, an agent raises the package on a `fix/` branch into `dev` right away, without the 7 days, and tells the maintainer if what users have installed is affected.
+
+**Raised by hand:** `@dumiflex/wp-kit`, in both apps together. The packages in the root of pixel-mascots, because a new esbuild changes the built files that are committed. Its `desktop/` has an entry, but nothing there merges itself.
 
 ## npm packages
 
@@ -485,7 +584,7 @@ If two repositories depend on each other, the one that is asked goes first: the 
 ### Differences that are meant to be there
 
 - **ComfyUI-Wildcard-Pipeline** keeps its notes in `docs/release-notes/next.md`, because the app shows them. Its token is called `GH_TOKEN`. A push to `beta` makes a test release.
-- **pixel-mascots** has its package in `plugin/`, and its website is served straight from `main`. Its `CONTRIBUTING.md` has one more step before `dev` goes into `main`.
+- **pixel-mascots** has its package in `plugin/`, and every push to `main` puts its website online. Its contributing guide has one more step before `dev` goes into `main`.
 - **Wildcard-Pipeline-Community** and **ComfyUI-Wildcard-Pipeline** have several required checks instead of one `check`.
 
 ## When something is stuck
