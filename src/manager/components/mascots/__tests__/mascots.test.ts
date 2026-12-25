@@ -216,7 +216,7 @@ describe("moving in", () => {
     const { store } = useMascots();
     store.value.set({ unlocked: false });
     const w = show(MascotSettings);
-    await group(w, "snacks");
+    await group(w, "progress");
     await w.find('[data-test="mascots-unlocked"]').trigger("click");
     expect(store.value.settings.pets).toEqual(["rollo"]);
     expect(w.find('[data-test="mascot-choose"]').exists()).toBe(false);
@@ -372,6 +372,21 @@ describe("sound and rewards", () => {
     await nextTick();
     expect(store.value.settings.sound).toBe(false);
     expect(inPage("mascot-sound")?.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("lets clicks go through them from the top of the panel, and not from its settings", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.show("rollo", "settings");
+    await flushPromises();
+    inPage("mascot-through")?.click();
+    await nextTick();
+    expect(store.value.settings.through).toBe(true);
+    expect(inPage("mascot-through")?.getAttribute("aria-pressed")).toBe("true");
+    inPage("mascots-group-does")?.click();
+    await nextTick();
+    expect(document.querySelector('[aria-label="Speech bubbles"]')).toBeTruthy();
+    expect(document.querySelectorAll('[aria-label="Clicks go through them"]')).toHaveLength(1);
   });
 
   it("lists a reward only once it was given", async () => {
@@ -672,7 +687,7 @@ describe("Settings › Mascots", () => {
     store.value.edit((save) => { save.pets.rollo.xp = 500; save.pets.gus.xp = 500; });
     const bare = store.value.pack("rollo")?.wear[0].id;
     store.value.wear("rollo", store.value.pack("rollo")?.wear[1].id ?? "");
-    await group(w, "app");
+    await group(w, "progress");
     await w.find('[data-test="mascots-restart-rollo"]').trigger("click");
     await flushPromises();
     expect(store.value.save.pets.rollo.xp).toBe(500);

@@ -67,6 +67,17 @@ watch([mascotPanel, () => host.value?.id, () => store.value.open], ([open, id]) 
         @click="store.set({ quiet: quiet ? 'off' : 'peek' })"
       />
       <Button
+        v-if="mascotsOn"
+        variant="ghost"
+        size="sm"
+        icon="pi-arrow-up-left"
+        :pressed="settings.through"
+        :hint="settings.through ? 'Clicks go through them. Make them clickable again' : 'Let clicks go through them'"
+        aria-label="Clicks go through them"
+        data-test="mascot-through"
+        @click="store.set({ through: !settings.through })"
+      />
+      <Button
         variant="ghost"
         size="sm"
         :icon="sound ? 'pi-volume-up' : 'pi-volume-off'"

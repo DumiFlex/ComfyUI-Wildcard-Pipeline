@@ -89,7 +89,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
       </ul>
       <p>
         A mascot gains levels from your saves, snacks, games and secrets. Levels make room for the next mascot
-        and bring coins. Don't want to wait? <b>Open everything now</b> (Snacks) in the
+        and bring coins. Don't want to wait? <b>Open everything now</b> (Progress) in the
         settings opens it all, the other mascots included. A mascot that hasn't
         eaten for a while only daydreams about food. Nothing is ever lost.
       </p>
@@ -144,7 +144,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
     </DocSection>
 
     <DocSection title="Where they go, and how much">
-      <p>All of it is in <b>Settings › Mascots</b>, in six tabs. They are the same wherever the mascots live: <b>Mascots</b>, <b>Places</b>, <b>Behaviour</b>, <b>Sound</b>, <b>Snacks</b> and <b>App</b>.</p>
+      <p>All of it is in <b>Settings › Mascots</b>, in six tabs. They are the same wherever the mascots live: <b>Mascots</b>, <b>Places</b>, <b>Behaviour</b>, <b>Sound</b>, <b>Progress</b> and <b>App</b>.</p>
       <ul>
         <li><b>Places › Where they may go</b>: on the page's cards, tables and panels, along the bottom of the window, on the assistant's message box, on your messages to it (Gus flies there, others stay where you put them), and under the top bar for those who can hang.</li>
         <li><b>How much they wander</b>, from <b>Stay put</b> to <b>Everywhere</b>, and the <b>Home side</b> they rest on. <b>Everybody back home</b> undoes a spot you dragged them to.</li>
@@ -152,10 +152,10 @@ import { MASCOT_GUIDE } from "../../../config/links";
         <li><b>Secrets happen</b> and <b>Little helpers</b>: how often, and how many.</li>
         <li><b>How often something happens</b>: they keep calm while you work. With <b>Secrets happen</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, the page jumps, the more the heavier it is. Whoever stands near hops along either way.</li>
-        <li><b>App › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
+        <li><b>Progress › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
         <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
-        <li><b>Clicks go through them</b>: they are only to look at, and never in the way.</li>
+        <li><b>Clicks go through them</b>, also the arrow beside the moon at the top of a mascot's panel: they are only to look at, and never in the way.</li>
       </ul>
       <p>
         A mascot in front of a button turns see-through as soon as your pointer gets there, and the click

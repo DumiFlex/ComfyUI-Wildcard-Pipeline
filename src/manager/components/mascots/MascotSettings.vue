@@ -2,20 +2,20 @@
 import { computed, ref, watch } from "vue";
 import type { TabItem } from "@/kit/WpTabs.vue";
 
-type Group = "who" | "where" | "does" | "sound" | "snacks" | "app";
+type Group = "who" | "where" | "does" | "sound" | "progress" | "app";
 const GROUPS: TabItem<Group>[] = [
   { id: "who", label: "Mascots" }, { id: "where", label: "Places" }, { id: "does", label: "Behaviour" },
-  { id: "sound", label: "Sound" }, { id: "snacks", label: "Snacks" }, { id: "app", label: "App" },
+  { id: "sound", label: "Sound" }, { id: "progress", label: "Progress" }, { id: "app", label: "App" },
 ];
 /** Which tab each setting is on, so a search or a link to one opens it. */
 export const GROUP_OF: Record<string, Group> = {
-  "mascots-size": "who", "mascots-own": "who",
+  "mascots-size": "who", "mascots-season": "who", "mascots-own": "who",
   "mascots-places": "where", "mascots-wander": "where", "mascots-side": "where", "mascots-home": "where",
-  "mascots-surprises": "does", "mascots-things": "does", "mascots-tidy": "does", "mascots-sleep": "does", "mascots-bubbles": "does",
-  "mascots-eyes": "does", "mascots-shake": "does", "mascots-through": "does", "mascots-helpers": "does",
+  "mascots-surprises": "does", "mascots-things": "does", "mascots-tidy": "does", "mascots-sleep": "does", "mascots-hunger": "does",
+  "mascots-bubbles": "does", "mascots-eyes": "does", "mascots-shake": "does", "mascots-helpers": "does", "mascots-through": "does",
   "mascots-volume": "sound", "mascots-ears": "sound", "mascots-quiet": "sound", "mascots-hours": "sound", "mascots-typing": "sound",
-  "mascots-season": "snacks", "mascots-snacks": "snacks", "mascots-hunger": "snacks", "mascots-unlocked": "snacks", "mascots-coins": "snacks",
-  "mascots-reset": "app", "mascots-restart": "app",
+  "mascots-unlocked": "progress", "mascots-snacks": "progress", "mascots-coins": "progress", "mascots-restart": "progress",
+  "mascots-reset": "app",
 };
 /** Stays where you left it when the panel closes. */
 const group = ref<Group>("who");
@@ -205,6 +205,13 @@ function startOver(): void {
               </template>
             </ChoiceCards>
           </SettingRow>
+          <SettingRow
+            label="Dress for the season"
+            hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself or have just started over."
+            setting-key="mascots-season"
+          >
+            <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
+          </SettingRow>
         </SettingGroup>
         <SettingGroup title="Your own mascots">
           <MascotOwn />
@@ -242,6 +249,9 @@ function startOver(): void {
           <SettingRow label="Fall asleep after" hint="How long nothing happens before they doze off." setting-key="mascots-sleep">
             <WpSegmented :model-value="(String(settings.sleep) as Minutes)" :options="MINUTES" aria-label="Fall asleep after" @update:model-value="(v) => set({ sleep: Number(v) })" />
           </SettingRow>
+          <SettingRow label="Get peckish now and then" hint="They daydream about food now and then. They never starve." setting-key="mascots-hunger">
+            <WpSwitch :model-value="settings.hunger" size="md" aria-label="Get peckish now and then" @update:model-value="(hunger) => set({ hunger })" />
+          </SettingRow>
           <SettingRow label="Speech bubbles" hint="News, secrets and snacks they tell you about." setting-key="mascots-bubbles">
             <WpSwitch :model-value="settings.bubbles" size="md" aria-label="Speech bubbles" @update:model-value="(bubbles) => set({ bubbles })" />
           </SettingRow>
@@ -251,11 +261,11 @@ function startOver(): void {
           <SettingRow label="Shake the page" hint="When something heavy lands, the page jumps and whoever stands nearby is thrown in the air." setting-key="mascots-shake">
             <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />
           </SettingRow>
-          <SettingRow label="Clicks go through them" hint="They are only to look at: you can't pick one up, and nothing is ever in the way." setting-key="mascots-through">
-            <WpSwitch :model-value="settings.through" size="md" aria-label="Clicks go through them" @update:model-value="(through) => set({ through })" />
-          </SettingRow>
           <SettingRow label="Little helpers" hint="How many small ones show up while the Pack Builder writes several items at once." setting-key="mascots-helpers">
             <Slider :model-value="settings.helpers" :min="0" :max="MAX_HELPERS" with-input aria-label="Little helpers" @update:model-value="(helpers) => set({ helpers })" />
+          </SettingRow>
+          <SettingRow v-if="!inPanel" label="Clicks go through them" hint="They are only to look at: you can't pick one up, and nothing is ever in the way." setting-key="mascots-through">
+            <WpSwitch :model-value="settings.through" size="md" aria-label="Clicks go through them" @update:model-value="(through) => set({ through })" />
           </SettingRow>
         </SettingGroup>
       </template>
@@ -284,21 +294,8 @@ function startOver(): void {
         </SettingGroup>
       </template>
 
-      <template v-else-if="group === 'snacks'">
+      <template v-else-if="group === 'progress'">
         <SettingGroup>
-          <SettingRow
-            label="Dress for the season"
-            hint="Santa hats over Christmas, bunny ears at Easter and so on, unless you picked an outfit yourself or have just started over."
-            setting-key="mascots-season"
-          >
-            <WpSwitch :model-value="settings.season" size="md" aria-label="Dress for the season" @update:model-value="(season) => set({ season })" />
-          </SettingRow>
-          <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
-            <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
-          </SettingRow>
-          <SettingRow label="Get peckish now and then" hint="They daydream about food now and then. They never starve." setting-key="mascots-hunger">
-            <WpSwitch :model-value="settings.hunger" size="md" aria-label="Get peckish now and then" @update:model-value="(hunger) => set({ hunger })" />
-          </SettingRow>
           <SettingRow
             label="Open everything now"
             hint="Every mascot, colour, outfit and snack is open. Off, you begin with one mascot, buy looks with the coins they find, and the others move in with the levels."
@@ -312,8 +309,17 @@ function startOver(): void {
               @update:model-value="unlock"
             />
           </SettingRow>
+          <SettingRow label="Earn snacks" hint="A snack for every save, to feed them with." setting-key="mascots-snacks">
+            <WpSwitch :model-value="settings.snacks" size="md" aria-label="Earn snacks" @update:model-value="(snacks) => set({ snacks })" />
+          </SettingRow>
           <SettingRow v-if="!settings.unlocked && !inPanel" label="Coins" hint="All mascots share them. You get one for the first visit of a day and for every level, and now and then a mascot finds one." setting-key="mascots-coins">
             <MascotPurse />
+          </SettingRow>
+          <SettingRow label="Start over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay. All of them also lets you choose your first one again." setting-key="mascots-restart">
+            <span class="wp-mascot-set__who">
+              <Button v-for="pack in here" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
+              <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
+            </span>
           </SettingRow>
         </SettingGroup>
       </template>
@@ -322,12 +328,6 @@ function startOver(): void {
         <SettingGroup>
           <SettingRow label="Reset settings" hint="Back to how they came. Mascots and progress stay." setting-key="mascots-reset">
             <Button size="sm" data-test="mascots-reset" @click="reset">Reset</Button>
-          </SettingRow>
-          <SettingRow label="Start over" hint="Levels, snacks, secrets and achievements go back to the beginning. Names and settings stay. All of them also lets you choose your first one again." setting-key="mascots-restart">
-            <span class="wp-mascot-set__who">
-              <Button v-for="pack in here" :key="pack.id" size="sm" :data-test="`mascots-restart-${pack.id}`" @click="asking = pack.id">{{ store.nameOf(pack.id) }}</Button>
-              <Button size="sm" data-test="mascots-restart-all" @click="asking = ALL">All of them</Button>
-            </span>
           </SettingRow>
         </SettingGroup>
       </template>
