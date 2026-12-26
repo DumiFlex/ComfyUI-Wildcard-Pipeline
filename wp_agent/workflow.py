@@ -168,15 +168,19 @@ def _promote_widgets(instance: Node, inner: dict[str, Node], prefix: str) -> Non
             target.properties.setdefault("__promoted__", {})[str(pair[1])] = values[i]
 
 
+def load_workflow_file(path: str | Path) -> Graph:
+    """The workflow saved at ``path``. For the command line only: a route must
+    never open a path a request names."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise WorkflowError(f"can't read {path}: {exc}") from exc
+    return load_workflow(data)
+
+
 def load_workflow(data: Any) -> Graph:
-    """A saved workflow (dict, JSON text or a path) as a flat `Graph`."""
-    if isinstance(data, (str, Path)) and not str(data).lstrip().startswith("{"):
-        try:
-            data = json.loads(Path(data).read_text(encoding="utf-8"))
-        except OSError as exc:
-            raise WorkflowError(f"can't read {data}: {exc}") from exc
-    elif isinstance(data, str):
-        data = json.loads(data)
+    """A saved workflow (its parsed JSON) as a flat `Graph`. Never opens a
+    file: routes hand it what a request sent (`load_workflow_file` reads one)."""
     if not isinstance(data, dict) or not isinstance(data.get("nodes"), list):
         raise WorkflowError(
             "not a saved ComfyUI workflow: expected an object with a 'nodes' list "

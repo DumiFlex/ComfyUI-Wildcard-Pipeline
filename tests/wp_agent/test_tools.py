@@ -20,7 +20,7 @@ from wp_agent.checks import render_findings, structure_findings
 from wp_agent.guide import CARDS, EXAMPLES
 from wp_agent.runner import run_workflow
 from wp_agent.tools import Agent, ToolProblem
-from wp_agent.workflow import load_workflow
+from wp_agent.workflow import load_workflow, load_workflow_file
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "example_workflows"))
@@ -259,7 +259,7 @@ def test_add_module_writes_a_new_file(lib_path, ids, tmp_path):
     assert [r["meta"]["name"] for r in rows] == ["Mood", "Hair", "Scene"]
     assert all(UID12.match(r["_uid"]) for r in rows) and len({r["_uid"] for r in rows}) == 3
     assert rows[0]["payload"]["var_binding"] == "mood" and rows[0]["payload_hash"]
-    out = run_workflow(load_workflow(res["written"]))
+    out = run_workflow(load_workflow_file(res["written"]))
     assert not out.errors
     again = a.edit(
         res["written"], [{"op": "add_module", "node": "Main", "id": ids["mood"]}]
