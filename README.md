@@ -297,7 +297,7 @@ Wildcard Pipeline is made independently by one developer. If it helps you,
 consider [starring the repository](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline)
 to help more people discover it, or supporting development via
 [GitHub Sponsors](https://github.com/sponsors/DumiFlex),
-[Buy Me a Coffee](https://buymeacoffee.com/dumiflex), or
+[Ko-fi](https://ko-fi.com/dumiflex), or
 [PayPal](https://paypal.me/DumiFlex).
 
 ## Privacy and license

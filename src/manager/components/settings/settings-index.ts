@@ -153,7 +153,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "reset-prefs", section: "advanced", label: "Reset browser preferences", hint: "Clear this device's preferences. Your library is untouched.", keywords: "reset clear localstorage" },
 
   { key: "about", section: "about", label: "Wildcard Pipeline", hint: "Version, license and source repository.", keywords: "version license github about" },
-  { key: "support", section: "about", label: "Support the project", hint: "Sponsor on GitHub, buy a coffee or send a PayPal donation.", keywords: "donate donation sponsor coffee paypal tip money help" },
+  { key: "support", section: "about", label: "Support the project", hint: "Sponsor on GitHub, tip on Ko-fi or send a PayPal donation.", keywords: "donate donation sponsor ko-fi kofi coffee paypal tip money help" },
   { key: "help-out", section: "about", label: "Other ways to help", hint: "Star the repo, join the Discord, share your modules.", keywords: "star discord community contribute" },
 ];
 

@@ -111,11 +111,11 @@ export const SUPPORT_LINKS = [
     href: "https://github.com/sponsors/DumiFlex",
   },
   {
-    id: "coffee",
-    label: "Buy me a coffee",
-    detail: "A one-off thank you, no account needed.",
+    id: "kofi",
+    label: "Ko-fi",
+    detail: "Leave a one-off tip.",
     icon: "pi-gift",
-    href: "https://buymeacoffee.com/dumiflex",
+    href: "https://ko-fi.com/dumiflex",
   },
   {
     id: "paypal",
