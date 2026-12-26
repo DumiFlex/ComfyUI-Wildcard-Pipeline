@@ -1,3 +1,14 @@
+## 🎉 Wildcard Pipeline 2.29.1
+
+📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)
+
+- **The Test Runner no longer opens files a request names.** Importing stand-ins took a file path where it expects a workflow, so anyone who could reach ComfyUI's port could read workflow files from your disk and find out which files exist (since 2.24.0). It now takes only the workflow itself. The ComfyUI Registry flagged 2.26.0 to 2.28.0 for a file read.
+
+
+---
+
+**Full changelog:** [v2.29.0…v2.29.1](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/compare/v2.29.0...v2.29.1)
+
 ## 🎉 Wildcard Pipeline 2.29.0
 
 📖 [Docs (wiki)](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki) · 💬 [Discord](https://discord.gg/BFYR9WQdVR) · 📦 [Install via ComfyUI Manager](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/wiki/Quick-Start) · 🐛 [Issues](https://github.com/DumiFlex/ComfyUI-Wildcard-Pipeline/issues)
