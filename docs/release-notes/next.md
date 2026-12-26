@@ -1,0 +1,1 @@
+- **Ko-fi instead of Buy Me a Coffee.** **Settings › About** has a Ko-fi link for a one-off tip. GitHub Sponsors and PayPal are still there.
