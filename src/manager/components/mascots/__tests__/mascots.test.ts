@@ -441,7 +441,10 @@ describe("finds", () => {
   it("says what a medal is made of, and what the next one takes", async () => {
     show(MascotLayer);
     const { store } = useMascots();
-    store.value.edit((save) => { save.pets.rollo.n.feed = 60; });
+    store.value.edit((save) => { 
+      save.pets.rollo.n.feed = 60;
+      Object.assign(save.pets.rollo, { medals: { "fed-50": { step: 2, at: "2026-12-24" } } });
+    });
     store.value.show("rollo", "finds");
     await flushPromises();
     inPage("mascot-finds-achievements")?.click();
