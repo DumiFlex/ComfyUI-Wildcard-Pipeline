@@ -12,7 +12,7 @@ export const GROUP_OF: Record<string, Group> = {
   "mascots-size": "who", "mascots-season": "who", "mascots-own": "who",
   "mascots-places": "where", "mascots-wander": "where", "mascots-side": "where", "mascots-home": "where",
   "mascots-surprises": "does", "mascots-things": "does", "mascots-tidy": "does", "mascots-sleep": "does", "mascots-hunger": "does",
-  "mascots-bubbles": "does", "mascots-eyes": "does", "mascots-shake": "does", "mascots-helpers": "does", "mascots-through": "does",
+  "mascots-bubbles": "does", "mascots-eyes": "does", "mascots-company": "does", "mascots-shake": "does", "mascots-helpers": "does", "mascots-through": "does",
   "mascots-volume": "sound", "mascots-ears": "sound", "mascots-quiet": "sound", "mascots-hours": "sound", "mascots-typing": "sound",
   "mascots-unlocked": "progress", "mascots-snacks": "progress", "mascots-coins": "progress", "mascots-restart": "progress",
   "mascots-reset": "app",
@@ -257,6 +257,9 @@ function startOver(): void {
           </SettingRow>
           <SettingRow label="Look at the pointer" hint="They watch where you go." setting-key="mascots-eyes">
             <WpSwitch :model-value="settings.eyes" size="md" aria-label="Look at the pointer" @update:model-value="(eyes) => set({ eyes })" />
+          </SettingRow>
+          <SettingRow label="Keep me company while I type" hint="They sit down and look at where you write." setting-key="mascots-company">
+            <WpSwitch :model-value="settings.company" size="md" aria-label="Keep me company while I type" @update:model-value="(company) => set({ company })" />
           </SettingRow>
           <SettingRow label="Shake the page" hint="They always throw each other in the air when a heavy one lands. This shakes the page too." setting-key="mascots-shake">
             <WpSwitch :model-value="settings.shake" size="md" aria-label="Shake the page" data-test="mascots-shake" @update:model-value="(shake) => set({ shake })" />

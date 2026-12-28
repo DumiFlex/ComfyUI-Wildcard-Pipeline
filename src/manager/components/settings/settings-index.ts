@@ -136,6 +136,7 @@ const STATIC_ENTRIES: SettingEntry[] = [
   { key: "mascots-volume", section: "mascots", label: "Volume", hint: "How loud the mascots are. All the way down is off.", keywords: "mascot pet audio sound sounds loud noise mute off" },
   { key: "mascots-ears", section: "mascots", label: "Stereo or single", hint: "Hear the mascots from the side they are on, or the same in both ears.", keywords: "mascot pet audio sound mono ear headphones" },
   { key: "mascots-eyes", section: "mascots", label: "Look at the pointer", hint: "They watch where you go.", keywords: "mascot pet mouse cursor look" },
+  { key: "mascots-company", section: "mascots", label: "Keep me company while I type", hint: "They sit down and look at where you write.", keywords: "mascot pet typing write company sit" },
   { key: "mascots-through", section: "mascots", label: "Clicks go through them", hint: "They are only to look at.", keywords: "mascot pet click ignore pointer" },
   { key: "mascots-reset", section: "mascots", label: "Reset mascot settings", hint: "Back to how they came. Mascots and progress stay.", keywords: "mascot pet default" },
   { key: "mascots-restart", section: "mascots", label: "Start over", hint: "Levels, snacks, secrets and achievements go back to the beginning.", keywords: "mascot pet reset level progress clear" },

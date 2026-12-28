@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick } from "vue";
 import { createMemoryHistory, createRouter } from "vue-router";
 import { useToast } from "@/kit/useToast";
-import { achievementsOf, packs, secretsOf } from "../../../mascots/player/pixel-mascots.mjs";
+import { achievementsOf, packs, secretsOf, tidy } from "../../../mascots/player/pixel-mascots.mjs";
 import { trying } from "../../../mascots/acting";
 import { chatWaits, tellMascots, testRuns } from "../../../mascots/signals";
 import { resetMascots, useMascots } from "../../../mascots/store";
@@ -438,6 +438,20 @@ describe("finds", () => {
     expect(store.value.settings.muted).toEqual([]);
   });
 
+  it("says what a medal is made of, and what the next one takes", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.edit((save) => { 
+      save.pets.rollo.n.feed = 60;
+      Object.assign(save.pets.rollo, { medals: { "fed-50": { step: 2, at: "2026-12-24" } } });
+    });
+    store.value.show("rollo", "finds");
+    await flushPromises();
+    inPage("mascot-finds-achievements")?.click();
+    await flushPromises();
+    expect(document.body.textContent).toMatch(/Silver\. Next: Give 250 snacks\s*60 of 250/);
+  });
+
   it("shows an icon for every achievement, and how far you are", async () => {
     show(MascotLayer);
     const { store } = useMascots();
@@ -691,10 +705,10 @@ describe("Settings › Mascots", () => {
   it("sounds from the side they are on, or the same in both ears", async () => {
     const w = show(MascotSettings);
     const { store } = useMascots();
-    expect(store.value.settings.ears).toBe("stereo");
-    await group(w, "sound");
-    await w.find('[data-test="mascots-ears-single"]').trigger("click");
     expect(store.value.settings.ears).toBe("single");
+    await group(w, "sound");
+    await w.find('[data-test="mascots-ears-stereo"]').trigger("click");
+    expect(store.value.settings.ears).toBe("stereo");
   });
 
   it("starts one mascot's progress over, after asking", async () => {
@@ -733,13 +747,13 @@ describe("Settings › Mascots", () => {
 
 describe("a mascot's picture", () => {
   // Draws every mascot in everything it can wear, a few seconds of work.
-  it("shows all of it, whatever it wears", { timeout: 30_000 }, async () => {
+  it("shows all of it but loose smoke, whatever it wears", { timeout: 30_000 }, async () => {
     const paper = document.createElement("canvas").getContext("2d");
     const sizes = vi.spyOn(paper as unknown as { createImageData: (w: number, h: number) => object }, "createImageData");
     for (const pack of packs) {
       for (const { id } of pack.wear) {
         const anim = pack.states.idle[0];
-        const px = pack.draw(anim, Math.floor(pack.total(anim) * 0.55), pack.dress(id, ""));
+        const px = tidy(pack, pack.draw(anim, Math.floor(pack.total(anim) * 0.55), pack.dress(id, "")));
         const xs = px.flatMap((c, i) => (c ? [i % pack.W] : []));
         const ys = px.flatMap((c, i) => (c ? [Math.floor(i / pack.W)] : []));
         sizes.mockClear();

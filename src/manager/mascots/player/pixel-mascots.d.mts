@@ -13,7 +13,9 @@ export interface Colour extends Look { swatch: string }
 export interface Food extends Look { eat: string; after?: string; skip?: boolean }
 export interface Secret { id: string; name: string; hint: string; level?: number; wear?: string[]; on?: string }
 export interface SecretState extends Secret { found: boolean; locked: boolean }
-export interface AchievementState { id: string; name: string; how: string; got: boolean; n: number; of: number }
+export type Metal = "bronze" | "silver" | "gold";
+/** `n` of `of`: how far the next step is, or the last one once it is `done`. `metal`: "" until the first. `at`: the day of it, `2026-12-24`, or "". */
+export interface AchievementState { id: string; name: string; how: string; got: boolean; done: boolean; metal: Metal | ""; at: string; n: number; of: number }
 export type Pixels = (string | null)[];
 export interface Picture { w: number; h: number; px: Pixels }
 
@@ -58,8 +60,8 @@ export interface Pack {
   /** The frames at the start that take a prop out. */
   intro(id: string): number;
   thing(id: string, frame: number): Picture;
-  /** An achievement's icon, 24 by 24; the grey one until it is reached. */
-  badge(id: string, got: boolean): Picture;
+  /** An achievement's medal; the grey one until it is reached. */
+  badge(id: string, got: Metal | ""): Picture;
 }
 
 export type Size = "small" | "compact" | "medium" | "large" | "huge";
@@ -81,6 +83,8 @@ export interface MascotSettings {
   sleep: number;
   quiet: Quiet;
   quietTyping: boolean;
+  /** They sit down and look at where you write. */
+  company: boolean;
   quietFrom: string;
   quietTo: string;
   bubbles: boolean;
@@ -345,6 +349,8 @@ export function createMascots(options: {
 /** `name`: this browser's own drawer. `url`: where the host keeps the files; the browser does when nothing answers there. */
 export function createShelf(options: { store: MascotStore; name: string; url?: string }): MascotShelf;
 export function achievementsOf(pack: Pack, own: Progress): AchievementState[];
+/** The day of a medal in words. */
+export function medalDay(at: string): string;
 export function secretsOf(pack: Pack, own: Progress): SecretState[];
 /** Whether a look, colour or snack is theirs: free, bought, given by its season, or `unlocked`. */
 export function bought(kind: "wear" | "colours" | "foods", thing: Look, own: Progress, settings: MascotSettings): boolean;
@@ -365,3 +371,5 @@ export function progress(xp: number): number;
 export function paint(canvas: HTMLCanvasElement, w: number, h: number, px: Pixels): void;
 /** After `paint`: keeps the drawn pixels even at a size that doesn't fall on whole screen pixels. `cell` is one of them in CSS px. */
 export function sharp(canvas: HTMLCanvasElement, cell: number): void;
+/** A drawn frame without what floats loose beside or above it (smoke, a spark), for small pictures. */
+export function tidy(pack: Pack, px: Pixels): Pixels;

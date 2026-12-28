@@ -1,15 +1,15 @@
 <script setup lang="ts">
 /** A still of a mascot in an outfit and a colour, or of one of its snacks or achievements. */
 import { computed, onMounted, ref, watch } from "vue";
-import { paint, sharp, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
+import { paint, sharp, tidy, type Metal, type Pack, type Picture } from "../../mascots/player/pixel-mascots.mjs";
 
 const props = withDefaults(defineProps<{
   pack: Pack;
   /** Draw this snack instead of the mascot. */
   thing?: string;
-  /** Draw this achievement's icon instead of the mascot, in grey until it is `got`. */
+  /** Draw this achievement's icon instead of the mascot, in grey until it is `got`: "bronze", "silver" or "gold". */
   badge?: string;
-  got?: boolean;
+  got?: Metal | "";
   anim?: string;
   wear?: string;
   colour?: string;
@@ -17,15 +17,15 @@ const props = withDefaults(defineProps<{
   size?: number;
   /** How large a drawn pixel is, instead of as large as fits: for pictures you compare. */
   zoom?: number;
-}>(), { thing: "", badge: "", got: false, anim: "", wear: "plain", colour: "", size: 64, zoom: 0 });
+}>(), { thing: "", badge: "", got: "", anim: "", wear: "plain", colour: "", size: 64, zoom: 0 });
 
 const canvas = ref<HTMLCanvasElement | null>(null);
 
-/** Cut to what is drawn. A frame of a fixed size cuts off tails, hats and whatever a scene brings. */
+/** Cut to what is drawn, without the loose smoke or sparks that would make it small. A frame of a fixed size cuts off tails, hats and whatever a scene brings. */
 function portrait(): Picture {
   const { pack } = props;
   const id = pack.anims[props.anim] ? props.anim : pack.states.idle[0];
-  const full = pack.draw(id, Math.floor(pack.total(id) * 0.55), pack.dress(props.wear, props.colour));
+  const full = tidy(pack, pack.draw(id, Math.floor(pack.total(id) * 0.55), pack.dress(props.wear, props.colour)));
   let [x0, y0, x1, y1] = [pack.W, pack.H, -1, -1];
   full.forEach((colour, i) => {
     if (!colour) return;
