@@ -1,1 +1,2 @@
 - **Ko-fi instead of Buy Me a Coffee.** **Settings › About** has a Ko-fi link for a one-off tip. GitHub Sponsors and PayPal are still there.
+- **Mascots: sun and moon.** The quiet button at the top of their panel shows a sun while they are up and a moon while it is quiet. It was always a moon.

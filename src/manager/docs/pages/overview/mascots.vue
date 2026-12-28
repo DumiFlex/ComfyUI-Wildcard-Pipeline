@@ -156,7 +156,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
         <li><b>Progress › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
         <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
-        <li><b>Clicks go through them</b>, also the arrow beside the moon at the top of a mascot's panel: they are only to look at, and never in the way.</li>
+        <li><b>Clicks go through them</b>, also the arrow beside the sun or moon at the top of a mascot's panel: they are only to look at, and never in the way.</li>
       </ul>
       <p>
         A mascot in front of a button turns see-through as soon as your pointer gets there, and the click

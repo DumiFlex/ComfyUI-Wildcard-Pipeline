@@ -374,6 +374,22 @@ describe("sound and rewards", () => {
     expect(inPage("mascot-sound")?.getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("shows a sun while they are up and a moon while it is quiet", async () => {
+    show(MascotLayer);
+    const { store } = useMascots();
+    store.value.show("rollo", "settings");
+    await flushPromises();
+    expect(inPage("mascot-quiet")?.querySelector(".pi-sun")).toBeTruthy();
+    inPage("mascot-quiet")?.click();
+    await nextTick();
+    expect(store.value.settings.quiet).toBe("peek");
+    expect(inPage("mascot-quiet")?.querySelector(".pi-moon")).toBeTruthy();
+    expect(inPage("mascot-quiet")?.querySelector(".pi-sun")).toBeNull();
+    inPage("mascot-quiet")?.click();
+    await nextTick();
+    expect(inPage("mascot-quiet")?.querySelector(".pi-sun")).toBeTruthy();
+  });
+
   it("lets clicks go through them from the top of the panel, and not from its settings", async () => {
     show(MascotLayer);
     const { store } = useMascots();

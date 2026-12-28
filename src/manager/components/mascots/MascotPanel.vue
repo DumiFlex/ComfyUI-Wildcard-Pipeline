@@ -59,7 +59,7 @@ watch([mascotPanel, () => host.value?.id, () => store.value.open], ([open, id]) 
         v-if="mascotsOn"
         variant="ghost"
         size="sm"
-        icon="pi-moon"
+        :icon="quiet ? 'pi-moon' : 'pi-sun'"
         :pressed="quiet"
         :hint="quiet ? 'End quiet mode' : 'Quiet for now'"
         aria-label="Quiet mode"
