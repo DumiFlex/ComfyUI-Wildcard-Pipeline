@@ -49,7 +49,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
         Some have habits of their own: Gus chases people, wakes them up and steals their fish, Bruno ends up
         under a tower, Salty lights a campfire, Moby sings everybody to sleep, Brick gets in the way, Nimbo rains on people and Nook lets them in. Whoever slides leaves ice
         behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
-        fire and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
+        fire, listen to music, visit Nook in his small house and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
       </p>
     </DocSection>
@@ -84,7 +84,7 @@ import { MASCOT_GUIDE } from "../../../config/links";
       />
       <ul>
         <li><b>Care</b>: its snacks (click one to feed it), a ball to throw, a trick, and moves of its own (Rollo fishes, Gus flies a round, Salty shakes the ground). With two or more out, <b>All together</b> lists what they can do together: games such as a race or football, cosy evenings such as a campfire or a party, and pranks. The others come over from wherever they are. <b>Surprise me</b> picks one for you.</li>
-        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its achievements, and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
+        <li><b>Finds</b>: the secrets you have caught it at, with a hint for the others, its medals (most start in bronze and go on to silver and gold), and the easter eggs hidden on the pages of the manager (<b>Pages</b>). Play a found secret to see it again, or switch it off so it only happens when you play it: handy for the ones that fill the screen. A page easter egg is played by whoever is free, and one you find is found for all of them.</li>
         <li><b>Outfits</b>: something for the head, something round the neck, costumes and colours, one kind at a time; some have more, such as Salty's staffs. Hats and scarves go together; a costume is worn alone. The dot says how rare a thing is, and one with a price isn't yours yet: click it and the mascot on the stage tries it on, then <b>Buy</b> it or <b>Take off</b>.</li>
         <li><b>Settings</b>: the same six tabs as in <b>Settings › Mascots</b>, without leaving the page.</li>
       </ul>
@@ -152,9 +152,10 @@ import { MASCOT_GUIDE } from "../../../config/links";
         <li><b>Behaviour › Things lying around</b> (0 for none, counted over all of them; they stay where you put them), and after how long they are <b>Tidied up</b>.</li>
         <li><b>Secrets happen</b> and <b>Little helpers</b>: how often, and how many.</li>
         <li><b>How often something happens</b>: they keep calm while you work. With <b>Secrets happen</b> on Sometimes an easter egg plays by itself about every quarter of an hour, all mascots together, and something they do with each other about every ten minutes. Only the time you have the manager in front of you counts, and it goes on where it stopped. Saves cheer them up every few minutes at most.</li>
+        <li><b>Keep me company while I type</b>: after a few seconds of typing they sit down and look at where you write.</li>
         <li><b>Shake the page</b> (off at first): when something heavy lands, whoever stands near is thrown in the air, the higher the closer. Switched on, the page jumps too.</li>
         <li><b>Progress › Start over</b>: one mascot, or all of them, back to level 1 with nothing on. The season's clothes stay free, but they don't put them on by themselves until next time. With all of them you choose your first one again.</li>
-        <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound from the side they are on, or the same in both ears. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
+        <li><b>Sound</b>: small bleeps like an old handheld for everything they do, and a hello in its own voice when you pick a mascot, with a <b>Volume</b>. <b>Stereo or single</b>: they sound the same in both ears, or, with <b>Stereo</b>, from the side they are on. The loudspeaker at the top of a mascot's panel switches them off and on, with the volume beside it; all the way down is off. One at a time, and never while you type, in quiet mode or in a window behind another.</li>
         <li><b>Quiet mode</b>: sit still, only peek over the edge, or hide. <b>Quiet hours</b> make them peek between two times of day.</li>
         <li><b>Clicks go through them</b>, also the arrow beside the sun or moon at the top of a mascot's panel: they are only to look at, and never in the way.</li>
       </ul>
