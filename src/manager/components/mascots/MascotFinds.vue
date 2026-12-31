@@ -5,7 +5,7 @@ import Button from "@/kit/Button.vue";
 import ProgressBar from "@/kit/ProgressBar.vue";
 import WpSwitch from "@/kit/WpSwitch.vue";
 import WpTabs from "@/kit/WpTabs.vue";
-import { achievementsOf, secretsOf, type Pack, type SecretState } from "../../mascots/player/pixel-mascots.mjs";
+import { achievementsOf, medalDay, secretsOf, type Pack, type SecretState } from "../../mascots/player/pixel-mascots.mjs";
 import { act } from "../../mascots/acting";
 import { mutePageEgg, PAGE_EGGS, pageEggs } from "../../mascots/page-eggs";
 import { playPageEgg } from "../../mascots/page-watch";
@@ -15,6 +15,9 @@ import MascotPicture from "./MascotPicture.vue";
 const props = defineProps<{ pack: Pack }>();
 const { store, settings, own } = useMascots();
 const part = ref<"secrets" | "achievements" | "pages">("secrets");
+
+/** What the medal is made of so far. */
+const METALS = { bronze: "Bronze", silver: "Silver", gold: "Gold" };
 
 const pet = computed(() => store.value.pet(props.pack.id));
 const free = computed(() => !!pet.value && store.value.world?.mode() !== "hidden");
@@ -108,15 +111,15 @@ const hint = (s: SecretState): string => (s.locked ? `Level ${s.level ?? 1}` : s
       </ul>
     </template>
     <template v-else>
-      <p class="wp-mascot-finds__help">Each one gives a little experience.</p>
+      <p class="wp-mascot-finds__help">Every one is a medal. Most start in bronze and go on to silver and gold.</p>
       <ul class="wp-mascot-finds__list">
         <li v-for="b in badges" :key="b.id" class="wp-mascot-finds__row">
-          <span class="wp-mascot-finds__pic"><MascotPicture :pack="pack" :badge="b.id" :got="b.got" :size="48" /></span>
+          <span class="wp-mascot-finds__pic"><MascotPicture :pack="pack" :badge="b.id" :got="b.metal" :size="48" /></span>
           <span class="wp-mascot-finds__name">
-            {{ b.name }}<small>{{ b.how }}</small>
-            <ProgressBar v-if="!b.got && b.of > 1" :value="b.n" :max="b.of" size="sm" :label="b.name" />
+            {{ b.name }}<small>{{ b.metal ? `${METALS[b.metal]}. ${b.done ? "" : "Next: "}` : "" }}{{ b.how }}</small>
+            <ProgressBar v-if="!b.done && b.of > 1" :value="b.n" :max="b.of" size="sm" :label="b.name" />
           </span>
-          <span class="wp-mascot-finds__far">{{ b.got ? "Reached" : `${b.n} of ${b.of}` }}</span>
+          <span class="wp-mascot-finds__far">{{ b.done ? medalDay(b.at) || "Reached" : `${b.n} of ${b.of}` }}</span>
         </li>
       </ul>
     </template>

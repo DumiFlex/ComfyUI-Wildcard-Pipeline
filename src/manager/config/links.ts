@@ -25,7 +25,7 @@ export const KIT_REPO = "https://github.com/DumiFlex/wp-kit";
 export const KIT_SITE = "https://dumiflex.github.io/wp-kit/";
 
 /** How to make a mascot of your own, with a starter file. */
-export const MASCOT_GUIDE = "https://dumiflex.github.io/pixel-mascots/make.html";
+export const MASCOT_GUIDE = "https://mascots.dumiflex.dev/make.html";
 
 /** Whose characters, films and games the mascots nod to. */
 export const MASCOT_CREDITS = "https://github.com/DumiFlex/pixel-mascots/blob/main/CREDITS.md";
@@ -111,11 +111,11 @@ export const SUPPORT_LINKS = [
     href: "https://github.com/sponsors/DumiFlex",
   },
   {
-    id: "coffee",
-    label: "Buy me a coffee",
-    detail: "A one-off thank you, no account needed.",
+    id: "kofi",
+    label: "Ko-fi",
+    detail: "Leave a one-off tip.",
     icon: "pi-gift",
-    href: "https://buymeacoffee.com/dumiflex",
+    href: "https://ko-fi.com/dumiflex",
   },
   {
     id: "paypal",

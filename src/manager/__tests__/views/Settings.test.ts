@@ -79,7 +79,7 @@ describe("Settings › About", () => {
     const links = wrap.findAll('[data-test="settings-support"] a');
     expect(links.map((a) => a.attributes("href"))).toEqual([
       "https://github.com/sponsors/DumiFlex",
-      "https://buymeacoffee.com/dumiflex",
+      "https://ko-fi.com/dumiflex",
       "https://paypal.me/DumiFlex",
     ]);
     for (const a of links) expect(a.attributes("rel")).toBe("noopener");
