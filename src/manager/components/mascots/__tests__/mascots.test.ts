@@ -247,7 +247,7 @@ describe("coins", () => {
     expect(purse(w)).toBe(String(coins));
     await tryOn(w);
     expect(trying.value).toEqual({ pet: "cobble", kind: "wear", id: "clay" });
-    expect(w.find('[data-test="mascot-offer"]').text()).toContain("Rock hero");
+    expect(w.find('[data-test="mascot-offer"]').text()).toContain("cobbering time");
     expect(w.find('[data-test="mascot-offer"]').text()).toContain("Legendary");
     expect(store.value.save.pets.cobble.wear).toBe(wore);
     expect(store.value.coins).toBe(coins);

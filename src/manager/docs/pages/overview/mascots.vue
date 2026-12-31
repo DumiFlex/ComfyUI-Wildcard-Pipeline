@@ -37,10 +37,14 @@ import { MASCOT_GUIDE } from "../../../config/links";
         <li><b>Brick</b>, a small block of clay: our take on Claude.</li>
         <li><b>Nimbo</b>, a small cloud with a screen for a face: our take on ChatGPT. He charges and takes batteries instead of eating, and he and Brick start out as rivals.</li>
         <li><b>Nook</b>, a small house on two legs, and somebody is home: our take on OpenCode. What he needs comes out through the window and goes back in.</li>
+        <li><b>Dunk</b>, a mallard with manners and the cousin of Gus. What Gus takes, Dunk brings back, with a bow.</li>
+        <li><b>Mop</b>, a llama who can't see past his own wool: our take on Llama and Ollama.</li>
+        <li><b>Lump</b>, a cat who has never walked a step. Three mice carry Lump around on a cushion.</li>
+        <li><b>Noodle</b>, a fennec and mostly ears: our take on ComfyUI. Every now and then he hunts a wire.</li>
       </ul>
       <p>
         You begin with one of them: turning mascots on asks who moves in first. The others follow when the
-        levels of those you have add up to 3, 7, 12, 18, 25, 32 and 39, and a mascot tells you when there is room. Each has
+        levels of those you have add up to 3, 7, 12 and 18, and then every 7 levels, and a mascot tells you when there is room. Each has
         its own switch under <b>Who is out, and how big</b>.
       </p>
       <p>
@@ -51,6 +55,10 @@ import { MASCOT_GUIDE } from "../../../config/links";
         behind, and somebody may slip on it. They hide and seek, start a band, sing a carol together in December, take a bath, tell stories by the
         fire, listen to music, visit Nook in his small house and sometimes steal each other's surprises. They remember it too: whoever shares makes friends,
         whoever honks makes rivals, and the panel says who gets along with whom.
+      </p>
+      <p>
+        On New Year's Eve they celebrate with you: a minute before your clock strikes midnight they change into costume, the others
+        walk in, and all of them count down to the fireworks.
       </p>
     </DocSection>
 
@@ -175,7 +183,8 @@ import { MASCOT_GUIDE } from "../../../config/links";
     <DocSection title="Credits">
       <p>
         Salty is a fan-made mascot based on the mascot of <b>Basalt</b>, Moby on the <b>DeepSeek</b> whale,
-        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, Nimbo on <b>ChatGPT</b> and the companion in the Codex app, and Nook on the logo of <b>OpenCode</b>.
+        Brick on <b>Claude</b> and on Clawd, the mascot of Claude Code, Nimbo on <b>ChatGPT</b> and the companion in the Codex app, Nook on the logo of <b>OpenCode</b>,
+        Mop on <b>Llama</b> and <b>Ollama</b>, and Noodle on <b>ComfyUI</b> and the fennec its users are fond of.
         Some of Gus's tricks are inspired by <b>Desktop Goose</b> and <b>Untitled Goose Game</b>, some of Moby's by
         Docker's whale. None of them is affiliated with those projects or companies. Many easter eggs and costumes are a nod to
         films, games and memes. The drawings and the player live in
