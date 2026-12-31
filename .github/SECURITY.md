@@ -14,6 +14,11 @@ Please report privately, not in a public issue:
 2. Say what an attacker can do, the version or commit you tested, and the steps
    to reproduce it.
 
+This page takes reports about the community site,
+[wp.dumiflex.dev](https://wp.dumiflex.dev), too. Its own repository is private.
+No GitHub account? The email address is in the site's
+[Impressum](https://wp.dumiflex.dev/impressum).
+
 You should hear back within a week. Once a fix is released, the advisory is
 published with credit to you unless you'd rather stay anonymous.
 
@@ -33,6 +38,8 @@ most useful when they cross a line this project draws on top of that:
 - The **Community tab** frame reaching the ComfyUI page, or community tokens
   appearing in ComfyUI's storage.
 - Script injection through module names, options, docs or chat replies.
+- On the **community site**: signing in as someone else, reaching another
+  person's private data, or doing what only a moderator may do.
 
 [docs/network-access.md](../docs/network-access.md) lists every outbound request
 and how each one is locked down.
