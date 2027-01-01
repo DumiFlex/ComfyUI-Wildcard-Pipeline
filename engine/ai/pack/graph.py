@@ -1649,9 +1649,10 @@ def show_unread(graph: dict[str, Any]) -> list[str]:
 
 
 #: A value that names a way of writing the prompt or a model family:
-#: what a "Phrasing" slot [tags, sentences] rolls.
+#: what a "Phrasing" slot [tags, sentences] rolls. `noob\w*` ends at a word's
+#: end (`\b`), or "noobnoobnoob…" splits in endless ways.
 _REGISTER_VALUE = re.compile(r"^(?:(?:danbooru|booru|natural|plain|short|long|descriptive|"
-                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)\s*)*"
+                             r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*\b)\s*)*"
                              r"(?:tags?|sentences?|natural language|prose|phrases?|captions?|"
                              r"pony|flux|sdxl|sd ?1\.?5|sd ?3|illustrious|noob\w*)"
                              r"(?:\s*(?:style|format|syntax|prompts?))?$", re.I)

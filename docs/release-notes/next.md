@@ -15,3 +15,4 @@
 - **AI agents (MCP): open a picture.** A PNG saved by ComfyUI works like the workflow file it came from.
 - **AI agents (MCP): fewer dead ends.** A wrong topic or a number that is too high gets a helpful answer, and the tools that only read are marked as such, so agents that ask before every change don't have to ask for them.
 - **AI agents (MCP): a second skill, for writing good packs.** It covers what becomes a wildcard, tags and weights, when to use a rule or a constraint, the prompt style each model wants, and what to check before sharing. `wp_agent skill --update` adds it beside the first one.
+- **AI pack builder: no more freeze on odd text.** Two checks could hang ComfyUI when a model wrote an unfinished pick like `{| | |` or repeated a word many times.
