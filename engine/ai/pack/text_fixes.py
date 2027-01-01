@@ -122,8 +122,10 @@ def _dangling(text: str, plan: dict[str, Any], item: dict[str, Any],
                   "missing; read the variable that names it there"]
 
 
-_ARTICLE_PICK = re.compile(r"\{\s*(?:[a-z]|an|the)?\s*(?:\|\s*(?:[a-z]|an|the)?\s*)+\}",
-                           re.I)
+#: One way to read every space: with two `\s*` side by side, an unclosed
+#: "{| | | …" took twice as long with each part.
+_ARTICLE_PICK = re.compile(r"\{\s*(?:(?:[a-z]|an|the)\s*)?"
+                           r"(?:\|\s*(?:(?:[a-z]|an|the)\s*)?)+\}", re.I)
 
 
 def _combine_notes(plan: dict[str, Any], item: dict[str, Any], payload: dict[str, Any],

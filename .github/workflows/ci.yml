@@ -10,6 +10,10 @@ on:
   pull_request:
     branches: [main]
 
+# The jobs only read the code.
+permissions:
+  contents: read
+
 # Opt every JS-based action into the Node 24 runner. Removes deprecation
 # warnings for actions still packaged against Node 20 (e.g. pnpm/action-setup@v4).
 env:
