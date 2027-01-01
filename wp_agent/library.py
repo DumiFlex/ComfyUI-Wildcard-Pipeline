@@ -1,8 +1,8 @@
 """The user's WP library for agents: search, read, who writes and reads each var.
 
-Reads go through a read-only SQLite connection; only :func:`write_module` and
-:func:`write_bundle` write, and the MCP server calls them only while writing
-is allowed. Ids are always made here (the repositories' own generator),
+Reads go through a read-only SQLite connection; only :func:`create_module`,
+:func:`create_bundle` and `library_edit.apply` write, and the MCP server calls
+them only while writing is allowed. Ids are always made here (the repositories' own generator),
 never by the model.
 """
 
@@ -119,6 +119,10 @@ class Library:
         self.path = db_path(path)
         self._conn = connect(self.path)
 
+    @property
+    def conn(self) -> sqlite3.Connection:
+        return self._conn
+
     def close(self) -> None:
         self._conn.close()
 
@@ -155,6 +159,11 @@ class Library:
         out = {m["id"]: m["name"] for m in self._modules()}
         out.update({b["id"]: b["name"] for b in self._bundles()})
         return out
+
+    def wildcards(self) -> dict[str, str]:
+        from wp_agent.library_edit import wildcards
+
+        return wildcards(self._conn)
 
     def ids(self) -> list[str]:
         return list(self.names())
@@ -236,54 +245,34 @@ class Library:
         return dict(sorted(table.items()))
 
 
-# ── writes (only while allowed) ──────────────────────────────────────────
+# ── new items (only while allowed; changes go through `library_edit`) ────
 
 
-def write_module(
-    path: str | os.PathLike[str] | None,
+def create_module(
+    conn: sqlite3.Connection,
     *,
     kind: str,
     name: str,
     payload: dict[str, Any],
     description: str = "",
     item_id: str | None = None,
-    tags: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Create (no ``item_id``) or update a library module after the engine's check."""
+    """Add a module to ``conn``'s library after the engine's check.
+    ``item_id`` is for a test's copy only: the library makes its own."""
     if kind not in KINDS:
         raise LibraryError(f"kind must be one of {', '.join(KINDS)}")
-    import engine.modules  # noqa: F401  (registers the handlers)
     from engine.db.repositories import ModuleRepository
-    from engine.modules.dispatcher import get_handler
 
-    try:
-        get_handler(kind).validate_payload(payload)
-    except (ValueError, TypeError, KeyError) as exc:
-        raise LibraryError(f"The engine refuses this {kind} payload: {exc}") from exc
-    conn = connect(path, write=True)
-    try:
-        repo = ModuleRepository(conn)
-        if item_id:
-            current = repo.get(item_id)
-            if current["type"] != kind:
-                raise LibraryError(f"{item_id} is a {current['type']}, not a {kind}.")
-            row = repo.update(
-                item_id,
-                name=name,
-                description=description or current["description"],
-                payload=payload,
-            )
-        else:
-            row = repo.create(
-                type=kind,
-                name=name,
-                description=description,
-                category_id=None,
-                tags=tags or [],
-                payload=payload,
-            )
-    finally:
-        conn.close()
+    check_payload(kind, payload)
+    row = ModuleRepository(conn).create(
+        type=kind,
+        name=name,
+        description=description,
+        category_id=None,
+        tags=[],
+        payload=payload,
+        id=item_id,
+    )
     return {
         "id": row["id"],
         "kind": kind,
@@ -292,53 +281,23 @@ def write_module(
     }
 
 
-def write_bundle(
-    path: str | os.PathLike[str] | None,
-    *,
-    name: str,
-    children: list[str],
-    description: str = "",
-    item_id: str | None = None,
-) -> dict[str, Any]:
-    """Create or update a bundle from library ids (modules, or one level of bundles)."""
-    from engine.db.repositories import BundleRepository, ModuleRepository
+def check_payload(kind: str, payload: dict[str, Any]) -> None:
+    import engine.modules  # noqa: F401  (registers the handlers)
+    from engine.modules.dispatcher import get_handler
 
-    conn = connect(path, write=True)
     try:
-        mods, bundles = ModuleRepository(conn), BundleRepository(conn)
-        built: list[dict[str, Any]] = []
-        for cid in children:
-            try:
-                m = mods.get(cid)
-            except LookupError:
-                m = None
-            if m is not None:
-                built.append(
-                    {
-                        "id": m["id"],
-                        "type": m["type"],
-                        "enabled": True,
-                        "meta": {"name": m["name"], "library_name": m["name"]},
-                        "entries": [],
-                        "payload": m["payload"],
-                    }
-                )
-                continue
-            try:
-                b = bundles.get(cid)
-            except LookupError:
-                raise LibraryError(f"{cid!r} is not a module or bundle in the library.") from None
-            if any(
-                isinstance(c, dict) and c.get("type") == "bundle" for c in b.get("children") or []
-            ):
-                raise LibraryError(
-                    f"Bundle {b['name']!r} has sub-bundles itself: bundles nest one level only."
-                )
-            built.append({"id": b["id"], "type": "bundle", "name": b["name"]})
-        if item_id:
-            row = bundles.update(item_id, name=name, description=description, children=built)
-        else:
-            row = bundles.create(name=name, description=description, children=built)
-    finally:
-        conn.close()
+        get_handler(kind).validate_payload(payload)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise LibraryError(f"The engine refuses this {kind} payload: {exc}") from exc
+
+
+def create_bundle(
+    conn: sqlite3.Connection, *, name: str, children: list[str], description: str = ""
+) -> dict[str, Any]:
+    """Add a bundle of library ids (modules, or one level of bundles)."""
+    from engine.db.repositories import BundleRepository
+    from wp_agent.library_edit import build_children
+
+    built = build_children(conn, children)
+    row = BundleRepository(conn).create(name=name, description=description, children=built)
     return {"id": row["id"], "kind": "bundle", "name": row["name"], "children": len(built)}

@@ -20,6 +20,8 @@ Reasons:
   before it applies schema changes to an existing library.
 - ``pre-restore``   — the live DB, saved right before a restore overwrote it,
   so a restore is itself undoable.
+- ``agent``         — before an AI agent (``wp_agent``, ``--allow-write``)
+  changes the library: see ``backup_before_agent``.
 
 Pruning keeps the newest ``keep`` backups of any reason. A backup the user
 pins is never pruned and doesn't count toward ``keep``; the pin is a
@@ -69,7 +71,7 @@ from engine.db.connection import resolve_db_path
 logger = logging.getLogger(__name__)
 
 BACKUPS_DIRNAME = "backups"
-REASONS = ("manual", "daily", "pre-migration", "pre-restore")
+REASONS = ("manual", "daily", "pre-migration", "pre-restore", "agent")
 PIN_SUFFIX = ".pin"
 NOTE_SUFFIX = ".note"
 NOTE_MAX_LEN = 80
@@ -82,7 +84,7 @@ SCHEDULER_PERIOD_S = 3600.0
 
 _NAME_RE = re.compile(
     r"^wildcard-pipeline-(\d{8})-(\d{6})-"
-    r"(manual|daily|pre-migration|pre-restore)(?:-(\d+))?\.db$"
+    r"(manual|daily|pre-migration|pre-restore|agent)(?:-(\d+))?\.db$"
 )
 
 
@@ -396,6 +398,32 @@ def backup_before_migration(conn: sqlite3.Connection) -> dict[str, Any] | None:
     except Exception:  # noqa: BLE001 - see docstring
         logger.exception("wp_db_backup: pre-migration backup failed; migrating anyway")
         return None
+
+
+#: An agent saves many items in a row: one backup covers this long, and only
+#: the newest few are kept, so they don't push the daily ones out.
+AGENT_INTERVAL = timedelta(hours=1)
+AGENT_KEEP = 3
+
+
+def backup_before_agent(
+    db_path: Path, *, now: datetime | None = None, fresh: bool = False,
+) -> dict[str, Any] | None:
+    """The library as it was before an agent's changes: a new backup, or the
+    one from the last hour (unless ``fresh``). None while backups are off."""
+    if not prefs.backups()["enabled"]:
+        return None
+    now = now or datetime.now(timezone.utc)
+    mine = [p for p in _backup_paths(db_path) if "-agent" in p.name]
+    if mine and not fresh and timedelta(0) <= now - _sort_key(mine[0])[0] < AGENT_INTERVAL:
+        return _entry(mine[0])
+    entry = create_backup(db_path, "agent")
+    for p in [p for p in mine if not _is_pinned(p)][AGENT_KEEP - 1:]:
+        try:
+            delete_backup(db_path, p.name)
+        except OSError:
+            logger.exception("wp_db_backup: could not prune %s", p)
+    return entry
 
 
 def _main_db_file(conn: sqlite3.Connection) -> Path | None:

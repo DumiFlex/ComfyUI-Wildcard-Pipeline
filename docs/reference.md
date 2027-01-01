@@ -138,6 +138,7 @@ pip install "mcp>=2.3"
 # from the extension's folder, with the Python ComfyUI uses
 python wp_agent mcp
 python wp_agent skill --to ~/.claude/skills
+python wp_agent skill --update   # after an extension update
 ```
 
 The agent sees what the canvas would flag, runs the WP nodes for real without a
@@ -145,7 +146,10 @@ model or GPU, tests modules on many seeds, and changes a workflow only through
 operations that keep ids, bundles and the context chain whole (it writes a copy).
 It can change one switch, icon, rule cell or option at a time, try other switches
 for one run without a copy, and tell problems its edit made from ones that were
-there before.
+there before. It can compare a file before and after an edit on the same seeds,
+undo its edits step by step, and try modules before they are saved. Changes to
+the library (only with `--allow-write`) are shown first, then saved, with a
+backup of the library before the first one.
 `python wp_agent check` and `run` do the same from the command line. Setup for
 each agent is in the built-in docs under **AI assistant › AI agents (MCP)**, whose config already has the Python (portable, venv or conda) and folder for your installation.
 

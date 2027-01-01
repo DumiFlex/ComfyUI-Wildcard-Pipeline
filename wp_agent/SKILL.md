@@ -58,15 +58,14 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 
 Anything that touches a constraint, a weight, a filter or a derivation test:
 
-1. Before the edit, run a test and keep its counts: `wp_workflow_run` with
-   `runs` of 20 or more and `show` set to the source and target variables (or
-   `wp_test`). Use `set` for the switches the change is about.
-2. Edit. `set_cell` answers with what the row lets through now; read it. An
+1. Edit. `set_cell` answers with what the row lets through now; read it. An
    `only` is a guest list: everything its row doesn't name stays out, so
    removing or replacing one lets all of that back in.
-3. Make the same call on the edited file (same `runs`, `set`, `show`) and
-   compare. Values that appeared or went away must be the ones you meant; say
-   so to the user with the numbers.
+2. Compare: `wp_workflow_run` on the edited file with `against="original"`,
+   `runs` of 200 and `show` set to the source and target variables. Use `set`
+   for the switches the change is about. Don't compare numbers by hand.
+3. Values under `changed` must be the ones you meant; say so to the user with
+   the numbers. `may_be_chance` is not an effect: don't report it as one.
 4. Try the mixes too, not only the one case you were asked about: each source
    value the rule doesn't name should behave as before.
 
@@ -104,12 +103,28 @@ Anything that touches a constraint, a weight, a filter or a derivation test:
 - Not sure how a feature works? `wp_guide search=<words>` searches the
   built-in docs.
 
+## When an edit was wrong
+
+`wp_workflow_undo` on the edited file takes back the last `wp_workflow_edit`
+call (`steps` for more, `action=list` to see them, `redo` to go forward again).
+Keep passing the `.edited.json` path: editing the original a second time is
+refused, because it would throw away the edits made so far.
+
 ## Saving to the library
 
 `wp_library_write` saves modules and bundles only when the user started the
 server with `--allow-write`. The engine checks every payload; copy the
 example from the kind's guide card, and let the tool make the ids. Ask the
 user before saving anything they didn't ask for.
+
+1. Try a new module first: put `{"kind", "name", "payload"}` on a `wp_test`
+   stack. Save it once it does what it should.
+2. Change a saved one with `edit_module` and `edits` (the parts that change, as
+   in `set_part` and `set_cell`), not by sending the whole payload back.
+3. A change is only previewed: read `changes` and `watch`, run `wp_test` with
+   `preview=<token>` when it is about odds, tell the user, then `save` with the
+   token. The library is backed up first, and the version before stays in the
+   module's Version history.
 
 ## Setup
 
@@ -123,3 +138,6 @@ It uses the same library as ComfyUI; `--library <file>` picks another. Add
 `--allow-write` to let the agent save to the library, and `--root <folder>`
 (repeatable) to keep the workflow tools to those folders. Node.js on the PATH adds the canvas checks; without it the structure
 checks still run.
+
+This skill is a copy, so an extension update leaves it behind. `wp_guide` says
+when it is out of date; `python <…>/wp_agent skill --update` renews every copy.

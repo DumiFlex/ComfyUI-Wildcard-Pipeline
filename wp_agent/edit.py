@@ -31,6 +31,7 @@ file; the caller decides where the result goes.
 from __future__ import annotations
 
 import copy
+import difflib
 import json
 import re
 import secrets
@@ -79,6 +80,34 @@ OPS = (
     "wire",
     "add_render",
 )
+
+_ROW_PLACE = ("before", "after", "position")
+_PLACE = (*_ROW_PLACE, "before_bundle", "after_bundle")
+#: The fields each op reads. Any other one is refused: an ignored ``enable:
+#: false`` or ``to: end`` reads as done while something else was.
+FIELDS: dict[str, tuple[str, ...]] = {
+    "add_module": ("node", "id", "kind", "name", "payload", "binding", "instance", *_PLACE),
+    "add_bundle": ("node", "id", *_PLACE),
+    "move_module": ("node", "row", *_PLACE),
+    "move_bundle": ("node", "bundle", *_PLACE),
+    "remove_module": ("node", "row"),
+    "remove_bundle": ("node", "bundle"),
+    "set_enabled": ("node", "row", "bundle", "enabled"),
+    "set_binding": ("node", "row", "binding"),
+    "set_instance": ("node", "row", "fields"),
+    "set_widget": ("node", "widget", "value"),
+    "set_row": ("node", "row", "fields"),
+    "add_row": ("node", "fields", *_ROW_PLACE),
+    "remove_row": ("node", "row"),
+    "move_row": ("node", "row", *_ROW_PLACE),
+    "set_cell": ("node", "row", "source", "target", "mode", "factor"),
+    "set_part": ("node", "row", "widget", "path", "value", "add", "remove"),
+    "use_copy": ("node", "copy", "widget"),
+    "set_title": ("node", "title"),
+    "add_node": ("type", "after", "title"),
+    "wire": ("from", "to"),
+    "add_render": ("assembler", "checkpoint", "width", "height", "steps", "cfg", "prefix"),
+}
 
 #: A new node's size, as the canvas draws it with default widgets (medians of
 #: the example workflows). Guessing smaller made stacked nodes overlap once
@@ -164,6 +193,35 @@ def _nodes(data: dict[str, Any]) -> list[dict[str, Any]]:
 
 def _label(n: dict[str, Any]) -> str:
     return f"{n.get('title') or n.get('type')} #{n.get('id')}"
+
+
+def check_fields(op: dict[str, Any]) -> None:
+    """Refuse a field the op doesn't read, naming the ones it does."""
+    known = FIELDS[op["op"]]
+    extra = [str(k) for k in op if k != "op" and k not in known]
+    if extra:
+        near = [m for k in extra for m in difflib.get_close_matches(k, known, 1, 0.6)]
+        raise EditError(
+            f"{op['op']} has no field {', '.join(map(repr, extra))}"
+            + (f" (did you mean {', '.join(near)}?)" if near else "")
+            + f". Its fields: {', '.join(known)}."
+        )
+    spot = op.get("position")
+    if "position" in known and spot not in (None, "start", "end"):
+        raise EditError(f'position is "start" or "end", not {spot!r}; use before or after to name '
+                        "a place in between.")
+
+
+def truth(value: Any, name: str) -> bool:
+    """A yes or no, also as the text a model may send."""
+    if isinstance(value, bool):
+        return value
+    word = str(value).strip().lower()
+    if word in ("true", "on", "yes", "1"):
+        return True
+    if word in ("false", "off", "no", "0"):
+        return False
+    raise EditError(f"{name} is true or false, not {value!r}.")
 
 
 def find_node(data: dict[str, Any], ref: Any) -> dict[str, Any]:
@@ -678,6 +736,22 @@ def _workflow_ids(data: dict[str, Any]) -> set[str]:
     return ids
 
 
+def _wildcard_names(data: dict[str, Any], lib: Any) -> dict[str, str]:
+    """id → name of the workflow's wildcards, and of the library's that no
+    wildcard of the workflow shares its name with."""
+    here: dict[str, str] = {}
+    for n in _nodes(data):
+        if n.get("type") == "WP_Context":
+            try:
+                here |= {str(m.get("id")): _row_name(m) for m in Body(n).modules
+                         if m.get("type") == "wildcard"}
+            except EditError:
+                continue
+    taken = {n.strip().lower() for n in here.values()}
+    saved = lib.wildcards() if lib is not None else {}
+    return {**{i: n for i, n in saved.items() if n.strip().lower() not in taken}, **here}
+
+
 def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
     body = open_body(data, op)
     if op.get("id"):
@@ -694,6 +768,11 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
         kind = infer_kind(op.get("kind"), payload)
         moved = _payload_instance_keys(kind, payload)
         fill_ids(kind, payload)
+        if isinstance(payload, dict):
+            from wp_agent.library_edit import name_ids
+
+            # A rule added together with its wildcards can only name them.
+            name_ids(kind, payload, _wildcard_names(data, lib))
         _check_payload(kind, payload)
         assert isinstance(payload, dict)
         taken = _workflow_ids(data) | set(lib.ids() if lib is not None else [])
@@ -868,7 +947,9 @@ def op_remove_bundle(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str
 
 def op_set_enabled(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     body = open_body(data, op)
-    on = op.get("enabled") is not False
+    if "enabled" not in op:
+        raise EditError("set_enabled needs enabled: true or false.")
+    on = truth(op["enabled"], "enabled")
     if op.get("bundle") is not None:
         b = body.bundle(op["bundle"])
         b["enabled"] = on
@@ -1454,6 +1535,7 @@ def apply(
         if not isinstance(op, dict) or op.get("op") not in handlers:
             raise EditError(f"op {n}: 'op' must be one of {', '.join(OPS)}.")
         try:
+            check_fields(op)
             done.append(handlers[op["op"]](out, op, lib))
         except EditError as exc:
             raise EditError(f"op {n} ({op['op']}): {exc} Nothing was changed.") from exc

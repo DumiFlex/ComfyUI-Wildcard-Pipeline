@@ -11,6 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field  # mcp depends on pydantic; tool schemas read these annotations
 
+from wp_agent import skill
 from wp_agent.tools import Agent, ToolProblem
 
 INSTRUCTIONS = (
@@ -43,7 +44,9 @@ def build(agent: Agent) -> Any:
     from mcp.server import MCPServer
     from mcp.server.mcpserver.exceptions import ToolError
 
-    mcp = MCPServer("wildcard-pipeline", instructions=INSTRUCTIONS)
+    old_skill = skill.notice()
+    mcp = MCPServer("wildcard-pipeline",
+                    instructions=f"{INSTRUCTIONS} {old_skill}".rstrip())
 
     def call(fn: Any, *args: Any, **kwargs: Any) -> Any:
         try:
@@ -131,7 +134,10 @@ def build(agent: Agent) -> Any:
     @mcp.tool()
     def wp_workflow_run(
         workflow: Annotated[str, Field(description="Path of a workflow .json saved from ComfyUI.")],
-        runs: Annotated[int, Field(ge=1, le=50, description="Queue presses to simulate.")] = 1,
+        runs: Annotated[
+            int,
+            Field(ge=1, le=500, description="Queue presses to simulate; 200 or more for odds."),
+        ] = 1,
         set: Annotated[
             dict[str, Any] | None,
             Field(
@@ -158,11 +164,19 @@ def build(agent: Agent) -> Any:
             list[str] | None,
             Field(description='Count only these variables, e.g. ["outfit", "mood"].'),
         ] = None,
+        against: Annotated[
+            str | None,
+            Field(
+                description='Compare with an earlier version: its path, or "original" for the file '
+                "an .edited.json was made from. Runs both on the same seeds and says what changed, "
+                "what may be chance, and two prompts that came out different."
+            ),
+        ] = None,
     ) -> dict[str, Any]:
         """Run the workflow's WP nodes headless (no model, no GPU): the prompts each Assembler
         makes per frame, warnings, any input it needs, and with runs > 1 how often each variable
-        took each value. To judge a change to the odds, make the same call on both files."""
-        return call(agent.run, workflow, runs, set, model, modes, detail, show)
+        took each value. To judge a change to the odds, pass against= on the edited file."""
+        return call(agent.run, workflow, runs, set, model, modes, detail, show, against)
 
     @mcp.tool()
     def wp_order_explain(
@@ -185,7 +199,8 @@ def build(agent: Agent) -> Any:
                     "Operations in order. Each has 'op' and its fields:\n"
                     "add_module {node, id | kind+name+payload, before|after:<row> | "
                     "after_bundle|before_bundle:<bundle> | position:start|end, binding?, "
-                    "instance?: {seed_scope: hold, ...}}\n"
+                    "instance?: {seed_scope: hold, ...}}; a new payload may name a wildcard "
+                    "(source_wildcard_id: 'Mood', @{Mood}) instead of its id\n"
                     "add_bundle {node, id, after_bundle|before_bundle|position}\n"
                     "move_module {node, row, before|after|after_bundle|before_bundle|position}\n"
                     "move_bundle {node, bundle, after_bundle|before_bundle|position}\n"
@@ -236,13 +251,32 @@ def build(agent: Agent) -> Any:
         force: Annotated[bool, Field(description="Write even if the edits add problems.")] = False,
         replace: Annotated[
             bool,
-            Field(description="Allow out to be the input file. Leave it off: the user's "
-                  "own workflow is never written over unless they asked for that."),
+            Field(description="Write over a file that is there: start over from the original "
+                  "although <name>.edited.json holds edits, or write into the input file itself "
+                  "(only when the user asked for that)."),
         ] = False,
     ) -> dict[str, Any]:
         """Change a workflow safely: the tool makes every id, keeps bundles whole, re-checks,
-        and refuses an edit that adds a problem (saying which). Writes a new file."""
+        and refuses an edit that adds a problem (saying which). Writes a new file; for more
+        edits pass that one."""
         return call(agent.edit, workflow, ops, out, force, replace)
+
+    @mcp.tool()
+    def wp_workflow_undo(
+        workflow: Annotated[str, Field(description="The file the edits went into.")],
+        action: Annotated[
+            Literal["undo", "redo", "list"],
+            Field(description="list shows what each kept step did, newest first."),
+        ] = "undo",
+        steps: Annotated[int, Field(ge=1, description="How many edits to go back or forward.")] = 1,
+        force: Annotated[
+            bool,
+            Field(description="Go back although the file was saved in ComfyUI since; ask first."),
+        ] = False,
+    ) -> dict[str, Any]:
+        """Take back the last wp_workflow_edit calls on a file, one step per call that wrote it,
+        or do them again."""
+        return call(agent.undo, workflow, action, steps, force)
 
     @mcp.tool()
     def wp_test(
@@ -251,7 +285,11 @@ def build(agent: Agent) -> Any:
             Field(
                 description=(
                     'Library ids in run order; a bundle as {"bundle": "<id>"}; a node between '
-                    'modules as {"standin": {...}} (same shapes as standins), run where it sits.'
+                    'modules as {"standin": {...}} (same shapes as standins), run where it sits. '
+                    'Modules that are not saved: {"kind", "name", "payload"} for a new one (others '
+                    'on the stack point at it by name, @{Name} or source_wildcard_id: "Name"), '
+                    '{"module": "<id>", "edits": [...]} for a changed one (edits as in '
+                    'wp_library_write).'
                 )
             ),
         ],
@@ -277,30 +315,65 @@ def build(agent: Agent) -> Any:
             dict[str, str] | None, Field(description='Fixed $vars, e.g. {"subject": "a cat"}.')
         ] = None,
         show: Annotated[list[str] | None, Field(description="Only these variables.")] = None,
+        against: Annotated[
+            Literal["library"] | list[Any] | None,
+            Field(
+                description='Compare on the same seeds: "library" (this stack as it is saved; the '
+                "default when something on it is changed) or another stack."
+            ),
+        ] = None,
+        preview: Annotated[
+            str | None,
+            Field(description="The token of a wp_library_write preview: test with that change."),
+        ] = None,
     ) -> dict[str, Any]:
         """The Test Runner: run library modules on many seeds and count what each variable
-        becomes, to check odds, constraints and rules without a workflow."""
-        return call(agent.test, stack, seeds, seed_from, standins, pins, show)
+        becomes, to check odds, constraints and rules without a workflow. New and changed
+        modules can be tested before they are saved."""
+        return call(agent.test, stack, seeds, seed_from, standins, pins, show, 5, against, preview)
 
     @mcp.tool()
     def wp_library_write(
-        action: Literal["create_module", "update_module", "create_bundle", "update_bundle"],
-        name: str = "",
+        action: Annotated[
+            Literal["create_module", "edit_module", "update_module", "create_bundle",
+                    "update_bundle", "save"],
+            Field(
+                description="edit_module changes parts (edits), update_module sends a whole "
+                "payload. Both, and update_bundle, only preview: they answer with what would "
+                "change and a token, and save with that token writes it. create_* save at once."
+            ),
+        ],
+        name: Annotated[str, Field(description="Left out on a change: the name stays.")] = "",
         kind: Literal["wildcard", "fixed_values", "combine", "derivation", "constraint"]
         | None = None,
         payload: Annotated[
             dict[str, Any] | None,
             Field(description="The module payload (wp_guide topic=<kind> shows one)."),
         ] = None,
-        id: Annotated[str | None, Field(description="update_*: the id to update.")] = None,
+        id: Annotated[
+            str | None, Field(description="edit_* and update_*: the item to change.")
+        ] = None,
         children: Annotated[
             list[str] | None, Field(description="*_bundle: library ids in order.")
         ] = None,
         description: str = "",
+        edits: Annotated[
+            list[dict[str, Any]] | None,
+            Field(
+                description='edit_module: {"path": "options/red hair/weight", "value": 2}, '
+                '{"path": "options", "add": {"value": "blue hair"}}, {"path": "options/grey '
+                'hair", "remove": true}; a constraint cell as {"source": "<tag>", "target": '
+                '"<tag>", "mode": exclude|only|boost|reduce|allow or null, "factor"?}. Paths as '
+                "in set_part."
+            ),
+        ] = None,
+        token: Annotated[str | None, Field(description="save: the preview's token.")] = None,
     ) -> dict[str, Any]:
         """Save modules and bundles to the user's library (only when the user allowed writing).
-        The engine checks every payload; the library makes the ids."""
-        return call(agent.library_write, action, name, kind, payload, id, children, description)
+        A change is shown first and written by action=save. The engine checks every payload, the
+        library makes the ids and is backed up before the first write."""
+        return call(agent.library_write, action, name, kind, payload, id, children, description,
+                    edits, token)
 
     @mcp.resource("wp://guide/{topic}")
     def guide_card(topic: str) -> str:
