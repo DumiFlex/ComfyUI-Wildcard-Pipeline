@@ -491,17 +491,13 @@ def effect(source: str, row: dict[str, dict[str, Any]], tags: list[str],
     return text + " (and options with no tag)" if shut or not tags else text
 
 
-def op_set_cell(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
-    from engine.modules._keys import encode_key
-
-    body = E.open_body(data, op)
-    m = body.modules[body.row_index(op.get("row"))]
-    if m.get("type") != "constraint":
-        raise EditError(f"{E._row_name(m)} is a {m.get('type')}; set_cell changes a constraint.")
-    payload = m.setdefault("payload", {})
-    src_w = _wildcard(data, lib, str(payload.get("source_wildcard_id")))
-    tgt_w = _wildcard(data, lib, str(payload.get("target_wildcard_id")))
-    ends = {}
+def read_cell(
+    op: dict[str, Any], src_w: dict[str, Any] | None, tgt_w: dict[str, Any] | None,
+) -> tuple[str, str, Any, float, list[str], dict[str, list[str]]]:
+    """A cell as asked for: ``(source, target, mode, factor, the target's
+    tags, its accepts groups)``, checked against the two wildcards."""
+    ends: dict[str, str] = {}
+    known: list[str] = []
     groups: dict[str, list[str]] = {}
     for end, w in (("source", src_w), ("target", tgt_w)):
         tag = str(op.get(end) or "").strip()
@@ -512,8 +508,7 @@ def op_set_cell(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
                 + (f", not {tag!r}" if tag else "")
                 + (f". It has: {', '.join(known)}." if known else ".")
             )
-        ends[end] = (tag, known)
-    source, (target, target_tags) = ends["source"][0], ends["target"]
+        ends[end] = tag
     mode = op.get("mode")
     if mode is not None and mode not in MODES:
         raise EditError(f"mode is {', '.join(MODES)}, or null for no rule; not {mode!r}.")
@@ -527,7 +522,46 @@ def op_set_cell(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
         raise EditError("Only boost and reduce take a factor.")
     elif (mode == "boost") != (factor > 1):
         raise EditError("boost takes a factor above 1, reduce one below 1.")
-    had_only = any(c.get("mode") == "only" for c in cells(m, source).values())
+    return ends["source"], ends["target"], mode, factor, known, groups
+
+
+def write_cell(payload: dict[str, Any], source: str, target: str, mode: Any,
+               factor: float) -> None:
+    """One cell of a payload's matrix; a null mode takes it out."""
+    matrix = payload.setdefault("matrix", {})
+    row = matrix.setdefault(source, {})
+    row.pop(target, None)
+    if mode is not None:
+        row[target] = {"mode": mode, "factor": factor}
+    if not row:
+        del matrix[source]
+
+
+def cell_effect(m: dict[str, Any], source: str, had_only: bool, tags: list[str],
+                groups: dict[str, list[str]]) -> str:
+    now = cells(m, source)
+    text = effect(source, now, tags, groups)
+    if had_only and not has_only(m, source):
+        text += ". That was its last 'only', so the tags it kept out can roll again"
+    return text
+
+
+def has_only(m: dict[str, Any], source: str) -> bool:
+    return any(c.get("mode") == "only" for c in cells(m, source).values())
+
+
+def op_set_cell(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
+    from engine.modules._keys import encode_key
+
+    body = E.open_body(data, op)
+    m = body.modules[body.row_index(op.get("row"))]
+    if m.get("type") != "constraint":
+        raise EditError(f"{E._row_name(m)} is a {m.get('type')}; set_cell changes a constraint.")
+    payload = m.setdefault("payload", {})
+    source, target, mode, factor, target_tags, groups = read_cell(
+        op, _wildcard(data, lib, str(payload.get("source_wildcard_id"))),
+        _wildcard(data, lib, str(payload.get("target_wildcard_id"))))
+    had_only = has_only(m, source)
     key = encode_key([source, target])
     where = ""
     if _linked(m, lib):
@@ -547,19 +581,10 @@ def op_set_cell(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
             if not inst[name]:
                 del inst[name]
     else:
-        matrix = payload.setdefault("matrix", {})
-        row = matrix.setdefault(source, {})
-        row.pop(target, None)
-        if mode is not None:
-            row[target] = {"mode": mode, "factor": factor}
-        if not row:
-            del matrix[source]
+        write_cell(payload, source, target, mode, factor)
         E._check_payload("constraint", payload)
     body.write()
-    now = cells(m, source)
-    text = effect(source, now, target_tags, groups)
-    if had_only and not any(c.get("mode") == "only" for c in now.values()):
-        text += ". That was its last 'only', so the tags it kept out can roll again"
+    text = cell_effect(m, source, had_only, target_tags, groups)
     return f"{E._row_name(m)} in {E._label(body.node)}{where}: {text}"
 
 
@@ -584,7 +609,13 @@ _OVER = ("enabled_options", "option_weights", "values_overrides", "template_over
          "locked_option_id", "locked_option_ids", "locked_refs")
 
 
+# A path as code writes it: options[0].weight (counts from 0, unlike #N).
+_CODE_PATH = re.compile(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*(?:\[\d+\](?:\.[A-Za-z_]\w*)*)+")
+
+
 def _path(raw: Any) -> list[str]:
+    if isinstance(raw, str) and _CODE_PATH.fullmatch(raw.strip()):
+        raw = re.sub(r"\[(\d+)\]", lambda m: f"/#{int(m[1]) + 1}", raw.strip()).replace(".", "/")
     parts = raw if isinstance(raw, list) else str(raw or "").split("/")
     out = [str(p) for p in parts if str(p).strip()]
     if not out:

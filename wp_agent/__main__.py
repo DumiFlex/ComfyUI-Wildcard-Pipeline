@@ -10,6 +10,7 @@ Examples::
     python -m wp_agent check "WP Parts.json"
     python -m wp_agent mcp --library "C:/ComfyUI/user/wildcard-pipeline.db"
     python -m wp_agent skill --to ~/.claude/skills
+    python -m wp_agent skill --update
 
 No model, sampler or image is loaded, so it needs no GPU and no ComfyUI.
 """
@@ -84,19 +85,25 @@ def main(argv: list[str] | None = None) -> int:
     sk = sub.add_parser("skill", help="print the agent skill, or install it with --to")
     sk.add_argument("--to", metavar="DIR",
                     help="a skills folder: writes DIR/wildcard-pipeline/SKILL.md")
+    sk.add_argument("--update", action="store_true",
+                    help="update every installed copy (the old one stays as SKILL.md.bak)")
     args = ap.parse_args(argv)
 
     if args.cmd == "skill":
-        from pathlib import Path
+        from wp_agent import skill
 
-        text = (Path(__file__).parent / "SKILL.md").read_text(encoding="utf-8")
-        if not args.to:
-            sys.stdout.write(text)
-            return 0
-        dest = Path(args.to).expanduser() / "wildcard-pipeline" / "SKILL.md"
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(text, encoding="utf-8")
-        print(f"wrote {dest}")
+        if args.update:
+            done = skill.update()
+            for p in done:
+                print(f"updated {p}")
+            if not done:
+                found = skill.installed()
+                print(f"up to date: {', '.join(map(str, found))}" if found else
+                      "no installed copy found; install one with --to <skills folder>")
+        if args.to:
+            print(f"wrote {skill.install(args.to)}")
+        elif not args.update:
+            sys.stdout.write(skill.text())
         return 0
 
     if args.cmd == "mcp":

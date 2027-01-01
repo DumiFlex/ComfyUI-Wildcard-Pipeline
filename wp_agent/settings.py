@@ -74,6 +74,19 @@ def expand(graph: Graph, given: dict[str, Any]) -> tuple[dict[str, Any], list[st
     return out, said
 
 
+def expand_what_fits(graph: Graph, given: dict[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """:func:`expand` for an earlier version of the file, which may lack a
+    row or node that was added since: those are left out and named."""
+    fits, missing = {}, []
+    for key, value in given.items():
+        try:
+            expand(graph, {key: value})
+            fits[key] = value
+        except EditError:
+            missing.append(str(key))
+    return expand(graph, fits)[0], missing
+
+
 def _rows(node: Node, items: list[tuple[str, Any, str]], out: dict[str, Any]) -> list[str]:
     widget = ROW_WIDGETS[node.type]
     spec = node_specs()[node.type]

@@ -203,9 +203,9 @@ CARDS: dict[str, dict[str, Any]] = {
             "the one 'only' away and dry can roll again, so never drop or replace an only "
             "without checking what it kept out. Change one cell with wp_workflow_edit "
             "set_cell {node, row, source, target, mode, factor?}; its answer says what the "
-            "row lets through now. Before and after any change to the odds make the same test "
-            "(wp_workflow_run with the same runs, set and show, or wp_test with the same "
-            "seeds) and compare the counts.\n"
+            "row lets through now. After any change to the odds compare with the file before: "
+            "wp_workflow_run against=\"original\", runs=200, show=[source and target variable]. "
+            "In a library constraint the same cell is an edit of wp_library_write edit_module.\n"
             "Example payload "
             "(ids are library wildcard ids): " + _ex("constraint")
         ),
@@ -309,9 +309,14 @@ CARDS: dict[str, dict[str, Any]] = {
             "modules on many seeds, with stand-ins for other nodes (loop, toggles, slider, "
             "seeds, model, values, injector): upstream in standins, or between modules as a "
             "{standin} stack item that runs where it sits. It counts every value: use it to "
-            "check odds, constraints and what a later module overwrites. A test says something "
-            "about a change only next to the same test on the file as it was: same runs, same "
-            "set, same show, and the values that appeared or went away named to the user."
+            "check odds, constraints and what a later module overwrites. Modules needn't be "
+            "saved: a new one goes on the stack as {kind, name, payload} (others name it, @{Name} "
+            "or source_wildcard_id: \"Name\"), a changed one as {module: <id>, edits: [...]}, and "
+            "a wp_library_write preview as preview=<token>; changed ones are compared with the "
+            "saved version by themselves. A test says something about a change only next to "
+            "the same test on the version before: against= does both on the same seeds and lists "
+            "what changed. What it lists under may_be_chance is no finding: more runs would "
+            "tell (200 or more for odds)."
         ),
         "docs": ["test-runner"],
     },

@@ -906,7 +906,7 @@ export interface DatabaseConfigUpdate {
 
 /* ── Backups + server settings ───────────────────────────────────────── */
 
-export type BackupReason = "manual" | "daily" | "pre-migration" | "pre-restore";
+export type BackupReason = "manual" | "daily" | "pre-migration" | "pre-restore" | "agent";
 
 export interface BackupEntry {
   name: string;

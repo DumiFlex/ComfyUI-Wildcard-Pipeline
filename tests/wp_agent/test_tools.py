@@ -550,7 +550,7 @@ def test_run_tool(lib_path, ids, tmp_path):
     )
     out = a.run(res["written"], runs=3)
     assert out["runs"] == 3 and "hair" in out["text"]
-    assert a.run(res["written"], runs=999)["runs"] == 50  # capped, and says so
+    assert a.run(res["written"], runs=999)["runs"] == 500  # capped, and says so
     assert a.check(res["written"])["errors"] == 0
 
 
@@ -611,6 +611,7 @@ def test_mcp_server_lists_and_calls_tools(lib_path):
         "wp_workflow_run",
         "wp_order_explain",
         "wp_workflow_edit",
+        "wp_workflow_undo",
         "wp_test",
         "wp_library_write",
     }
@@ -763,7 +764,7 @@ def test_a_standin_without_its_wrapper_still_runs(lib_path, ids):
     out = a.test([ids["mood"], {"kind": "values", "values": {"mood": "calm"}}],
                  seeds=10, show=["mood"])
     assert set(out["variables"]["mood"]["top"]) == {"calm"}
-    with pytest.raises(ToolProblem, match="wp_library_write first"):
+    with pytest.raises(ToolProblem, match="isn't saved yet"):
         a.test([ids["mood"], {"rules": []}])
 
 

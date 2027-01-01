@@ -13,6 +13,7 @@ import pytest
 
 from wp_agent import copies, limits
 from wp_agent import edit as edit_mod
+from wp_agent import parts as parts_mod
 from wp_agent.checks import check_workflow, keyed, structure_findings
 from wp_agent.guide import CARDS
 from wp_agent.icons import GROUPS, LIKE, icon_names, suggestions
@@ -97,7 +98,8 @@ def _save(path: Path, data: dict[str, Any]) -> None:
 
 
 def _edit(agent: Agent, wf: Path, *ops: dict[str, Any], **kw: Any) -> tuple[dict, dict]:
-    res = agent.edit(str(wf), list(ops), **kw)
+    # Each test edit starts from the file as it is, not from the last copy.
+    res = agent.edit(str(wf), list(ops), **{"replace": True, **kw})
     return res, json.loads(Path(res["written"]).read_text(encoding="utf-8"))
 
 
@@ -338,7 +340,7 @@ def test_set_cell_refuses(agent, wf, fields, says):
 def test_the_constraint_card_and_skill_teach_only():
     assert "guest list" in CARDS["constraint"]["text"]
     skill = (Path(edit_mod.__file__).parent / "SKILL.md").read_text(encoding="utf-8")
-    assert "guest list" in skill and "same `runs`" in skill
+    assert "guest list" in skill and 'against="original"' in skill
 
 
 # ── 3: any part by path ──────────────────────────────────────────────────
@@ -532,3 +534,8 @@ def test_fit():
     out = limits.fit(big, "Ask for less.")
     assert limits.size(out) <= limits.MAX_CHARS and out["errors"] == 3
     assert "Ask for less." in out["cut"] and str(out["rows"][-1]).endswith("more")
+
+
+def test_a_path_written_like_code_works():
+    assert parts_mod._path("options[0].weight") == ["options", "#1", "weight"]
+    assert parts_mod._path("options/a [1]/weight") == ["options", "a [1]", "weight"]

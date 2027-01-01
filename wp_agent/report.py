@@ -87,11 +87,9 @@ def _wanted(name: str, show: list[str] | None) -> bool:
     return not show or name in {v.strip().lstrip("$") for v in show}
 
 
-def counts_text(
-    results: list[RunResult], top: int = 8, show: list[str] | None = None,
-) -> str:
-    """How often each variable took each value across runs (all frames).
-    Ones that never moved share a line; ``show`` keeps only these."""
+def tally(results: list[RunResult]) -> tuple[dict[str, Counter[str]], int]:
+    """Each variable's values counted over runs and frames, and how many
+    frames that was."""
     seen: dict[str, Counter[str]] = {}
     total = 0
     for res in results:
@@ -104,6 +102,29 @@ def counts_text(
         for k, ctx in last.items():
             for fr in ctx["frames"]:
                 seen.setdefault(k, Counter())[str(fr["vars"].get(k, ""))] += 1
+    return seen, total
+
+
+def prompts(res: RunResult) -> list[tuple[str, str]]:
+    """What a run ends up sending on: each output's texts, frame by frame."""
+    return [(str(fr["positive"]), str(fr.get("negative") or ""))
+            for out in res.outputs if not out.get("cleaned") for fr in out["frames"]]
+
+
+def problems(results: list[RunResult]) -> set[str]:
+    """Every warning and error the runs gave, as lines."""
+    return {f"{ctx['node']}: {w.get('message') or w.get('type')}"
+            for r in results for ctx in r.contexts for fr in ctx["frames"]
+            for w in fr["warnings"]} | {
+        f"{e['node']} failed: {e['error']}" for r in results for e in r.errors}
+
+
+def counts_text(
+    results: list[RunResult], top: int = 8, show: list[str] | None = None,
+) -> str:
+    """How often each variable took each value across runs (all frames).
+    Ones that never moved share a line; ``show`` keeps only these."""
+    seen, total = tally(results)
     lines = [f"Values over {total} frame(s):"]
     missing = [v.strip().lstrip("$") for v in show or [] if v.strip().lstrip("$") not in seen]
     if missing:

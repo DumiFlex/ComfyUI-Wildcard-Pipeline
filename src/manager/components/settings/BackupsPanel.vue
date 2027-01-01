@@ -62,6 +62,7 @@ const REASON_LABEL: Record<BackupReason, string> = {
   daily: "Daily",
   "pre-migration": "Before update",
   "pre-restore": "Before restore",
+  agent: "Before an AI agent's changes",
 };
 
 const backups = computed(() => list.value?.backups ?? []);
