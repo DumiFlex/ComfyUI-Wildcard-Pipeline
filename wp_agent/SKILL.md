@@ -17,8 +17,14 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
   them. Hand-made ids are what break workflows on load.
 - Never overwrite the user's workflow. `wp_workflow_edit` writes
   `<name>.edited.json` next to it; tell the user that file's name.
-- Never call a workflow fixed before `wp_workflow_check` shows no errors and
-  `wp_workflow_run` shows the prompts you meant.
+- Never write a script (Python, PowerShell, jq) to change a workflow because
+  an operation looks too big. Change the part: `set_row`, `set_cell`,
+  `set_part`. If none fits, tell the user.
+- Never call a workflow fixed or clean before `wp_workflow_check` shows
+  nothing new and `wp_workflow_run` shows the prompts you meant. Problems from
+  before your edit are still problems: say how many are left.
+- Never make copies of a workflow to try other switches. `wp_workflow_run`
+  takes them for one run: `set={"7.rain": true}`.
 
 ## The loop
 
@@ -26,7 +32,8 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
    or idea you are about to use (`chain`, `order`, `ids`, `bundles`,
    `frames`, `constraint`, `derivation` …) before you use it.
 2. `wp_workflow_inspect` to see the chain in run order, every node's rows and
-   bundles.
+   bundles. `row=` shows one row whole, `find=` shows where a text stands and
+   its path; don't ask for everything with `full` on a big workflow.
 3. `wp_library search / read / vars` to find modules and see which module
    writes and which reads each `$variable`. A module made inside the workflow
    isn't in the library: `wp_library read id=<id> workflow=<file>` shows it.
@@ -36,13 +43,32 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
    reads are written, where its writes are read, and which rows it may move to.
 5. `wp_workflow_edit` with all the ops for one step. It re-checks the
    workflow and refuses an edit that adds a problem, saying why: read that
-   answer and change the plan, don't `force` past it.
-6. `wp_workflow_check` on the edited file: fix every error; read every warning.
+   answer and change the plan, don't `force` past it. Send the smallest op:
+   one switch, icon or slider is `set_row`, one rule cell is `set_cell`, one
+   option or value is `set_part`. Icons come from `wp_guide topic=icons`.
+6. `wp_workflow_check` on the edited file. It compares with the original:
+   fix everything under `new`, and report what was `already_there`.
 7. `wp_workflow_run` and read the prompts it makes (`runs` > 1 to see the
    picks move). For odds, constraints and rules on their own, use `wp_test`
    on a stack of library ids, with stand-ins for other nodes (Loop, Toggles,
    Slider, Seeds, Model Info, Injector, plain values) upstream or between
    modules.
+
+## When you change the odds
+
+Anything that touches a constraint, a weight, a filter or a derivation test:
+
+1. Before the edit, run a test and keep its counts: `wp_workflow_run` with
+   `runs` of 20 or more and `show` set to the source and target variables (or
+   `wp_test`). Use `set` for the switches the change is about.
+2. Edit. `set_cell` answers with what the row lets through now; read it. An
+   `only` is a guest list: everything its row doesn't name stays out, so
+   removing or replacing one lets all of that back in.
+3. Make the same call on the edited file (same `runs`, `set`, `show`) and
+   compare. Values that appeared or went away must be the ones you meant; say
+   so to the user with the numbers.
+4. Try the mixes too, not only the one case you were asked about: each source
+   value the rule doesn't name should behave as before.
 
 ## Five rules that break workflows
 
@@ -71,6 +97,10 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 - `wp_workflow_run` lists `needs` for inputs it had to guess (a seed from a
   foreign node, a checkpoint for Model Info). Pass them with `set` / `model`.
 - A finding names its node, row and a fix: the tool call that fixes it.
+- `copies_differ`: something wrote the file by hand and the node now holds two
+  versions. ComfyUI opens the by-name one. Compare what each has, ask the user
+  if it isn't clear, then `use_copy`. Other edits to that node wait for it.
+- A result with `cut` was too long: ask for less, the way it says.
 - Not sure how a feature works? `wp_guide search=<words>` searches the
   built-in docs.
 

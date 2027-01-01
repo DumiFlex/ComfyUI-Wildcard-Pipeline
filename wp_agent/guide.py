@@ -13,6 +13,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from wp_agent import icons
+
 ROOT = Path(__file__).resolve().parent.parent
 
 EXAMPLES: dict[str, dict[str, Any]] = {
@@ -80,7 +82,8 @@ CARDS: dict[str, dict[str, Any]] = {
             "2. wp_library search/read/vars: find the modules and who writes each $var.\n"
             "3. Plan where each module goes (wp_order_explain on a row says its valid rows).\n"
             "4. wp_workflow_edit with a list of ops; it re-checks and refuses an edit that adds "
-            "a problem, telling you why.\n"
+            "a problem, telling you why. Change a part with set_row, set_cell or set_part: "
+            "never send a whole widget or payload back for one value, and never script it.\n"
             "5. wp_workflow_check: fix every error; warnings say what will go wrong.\n"
             "6. wp_workflow_run (or wp_test for a stack on its own): read the prompts it makes. "
             "New modules: wp_guide topic=payloads has every kind's payload in one card. "
@@ -190,7 +193,20 @@ CARDS: dict[str, dict[str, Any]] = {
             "(any of them may be in a later chained node). It reaches every use of the target "
             "below it unless target_select narrows it (first / next N / pick). Several "
             "constraints on one target multiply; exclude wins. Without a fallback option an "
-            "exclude can leave the target empty (constraint_excludes_all). Example payload "
+            "exclude can leave the target empty (constraint_excludes_all).\n"
+            "'only' makes its source tag's row a guest list: when the source picks that tag, "
+            "the target may pick nothing that the row doesn't name. Named are all tags with an "
+            "only, boost or reduce in the row (exclude names a tag to keep it out); a neutral "
+            "or allow cell doesn't count, and neither does a tag group (accepts) the row never "
+            "mentions. Example: source tag bold with {wet: only, windy: boost 2} picks wet or "
+            "windy, windy twice as often, and dry is shut out without a rule of its own. Take "
+            "the one 'only' away and dry can roll again, so never drop or replace an only "
+            "without checking what it kept out. Change one cell with wp_workflow_edit "
+            "set_cell {node, row, source, target, mode, factor?}; its answer says what the "
+            "row lets through now. Before and after any change to the odds make the same test "
+            "(wp_workflow_run with the same runs, set and show, or wp_test with the same "
+            "seeds) and compare the counts.\n"
+            "Example payload "
             "(ids are library wildcard ids): " + _ex("constraint")
         ),
         "docs": ["constraint", "constraints"],
@@ -254,14 +270,19 @@ CARDS: dict[str, dict[str, Any]] = {
             "(template → prompt + negative), WP File Name (a safe file name from $vars, for Save "
             "Image's filename_prefix), WP Debug, WP Var → Int/Float/Bool/Choice. Others: "
             "WP Prompt Cleaner, WP Image Filter, WP Label & Grid, WP Note, WP Bookmark. "
-            "Widgets set_widget writes: WP Toggles wp_toggles = {\"mode\": \"any\"|\"one\", "
+            "Change one row with set_row {node, row, fields} and add one with add_row: WP Toggles "
+            "rows take name, var, on, value, negative, visible, needs, icon, icon_color, tint "
+            "…; WP Slider rows name, var, value, min, max, step, mode …; WP Seeds rows name, "
+            "mode, value …; Injector rows binding, template, enabled …. A wrong field name "
+            "gets the full list back. Whole values, for a new node, go through set_widget: "
+            "WP Toggles wp_toggles = {\"mode\": \"any\"|\"one\", "
             "\"rows\": [{\"name\": \"Rain\", \"var\": \"rain\", \"on\": false}]} (each row "
             "writes \"true\"/\"false\" to $rain, internal unless \"visible\": true; ids "
             "are added for you); WP Slider "
             "wp_sliders; WP File Name wp_file_name = {\"template\": \"$subject/%date%_$style\"} "
             "(a / makes a folder; %date% %time% %seed% %frame%); WP Context Injector wp_rows; "
             "a WP Context's modules change only through add_module / move_module / remove_module, "
-            "never set_widget. wp_workflow_inspect lists every node's widget names."
+            "never set_widget. wp_workflow_inspect with node= lists a node's widget names."
         ),
         "docs": [
             "wp-context",
@@ -271,16 +292,26 @@ CARDS: dict[str, dict[str, Any]] = {
             "wp-context-injector",
         ],
     },
+    "icons": {
+        "title": "Icons for rows and groups",
+        "text": icons.card_text(),
+        "docs": ["wp-toggles"],
+    },
     "testing": {
         "title": "Testing without ComfyUI",
         "text": (
             "wp_workflow_run runs every WP node of a saved workflow with no model, sampler or "
             "image (no GPU, no out-of-memory): prompts per frame, warnings, and 'needs' for any "
-            "input it couldn't make (pass it with set/model). wp_test runs a stack of library "
+            "input it couldn't make (pass it with set/model). set also flips switches and moves "
+            "sliders for that run only, by row name: set={\"7.rain\": true, \"8.age\": 30}. "
+            "Never make copies of a workflow to try other toggles. show=[variables] keeps the "
+            "counts short. wp_test runs a stack of library "
             "modules on many seeds, with stand-ins for other nodes (loop, toggles, slider, "
             "seeds, model, values, injector): upstream in standins, or between modules as a "
             "{standin} stack item that runs where it sits. It counts every value: use it to "
-            "check odds, constraints and what a later module overwrites."
+            "check odds, constraints and what a later module overwrites. A test says something "
+            "about a change only next to the same test on the file as it was: same runs, same "
+            "set, same show, and the values that appeared or went away named to the user."
         ),
         "docs": ["test-runner"],
     },

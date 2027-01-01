@@ -34,6 +34,7 @@ Topic = Literal[
     "bundles",
     "frames",
     "nodes",
+    "icons",
     "testing",
 ]
 
@@ -91,19 +92,41 @@ def build(agent: Agent) -> Any:
     def wp_workflow_inspect(
         workflow: Annotated[str, Field(description="Path of a workflow .json saved from ComfyUI.")],
         node: Annotated[str | None, Field(description="Only this node (id or title).")] = None,
-        full: Annotated[bool, Field(description="Include each row's payload.")] = False,
+        full: Annotated[
+            bool, Field(description="Include each row's payload (with node=; row= is shorter).")
+        ] = False,
+        row: Annotated[
+            str | None,
+            Field(description="One row whole: its name or _uid, or #N with node=."),
+        ] = None,
+        find: Annotated[
+            str | None,
+            Field(description="Where this text stands in the nodes, each with its set_part path."),
+        ] = None,
     ) -> dict[str, Any]:
-        """The chain in run order: each WP node, what feeds it, and a Context's rows (kind,
-        name, _uid, bundle, $vars written and read)."""
-        return call(agent.inspect, workflow, node, full)
+        """The chain in run order: each WP node, what feeds it, a Context's rows (kind, name,
+        _uid, bundle, $vars written and read) and the rows of Toggles, Slider, Seeds and
+        Injector. Or one row's payload (row=), or a text's places (find=)."""
+        return call(agent.inspect, workflow, node, full, row, find)
 
     @mcp.tool()
     def wp_workflow_check(
         workflow: Annotated[str, Field(description="Path of a workflow .json saved from ComfyUI.")],
+        against: Annotated[
+            str | None,
+            Field(
+                description="An earlier version to compare with; <name>.edited.json is compared "
+                "with <name>.json by itself."
+            ),
+        ] = None,
+        all: Annotated[
+            bool, Field(description="List every problem, also those from before the edit.")
+        ] = False,
     ) -> dict[str, Any]:
         """Everything wrong with a workflow: structure (ids, bundles, payloads the engine
-        refuses) and what the canvas would flag, each with a fix."""
-        return call(agent.check, workflow)
+        refuses, saved copies that don't match) and what the canvas would flag, each with a fix.
+        For an edited copy: what is new, what got fixed, and how much was wrong before."""
+        return call(agent.check, workflow, against, all)
 
     @mcp.tool()
     def wp_workflow_run(
@@ -111,7 +134,11 @@ def build(agent: Agent) -> Any:
         runs: Annotated[int, Field(ge=1, le=50, description="Queue presses to simulate.")] = 1,
         set: Annotated[
             dict[str, Any] | None,
-            Field(description='Input overrides, e.g. {"5.count": 4, "12.seed": 7}.'),
+            Field(
+                description='For this run only, the file stays as it is: inputs '
+                '({"5.count": 4, "12.seed": 7}) and switches, sliders or seeds by name '
+                '({"7.rain": true, "8.age": 30}). Test toggles this way, without making copies.'
+            ),
         ] = None,
         model: Annotated[
             dict[str, str] | None,
@@ -123,11 +150,19 @@ def build(agent: Agent) -> Any:
                 description='Node modes for this run: 0 on, 2 muted, 4 bypassed, e.g. {"12": 0}.'
             ),
         ] = None,
-        detail: Literal["concise", "full"] = "concise",
+        detail: Annotated[
+            Literal["concise", "full"],
+            Field(description="full: what every node set, per frame, as data."),
+        ] = "concise",
+        show: Annotated[
+            list[str] | None,
+            Field(description='Count only these variables, e.g. ["outfit", "mood"].'),
+        ] = None,
     ) -> dict[str, Any]:
         """Run the workflow's WP nodes headless (no model, no GPU): the prompts each Assembler
-        makes per frame, warnings, and any input it needs."""
-        return call(agent.run, workflow, runs, set, model, modes, detail)
+        makes per frame, warnings, any input it needs, and with runs > 1 how often each variable
+        took each value. To judge a change to the odds, make the same call on both files."""
+        return call(agent.run, workflow, runs, set, model, modes, detail, show)
 
     @mcp.tool()
     def wp_order_explain(
@@ -161,7 +196,20 @@ def build(agent: Agent) -> Any:
                     "{no_repeat: true} never reuses one across a loop's frames, "
                     "{in_order: true} takes the next option on every queue press "
                     "(null clears a field)\n"
-                    "set_widget {node, widget, value}; set_title {node, title} renames a node\n"
+                    "set_row {node, row, fields}: one row of WP Toggles / Slider / Seeds / "
+                    "Context Injector, e.g. {icon: 'cloud'} or {on: true}; add_row {node, "
+                    "fields, before|after|position}; move_row {node, row, before|after|position}; "
+                    "remove_row {node, row}\n"
+                    "set_cell {node, row, source:<tag>, target:<tag>, mode: exclude|only|boost|"
+                    "reduce|allow or null, factor?}: one rule cell of a constraint\n"
+                    "set_part {node, row, path, value | add | remove:true}: one part of a "
+                    "module's payload, e.g. path 'options/red hair/weight' (items by text, name, "
+                    "id or #N; wp_workflow_inspect find= gives paths); with widget instead of row: "
+                    "a part of a node's JSON widget, e.g. path 'mode'\n"
+                    "Prefer these over set_widget {node, widget, value}, which replaces the "
+                    "whole value; set_title {node, title} renames a node\n"
+                    "use_copy {node, copy: by_name|by_position}: settles a node whose two saved "
+                    "copies differ (by_name is what ComfyUI opens)\n"
                     "add_node {type: WP_Context|WP_ContextInjector|WP_Toggles|WP_Slider|WP_Seeds|"
                     "WP_ModelInfo|WP_PromptAssembler|WP_FileName|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"

@@ -27,6 +27,8 @@ from pathlib import Path
 from typing import Any
 
 from engine import assembler_frames, json_prompt
+from wp_agent.copies import differences, named_values
+from wp_agent.icons import suggest, unknown_icons
 from wp_agent.nodes import node_specs
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
 
@@ -131,19 +133,46 @@ class CheckResult:
         }
 
 
+def keyed(findings: list[Finding]) -> dict[tuple[str, ...], Finding]:
+    """Findings by what they are about, to tell the same problem in two
+    versions of a file from a new one: check, node, row and the $variables
+    named, with a count for repeats. The wording isn't part of it, since row
+    numbers and lists in a message move when something else changes."""
+    out: dict[tuple[str, ...], Finding] = {}
+    for f in findings:
+        names = " ".join(sorted(set(re.findall(r"\$[A-Za-z_]\w*", f.message))))
+        n = 1
+        while (f.check, f.node, f.row, names, str(n)) in out:
+            n += 1
+        out[(f.check, f.node, f.row, names, str(n))] = f
+    return out
+
+
+def grouped(findings: list[Finding], most: int = 10) -> list[dict[str, Any]]:
+    """Findings with one entry per check and fix, each listing its places, so
+    a fix that goes for thirty rows is written once."""
+    groups: dict[tuple[str, str, str], list[Finding]] = {}
+    for f in findings:
+        groups.setdefault((f.severity, f.check, re.sub(r"\d+", "N", f.fix)), []).append(f)
+    out = []
+    for (severity, check, _), found in groups.items():
+        places = [{"node": f.node_label, **({"row": f.row} if f.row else {}),
+                   "message": f.message} for f in found[:most]]
+        out.append({"severity": severity, "check": check, "count": len(found),
+                    "fix": found[0].fix, "places": places,
+                    **({"more": f"{len(found) - most} more (all=true lists them)"}
+                       if len(found) > most else {})})
+    return out
+
+
 # ── widget values ─────────────────────────────────────────────────────────
 
 
 def widget_values(node: Node) -> dict[str, Any]:
-    """A node's saved widget values by name (WP nodes only; others ``{}``)."""
+    """A node's widget values by name, as the canvas opens them (WP nodes
+    only; others ``{}``)."""
     spec = node_specs().get(node.type)
-    raw = node.widgets_values
-    if isinstance(raw, dict):
-        values = dict(raw)
-    elif spec is not None and isinstance(raw, list):
-        values = {name: raw[i] for i, name in enumerate(spec.widgets) if i < len(raw)}
-    else:
-        values = {}
+    values = named_values(node.widgets_values, node.widgets_named, spec.widgets if spec else ())
     values.update(node.properties.get("__promoted__") or {})
     return values
 
@@ -373,9 +402,42 @@ def _check_json(node: Node, out: list[Finding]) -> None:
             ))
 
 
+def _check_copies(node: Node, out: list[Finding]) -> None:
+    """ComfyUI saves every value twice; a file something else edited can hold
+    two different versions of one node."""
+    spec = node_specs().get(node.type)
+    if spec is None:
+        return
+    for widget, diff in differences(node.widgets_values, node.widgets_named,
+                                    spec.widgets).items():
+        out.append(Finding(
+            "error", node.id, node.label, "copies_differ",
+            f"Its {widget} is saved twice and the two copies don't match: {'; '.join(diff)}. "
+            "ComfyUI opens the by-name copy (before frontend 1.61.1, the by-position one).",
+            "Find out which copy is right (ask the user if it isn't clear), then "
+            "wp_workflow_edit use_copy {node, copy: by_name | by_position}."
+            if ":" not in node.id else
+            "The node is inside a subgraph: open the workflow in ComfyUI, put right what it "
+            "shows and save it there.",
+        ))
+
+
+def _check_icons(node: Node, out: list[Finding]) -> None:
+    for row, icon in unknown_icons(node.type, widget_values(node)):
+        out.append(Finding(
+            "warning", node.id, node.label, "unknown_icon",
+            f"{row} has icon {icon!r}, which isn't in the icon set, so it draws blank.",
+            f"Use a real name{suggest(icon)} (wp_guide topic=icons lists them): "
+            "wp_workflow_edit set_row {node, row, fields: {icon}}.",
+            row,
+        ))
+
+
 def structure_findings(graph: Graph) -> list[Finding]:
     out: list[Finding] = []
     for node in graph.nodes.values():
+        _check_copies(node, out)
+        _check_icons(node, out)
         if node.type == "WP_Context":
             _check_context(node, out)
             if node.mode not in (MUTE, BYPASS) and not _reaches_output(graph, node.id):

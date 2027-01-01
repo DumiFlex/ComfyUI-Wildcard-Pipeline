@@ -55,7 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--runs", type=int, default=1,
                      help="queue presses to simulate (seeds move on each run)")
     run.add_argument("--set", action="append", default=[], metavar="NODE.INPUT=VALUE",
-                     help="override an input, e.g. 5.count=4 or 12.seed=7 (repeatable)")
+                     help="override an input or a switch, slider or seed row by name, "
+                          "e.g. 5.count=4, 12.seed=7 or 7.rain=true (repeatable)")
     run.add_argument("--model", action="append", default=[], metavar="KEY=VALUE",
                      help="what WP Model Info would detect: family=SDXL, variant=…, name=…")
     run.add_argument("--mode", action="append", default=[], metavar="NODE=MODE",
@@ -112,7 +113,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.library:
         os.environ["WP_DB_PATH"] = args.library
-    from wp_agent import report
+    from wp_agent import report, settings
+    from wp_agent.edit import EditError
     from wp_agent.runner import run_workflow
     from wp_agent.workflow import WorkflowError, load_workflow_file
 
@@ -132,7 +134,13 @@ def main(argv: list[str] | None = None) -> int:
             print(check_text(result))
         return 1 if result.errors else 0
     runs = max(1, min(args.runs, 1000))
-    overrides = _pairs(args.set, "--set")
+    try:
+        overrides, said = settings.expand(graph, _pairs(args.set, "--set"))
+    except EditError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    for line in said:
+        print(f"set {line}", file=sys.stderr)
     model = {k: str(v) for k, v in _pairs(args.model, "--model").items()}
     modes = {k: int(v) for k, v in _pairs(args.mode, "--mode").items()}
     results = [

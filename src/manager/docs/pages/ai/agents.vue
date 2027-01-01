@@ -47,6 +47,7 @@ const SETUP_PROMPT = computed(
 );
 const CLI = `python wp_agent check "My workflow.json"
 python wp_agent run "My workflow.json" --runs 5 --counts
+python wp_agent run "My workflow.json" --set Switches.rain=true
 python wp_agent skill --to ~/.claude/skills
 `;
 </script>
@@ -117,15 +118,32 @@ python wp_agent skill --to ~/.claude/skills
         :items="[
           { term: 'wp_guide', desc: 'Short teaching cards (the context chain, why order matters, ids, bundles, frames, each module kind with a working example), any built-in docs page, and a search of the docs.' },
           { term: 'wp_library', desc: 'Search the library, read a module or bundle (or a module that lives only in a workflow), and see which modules write and read each $variable.' },
-          { term: 'wp_workflow_inspect', desc: 'The chain in run order: each WP node, what feeds it, and every row of a Context with its bundle and the variables it writes and reads.' },
-          { term: 'wp_workflow_check', desc: 'Everything wrong with a workflow, with a fix for each: structure (ids, bundles, payloads the engine refuses, nodes that reach no Assembler, two $variables written with nothing between them) and what the canvas would flag.' },
-          { term: 'wp_workflow_run', desc: 'Runs the workflow\'s WP nodes with no model, sampler or image: the prompt and negative each Assembler makes per frame, warnings, and any input it had to guess (a seed from another node, the checkpoint for Model Info), which the agent can set.' },
+          { term: 'wp_workflow_inspect', desc: 'The chain in run order: each WP node, what feeds it, and every row of a Context with its bundle and the variables it writes and reads, and the rows of WP Toggles, Slider, Seeds and Injector. It can also show one row whole, or every place a text stands in. Long answers are cut and say how to ask for less, here and in the other tools.' },
+          { term: 'wp_workflow_check', desc: 'Everything wrong with a workflow, with a fix for each: structure (ids, bundles, payloads the engine refuses, nodes that reach no Assembler, two $variables written with nothing between them, nodes whose two saved copies don\'t match, icons that don\'t exist) and what the canvas would flag. For an edited copy it lists what is new, and counts what was fixed and what was already wrong.' },
+          { term: 'wp_workflow_run', desc: 'Runs the workflow\'s WP nodes with no model, sampler or image: the prompt and negative each Assembler makes per frame, warnings, and any input it had to guess (a seed from another node, the checkpoint for Model Info), which the agent can set. It can flip switches and move sliders by name for one run, without a copy of the file, and over several runs it counts how often each variable took each value.' },
           { term: 'wp_order_explain', desc: 'For one row: where its reads are written and its writes are read, up and down the chain, and the rows it may move to.' },
-          { term: 'wp_workflow_edit', desc: 'Changes a workflow through operations (add, move, remove or switch off a module or bundle, rename a binding, set the settings of one row, such as holding its pick across frames, set a widget, rename a node, add a WP node into the chain, wire two nodes, add the image half after the Assembler: checkpoint, encodes, sampler, decode and save, with WP Model Info reading the checkpoint). It makes every id, keeps bundles whole, re-checks, refuses an edit that adds a problem, and writes a copy named <name>.edited.json; later edits of that copy update it.' },
+          { term: 'wp_workflow_edit', desc: 'Changes a workflow through operations (add, move, remove or switch off a module or bundle, rename a binding, set the settings of one row, such as holding its pick across frames, change one switch, slider, icon or group, one cell of a constraint or one option of a wildcard without sending the rest back, set a widget, rename a node, add a WP node into the chain, wire two nodes, add the image half after the Assembler: checkpoint, encodes, sampler, decode and save, with WP Model Info reading the checkpoint). It makes every id, keeps bundles whole, re-checks, refuses an edit that adds a problem, and writes a copy named <name>.edited.json; later edits of that copy update it.' },
           { term: 'wp_test', desc: 'The Test Runner: runs library modules on many seeds and counts what each variable becomes, with stand-ins for a Loop, Toggles, Sliders, Seeds, Model Info, an Injector or plain values.' },
           { term: 'wp_library_write', desc: 'Saves modules and bundles to the library, checked by the engine, with ids the library makes. Only with --allow-write.' },
         ]"
       />
+    </DocSection>
+
+    <DocSection title="What the edits protect">
+      <p>
+        ComfyUI saves each node's values twice in the file, once in order and once by name, and
+        opens the ones by name (versions before frontend 1.61.1 opened the ones in order). If a
+        script or a hand edit changed only one of them, the file holds two versions of that node.
+        <code>wp_workflow_check</code> reports it and says which rows are only in one of them, and no
+        edit touches the node until the agent has chosen a version with <code>use_copy</code>. Before,
+        an edit could bring back the old version and drop rows without a word.
+      </p>
+      <p>
+        When an edit takes away the last <b>Only</b> of a constraint row, the answer says that the tags it
+        kept out can roll again, and the skill has the agent run the same test before and after any change
+        to the odds. Icon names are checked too: a name that doesn't exist would draw an empty gap, so it is
+        refused with the closest real ones.
+      </p>
     </DocSection>
 
     <DocSection title="From the command line">

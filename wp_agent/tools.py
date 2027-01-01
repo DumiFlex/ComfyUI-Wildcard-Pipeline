@@ -15,7 +15,8 @@ from pathlib import Path
 from typing import Any
 
 from wp_agent import edit as edit_mod
-from wp_agent import explain, guide
+from wp_agent import explain, guide, limits
+from wp_agent.icons import ROW_WIDGETS
 from wp_agent.library import Library, LibraryError, write_bundle, write_module
 
 MAX_RUNS = 50
@@ -26,6 +27,27 @@ class ToolProblem(ValueError):
     """A request the tool can't do; the message tells the model what to change."""
 
 
+_ROW_HINT = "Look for the part you need with wp_workflow_inspect find=<text>: it gives the path."
+
+
+def _count(findings: list[Any]) -> str:
+    words = []
+    for severity in ("error", "warning", "info"):
+        n = sum(1 for f in findings if f.severity == severity)
+        if n:
+            words.append(f"{n} {'note' if severity == 'info' else severity}{'s' if n > 1 else ''}")
+    return " and ".join(words) or "nothing"
+
+
+def _tally(findings: list[Any]) -> dict[str, int]:
+    """Check → how many, errors first (the findings come sorted)."""
+    out: dict[str, int] = {}
+    for f in findings:
+        key = f"{f.severity}: {f.check}"
+        out[key] = out.get(key, 0) + 1
+    return out
+
+
 @dataclass
 class Agent:
     library_path: str | None = None
@@ -34,8 +56,13 @@ class Agent:
     #: empty means anywhere. An agent run once pointed its shell at the
     #: whole PC (16/12): with roots set, the tools can't follow.
     roots: tuple[str, ...] = ()
+    #: How long one answer may be; a script that reads them raises it.
+    max_chars: int = limits.MAX_CHARS
 
     # ── helpers ──
+    def _fit(self, data: dict[str, Any], how: str) -> dict[str, Any]:
+        return limits.fit(data, how, self.max_chars)
+
     def lib(self, required: bool = False) -> Library | None:
         try:
             return Library(self.library_path)
@@ -120,52 +147,113 @@ class Agent:
             data, _ = self._load(workflow)
             rows = workflow_rows(data, item_id)
             if rows:
-                return {"rows": rows}
+                return self._fit({"rows": rows}, _ROW_HINT)
         lib = self.lib(required=True)
         assert lib is not None
         try:
             if action == "search":
-                return lib.search(query, kind, max(1, min(limit, 200)))
+                return self._fit(
+                    lib.search(query, kind, max(1, min(limit, 200))),
+                    "Search for more words, or one kind.")
             if action == "read":
                 if not item_id:
                     raise ToolProblem("read needs id (from search).")
                 try:
-                    return lib.read(item_id, full=full)
+                    return self._fit(lib.read(item_id, full=full),
+                                      "Read a bundle's modules one by one by their id.")
                 except LibraryError as exc:
                     raise ToolProblem(
                         f"{exc} A module made inside a workflow is not in the library: pass "
                         "workflow=<file> to read that row, or wp_workflow_inspect with full=true."
                     ) from exc
             if action == "vars":
-                return {"vars": lib.vars(var)}
+                return self._fit({"vars": lib.vars(var)}, "Pass var=<one variable>.")
         except LibraryError as exc:
             raise ToolProblem(str(exc)) from exc
         finally:
             lib.close()
         raise ToolProblem("action must be search, read or vars.")
 
-    def inspect(self, workflow: str, node: str | None = None, full: bool = False) -> dict[str, Any]:
+    def inspect(
+        self,
+        workflow: str,
+        node: str | None = None,
+        full: bool = False,
+        row: str | None = None,
+        find: str | None = None,
+    ) -> dict[str, Any]:
         data, _ = self._load(workflow)
+        graph = self._graph(data)
         try:
-            return explain.inspect(self._graph(data), node, full=full)
+            if row is not None:
+                return self._fit(explain.read_row(graph, node, str(row)), _ROW_HINT)
+            if find is not None:
+                if not find.strip():
+                    raise ToolProblem("find needs a word or text to look for.")
+                return self._fit(explain.find_text(graph, find, node), "Pass node= as well.")
+            res = explain.inspect(graph, node, full=full)
         except ValueError as exc:
             raise ToolProblem(str(exc)) from exc
+        if full and limits.size(res) > self.max_chars:
+            res = explain.inspect(graph, node)
+            res["cut"] = ("The payloads are too long to send at once, so they are left out. "
+                          "Read one with row=<name, _uid or #N>, or look for a text with find=.")
+        if limits.size(res) > self.max_chars:
+            res = explain.compact(res)
+        return self._fit(res, "Pass node=<id or title> to see one node whole.")
 
-    def check(self, workflow: str) -> dict[str, Any]:
-        from wp_agent.checks import check_workflow
+    def check(
+        self, workflow: str, against: str | None = None, all: bool = False,  # noqa: A002
+    ) -> dict[str, Any]:
+        """Every problem, or with an earlier version of the file to compare
+        with (the original beside an ``.edited`` copy), the new ones first."""
+        from wp_agent.checks import check_workflow, grouped, keyed
 
-        data, _ = self._load(workflow)
+        data, path = self._load(workflow)
+        base: dict[str, Any] | None = None
+        base_path: Path | None = None
+        if against:
+            base, base_path = self._load(against)
+        elif path.stem.endswith(".edited"):
+            beside = path.with_name(f"{path.stem.removesuffix('.edited')}.json")
+            if beside.is_file():
+                try:
+                    base, base_path = self._load(str(beside))
+                except ToolProblem:
+                    pass  # a broken original says nothing about this file
         lib = self.lib()
         ids = lib.ids() if lib else None
         if lib:
             lib.close()
         res = check_workflow(self._graph(data), library=ids)
-        out = res.as_dict()
-        out["errors"] = len(res.errors)
-        out["warnings"] = sum(1 for f in res.findings if f.severity == "warning")
-        if not res.findings:
-            out["summary"] = "No problems found."
-        return out
+        most = 10_000 if all else 10
+        out: dict[str, Any] = {
+            "errors": len(res.errors),
+            "warnings": sum(1 for f in res.findings if f.severity == "warning"),
+        }
+        if base is not None and base_path is not None:
+            now = keyed(res.findings)
+            was = keyed(check_workflow(self._graph(base), library=ids).findings)
+            new = [f for k, f in now.items() if k not in was]
+            old = [f for k, f in now.items() if k in was]
+            fixed = [f for k, f in was.items() if k not in now]
+            out["compared_with"] = str(base_path)
+            out["new"] = grouped(new, most)
+            out["fixed"] = len(fixed)
+            out["already_there"] = grouped(old, most) if all else _tally(old)
+            out["summary"] = (
+                f"{_count(new)} new, {len(fixed)} fixed, {_count(old)} from before the edit."
+                + (" The ones from before are still wrong: tell the user about them, don't "
+                   "call the workflow clean." if any(f.severity != "info" for f in old) else "")
+                + (" all=true lists them too." if old and not all else ""))
+        else:
+            out["findings"] = grouped(res.findings, most)
+            if not res.findings:
+                out["summary"] = "No problems found."
+        out["canvas_ran"] = res.canvas_ran
+        if res.canvas_note:
+            out["canvas_note"] = res.canvas_note
+        return self._fit(out, "Fix these first, then check again.")
 
     def run(
         self,
@@ -175,19 +263,31 @@ class Agent:
         model: dict[str, str] | None = None,
         modes: dict[str, int] | None = None,
         detail: str = "concise",
+        show: list[str] | None = None,
     ) -> dict[str, Any]:
-        from wp_agent import report
+        from wp_agent import report, settings
         from wp_agent.runner import run_workflow
 
         if self.library_path:
             os.environ["WP_DB_PATH"] = self.library_path
         data, _ = self._load(workflow)
         graph = self._graph(data)
+        try:
+            overrides, said = settings.expand(graph, set_inputs or {})
+        except edit_mod.EditError as exc:
+            raise ToolProblem(str(exc)) from exc
+        gone = [k for k in modes or {} if str(k) not in graph.nodes]
+        if gone:
+            raise ToolProblem(f"modes: no node {', '.join(map(repr, gone))}; use node ids.")
+        # What `said` tells already needn't come back as a guessed input.
+        told = {k for k in overrides if k not in {str(g) for g in set_inputs or {}}
+                and k.split(".")[-1] in ROW_WIDGETS.values()}
         n = max(1, min(int(runs), MAX_RUNS))
         results = [
             run_workflow(
                 graph,
-                overrides=set_inputs or {},
+                overrides=overrides,
+                quiet=told,
                 model=model or {},
                 run=i,
                 modes={k: int(v) for k, v in (modes or {}).items()},
@@ -199,13 +299,17 @@ class Agent:
             "asked_runs": runs,
             "errors": sum(len(r.errors) for r in results),
         }
+        if said:
+            out["set"] = said
         if detail == "full":
-            out["results"] = report.as_json(results)
+            out["results"] = report.full(results, show)
+            out["note"] = ("Each node lists only the variables it set or changed; the rest came "
+                           "down the chain as they were.")
         else:
             out["text"] = report.run_text(results)
-            if n > 1:
-                out["counts"] = report.counts_text(results)
-        return out
+            if n > 1 or show:
+                out["counts"] = report.counts_text(results, show=show)
+        return self._fit(out, "Ask for fewer runs, or show=[the variables you need].")
 
     def order_explain(self, workflow: str, node: str, row: str) -> dict[str, Any]:
         data, _ = self._load(workflow)
@@ -259,6 +363,12 @@ class Agent:
             res["new_problems_forced"] = new
         if result.still:
             res["still_to_do"] = result.still
+        if result.watch:
+            res["watch"] = [*result.watch, "Run the same wp_workflow_run (same runs, set and "
+                            "show) on the file before and after, and compare the counts."]
+        if result.old:
+            res["problems_from_before"] = (
+                f"{result.old} that the workflow already had (wp_workflow_check lists them).")
         res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run." + (
             " Before you finish, deal with still_to_do (add_render gives the image half)."
             if result.still else "")
@@ -350,7 +460,7 @@ class Agent:
                 "top": dict(top),
                 **({"internal": True} if v.get("internal") else {}),
             }
-        return {
+        return self._fit({
             "runs": res["runs"],
             "frames": res.get("frames", 1),
             "failed": res["failed"],
@@ -369,7 +479,7 @@ class Agent:
                 }
                 for s in res["samples"][:samples]
             ],
-        }
+        }, "Pass show=[the variables you need].")
 
     def library_write(
         self,

@@ -13,6 +13,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from wp_agent.copies import value_list
+
 MUTE, BYPASS = 2, 4
 SUBGRAPH_IN, SUBGRAPH_OUT = -10, -20
 
@@ -30,6 +32,8 @@ class Node:
     inputs: list[dict[str, Any]] = field(default_factory=list)
     outputs: list[dict[str, Any]] = field(default_factory=list)
     widgets_values: Any = None
+    #: The same values by name; the copy the canvas opens (`wp_agent.copies`).
+    widgets_named: Any = None
     properties: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -87,6 +91,7 @@ def _node(raw: dict[str, Any], node_id: str) -> Node:
         inputs=[dict(s) for s in raw.get("inputs") or [] if isinstance(s, dict)],
         outputs=[dict(s) for s in raw.get("outputs") or [] if isinstance(s, dict)],
         widgets_values=raw.get("widgets_values"),
+        widgets_named=raw.get("widgets_values_named"),
         properties=dict(raw.get("properties") or {}),
     )
 
@@ -157,7 +162,7 @@ def _expand(
 def _promote_widgets(instance: Node, inner: dict[str, Node], prefix: str) -> None:
     """Write a subgraph instance's promoted widget values onto the inner nodes."""
     proxies = instance.properties.get("proxyWidgets")
-    values = instance.widgets_values if isinstance(instance.widgets_values, list) else []
+    values = value_list(instance.widgets_values, instance.widgets_named)
     if not isinstance(proxies, list):
         return
     for i, pair in enumerate(proxies):

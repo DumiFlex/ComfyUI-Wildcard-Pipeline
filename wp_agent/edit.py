@@ -14,7 +14,11 @@ module makes the change the way the canvas does:
   belong to which bundle after every change, and a change that would split a
   bundle is refused;
 - widgets are written both where ComfyUI reads them by position
-  (``widgets_values``) and by name (``widgets_values_named``);
+  (``widgets_values``) and by name (``widgets_values_named``), and one whose
+  two copies differ isn't written until ``use_copy`` settles it: an edit
+  built on the wrong copy drops whatever only the other one has;
+- a small change names its part (``set_row``, ``set_cell``, ``set_part`` in
+  `wp_agent.parts`) instead of sending the whole value back;
 - a new node is placed beside its neighbour without overlapping, and
   ``after`` puts it INTO the chain: it takes over the neighbour's outgoing
   context wires.
@@ -32,6 +36,9 @@ import re
 import secrets
 from dataclasses import dataclass, field
 from typing import Any
+
+from wp_agent import copies
+from wp_agent.icons import ROW_WIDGETS, suggest, unknown_icons
 
 HEX8 = re.compile(r"^[0-9a-f]{8}$")
 CONTEXT = "PIPELINE_CONTEXT"
@@ -60,6 +67,13 @@ OPS = (
     "set_binding",
     "set_instance",
     "set_widget",
+    "set_row",
+    "add_row",
+    "remove_row",
+    "move_row",
+    "set_cell",
+    "set_part",
+    "use_copy",
     "set_title",
     "add_node",
     "wire",
@@ -99,6 +113,10 @@ class EditResult:
     done: list[str] = field(default_factory=list)
     #: Findings that only say the workflow isn't finished (``UNFINISHED``).
     still: list[str] = field(default_factory=list)
+    #: Changes to the odds worth testing against the file as it was.
+    watch: list[str] = field(default_factory=list)
+    #: Errors and warnings that were there before and still are.
+    old: int = 0
 
 
 #: Checks that only mean "not finished yet": they never refuse an edit.
@@ -194,13 +212,30 @@ def widget_get(node: dict[str, Any], name: str) -> Any:
     return None
 
 
-def widget_set(node: dict[str, Any], name: str, value: Any) -> None:
+def settled(node: dict[str, Any], *widgets: str) -> None:
+    """Refuse to change a widget whose two saved copies differ."""
+    spec = _spec(str(node.get("type")))
+    diff = copies.differences(
+        node.get("widgets_values"), node.get("widgets_values_named"), spec.widgets)
+    for name in widgets:
+        if name in diff:
+            raise EditError(
+                f"{_label(node)} holds two different versions of {name}, so a change could drop "
+                f"rows: {'; '.join(diff[name])}. ComfyUI opens the by-name copy. Settle it "
+                f'first with {{"op": "use_copy", "node": "{node.get("id")}", "copy": "by_name" '
+                'or "by_position"}; ask the user when it isn\'t clear which one is right.'
+            )
+
+
+def widget_set(node: dict[str, Any], name: str, value: Any, *, settle: bool = False) -> None:
     spec = _spec(str(node.get("type")))
     if name not in spec.widgets:
         raise EditError(
             f"{node.get('type')} has no widget {name!r}; its widgets are "
             f"{', '.join(w for w in spec.widgets if w != 'control_after_generate')}."
         )
+    if not settle:
+        settled(node, name)
     raw = node.get("widgets_values")
     if isinstance(raw, dict):
         raw[name] = value
@@ -422,6 +457,13 @@ class Body:
         return out
 
 
+def open_body(data: dict[str, Any], op: dict[str, Any]) -> Body:
+    """The Context an operation changes, refused while its copies differ."""
+    body = Body(find_node(data, op.get("node")))
+    settled(body.node, "wp_modules")
+    return body
+
+
 def primary_binding(m: dict[str, Any]) -> str | None:
     inst = (
         (m.get("instance") or {}).get("variable_binding")
@@ -637,7 +679,7 @@ def _workflow_ids(data: dict[str, Any]) -> set[str]:
 
 
 def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     if op.get("id"):
         mod = lib.module(str(op["id"])) if lib is not None else None
         if mod is None:
@@ -689,7 +731,7 @@ def op_add_module(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
 
 
 def op_add_bundle(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     entry = lib.bundle(str(op.get("id") or "")) if lib is not None else None
     if entry is None:
         raise EditError(
@@ -769,7 +811,7 @@ def op_add_bundle(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
 
 
 def op_move_module(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     i = body.row_index(op.get("row"))
     row = body.modules[i]
     if op.get("before") is not None and str(op["before"]) == str(op.get("row")):
@@ -788,7 +830,7 @@ def op_move_module(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
 
 
 def op_move_bundle(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     b = body.bundle(op.get("bundle"))
     if b.get("parent_uid"):
         raise EditError("Move the outer bundle; a sub-bundle moves with it.")
@@ -808,7 +850,7 @@ def op_move_bundle(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
 
 
 def op_remove_module(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     i = body.row_index(op.get("row"))
     row = body.modules.pop(i)
     body.write()
@@ -816,7 +858,7 @@ def op_remove_module(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str
 
 
 def op_remove_bundle(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     b = body.bundle(op.get("bundle"))
     uids = set(body.members.get(str(b["_uid"]), []))
     body.modules = [m for m in body.modules if m.get("_uid") not in uids]
@@ -825,7 +867,7 @@ def op_remove_bundle(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str
 
 
 def op_set_enabled(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     on = op.get("enabled") is not False
     if op.get("bundle") is not None:
         b = body.bundle(op["bundle"])
@@ -839,7 +881,7 @@ def op_set_enabled(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
 
 
 def op_set_binding(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     i = body.row_index(op.get("row"))
     m = body.modules[i]
     if m.get("type") not in ("wildcard", "combine"):
@@ -897,7 +939,7 @@ def _payload_instance_keys(kind: str, payload: Any) -> dict[str, Any]:
 def op_set_instance(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     """Set a row's instance fields (seed_scope hold, pick range, match_variable …);
     a null value clears one."""
-    body = Body(find_node(data, op.get("node")))
+    body = open_body(data, op)
     i = body.row_index(op.get("row"))
     m = body.modules[i]
     fields = _instance_fields(str(m.get("type") or ""), op.get("fields"))
@@ -924,8 +966,19 @@ def op_set_widget(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
     value = op.get("value")
     if name == "wp_toggles":
         value = _toggles_value(value)
+    old = widget_get(node, name)
+    if name == ROW_WIDGETS.get(str(node.get("type"))):
+        kind = str(node.get("type"))
+        had = {icon for _row, icon in unknown_icons(kind, {name: old})}
+        for row, icon in unknown_icons(kind, {name: value}):
+            if icon not in had:
+                raise EditError(
+                    f"{row} has icon {icon!r}, which doesn't exist and would draw blank. Use a "
+                    f"real name{suggest(icon)} (wp_guide topic=icons lists them all)."
+                )
     widget_set(node, name, value)
-    return f"set {name} on {_label(node)} to {value!r}"
+    said = copies.compare(old, value, "the old value", "the new one")
+    return f"set {name} on {_label(node)}: {'; '.join(said) or 'the same as before'}"
 
 
 def op_set_title(data: dict[str, Any], op: dict[str, Any], _lib: Any) -> str:
@@ -1319,19 +1372,46 @@ HANDLERS = {
 }
 
 
+def _handlers() -> dict[str, Any]:
+    from wp_agent import parts  # it builds on this module
+
+    return {**HANDLERS, **parts.HANDLERS}
+
+
 def _problems(
     data: dict[str, Any], library: list[str] | None, canvas: bool
-) -> dict[tuple[str, str, str], str]:
+) -> dict[tuple[str, ...], str]:
     """Errors and warnings (an order mistake is usually a canvas warning)."""
-    from wp_agent.checks import check_workflow
+    from wp_agent.checks import check_workflow, keyed
     from wp_agent.workflow import load_workflow
 
     res = check_workflow(load_workflow(copy.deepcopy(data)), library=library, canvas=canvas)
     return {
-        (f.check, f.node, f.row): f"{f.severity}: {f.message}"
-        for f in res.findings
+        key: f"{f.severity}: {f.message}"
+        for key, f in keyed(res.findings).items()
         if f.severity in ("error", "warning")
     }
+
+
+def _only_rows(data: dict[str, Any]) -> dict[tuple[str, str, str], tuple[str, bool]]:
+    """Every source tag of every constraint row → (its name, has an ``only``)."""
+    from wp_agent.parts import cells, source_tags
+
+    out: dict[tuple[str, str, str], tuple[str, bool]] = {}
+    for n in _nodes(data):
+        if n.get("type") != "WP_Context":
+            continue
+        try:
+            body = Body(n)
+        except EditError:
+            continue
+        for m in body.modules:
+            if m.get("type") == "constraint":
+                for tag in source_tags(m):
+                    only = any(c.get("mode") == "only" for c in cells(m, tag).values())
+                    out[(str(n.get("id")), str(m.get("_uid")), tag)] = (
+                        f"{_row_name(m)} in {_label(n)}", only)
+    return out
 
 
 def _written_vars(data: dict[str, Any]) -> set[str]:
@@ -1367,14 +1447,19 @@ def apply(
     out = copy.deepcopy(data)
     library = lib.ids() if lib is not None else None
     before = _problems(out, library, canvas)
+    only_before = _only_rows(out)
+    handlers = _handlers()
     done: list[str] = []
     for n, op in enumerate(ops, 1):
-        if not isinstance(op, dict) or op.get("op") not in HANDLERS:
+        if not isinstance(op, dict) or op.get("op") not in handlers:
             raise EditError(f"op {n}: 'op' must be one of {', '.join(OPS)}.")
         try:
-            done.append(HANDLERS[op["op"]](out, op, lib))
+            done.append(handlers[op["op"]](out, op, lib))
         except EditError as exc:
             raise EditError(f"op {n} ({op['op']}): {exc} Nothing was changed.") from exc
+        if op["op"] == "use_copy":
+            # What the chosen copy has wrong was in the file already.
+            before |= _problems(out, library, canvas)
     after = _problems(out, library, canvas)
     added = {k: msg for k, msg in after.items() if k not in before}
     # What only says the workflow isn't finished yet (no Assembler after a
@@ -1398,5 +1483,13 @@ def apply(
             + "\nFix the plan (wp_order_explain helps with order), or pass force=true."
         )
     result = EditResult(out, done)
+    result.old = sum(1 for k, msg in after.items() if k in before and not unfinished(k, msg))
+    only_after = _only_rows(out)
+    rows_after = {k[:2] for k in only_after}
+    result.watch = [
+        f"{name}: {k[2]} no longer has an 'only', so every tag it kept out can roll again."
+        for k, (name, only) in only_before.items()
+        if only and not only_after.get(k, ("", False))[1] and k[:2] in rows_after
+    ]
     result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if unfinished(k, msg)]
     return result, new
