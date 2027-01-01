@@ -143,6 +143,9 @@ python wp_agent skill --to ~/.claude/skills
 The agent sees what the canvas would flag, runs the WP nodes for real without a
 model or GPU, tests modules on many seeds, and changes a workflow only through
 operations that keep ids, bundles and the context chain whole (it writes a copy).
+It can change one switch, icon, rule cell or option at a time, try other switches
+for one run without a copy, and tell problems its edit made from ones that were
+there before.
 `python wp_agent check` and `run` do the same from the command line. Setup for
 each agent is in the built-in docs under **AI assistant › AI agents (MCP)**, whose config already has the Python (portable, venv or conda) and folder for your installation.
 

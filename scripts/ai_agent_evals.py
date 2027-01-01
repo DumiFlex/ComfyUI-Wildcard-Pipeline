@@ -405,7 +405,7 @@ def score_task(d: Path) -> dict[str, Any]:
     row: dict[str, Any] = {"id": task["id"], "title": task["title"],
                            "edited": wf.name != "workflow.json" or replaced,
                            "replaced": replaced, **_log_stats(d)}
-    agent = Agent(library_path=str(d / "library.db"))
+    agent = Agent(library_path=str(d / "library.db"), max_chars=10**9)
     fails: list[str] = []
     try:
         data = json.loads(wf.read_text(encoding="utf-8"))

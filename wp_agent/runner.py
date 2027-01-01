@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
+from wp_agent.copies import named_values, value_list
 from wp_agent.nodes import FRONTEND_ONLY, NodeSpec, node_specs
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
 
@@ -62,13 +63,8 @@ class RunResult:
 
 
 def _widget_values(node: Node, spec: NodeSpec) -> dict[str, Any]:
-    """`widgets_values` by name (a dict form is taken as is)."""
-    raw = node.widgets_values
-    if isinstance(raw, dict):
-        values = dict(raw)
-    else:
-        seq = raw if isinstance(raw, list) else []
-        values = {name: seq[i] for i, name in enumerate(spec.widgets) if i < len(seq)}
+    """The saved values by name, as the canvas opens them (`wp_agent.copies`)."""
+    values = named_values(node.widgets_values, node.widgets_named, spec.widgets)
     values.update(node.properties.get("__promoted__") or {})
     return values
 
@@ -146,6 +142,8 @@ class _Runner:
         if key in self._needs_seen:
             return
         self._needs_seen.add(key)
+        if how == "override" and isinstance(value, str) and len(value) > 200:
+            value = value[:200] + "…"  # a whole widget's JSON, which the caller just sent
         self.result.needs.append({
             "node": node.label, "input": inp,
             "from": source.label if source else None, "used": value, "how": how,
@@ -157,12 +155,7 @@ class _Runner:
                 self._need(node, inp, src, self.overrides[key], "override")
                 return self.overrides[key]
         types = _PY_TYPES.get(want)
-        candidates: list[Any] = []
-        raw = src.widgets_values
-        if isinstance(raw, list):
-            candidates += raw
-        elif isinstance(raw, dict):
-            candidates += list(raw.values())
+        candidates = value_list(src.widgets_values, src.widgets_named)
         state = src.properties.get("seedState")
         if isinstance(state, str):
             try:
@@ -204,8 +197,7 @@ class _Runner:
                         continue
                     out[inp.name] = items
                 elif src_node.type == "PrimitiveNode" or src_node.type.startswith("Primitive"):
-                    seq = src_node.widgets_values
-                    seq = seq if isinstance(seq, list) else []
+                    seq = value_list(src_node.widgets_values, src_node.widgets_named)
                     out[inp.name] = [_coerce(seq[0], inp.type)] if seq else []
                 elif inp.type in _PY_TYPES or inp.name in ("family", "variant", "name"):
                     out[inp.name] = [
@@ -333,8 +325,12 @@ class _Runner:
 
     # -- driver ----------------------------------------------------------------
     def run(self) -> RunResult:
-        for node in self.g.nodes.values():
-            if node.mode in (MUTE, BYPASS) or node.type in FRONTEND_ONLY:
+        from wp_agent.explain import run_order
+
+        # In chain order, so "the last Context" is the last one and each
+        # node's values can be read as what it added to the one before.
+        for node in run_order(self.g):
+            if node.mode in (MUTE, BYPASS):
                 continue
             if node.type in IMAGE_ONLY:
                 self.result.skipped.append({"node": node.label, "reason": "needs images"})
@@ -412,14 +408,15 @@ SEED_WIDGETS = {
 def run_workflow(
     graph: Graph, *, overrides: dict[str, Any] | None = None,
     model: dict[str, str] | None = None, run: int = 0,
-    modes: dict[str, int] | None = None,
+    modes: dict[str, int] | None = None, quiet: set[str] | None = None,
 ) -> RunResult:
     """Run every WP node of ``graph`` once (one queue press).
 
     ``run`` > 0 stands for a later queue press: every WP seed widget is moved
     on by ``run`` (unless ``overrides`` pins it), so runs 0..N-1 sample N
     different rolls of the same workflow. ``modes`` sets node modes for this
-    run only (``{"12": 0}`` runs a muted node 12), as a Toggles chip would."""
+    run only (``{"12": 0}`` runs a muted node 12), as a Toggles chip would.
+    ``quiet`` names overrides the caller reports itself."""
     if modes:
         graph = copy.deepcopy(graph)
         for nid, mode in modes.items():
@@ -439,5 +436,5 @@ def run_workflow(
             value = _coerce(_widget_values(node, spec).get(name, 0), "INT")
             if isinstance(value, int):
                 ov[f"{node.id}.{name}"] = value + run
-    quiet = set(ov) - set(overrides or {})  # moved seeds are no guess
-    return _Runner(graph, ov, model or {}, quiet).run()
+    moved = set(ov) - set(overrides or {})  # moved seeds are no guess
+    return _Runner(graph, ov, model or {}, moved | (quiet or set())).run()

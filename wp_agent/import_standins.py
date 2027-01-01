@@ -14,6 +14,7 @@ import json
 from typing import Any
 
 from wp_agent.checks import widget_values
+from wp_agent.copies import value_list
 from wp_agent.workflow import Graph, Node, load_workflow
 
 #: Node type → stand-in kind.
@@ -61,8 +62,7 @@ def _fed_value(graph: Graph, node: Node, name: str) -> tuple[bool, Any]:
     src = graph.nodes.get(link.origin)
     if src is None:
         return True, None
-    raw = src.widgets_values
-    values = list(raw.values()) if isinstance(raw, dict) else raw if isinstance(raw, list) else []
+    values = value_list(src.widgets_values, src.widgets_named)
     first = next((v for v in values if isinstance(v, (str, int, float, bool))), None)
     if src.type.startswith("WP_") or first is None:
         return True, None

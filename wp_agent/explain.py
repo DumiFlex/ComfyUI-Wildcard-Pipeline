@@ -16,6 +16,8 @@ from typing import Any
 
 from engine import assembler_frames, file_name
 from wp_agent.checks import context_body, widget_values
+from wp_agent.copies import differences
+from wp_agent.icons import ROW_WIDGETS, rows_of
 from wp_agent.library import constraint_ends, module_reads, module_writes
 from wp_agent.workflow import BYPASS, MUTE, Graph, Node
 
@@ -209,7 +211,136 @@ def _row_line(i: int, m: dict[str, Any], bundles: list[dict[str, Any]]) -> dict[
     return out
 
 
+def _setting(row: dict[str, Any]) -> str:
+    """A Toggles / Slider / Seeds / Injector row in one line."""
+    name = str(row.get("name") or row.get("binding") or row.get("id") or "?")
+    if row.get("kind") == "label":
+        return f"[group] {name}" + (f" · icon {row['icon']}" if row.get("icon") else "")
+    var = row.get("var") or row.get("binding")
+    parts = [f"{name} → ${var}" if var else name]
+    if "on" in row:
+        parts.append("on" if row.get("on") is True else "off")
+    elif "value" in row:
+        parts.append(f"{row['value']}" + (f" ({row['min']}..{row['max']})"
+                                          if "min" in row and "max" in row else ""))
+    if row.get("enabled") is False:
+        parts.append("off")
+    parts += [f"{k} {row[k]}" for k in ("mode", "icon") if row.get(k)]
+    for k in ("value", "template", "negative"):
+        if isinstance(row.get(k), str) and row[k]:
+            parts.append(f"{k} {row[k][:80]!r}")
+    if row.get("frames"):
+        parts.append("has per-frame values")
+    return " · ".join(parts)
+
+
+def _compact(line: dict[str, Any]) -> str:
+    """A Context row in one line: ``3 Hair (wildcard 1a2b…) → $hair``."""
+    out = f"{line['row']} {line['name']} ({line['kind']}, _uid {line['_uid']})"
+    if line.get("off"):
+        out += " OFF"
+    if line.get("bundle"):
+        out += f" in {line['bundle']}"
+    if line.get("writes"):
+        out += " → " + ", ".join(f"${v}" for v in line["writes"][:6])
+    if line.get("reads"):
+        out += " ← " + ", ".join(f"${v}" for v in line["reads"][:6])
+    return out
+
+
+def compact(result: dict[str, Any]) -> dict[str, Any]:
+    """``inspect``'s answer with every row in one line."""
+    nodes = []
+    for n in result["nodes"]:
+        rows = n.get("rows")
+        nodes.append({**n, "rows": [_compact(r) for r in rows]} if rows else n)
+    return {**result, "nodes": nodes}
+
+
+def read_row(graph: Graph, node: str | None, row: str) -> dict[str, Any]:
+    """One row in full: its payload, and the settings for this use."""
+    found = []
+    key = row.strip()
+    for n in run_order(graph):
+        if node is not None and n.id != str(node) and (n.title or "").lower() != str(node).lower():
+            continue
+        if n.type == "WP_Context":
+            mods, bundles = _rows(n)
+            for i, m in enumerate(mods):
+                name = str((m.get("meta") or {}).get("name") or "")
+                if key.lower() in (name.lower(), str(m.get("_uid")), str(m.get("id"))) or (
+                    node is not None and key == f"#{i + 1}"
+                ):
+                    found.append({"node": n.label, **_row_line(i, m, bundles),
+                                  "payload": m.get("payload"),
+                                  **({"instance": m["instance"]} if m.get("instance") else {})})
+        elif n.type in ROW_WIDGETS:
+            for i, r in enumerate(rows_of(n.type, widget_values(n))):
+                names = [str(r.get(k) or "").lower() for k in ("name", "var", "binding", "id",
+                                                               "_uid")]
+                if key.lstrip("$").lower() in names or (node is not None and key == f"#{i + 1}"):
+                    found.append({"node": n.label, "row": i + 1, "settings": r})
+    if not found:
+        raise ValueError(f"No row {row!r}" + (f" in node {node!r}" if node else "")
+                         + ". Name it by its name, _uid or #N (with node=).")
+    return {"rows": found}
+
+
+def find_text(graph: Graph, text: str, node: str | None = None,
+              most: int = 60) -> dict[str, Any]:
+    """Where ``text`` stands in the WP nodes' payloads and widgets, with the
+    path ``set_part`` takes."""
+    low = text.strip().lower()
+    hits: list[dict[str, Any]] = []
+    total = 0
+
+    def walk(v: Any, path: list[str], where: dict[str, Any]) -> None:
+        nonlocal total
+        if isinstance(v, dict):
+            for k, x in v.items():
+                if k in ("id", "_uid", "payload_hash"):
+                    continue
+                if low in str(k).lower() and isinstance(x, (dict, list)):
+                    hit(f"{k}", [*path, str(k)], where)
+                walk(x, [*path, str(k)], where)
+        elif isinstance(v, list):
+            for i, x in enumerate(v):
+                walk(x, [*path, f"#{i + 1}"], where)
+        elif isinstance(v, str) and low in v.lower():
+            at = v.lower().index(low)
+            start = max(0, at - 50)
+            hit(("…" if start else "") + v[start: at + len(low) + 80], path, where)
+
+    def hit(snippet: str, path: list[str], where: dict[str, Any]) -> None:
+        nonlocal total
+        total += 1
+        if len(hits) < most:
+            hits.append({**where, "path": "/".join(path), "text": snippet})
+
+    for n in run_order(graph):
+        if node is not None and n.id != str(node) and (n.title or "").lower() != str(node).lower():
+            continue
+        if n.type == "WP_Context":
+            for i, m in enumerate(_rows(n)[0]):
+                name = str((m.get("meta") or {}).get("name") or m.get("id"))
+                where = {"node": n.label, "row": f"#{i + 1} {name}"}
+                if low in name.lower():
+                    hit(name, ["(its name)"], where)
+                walk(m.get("payload") or {}, [], where)
+                walk(m.get("instance") or {}, ["(instance)"], where)
+        else:
+            for name, v in widget_values(n).items():
+                body = _json(v) if str(v).lstrip()[:1] == "{" else v
+                walk(body, [] if isinstance(body, dict) else [name],
+                     {"node": n.label, "widget": name})
+    return {"found": total, "places": hits,
+            **({"more": f"{total - most} more: pass node= or a longer text"}
+               if total > most else {})}
+
+
 def inspect(graph: Graph, node: str | None = None, *, full: bool = False) -> dict[str, Any]:
+    from wp_agent.nodes import node_specs
+
     order = run_order(graph)
     edges = _context_edges(graph)
     back: dict[str, list[str]] = {}
@@ -264,6 +395,17 @@ def inspect(graph: Graph, node: str | None = None, *, full: bool = False) -> dic
         elif n.type == "WP_FileName":
             item["name"] = file_name.parse_config(
                 widget_values(n).get("wp_file_name")).template[:400]
+        if n.type in ROW_WIDGETS:
+            rows = rows_of(n.type, widget_values(n))
+            if rows:
+                item["settings"] = [_setting(r) for r in rows]
+        spec = node_specs().get(n.type)
+        if spec is not None and node is not None:
+            item["widgets"] = [w for w in spec.widgets if w != "control_after_generate"]
+        if spec is not None:
+            diff = differences(n.widgets_values, n.widgets_named, spec.widgets)
+            if diff:
+                item["copies_differ"] = diff
         out.append(item)
     if node is not None and not out:
         raise ValueError(f"No WP node {node!r} in the workflow.")

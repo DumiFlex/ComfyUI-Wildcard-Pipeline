@@ -172,6 +172,7 @@ def test_injector_row_from_a_node_that_cant_run_headless_is_named():
     wf.link(lora, "trigger_words", inj, "input_0")
     wf.link(inj, "context", nodes["asm"], "context")
     nodes["asm"]["widgets_values"][0] = "$who $lora_words"
+    nodes["asm"]["widgets_values_named"]["template"] = "$who $lora_words"
     res = run_workflow(load_workflow(_data(wf)))
     [need] = res.needs
     assert need["input"] == "input_0" and need["used"] == ""
