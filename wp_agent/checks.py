@@ -34,6 +34,8 @@ from wp_agent.workflow import BYPASS, MUTE, Graph, Node
 
 CHECKS_JS = Path(__file__).with_name("checks.mjs")
 HEX8 = re.compile(r"^[0-9a-f]{8}$")
+#: How a fix starts when `repair` does it.
+REPAIR = 'wp_workflow_edit [{"op": "repair"}] '
 WP_OUTPUT_TYPE = "PIPELINE_CONTEXT"
 
 #: Short fixes for the canvas conflict types (the label says what's wrong).
@@ -227,13 +229,13 @@ def _check_context(node: Node, out: list[Finding]) -> None:
                 add("error", "duplicate_uid",
                     f"{where} has the same _uid {uid!r} as row {uids[uid] + 1}: constraints, locks "
                     "and the canvas tell rows apart by _uid.",
-                    "Give the copy its own _uid (the edit tools pick one).", uid)
+                    REPAIR + "gives the copy its own.", uid)
             else:
                 uids[uid] = i
         mid = m.get("id")
         if not isinstance(mid, str) or not HEX8.match(mid):
             add("error", "bad_module_id", f"{where} has id {mid!r}, not an 8-hex module id.",
-                "Use the library id, or let the edit tools make a new one.", str(uid or ""))
+                REPAIR + "makes one and keeps the links.", str(uid or ""))
         kind = m.get("type")
         handler = handlers.get(kind) if isinstance(kind, str) else None
         if handler is None:
@@ -251,7 +253,9 @@ def _check_context(node: Node, out: list[Finding]) -> None:
             add("error", "bad_payload",
                 f"{where}: its payload fails the engine check ({exc}); saving, importing "
                 "or publishing it will fail",
-                "Fix the payload the way the message says, or re-insert it from the library.",
+                "wp_workflow_edit repair lists unlisted tags, empties the empty pick and renews "
+                "copied option ids; anything else: set_part {node, row, path, value} on the part "
+                "the message names.",
                 str(uid or ""))
     _check_bundles(body, modules, add)
 
@@ -266,21 +270,21 @@ def _check_bundles(body: dict[str, Any], modules: list[dict[str, Any]], add: Any
         label = f"bundle {b.get('name') or uid!r}"
         if not isinstance(uid, str) or not uid:
             add("error", "bundle_no_uid", f"{label} has no _uid.",
-                "Give it one (the edit tools do).")
+                REPAIR + "gives it one.")
             continue
         if uid in by_uid:
             add("error", "duplicate_bundle_uid",
                 f"Two bundles share _uid {uid!r}: their children can't tell which frame "
                 "they belong to "
                 "(a nested bundle with its parent's _uid draws no modules).",
-                "Give the inner bundle its own _uid.", uid)
+                REPAIR + "gives each its own rows and id.", uid)
             continue
         by_uid[uid] = b
         s, e = b.get("start_idx"), b.get("end_idx")
         if not (isinstance(s, int) and isinstance(e, int) and 0 <= s <= e < n):
             add("error", "bundle_range",
                 f"{label} covers rows {s}..{e}, outside the node's {n} rows.",
-                "Set start_idx/end_idx to the first and last child row (0-based).", uid)
+                REPAIR + "frames its own rows again.", uid)
             continue
         for i in range(s, e + 1):
             origin = modules[i].get("bundle_origin")
@@ -289,7 +293,7 @@ def _check_bundles(body: dict[str, Any], modules: list[dict[str, Any]], add: Any
             }:
                 add("error", "bundle_child_outside",
                     f"Row {i + 1} sits inside {label} but belongs to bundle {origin!r}.",
-                    "Move the row out, or fix its bundle_origin.",
+                    REPAIR + "puts the frames round their own rows.",
                     str(modules[i].get("_uid") or ""))
     for b in bundles:
         uid, parent = b.get("_uid"), b.get("parent_uid")
@@ -299,28 +303,28 @@ def _check_bundles(body: dict[str, Any], modules: list[dict[str, Any]], add: Any
         if p is None:
             add("error", "bundle_parent_missing",
                 f"Bundle {b.get('name')!r} names parent {parent!r}, which isn't here.",
-                "Clear parent_uid or point it at the outer bundle's _uid.", str(uid or ""))
+                REPAIR + "puts it where it stands.", str(uid or ""))
             continue
         if p.get("parent_uid"):
             add("error", "bundle_too_deep", f"Bundle {b.get('name')!r} is nested two levels deep.",
-                "Bundles nest one level only: flatten the inner one.", str(uid or ""))
+                REPAIR + "moves it up one level (bundles nest one level only).", str(uid or ""))
         bs, be = b.get("start_idx"), b.get("end_idx")
         ps, pe = p.get("start_idx"), p.get("end_idx")
         if (isinstance(bs, int) and isinstance(be, int) and isinstance(ps, int)
                 and isinstance(pe, int) and not (ps <= bs and be <= pe)):
             add("error", "bundle_outside_parent",
                 f"Bundle {b.get('name')!r} isn't inside its parent's rows.",
-                "Its rows must sit within the outer bundle's start_idx..end_idx.", str(uid or ""))
+                REPAIR + "frames the rows again.", str(uid or ""))
         if b.get("library_id") and b.get("library_id") == p.get("library_id"):
             add("warning", "bundle_same_as_parent",
                 f"Bundle {b.get('name')!r} is the same library bundle as its parent.",
-                "A bundle can't contain itself: remove the inner copy.", str(uid or ""))
+                REPAIR + "dissolves the inner one (a bundle can't contain itself).", str(uid or ""))
     for i, m in enumerate(modules):
         origin = m.get("bundle_origin")
         if isinstance(origin, str) and origin and origin not in by_uid:
             add("error", "bundle_origin_dangling",
                 f"Row {i + 1} says it belongs to bundle {origin!r}, which isn't in this node.",
-                "Clear bundle_origin, or add the row to an existing bundle.",
+                REPAIR + "makes it an ordinary row, or part of the bundle around it.",
                 str(m.get("_uid") or ""))
 
 

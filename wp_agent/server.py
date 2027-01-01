@@ -193,10 +193,14 @@ def build(agent: Agent) -> Any:
     def wp_workflow_edit(
         workflow: Annotated[str, Field(description="Path of a workflow .json saved from ComfyUI.")],
         ops: Annotated[
-            list[dict[str, Any]],
+            list[dict[str, Any]] | dict[str, Any],
             Field(
                 description=(
                     "Operations in order. Each has 'op' and its fields:\n"
+                    "repair {node?, picks?: own|all}: puts right what scripts and copied rows "
+                    "broke, every node or one: ids that are there twice, bundles that don't "
+                    "frame their rows, options without an id, tags missing from the list. Start "
+                    "with it on a file with many errors; try it with preview first\n"
                     "add_module {node, id | kind+name+payload, before|after:<row> | "
                     "after_bundle|before_bundle:<bundle> | position:start|end, binding?, "
                     "instance?: {seed_scope: hold, ...}}; a new payload may name a wildcard "
@@ -228,7 +232,13 @@ def build(agent: Agent) -> Any:
                     "add_node {type: WP_Context|WP_ContextInjector|WP_Toggles|WP_Slider|WP_Seeds|"
                     "WP_ModelInfo|WP_PromptAssembler|WP_FileName|WP_Debug|WP_ContextLoop, "
                     "after?:<node>, title?}\n"
-                    "wire {from:<node>, to:<node>} (context output → context input).\n"
+                    "wire {from:<node>, to:<node>} (context output → context input); unwire "
+                    "{from, to, input?} cuts a wire; remove_node {node} takes a node out and "
+                    "joins the chain around it; set_mode {node, mode: on|mute|bypass}\n"
+                    "make_bundle {node, rows: [<row>, …] or '#2-#5', name}: frames rows that "
+                    "sit together\n"
+                    "relink {from:<module id or name>, to:<module id or name>, node?}: "
+                    "constraints, refs and filters that name one wildcard name another instead\n"
                     "add_render {assembler?:<node>, checkpoint?, width?, height?, steps?, "
                     "cfg?, prefix?}: the image half (checkpoint, encodes, sampler, decode, "
                     "save) after the Assembler; also wires WP Model Info's model. A "
@@ -248,6 +258,11 @@ def build(agent: Agent) -> Any:
                 )
             ),
         ] = None,
+        preview: Annotated[
+            bool,
+            Field(description="Only say what the ops would do and what would be left; writes "
+                  "nothing."),
+        ] = False,
         force: Annotated[bool, Field(description="Write even if the edits add problems.")] = False,
         replace: Annotated[
             bool,
@@ -257,9 +272,9 @@ def build(agent: Agent) -> Any:
         ] = False,
     ) -> dict[str, Any]:
         """Change a workflow safely: the tool makes every id, keeps bundles whole, re-checks,
-        and refuses an edit that adds a problem (saying which). Writes a new file; for more
-        edits pass that one."""
-        return call(agent.edit, workflow, ops, out, force, replace)
+        and refuses an edit that adds a problem (saying which; judged once all its ops are
+        done). Writes a new file; for more edits pass that one."""
+        return call(agent.edit, workflow, ops, out, force, replace, preview)
 
     @mcp.tool()
     def wp_workflow_undo(

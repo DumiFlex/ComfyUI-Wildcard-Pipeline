@@ -125,7 +125,7 @@ python wp_agent skill --update
           { term: 'wp_workflow_check', desc: 'Everything wrong with a workflow, with a fix for each: structure (ids, bundles, payloads the engine refuses, nodes that reach no Assembler, two $variables written with nothing between them, nodes whose two saved copies don\'t match, icons that don\'t exist) and what the canvas would flag. For an edited copy it lists what is new, and counts what was fixed and what was already wrong.' },
           { term: 'wp_workflow_run', desc: 'Runs the workflow\'s WP nodes with no model, sampler or image: the prompt and negative each Assembler makes per frame, warnings, and any input it had to guess (a seed from another node, the checkpoint for Model Info), which the agent can set. It can flip switches and move sliders by name for one run, without a copy of the file, and over several runs (up to 500) it counts how often each variable took each value. Given an earlier version of the file it runs both on the same seeds and says what changed, such as \'wool 20% → 75%\', and which differences may be chance.' },
           { term: 'wp_order_explain', desc: 'For one row: where its reads are written and its writes are read, up and down the chain, and the rows it may move to.' },
-          { term: 'wp_workflow_edit', desc: 'Changes a workflow through operations (add, move, remove or switch off a module or bundle, rename a binding, set the settings of one row, such as holding its pick across frames, change one switch, slider, icon or group, one cell of a constraint or one option of a wildcard without sending the rest back, set a widget, rename a node, add a WP node into the chain, wire two nodes, add the image half after the Assembler: checkpoint, encodes, sampler, decode and save, with WP Model Info reading the checkpoint). It makes every id, keeps bundles whole, re-checks, refuses an edit that adds a problem, and writes a copy named <name>.edited.json; later edits of that copy update it.' },
+          { term: 'wp_workflow_edit', desc: 'Changes a workflow through operations (add, move, remove or switch off a module or bundle, rename a binding, set the settings of one row, such as holding its pick across frames, change one switch, slider, icon or group, one cell of a constraint or one option of a wildcard without sending the rest back, set a widget, rename a node, add a WP node into the chain, wire two nodes, add the image half after the Assembler: checkpoint, encodes, sampler, decode and save, with WP Model Info reading the checkpoint, take a node out and join the chain around it, mute or bypass one, cut a wire, group rows into a bundle, or repair a broken file). It can first say what would change without writing anything. It makes every id, keeps bundles whole, re-checks, refuses an edit that adds a problem, and writes a copy named <name>.edited.json; later edits of that copy update it.' },
           { term: 'wp_workflow_undo', desc: 'Takes back the last edits of a file one step at a time, or does them again. The last 30 versions are kept in a .wp-agent folder beside the file, which ComfyUI doesn\'t list.' },
           { term: 'wp_test', desc: 'The Test Runner: runs library modules on many seeds and counts what each variable becomes, with stand-ins for a Loop, Toggles, Sliders, Seeds, Model Info, an Injector or plain values. Modules can be tried before they are saved, and a changed one is compared with the saved version on the same seeds.' },
           { term: 'wp_library_write', desc: 'Saves modules and bundles to the library, checked by the engine, with ids the library makes. A change to a saved one (a single weight, one cell of a constraint, or all of it) is shown first and written in a second step. Only with --allow-write.' },
@@ -153,6 +153,23 @@ python wp_agent skill --update
         own file is never written over: the edits go into the copy, editing the original again while that
         copy holds edits is refused, and <code>wp_workflow_undo</code> goes back step by step. If you saved
         the copy in ComfyUI in between, undo asks first and keeps your version.
+      </p>
+    </DocSection>
+
+    <DocSection title="Repairing a broken workflow">
+      <p>
+        Rows that were copied by hand or by a script often share their ids: two bundles with one id, rows
+        outside their bundle, options without an id, tags nobody listed. One such copy can show up as
+        dozens of errors. The <code>repair</code> operation puts all of it right in one step: every copy
+        gets its own ids and its own bundle, and constraints that pointed at a row which is now there twice
+        keep pointing at the right one. No row moves and no text changes. The agent can look at the result
+        first (<code>preview</code>) before anything is written.
+      </p>
+      <p>
+        When it can't tell what you meant (a constraint that picked a row of which there are now two), it
+        asks instead of guessing: should the rule follow the copy in its own block, or reach all of them?
+        A second operation, <code>relink</code>, points constraints, references and filters from one
+        wildcard to another, for a wildcard that was replaced.
       </p>
     </DocSection>
 

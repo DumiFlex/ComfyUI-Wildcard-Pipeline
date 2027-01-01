@@ -19,7 +19,8 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
   `<name>.edited.json` next to it; tell the user that file's name.
 - Never write a script (Python, PowerShell, jq) to change a workflow because
   an operation looks too big. Change the part: `set_row`, `set_cell`,
-  `set_part`. If none fits, tell the user.
+  `set_part`; for broken ids and bundles there is `repair`. If none fits, tell
+  the user.
 - Never call a workflow fixed or clean before `wp_workflow_check` shows
   nothing new and `wp_workflow_run` shows the prompts you meant. Problems from
   before your edit are still problems: say how many are left.
@@ -87,7 +88,8 @@ Anything that touches a constraint, a weight, a filter or a derivation test:
 4. Ids and `_uid`s come from the tools. A second use of one module gets its
    own binding (`$name_2`), which `add_module` gives it.
 5. A bundle's rows stay together, and sub-bundles go one level deep. Add,
-   move and remove whole bundles with the bundle ops.
+   move and remove whole bundles with the bundle ops; `make_bundle` frames rows
+   that are there.
 
 ## When something fails
 
@@ -102,6 +104,25 @@ Anything that touches a constraint, a weight, a filter or a derivation test:
 - A result with `cut` was too long: ask for less, the way it says.
 - Not sure how a feature works? `wp_guide search=<words>` searches the
   built-in docs.
+
+## When the workflow is already broken
+
+Duplicate ids, rows outside their bundle, unregistered tags: copies made by
+hand or by a script do that, and the check lists dozens of errors for one
+cause. Don't fix them one at a time.
+
+1. `wp_workflow_edit` with `{"op": "repair"}` and `preview=true`. Read `done`
+   (what it would put right) and `problems_left`.
+2. If it asks about `picks`: a constraint names a row that is there twice.
+   `own` lets each rule follow the copy in its own block, `all` lets it reach
+   every copy. Choose by what the pack is for, or ask the user.
+3. Send it without `preview`. What is left is yours: `relink` points rules and
+   refs from a wildcard that is gone to the one that replaced it.
+4. Run it `against="original"`: a repair keeps every row where it is, so what
+   changed are rules that reach the right copy now. Tell the user which.
+
+Several ops in one call are judged once all are done, so steps that only make
+sense together (a tag's new name on options and in a rule) go in one call.
 
 ## When an edit was wrong
 
