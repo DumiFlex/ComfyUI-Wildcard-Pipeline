@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sqlite3
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -112,6 +114,59 @@ def summary(
     return out
 
 
+#: How much a place counts for a search: a name most, text inside least.
+NAME, VARS, TAGS, ABOUT, INSIDE = 9, 6, 4, 3, 1
+
+
+def _places(kind: str, row: dict[str, Any], names: dict[str, str]) -> list[tuple[int, str, str]]:
+    """Where a search looks in an item: (how much it counts, text, what it is)."""
+    out = [(NAME, str(row.get("name") or ""), "name")]
+    if kind != "bundle":
+        out.append((VARS, " ".join(module_writes({"type": kind, "payload": row["payload"]})),
+                    "sets"))
+    out.append((TAGS, " ".join(map(str, row.get("tags") or [])), "library tags"))
+    out.append((ABOUT, str(row.get("description") or ""), "description"))
+    if kind == "bundle":
+        out += [(INSIDE, str((c.get("meta") or {}).get("name") or c.get("name")
+                             or names.get(str(c.get("id")), "")), "holds")
+                for c in row.get("children") or [] if isinstance(c, dict)]
+        return out
+    return out + [(INSIDE, text, what) for text, what in _inside(row["payload"], names)]
+
+
+#: What the text in a payload's field is, for a person.
+_WHAT = {
+    "value": "value", "negative": "negative", "template": "template",
+    "sub_categories": "option tags", "source_value": "rule for", "target_value": "rule for",
+    "source_wildcard_id": "source", "target_wildcard_id": "target", "matrix": "rule for tag",
+}
+
+
+def _inside(v: Any, names: dict[str, str], key: str = "") -> Iterator[tuple[str, str]]:
+    """Every text of a payload worth finding, with what it is."""
+    if isinstance(v, str):
+        if key in _WHAT and v.strip():
+            yield names.get(v, v), _WHAT[key]
+    elif isinstance(v, list):
+        for x in v:
+            yield from _inside(x, names, key)
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            if k == "history":
+                continue
+            if key == "matrix":
+                yield str(k), _WHAT[key]
+                if isinstance(x, dict):
+                    yield from ((str(t), _WHAT[key]) for t in x)
+            else:
+                yield from _inside(x, names, k)
+
+
+def _cut_around(text: str, word: str, size: int = 80) -> str:
+    i = max(0, text.lower().find(word) - 30)
+    return ("…" if i else "") + text[i:i + size] + ("…" if i + size < len(text) else "")
+
+
 class Library:
     """Read access to one library DB."""
 
@@ -128,7 +183,7 @@ class Library:
 
     def _modules(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
-            "SELECT id, type, name, description, payload FROM modules ORDER BY name"
+            "SELECT id, type, name, description, payload, tags FROM modules ORDER BY name"
         ).fetchall()
         return [
             {
@@ -137,13 +192,14 @@ class Library:
                 "name": r["name"],
                 "description": r["description"] or "",
                 "payload": json.loads(r["payload"] or "{}"),
+                "tags": json.loads(r["tags"] or "[]"),
             }
             for r in rows
         ]
 
     def _bundles(self) -> list[dict[str, Any]]:
         rows = self._conn.execute(
-            "SELECT id, name, description, children FROM bundles ORDER BY name"
+            "SELECT id, name, description, children, tags FROM bundles ORDER BY name"
         ).fetchall()
         return [
             {
@@ -151,6 +207,7 @@ class Library:
                 "name": r["name"],
                 "description": r["description"] or "",
                 "children": json.loads(r["children"] or "[]"),
+                "tags": json.loads(r["tags"] or "[]"),
             }
             for r in rows
         ]
@@ -169,23 +226,77 @@ class Library:
         return list(self.names())
 
     def search(self, query: str = "", kind: str | None = None, limit: int = 30) -> dict[str, Any]:
-        q = query.strip().lower()
+        """Items holding every word, in any order, anywhere: names first, then
+        variables and tags, then what is inside. When none holds them all, the ones
+        that hold the most."""
+        words = [w.lstrip("$") for w in re.findall(r"[^\s,;]+", query.lower())]
+        words = [w for w in words if w]
         names = self.names()
-        items: list[dict[str, Any]] = []
-        for m in self._modules():
-            if kind and kind not in (m["type"], "module"):
-                continue
-            hay = " ".join([m["name"], m["description"], " ".join(module_writes(m))]).lower()
-            if q and q not in hay:
-                continue
-            items.append(summary(m, m["type"], names=names))
+        rows = [(m["type"], m) for m in self._modules() if kind in (None, "module", m["type"])]
         if kind in (None, "bundle"):
-            for b in self._bundles():
-                if q and q not in (b["name"] + " " + b["description"]).lower():
+            rows += [("bundle", b) for b in self._bundles()]
+        found: list[tuple[int, int, dict[str, Any]]] = []
+        for k, row in rows:
+            places = _places(k, row, names)
+            held, score, inside = 0, 0, []
+            for w in words:
+                at = next((p for p in places if w in p[1].lower()), None)
+                if at is None:
                     continue
-                items.append(summary(b, "bundle", names=names))
-        total = len(items)
-        return {"total": total, "shown": min(total, limit), "items": items[:limit]}
+                held += 1
+                score += at[0] * 2 + (at[0] > INSIDE and w in re.split(r"\W+", at[1].lower()))
+                if at[0] <= INSIDE:
+                    inside.append(f"{at[2]}: {_cut_around(at[1], w)}")
+            if words and not held:
+                continue
+            item = summary(row, k, names=names)
+            if inside:
+                item["found_in"] = list(dict.fromkeys(inside))[:3]
+            found.append((held, score, item))
+        most = max((f[0] for f in found), default=0)
+        items = [f[2] for f in sorted(
+            (f for f in found if f[0] == most), key=lambda f: -f[1])]
+        out: dict[str, Any] = {"total": len(items), "shown": min(len(items), limit)}
+        if items and most < len(words):
+            out["note"] = f"Nothing holds every word; these hold {most} of {len(words)}."
+        return {**out, "items": items[:limit]}
+
+    def health(self) -> dict[str, Any]:
+        """What is wrong or untidy in the library, as the Library health page
+        lists it, without what the user chose to ignore."""
+        from engine import health
+        from engine.db.repositories import (
+            BundleRepository,
+            CategoryRepository,
+            ModuleRepository,
+            TemplateRepository,
+        )
+        from wp_api.health import _newer_format_ids, ignored_findings
+
+        c = self._conn
+        ignored = set(ignored_findings(c))
+        findings = [f for f in health.scan_library(
+            ModuleRepository(c).list(), BundleRepository(c).list(), TemplateRepository(c).list(),
+            CategoryRepository(c).list(), newer_format_ids=_newer_format_ids(c),
+        ) if f["key"] not in ignored]
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for f in findings:
+            groups.setdefault(f["check"], []).append(f)
+        order = [health.PROBLEM, health.WARNING, health.TIDY]
+        checks = [
+            {"check": k, "severity": health.CHECKS[k][0], "title": health.CHECKS[k][1],
+             "count": len(v),
+             "items": [{"kind": f["item"]["type"], "name": f["item"]["name"],
+                        "id": f["item"]["id"], "detail": f["detail"]} for f in v[:8]]}
+            for k, v in sorted(groups.items(), key=lambda g: (
+                order.index(health.CHECKS[g[0]][0]), list(health.CHECKS).index(g[0])))]
+        return {
+            "summary": f"{len(findings)} findings." if findings else "Nothing to fix.",
+            "checks": checks,
+            "note": ("unused and unread_variable don't see open or saved workflows, so they are no "
+                     "reason to delete anything. Ask the user before changing what they didn't ask "
+                     "about."),
+        }
 
     def read(self, item_id: str, *, full: bool = False) -> dict[str, Any]:
         names = self.names()

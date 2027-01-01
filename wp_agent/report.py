@@ -83,6 +83,13 @@ def run_text(
     return "\n".join(lines)
 
 
+def hints_text(found: list[dict[str, Any]]) -> str:
+    """`prompt_check.hints` as lines."""
+    return "\n".join(["Look at:", *(
+        f"  {h['node']}: {h['problem']} ({h['prompts']} of {h['of']} prompts), e.g. {h['example']}"
+        for h in found[:12])])
+
+
 def _wanted(name: str, show: list[str] | None) -> bool:
     return not show or name in {v.strip().lstrip("$") for v in show}
 

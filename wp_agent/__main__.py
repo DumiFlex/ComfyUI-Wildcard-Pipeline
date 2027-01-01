@@ -50,7 +50,8 @@ def main(argv: list[str] | None = None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     run = sub.add_parser("run", help="run the workflow's WP nodes and print the prompts")
-    run.add_argument("workflow", help="a workflow saved from ComfyUI (not the API export)")
+    run.add_argument("workflow", help="a workflow saved from ComfyUI (not the API export), "
+                          "or a PNG it made")
     run.add_argument("--library",
                      help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
     run.add_argument("--runs", type=int, default=1,
@@ -68,7 +69,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--counts", action="store_true", help="print value counts across runs")
     run.add_argument("--json", action="store_true", help="print JSON instead of text")
     chk = sub.add_parser("check", help="check the workflow: structure + what the canvas would flag")
-    chk.add_argument("workflow", help="a workflow saved from ComfyUI (not the API export)")
+    chk.add_argument("workflow", help="a workflow saved from ComfyUI (not the API export), "
+                          "or a PNG it made")
     chk.add_argument("--library",
                      help="the WP library database (default: as ComfyUI finds it, or WP_DB_PATH)")
     chk.add_argument("--no-canvas", action="store_true",
@@ -120,7 +122,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.library:
         os.environ["WP_DB_PATH"] = args.library
-    from wp_agent import report, settings
+    from wp_agent import prompt_check, report, settings
     from wp_agent.edit import EditError
     from wp_agent.runner import run_workflow
     from wp_agent.workflow import WorkflowError, load_workflow_file
@@ -159,6 +161,9 @@ def main(argv: list[str] | None = None) -> int:
         print()
     else:
         print(report.run_text(results, show_vars=args.vars, show_all=args.all))
+        look = prompt_check.hints(results, prompt_check.family_of(graph, results, model))
+        if look:
+            print(report.hints_text(look))
         if args.counts:
             print(report.counts_text(results))
     return 1 if any(r.errors for r in results) else 0

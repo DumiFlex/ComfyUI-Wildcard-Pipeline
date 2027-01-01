@@ -210,7 +210,7 @@ def test_tools_fill_missing_ids_and_read_workflow_rows(lib_path, ids, tmp_path):
 def test_guide_cards_pages_and_search(lib_path):
     a = _agent(lib_path)
     start = a.guide()
-    assert start["topic"] == "start" and set(start["topics"]) == set(CARDS)
+    assert start["topic"] == "start" and set(start["topics"]) == {*CARDS, "docs"}
     assert "topic=payloads" in start["next"]
     for topic, c in CARDS.items():
         for pid in c["docs"]:

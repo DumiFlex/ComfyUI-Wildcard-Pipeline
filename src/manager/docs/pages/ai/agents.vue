@@ -119,11 +119,11 @@ python wp_agent skill --update
     <DocSection title="The tools">
       <DocKeyList
         :items="[
-          { term: 'wp_guide', desc: 'Short teaching cards (the context chain, why order matters, ids, bundles, frames, each module kind with a working example), any built-in docs page, and a search of the docs.' },
-          { term: 'wp_library', desc: 'Search the library, read a module or bundle (or a module that lives only in a workflow), and see which modules write and read each $variable.' },
+          { term: 'wp_guide', desc: 'Short teaching cards (the context chain, why order matters, ids, bundles, frames, each module kind with a working example, negatives, switches, text syntax, how each image model wants its prompt), every page of the built-in docs, section by section when it is long, and a search that shows the matching place.' },
+          { term: 'wp_library', desc: 'Search the library by name or by what is inside (an option, a tag, a template), read a module or bundle (or a module that lives only in a workflow), see which modules write and read each $variable, and list what Library health finds.' },
           { term: 'wp_workflow_inspect', desc: 'The chain in run order: each WP node, what feeds it, and every row of a Context with its bundle and the variables it writes and reads, and the rows of WP Toggles, Slider, Seeds and Injector. It can also show one row whole, or every place a text stands in. Long answers are cut and say how to ask for less, here and in the other tools.' },
           { term: 'wp_workflow_check', desc: 'Everything wrong with a workflow, with a fix for each: structure (ids, bundles, payloads the engine refuses, nodes that reach no Assembler, two $variables written with nothing between them, nodes whose two saved copies don\'t match, icons that don\'t exist) and what the canvas would flag. For an edited copy it lists what is new, and counts what was fixed and what was already wrong.' },
-          { term: 'wp_workflow_run', desc: 'Runs the workflow\'s WP nodes with no model, sampler or image: the prompt and negative each Assembler makes per frame, warnings, and any input it had to guess (a seed from another node, the checkpoint for Model Info), which the agent can set. It can flip switches and move sliders by name for one run, without a copy of the file, and over several runs (up to 500) it counts how often each variable took each value. Given an earlier version of the file it runs both on the same seeds and says what changed, such as \'wool 20% → 75%\', and which differences may be chance.' },
+          { term: 'wp_workflow_run', desc: 'Runs the workflow\'s WP nodes with no model, sampler or image: the prompt and negative each Assembler makes per frame, warnings, and any input it had to guess (a seed from another node, the checkpoint for Model Info), which the agent can set. It can flip switches and move sliders by name for one run, without a copy of the file, and over several runs (up to 500) it counts how often each variable took each value. Given an earlier version of the file it runs both on the same seeds and says what changed, such as \'wool 20% → 75%\', and which differences may be chance. It also points out slips in the finished prompts, such as an open bracket, \'a old\', a variable left as typed, or a tag the model doesn\'t read.' },
           { term: 'wp_order_explain', desc: 'For one row: where its reads are written and its writes are read, up and down the chain, and the rows it may move to.' },
           { term: 'wp_workflow_edit', desc: 'Changes a workflow through operations (add, move, remove or switch off a module or bundle, rename a binding, set the settings of one row, such as holding its pick across frames, change one switch, slider, icon or group, one cell of a constraint or one option of a wildcard without sending the rest back, set a widget, rename a node, add a WP node into the chain, wire two nodes, add the image half after the Assembler: checkpoint, encodes, sampler, decode and save, with WP Model Info reading the checkpoint, take a node out and join the chain around it, mute or bypass one, cut a wire, group rows into a bundle, or repair a broken file). It can first say what would change without writing anything. It makes every id, keeps bundles whole, re-checks, refuses an edit that adds a problem, and writes a copy named <name>.edited.json; later edits of that copy update it.' },
           { term: 'wp_workflow_undo', desc: 'Takes back the last edits of a file one step at a time, or does them again. The last 30 versions are kept in a .wp-agent folder beside the file, which ComfyUI doesn\'t list.' },
@@ -170,6 +170,15 @@ python wp_agent skill --update
         asks instead of guessing: should the rule follow the copy in its own block, or reach all of them?
         A second operation, <code>relink</code>, points constraints, references and filters from one
         wildcard to another, for a wildcard that was replaced.
+      </p>
+    </DocSection>
+
+    <DocSection title="Start from a picture">
+      <p>
+        A PNG saved by ComfyUI holds its workflow. Give an agent the picture and it can look at that
+        workflow, check it, run it and edit it: the changes go into
+        <code>&lt;name&gt;.edited.json</code> beside the picture, which stays as it is. Pictures from
+        websites and chat apps have usually lost their workflow on the way.
       </p>
     </DocSection>
 

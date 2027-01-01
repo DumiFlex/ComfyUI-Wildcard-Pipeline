@@ -149,7 +149,8 @@ for one run without a copy, and tell problems its edit made from ones that were
 there before. It can compare a file before and after an edit on the same seeds,
 undo its edits step by step, and try modules before they are saved. It can repair
 a file with duplicate ids or broken bundles in one step, after showing what that
-would change. Changes to
+would change, and open a PNG saved by ComfyUI like the workflow it came from.
+Test runs also point out slips in the finished prompts. Changes to
 the library (only with `--allow-write`) are shown first, then saved, with a
 backup of the library before the first one.
 `python wp_agent check` and `run` do the same from the command line. Setup for

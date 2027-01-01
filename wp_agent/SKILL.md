@@ -31,12 +31,14 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 
 1. `wp_guide topic=start` once per session. Read the card for any module kind
    or idea you are about to use (`chain`, `order`, `ids`, `bundles`,
-   `frames`, `constraint`, `derivation` …) before you use it.
+   `frames`, `constraint`, `derivation`, `syntax`, `negatives`, `switches`,
+   `models` …) before you use it.
 2. `wp_workflow_inspect` to see the chain in run order, every node's rows and
    bundles. `row=` shows one row whole, `find=` shows where a text stands and
    its path; don't ask for everything with `full` on a big workflow.
 3. `wp_library search / read / vars` to find modules and see which module
-   writes and which reads each `$variable`. A module made inside the workflow
+   writes and which reads each `$variable`. Search also looks inside: an
+   option's text, a tag, a template. A module made inside the workflow
    isn't in the library: `wp_library read id=<id> workflow=<file>` shows it.
    For a new module, `wp_guide topic=payloads` has every kind's payload; leave
    option, value and rule ids out (the tools make them).
@@ -50,7 +52,8 @@ the user how to add them (see "Setup" below) instead of editing files by hand.
 6. `wp_workflow_check` on the edited file. It compares with the original:
    fix everything under `new`, and report what was `already_there`.
 7. `wp_workflow_run` and read the prompts it makes (`runs` > 1 to see the
-   picks move). For odds, constraints and rules on their own, use `wp_test`
+   picks move). `look_at` lists slips in the finished text (an open bracket,
+   "a old", a variable that stayed as typed): fix the ones you made. For odds, constraints and rules on their own, use `wp_test`
    on a stack of library ids, with stand-ins for other nodes (Loop, Toggles,
    Slider, Seeds, Model Info, Injector, plain values) upstream or between
    modules.
@@ -103,7 +106,11 @@ Anything that touches a constraint, a weight, a filter or a derivation test:
   if it isn't clear, then `use_copy`. Other edits to that node wait for it.
 - A result with `cut` was too long: ask for less, the way it says.
 - Not sure how a feature works? `wp_guide search=<words>` searches the
-  built-in docs.
+  built-in docs, and `page=` with `section=` reads any part of them whole.
+- The user only has a picture? A `.png` ComfyUI saved opens like a workflow
+  file; edits go into `<name>.edited.json`.
+- "My library is a mess": `wp_library action=health` lists what is broken,
+  doubled or unused. Ask before you clean up.
 
 ## When the workflow is already broken
 

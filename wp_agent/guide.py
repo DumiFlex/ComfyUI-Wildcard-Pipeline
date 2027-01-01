@@ -9,10 +9,13 @@ never teaches a shape the engine refuses.
 from __future__ import annotations
 
 import json
+import re
+from difflib import get_close_matches
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from engine.ai.guide import FORMATS, NO_NEGATIVE_FAMILIES, PROSE_FAMILIES
 from wp_agent import icons
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -323,6 +326,92 @@ CARDS: dict[str, dict[str, Any]] = {
         ),
         "docs": ["test-runner"],
     },
+    "negatives": {
+        "title": "Negatives",
+        "text": (
+            "A negative belongs to the $variable it came with. Wildcard options, fixed values, "
+            "combines and Injector rows can carry one (field negative beside value), and an "
+            "Assembler's negative output only gets those of variables ITS template prints. So put "
+            "\"photo, 3d render\" on the oil painting option, not in every template.\n"
+            "- The Assembler's negative template holds the fixed part, and $negatives marks where "
+            "the collected words go: \"lowres, bad anatomy, $negatives\". Without $negatives they "
+            "are left out.\n"
+            "- Writing a variable again drops its old negative; append and prepend keep it. A "
+            "hidden variable brings none.\n"
+            "- A derivation action with mode negative adds to a variable's negative, "
+            "negative_replace swaps it; neither changes its text. extra_actions changes text and "
+            "negative in one branch.\n"
+            "- $name.neg reads a variable's negative. It doesn't count as printing $name. A "
+            "$variable typed in the negative template adds its text, not its negative.\n"
+            "- Negatives never move a pick: adding one leaves every seed's prompt as it was.\n"
+            "- Some models ignore the negative prompt (topic=models)."
+        ),
+        "docs": ["negatives"],
+    },
+    "switches": {
+        "title": "WP Toggles: switches, groups, and nodes they turn off",
+        "text": (
+            "Each row writes \"true\" or \"false\" to its $var, for rules to test (condition "
+            "{var: rain, op: equals, value: \"true\"}). With a value, $rain holds that text while "
+            "on and nothing while off, and $rain.bool still says true or false; off_value is what "
+            "it writes while off. The var is hidden from the prompt unless visible: true.\n"
+            "- needs: <another row's var> counts as off while that one is off.\n"
+            "- Mode \"one\" (Pick one) lets one row be on: the picked row's value, or its name, "
+            "goes to group_var; pick_required keeps one always on.\n"
+            "- upstream: true lets a variable from above with a yes/no word set the switch.\n"
+            "- frames {\"2\": false} sets one frame of a Loop (from 0).\n"
+            "- A row can mute or bypass other nodes (control) or lock rows of a WP Context (lock). "
+            "That happens on the canvas when someone flips it: the file only keeps the modes. So "
+            "switching such a row here doesn't turn its nodes off: also send set_mode for them, "
+            "and tell the user which. A test run doesn't either: pass modes={\"12\": 2}.\n"
+            "Flip one with set_row {node, row, fields: {on: true}}; for a test only, "
+            "wp_workflow_run set={\"Switches.rain\": true}."
+        ),
+        "docs": ["wp-toggles", "wp-node-group"],
+    },
+    "syntax": {
+        "title": "What text can hold, and where",
+        "text": (
+            "- $name: the value. $name.0 one of several picks, $name.GROUP the tag an accepts "
+            "group rolled, $name.neg its negative, $name.bool a toggle's switch, $name.num a "
+            "slider's number, $name.prev the value on the previous Loop frame (empty on the "
+            "first).\n- @{id#Name:warm or cool!null}: a fresh pick from another wildcard, with an "
+            "optional tag filter and no empty pick. Write @{Name}: the tools fill in the id.\n"
+            "- {a|b|c} picks one; {3::a|b} weighs; {2$$a|b|c} two different ones, {2$$ and "
+            "$$a|b|c} joined with \" and \", {1-3$$a|b|c} one to three.\n"
+            "- {= $w.num * 1.5} works a sum out: + - * / % ^, round, floor, ceil, min, max, clamp, "
+            "comparisons, a ? b : c.\n"
+            "- $$ and @@ print a plain $ and @. (word:1.2) is for the image model and passes "
+            "through.\n"
+            "Where: wildcard option: @{} and {a|b}, NO $vars. Fixed value: {a|b} only. Combine and "
+            "a derivation's then value: all of it. A derivation's if value and filters: plain "
+            "text. Assembler template: $vars and {= }, but no @{} (prints nothing) and no {a|b} "
+            "(prints as typed). So \"a $color dress\" is a combine, not an option."
+        ),
+        "docs": ["variable-pipeline", "chips-and-references"],
+    },
+    "models": {
+        "title": "How each image or video model wants its prompt",
+        "text": (
+            "Write for the model the workflow loads; WP Model Info puts it in $model_family, "
+            "$model_variant and $model_name, so one derivation can hold the quality words per "
+            "model. Ask when you can't tell.\n"
+            + "\n".join(f"- {v}" for v in FORMATS.values())
+            + "\nWrite sentences, without tags or (word:1.2) weights: "
+            + ", ".join(sorted(PROSE_FAMILIES)) + ". Ignore the negative prompt: "
+            + ", ".join(sorted(NO_NEGATIVE_FAMILIES)) + "."
+        ),
+        "docs": ["prompt-writing", "wp-model-info"],
+    },
+}
+
+#: Other words agents look a card up by.
+ALSO = {
+    "toggle": "switches", "toggles": "switches", "negative": "negatives", "variables": "syntax",
+    "text": "syntax", "math": "syntax", "picks": "syntax", "model": "models", "prompts": "models",
+    "loop": "frames", "loops": "frames", "seeds": "frames", "rules": "derivation",
+    "fixed": "fixed_values", "test": "testing", "uids": "ids", "sliders": "nodes",
+    "assembler": "nodes", "pages": "docs",
 }
 
 
@@ -336,37 +425,99 @@ def _docs() -> dict[str, dict[str, Any]]:
     return {p["id"]: p for p in data.get("pages") or [] if isinstance(p, dict) and p.get("id")}
 
 
+#: A page is sent whole up to here; of a longer one, the sections that fit.
+PAGE_CHARS = 12_000
+#: The page about the assistant inside the manager: an agent doesn't have
+#: those tools.
+_NOT_OURS = frozenset({"assistant-tools"})
+
+
 def card(topic: str) -> dict[str, Any]:
-    c = CARDS.get(topic)
-    if c is None:
-        raise ValueError(f"No card {topic!r}. Topics: {', '.join(CARDS)}.")
-    return {"topic": topic, **c}
+    key = re.sub(r"[\s-]+", "_", topic.strip().lower())
+    key = next((k for k in (key, key.removesuffix("s"), f"{key}s") if k in CARDS or k == "docs"),
+               ALSO.get(key, ""))
+    if key == "docs":
+        return {"topic": "docs", "title": "The built-in docs", "text": (
+            "Every page; read one with page=<id>, or search them with search=<words>.\n"
+            + "\n".join(f"- {i}: {p.get('title')}" for i, p in _docs().items()))}
+    if not key:
+        near = get_close_matches(topic.strip().lower(), [*CARDS, *ALSO], n=1, cutoff=0.6)
+        meant = f" Did you mean {ALSO.get(near[0], near[0])!r}?" if near else ""
+        raise ValueError(f"No card {topic!r}.{meant} Topics: {', '.join([*CARDS, 'docs'])}. For "
+                         "anything else use search=<words>.")
+    return {"topic": key, **CARDS[key]}
 
 
-def page(page_id: str, limit: int = 6000) -> dict[str, Any]:
+def _section_text(s: dict[str, Any]) -> str:
+    return f"## {s.get('title')}\n{s.get('text', '')}"
+
+
+def page(page_id: str, section: str | None = None) -> dict[str, Any]:
+    """A docs page: whole, or the first sections that fit and the names of
+    the others; or one section, always whole."""
+    page_id, _, inner = page_id.partition("#")
+    section = (section or inner).strip()
+    page_id = page_id.strip().lower()
     p = _docs().get(page_id)
     if p is None and page_id in CARDS:
         return card(page_id)
     if p is None:
         raise ValueError(
-            f"No docs page {page_id!r}. Cards (topic=): {', '.join(CARDS)}. Pages: "
-            f"{', '.join(sorted(_docs()))[:1500]}. Search the docs with wp_guide search=<words>."
+            f"No docs page {page_id!r}. Search the docs with wp_guide search=<words>, or see "
+            "every page with topic=docs."
         )
-    text = "\n\n".join(f"## {s.get('title')}\n{s.get('text', '')}" for s in p.get("sections") or [])
-    cut = len(text) > limit
-    return {"page": page_id, "title": p.get("title"), "text": text[:limit], "truncated": cut}
+    sections = [s for s in p.get("sections") or [] if isinstance(s, dict)]
+    out: dict[str, Any] = {"page": page_id, "title": p.get("title")}
+    if section:
+        low = section.lower()
+        hit = next((s for test in (str.__eq__, str.startswith, str.__contains__)
+                    for s in sections if test(str(s.get("title")).lower(), low)), None)
+        if hit is None:
+            raise ValueError(f"Page {page_id!r} has no section {section!r}. It has: "
+                             f"{'; '.join(str(s.get('title')) for s in sections)}.")
+        return {**out, "section": hit.get("title"), "text": _section_text(hit)}
+    text, size, left = [], 0, []
+    for s in sections:
+        t = _section_text(s)
+        if text and size + len(t) > PAGE_CHARS:
+            left.append(str(s.get("title")))
+            continue
+        text.append(t)
+        size += len(t)
+    out["text"] = "\n\n".join(text)
+    if left:
+        out["not_shown"] = left
+        out["next"] = (f"The page is long: read a section of not_shown with page={page_id!r} and "
+                       "section=<its title>.")
+    return out
 
 
-def search(query: str, limit: int = 6) -> list[dict[str, Any]]:
-    words = [w for w in query.lower().split() if len(w) > 2]
-    scored: list[tuple[int, str, str, str]] = []
-    for pid, p in _docs().items():
-        for s in p.get("sections") or []:
-            text = f"{p.get('title')} {s.get('title')} {s.get('text', '')}".lower()
-            score = sum(text.count(w) for w in words)
-            if score:
-                scored.append((score, pid, str(s.get("title")), str(s.get("text", ""))[:300]))
-    scored.sort(key=lambda t: -t[0])
-    return [
-        {"page": pid, "section": title, "snippet": snip} for _, pid, title, snip in scored[:limit]
-    ]
+def _place(text: str, words: list[str], size: int = 300) -> str:
+    """The stretch of ``text`` where most of the words stand together."""
+    low = text.lower()
+    starts = sorted({m.start() for w in words for m in re.finditer(re.escape(w), low)})
+    best = max(starts, default=0, key=lambda i: (
+        sum(w in low[i:i + size - 60] for w in words), -i))
+    a = max(0, best - 60)
+    if a:
+        a = text.find(" ", a) + 1
+    cut = re.sub(r"\s+", " ", text[a:a + size]).strip()
+    return ("…" if a else "") + cut + ("…" if a + size < len(text) else "")
+
+
+def search(query: str, page_id: str | None = None, limit: int = 6) -> dict[str, Any]:
+    """The sections that say most about the words, rare words counting more."""
+    from engine.ai import docs
+
+    hits = [(p["id"], s) for _score, _share, p, s in docs._scored(query)
+            if p["id"] not in _NOT_OURS and page_id in (None, p["id"])]
+    words = list(dict.fromkeys(docs._stem(w) for w in docs._raw_terms(query)))
+    results = [{"page": pid, "section": str(s.get("title")),
+                "snippet": _place(str(s.get("text") or ""), words)} for pid, s in hits[:limit]]
+    out: dict[str, Any] = {"results": results}
+    cards = [t for t in CARDS if t.removesuffix("s") in words]
+    if cards:
+        out["cards"] = cards
+    out["next"] = ("Read one whole with page= and section= as given." if results else
+                   "Nothing found. Try other words, or topic=docs for the list of pages.")
+    return out
