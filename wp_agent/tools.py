@@ -382,8 +382,11 @@ class Agent:
         out: str | None = None,
         force: bool = False,
         replace: bool = False,
+        preview: bool = False,
     ) -> dict[str, Any]:
         data, path = self._load(workflow)
+        if preview:
+            return self._preview(data, ops)
         source = path.read_bytes().decode("utf-8")
         chained = not out and path.stem.endswith(".edited")
         if out:
@@ -442,12 +445,34 @@ class Agent:
         if result.old:
             res["problems_from_before"] = (
                 f"{result.old} that the workflow already had (wp_workflow_check lists them).")
+        if result.fixed:
+            res["fixed"] = result.fixed
         res["undo"] = (f"wp_workflow_undo takes this back ({len(steps.undo)} step(s) kept)." if kept
                        else "The version before couldn't be kept, so this can't be undone.")
         res["next"] = "Run wp_workflow_check on the written file, then wp_workflow_run." + (
             " Before you finish, deal with still_to_do (add_render gives the image half)."
             if result.still else "")
         return res
+
+    def _preview(self, data: dict[str, Any], ops: list[dict[str, Any]]) -> dict[str, Any]:
+        """What the ops would do, with nothing written."""
+        lib = self.lib()
+        try:
+            result, new = edit_mod.apply(data, ops, lib=lib, force=True)
+        except edit_mod.EditError as exc:
+            raise ToolProblem(str(exc)) from exc
+        finally:
+            if lib:
+                lib.close()
+        res: dict[str, Any] = {"preview": "Nothing is written.", "done": result.done,
+                               "fixed": result.fixed, "problems_left": result.left}
+        if new:
+            res["new_problems"] = new
+        if result.watch:
+            res["watch"] = result.watch
+        res["next"] = ("These ops would be refused: change them." if new else
+                       "Send the same ops without preview to write them.")
+        return self._fit(res, "Preview fewer ops at once.")
 
     def undo(
         self, workflow: str, action: str = "undo", steps: int = 1, force: bool = False,

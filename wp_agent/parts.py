@@ -737,7 +737,8 @@ def op_set_part(data: dict[str, Any], op: dict[str, Any], lib: Any) -> str:
     payload = m.setdefault("payload", {})
     said, old = _change(payload, op, path)
     E.fill_ids(kind, payload)
-    E._check_payload(kind, payload)
+    # The engine checks the payload once the whole batch is done (`E._judge`):
+    # a tag used and then listed is fine.
     if kind == "fixed_values":
         m["entries"] = E._entries(kind, payload)
     note = ""

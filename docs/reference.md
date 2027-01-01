@@ -147,7 +147,9 @@ operations that keep ids, bundles and the context chain whole (it writes a copy)
 It can change one switch, icon, rule cell or option at a time, try other switches
 for one run without a copy, and tell problems its edit made from ones that were
 there before. It can compare a file before and after an edit on the same seeds,
-undo its edits step by step, and try modules before they are saved. Changes to
+undo its edits step by step, and try modules before they are saved. It can repair
+a file with duplicate ids or broken bundles in one step, after showing what that
+would change. Changes to
 the library (only with `--allow-write`) are shown first, then saved, with a
 backup of the library before the first one.
 `python wp_agent check` and `run` do the same from the command line. Setup for

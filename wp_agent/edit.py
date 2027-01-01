@@ -35,6 +35,7 @@ import difflib
 import json
 import re
 import secrets
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -43,6 +44,7 @@ from wp_agent.icons import ROW_WIDGETS, suggest, unknown_icons
 
 HEX8 = re.compile(r"^[0-9a-f]{8}$")
 CONTEXT = "PIPELINE_CONTEXT"
+KINDS = ("wildcard", "fixed_values", "combine", "derivation", "constraint")
 
 #: WP nodes ``add_node`` can make (the chain and its readers).
 ADDABLE = (
@@ -79,6 +81,12 @@ OPS = (
     "add_node",
     "wire",
     "add_render",
+    "remove_node",
+    "set_mode",
+    "unwire",
+    "make_bundle",
+    "repair",
+    "relink",
 )
 
 _ROW_PLACE = ("before", "after", "position")
@@ -107,6 +115,12 @@ FIELDS: dict[str, tuple[str, ...]] = {
     "add_node": ("type", "after", "title"),
     "wire": ("from", "to"),
     "add_render": ("assembler", "checkpoint", "width", "height", "steps", "cfg", "prefix"),
+    "remove_node": ("node",),
+    "set_mode": ("node", "mode"),
+    "unwire": ("from", "to", "input"),
+    "make_bundle": ("node", "rows", "name"),
+    "repair": ("node", "picks"),
+    "relink": ("from", "to", "node"),
 }
 
 #: A new node's size, as the canvas draws it with default widgets (medians of
@@ -146,6 +160,9 @@ class EditResult:
     watch: list[str] = field(default_factory=list)
     #: Errors and warnings that were there before and still are.
     old: int = 0
+    #: How many errors and warnings went away, and what the ones left say.
+    fixed: int = 0
+    left: list[str] = field(default_factory=list)
 
 
 #: Checks that only mean "not finished yet": they never refuse an edit.
@@ -601,7 +618,7 @@ def _check_payload(kind: str, payload: Any) -> None:
     import engine.modules  # noqa: F401  (registers the handlers)
     from engine.modules.dispatcher import get_handler
 
-    if kind not in ("wildcard", "fixed_values", "combine", "derivation", "constraint"):
+    if kind not in KINDS:
         raise EditError("kind must be wildcard, fixed_values, combine, derivation or constraint.")
     if not isinstance(payload, dict):
         raise EditError("payload must be an object.")
@@ -613,6 +630,78 @@ def _check_payload(kind: str, payload: Any) -> None:
             f"The engine refuses this {kind} payload: {exc}.{hint} "
             f"wp_guide topic={kind} shows the shape."
         ) from exc
+
+
+def payload_faults(kind: str, payload: Any) -> dict[str, str]:
+    """What the engine refuses in a payload, one entry per option, value or
+    rule (its own check stops at the first). ``{}`` when it takes it."""
+    import engine.modules  # noqa: F401  (registers the handlers)
+    from engine.modules.dispatcher import get_handler
+
+    def refused(p: Any) -> str:
+        try:
+            get_handler(kind).validate_payload(p)
+        except (ValueError, TypeError, KeyError) as exc:
+            return str(exc)
+        return ""
+
+    if kind not in KINDS or not isinstance(payload, dict):
+        return {}
+    whole = refused(payload)
+    if not whole:
+        return {}
+    key = _ID_LISTS.get(kind)
+    items = payload.get(key) if key else None
+    out: dict[str, str] = {}
+    if key and isinstance(items, list):
+        base = refused({**payload, key: []})
+        for i, it in enumerate(items):
+            bad = refused({**payload, key: [it]})
+            if bad and bad != base:
+                name = str(it.get("id") or i) if isinstance(it, dict) else str(i)
+                while name in out:
+                    name += "'"
+                out[name] = bad.replace(f"{key}[0]", f"{key}[{i}]")
+    return out or {"payload": whole}
+
+
+def _faults(data: dict[str, Any]) -> dict[str, tuple[str, dict[str, str]]]:
+    """The rows with a refused payload → (what to call it, its faults), by
+    ``_uid`` and by module id (a copied row only gets its own ``_uid`` once
+    the node is written)."""
+    out: dict[str, tuple[str, dict[str, str]]] = {}
+    for n in _nodes(data):
+        if n.get("type") != "WP_Context":
+            continue
+        try:
+            body = Body(n)
+        except EditError:
+            continue
+        for i, m in enumerate(body.modules):
+            kind = str(m.get("type"))
+            bad = payload_faults(kind, m.get("payload"))
+            if bad:
+                name = f"{_row_name(m)} (row {i + 1} of {_label(n)}, a {kind})"
+                for key in (m.get("_uid"), f"id {m.get('id')}"):
+                    had = out.get(f"{n.get('id')}/{key}", ("", {}))[1]
+                    out[f"{n.get('id')}/{key}"] = (name, had | bad)
+    return out
+
+
+def _judge(was: dict[str, tuple[str, dict[str, str]]], data: dict[str, Any]) -> None:
+    """Refuse edits that leave a payload the engine refuses, unless that part
+    was refused before too: fixing one of two faults is a step forward."""
+    for key, (name, bad) in _faults(data).items():
+        before = was.get(key, ("", {}))[1]
+        if "/id " not in key and not before:
+            continue  # its module id says whether that is new
+        new = [msg for part, msg in bad.items() if part not in before]
+        if new and not ("payload" in before and len(bad) <= len(before)):
+            kind = name.rsplit(" ", 1)[-1].rstrip(")")
+            raise EditError(
+                f"After these edits the engine refuses {name}: {'; '.join(new[:4])}. Put the ops "
+                "that belong together in one call: only the result has to be right. "
+                f"wp_guide topic={kind} shows the shape. Nothing was changed.")
 
 
 # Shown when an agent sends plain text where a list item must be an object.
@@ -1454,9 +1543,9 @@ HANDLERS = {
 
 
 def _handlers() -> dict[str, Any]:
-    from wp_agent import parts  # it builds on this module
+    from wp_agent import parts, repair, shape  # they build on this module
 
-    return {**HANDLERS, **parts.HANDLERS}
+    return {**HANDLERS, **parts.HANDLERS, **shape.HANDLERS, **repair.HANDLERS}
 
 
 def _problems(
@@ -1472,6 +1561,11 @@ def _problems(
         for key, f in keyed(res.findings).items()
         if f.severity in ("error", "warning")
     }
+
+
+def _per_node(found: dict[tuple[str, ...], str]) -> Counter[tuple[str, ...]]:
+    """How many of each check each node has."""
+    return Counter(k[:2] for k in found)
 
 
 def _only_rows(data: dict[str, Any]) -> dict[tuple[str, str, str], tuple[str, bool]]:
@@ -1520,6 +1614,8 @@ def apply(
     clean). Raises :class:`EditError` on a bad op, or when the edits add one
     and ``force`` isn't set (nothing is changed then).
     """
+    if isinstance(ops, dict):
+        ops = [ops]
     if not isinstance(ops, list) or not ops:
         raise EditError(
             "ops must be a non-empty list, e.g. "
@@ -1527,7 +1623,9 @@ def apply(
         )
     out = copy.deepcopy(data)
     library = lib.ids() if lib is not None else None
-    before = _problems(out, library, canvas)
+    first = before = _problems(out, library, canvas)
+    faults = _faults(out)
+    surfaced: list[str] = []
     only_before = _only_rows(out)
     handlers = _handlers()
     done: list[str] = []
@@ -1541,7 +1639,18 @@ def apply(
             raise EditError(f"op {n} ({op['op']}): {exc} Nothing was changed.") from exc
         if op["op"] == "use_copy":
             # What the chosen copy has wrong was in the file already.
-            before |= _problems(out, library, canvas)
+            before = before | _problems(out, library, canvas)
+            faults |= _faults(out)
+        elif op["op"] == "repair":
+            # Copies with ids of their own are checked one by one from here
+            # on: what that shows was wrong all along, and is said.
+            now = _problems(out, library, canvas)
+            had, has = _per_node(before), _per_node(now)
+            surfaced += [msg for k, msg in now.items()
+                         if k not in before and has[k[:2]] > had[k[:2]]]
+            before = before | now
+            faults |= _faults(out)
+    _judge(faults, out)
     after = _problems(out, library, canvas)
     added = {k: msg for k, msg in after.items() if k not in before}
     # What only says the workflow isn't finished yet (no Assembler after a
@@ -1573,5 +1682,11 @@ def apply(
         for k, (name, only) in only_before.items()
         if only and not only_after.get(k, ("", False))[1] and k[:2] in rows_after
     ]
+    if surfaced:
+        result.watch.append("The repair made problems visible that were hidden before: "
+                            + "; ".join(surfaced[:6]))
+    was, now = _per_node(first), _per_node(after)
+    result.fixed = sum(max(0, n - now[k]) for k, n in was.items())
+    result.left = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if not unfinished(k, msg)]
     result.still = [f"{k[1]} {k[0]}: {msg}" for k, msg in after.items() if unfinished(k, msg)]
     return result, new

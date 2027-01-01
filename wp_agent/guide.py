@@ -144,7 +144,8 @@ CARDS: dict[str, dict[str, Any]] = {
             "- A second use of a module needs another variable binding, or the later one "
             "overwrites the first: add_module gives it $name_2 by itself; set_binding renames.\n"
             "The tools make every id. A duplicated _uid or option id is an error the engine "
-            "refuses to save or publish."
+            "refuses to save or publish. The op repair gives copies their own and keeps the rules "
+            "that name them; relink {from, to} points rules and refs at another wildcard."
         ),
         "docs": ["chips-and-references"],
     },
@@ -232,7 +233,9 @@ CARDS: dict[str, dict[str, Any]] = {
             "set_binding). Sub-bundles nest ONE level. Rules: the block stays contiguous (the "
             "tools refuse a split), a sub-bundle never has its parent's _uid or library id, "
             "move/remove the whole bundle with move_bundle/remove_bundle, and a row placed "
-            "before/after a bundle row joins that bundle."
+            "before/after a bundle row joins that bundle. make_bundle frames rows that sit "
+            "together, or wraps bundles in one. Rows copied with their bundle's id broke it: the "
+            "op repair gives each copy its own frame."
         ),
         "docs": ["bundles", "pack-structure"],
     },
