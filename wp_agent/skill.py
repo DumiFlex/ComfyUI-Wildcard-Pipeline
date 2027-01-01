@@ -1,4 +1,5 @@
-"""The agent skill (``SKILL.md``) and its installed copies.
+"""The two agent skills and their installed copies: ``SKILL.md`` (working on
+files safely) and ``PACKS.md`` (writing a good pack).
 
 A skill has to lie in the agent's own skills folder, so it is a copy, and an
 extension update leaves that copy behind: the agent then works by old
@@ -14,14 +15,18 @@ import sys
 from pathlib import Path
 
 NAME = "wildcard-pipeline"
+PACKS = "wildcard-pipeline-packs"
 SOURCE = Path(__file__).resolve().parent / "SKILL.md"
+#: Each skill's name and the file its copies come from. Two are enough:
+#: agents pick worse from more.
+SOURCES = {NAME: SOURCE, PACKS: SOURCE.with_name("PACKS.md")}
 #: Where agents keep a user's skills: ``~/.claude/skills``, ``~/.agents/skills``,
 #: ``~/.config/opencode/skills`` … all have one of these shapes.
 PATTERNS = (".*/skills", ".*/*/skills")
 
 
-def text() -> str:
-    return SOURCE.read_text(encoding="utf-8")
+def text(name: str = NAME) -> str:
+    return SOURCES[name].read_text(encoding="utf-8")
 
 
 def _record() -> Path:
@@ -36,18 +41,25 @@ def _recorded() -> list[str]:
     return [p for p in raw if isinstance(p, str)] if isinstance(raw, list) else []
 
 
-def install(folder: str) -> Path:
-    """Write ``<folder>/wildcard-pipeline/SKILL.md`` and remember it."""
-    dest = Path(folder).expanduser().resolve() / NAME / "SKILL.md"
+def install(folder: str) -> list[Path]:
+    """Write ``<folder>/<skill>/SKILL.md`` for both skills and remember them."""
+    done = []
+    for name in SOURCES:
+        dest = Path(folder).expanduser().resolve() / name / "SKILL.md"
+        _write(dest, text(name))
+        done.append(dest)
+    return done
+
+
+def _write(dest: Path, body: str) -> None:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text(text(), encoding="utf-8")
+    dest.write_text(body, encoding="utf-8")
     try:
         _record().parent.mkdir(parents=True, exist_ok=True)
         _record().write_text(
             json.dumps(sorted({*_recorded(), os.fspath(dest)}), indent=1), encoding="utf-8")
     except OSError:
         pass  # only the reminder after an update depends on it
-    return dest
 
 
 def installed() -> list[Path]:
@@ -56,16 +68,17 @@ def installed() -> list[Path]:
     for base in (Path.home(), Path.cwd()):
         for pattern in PATTERNS:
             try:
-                found += sorted(base.glob(f"{pattern}/{NAME}/SKILL.md"))
+                for name in SOURCES:
+                    found += sorted(base.glob(f"{pattern}/{name}/SKILL.md"))
             except OSError:
                 continue
     for env in ("CLAUDE_CONFIG_DIR", "CODEX_HOME"):
         if os.environ.get(env):
-            found.append(Path(os.environ[env]) / "skills" / NAME / "SKILL.md")
+            found += [Path(os.environ[env]) / "skills" / name / "SKILL.md" for name in SOURCES]
     out: dict[str, Path] = {}
     for p in found:
         try:
-            if p.is_file() and p.resolve() != SOURCE:
+            if p.parent.name in SOURCES and p.is_file() and p.resolve() != SOURCE:
                 out.setdefault(os.fspath(p.resolve()), p)
         except OSError:
             continue
@@ -73,15 +86,19 @@ def installed() -> list[Path]:
 
 
 def outdated() -> list[Path]:
-    """Installed copies that don't say what this version's skill says."""
-    now = text().split()
+    """Installed copies that don't say what this version's skill says, and
+    the second skill where only the first was installed (it came later)."""
+    now = {name: text(name).split() for name in SOURCES}
     old = []
     for p in installed():
         try:
-            if p.read_text(encoding="utf-8", errors="replace").split() != now:
+            if p.read_text(encoding="utf-8", errors="replace").split() != now[p.parent.name]:
                 old.append(p)
         except OSError:
             continue
+        second = p.parent.parent / PACKS / "SKILL.md"
+        if p.parent.name == NAME and not second.exists():
+            old.append(second)
     return old
 
 
@@ -89,8 +106,9 @@ def update() -> list[Path]:
     """Bring every outdated copy up to date, keeping the old one beside it."""
     done = []
     for p in outdated():
-        p.with_name("SKILL.md.bak").write_bytes(p.read_bytes())
-        p.write_text(text(), encoding="utf-8")
+        if p.is_file():
+            p.with_name("SKILL.md.bak").write_bytes(p.read_bytes())
+        _write(p, text(p.parent.name))
         done.append(p)
     return done
 
@@ -105,7 +123,7 @@ def notice() -> str:
     if not old:
         return ""
     return (
-        "The installed wildcard-pipeline skill is not the one of this version: "
+        "The installed wildcard-pipeline skills are not the ones of this version: "
         + ", ".join(map(str, old[:4])) + ". Where it and these tools disagree, follow the tools "
-        f"and wp_guide. Tell the user, and offer to update it by running: {command()}"
+        f"and wp_guide. Tell the user, and offer to update them by running: {command()}"
     )

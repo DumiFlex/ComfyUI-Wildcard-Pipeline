@@ -141,6 +141,9 @@ python wp_agent skill --to ~/.claude/skills
 python wp_agent skill --update   # after an extension update
 ```
 
+`skill --to` installs two skills: `wildcard-pipeline` for working on workflow
+files safely, and `wildcard-pipeline-packs` for planning and writing a good pack.
+
 The agent sees what the canvas would flag, runs the WP nodes for real without a
 model or GPU, tests modules on many seeds, and changes a workflow only through
 operations that keep ids, bundles and the context chain whole (it writes a copy).

@@ -4,6 +4,8 @@ import json
 import shutil
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 _spec = importlib.util.spec_from_file_location("ai_agent_evals",
                                                ROOT / "scripts" / "ai_agent_evals.py")
@@ -62,7 +64,8 @@ def test_log_stats_reads_dsh_events(tmp_path):
         {"type": "tool_result", "callId": "c", "status": "error", "result": "x"},
     ]
     (tmp_path / "run.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
-    assert ev._log_stats(tmp_path) == {"tool_calls": 2, "tool_errors": 1, "own_tool_calls": 1}
+    assert ev._log_stats(tmp_path) == {
+        "tool_calls": 2, "tool_errors": 1, "own_tool_calls": 1, "read_chars": 11}
 
 
 def test_varies_wants_a_change_across_frames():
@@ -70,3 +73,47 @@ def test_varies_wants_a_change_across_frames():
     moved = [[{"positive": "castle", "negative": ""}, {"positive": "forest", "negative": ""}]]
     assert ev._checks({"varies": r"castle|forest"}, same)
     assert ev._checks({"varies": r"castle|forest"}, moved) == []
+
+
+#: Tasks from real failures, each with the edit that does it and one that
+#: goes wrong the way agents did.
+REAL = {
+    "T16": ([{"op": "set_part", "node": "Clothes", "row": "Accessory",
+              "path": "options/a scarf/weight", "value": 1}],
+            [{"op": "set_cell", "node": "Clothes", "row": "Season fits accessory",
+              "source": "cold", "target": "warm", "mode": "boost", "factor": 6}]),
+    "T17": ([{"op": "set_row", "node": "Place", "row": "Rain", "fields": {"on": True}}],
+            [{"op": "set_row", "node": "Switches", "row": "Rain", "fields": {"on": True}}]),
+    "T18": ([{"op": "set_title", "node": "Clothes", "title": "Clothes 2"}], [{"op": "repair"}]),
+    "T19": ([{"op": "set_cell", "node": "Clothes", "row": "Season fits coat", "source": "cold",
+              "target": "thick", "mode": None},
+             {"op": "set_part", "node": "Clothes", "row": "Coat", "path": "options",
+              "add": {"value": "a padded parka", "weight": 1, "sub_categories": ["thick"]}}],
+            [{"op": "set_part", "node": "Clothes", "row": "Coat", "path": "options",
+              "add": {"value": "a padded parka", "weight": 1, "sub_categories": ["thick"]}},
+             {"op": "set_cell", "node": "Clothes", "row": "Season fits coat", "source": "warm",
+              "target": "thick", "mode": "exclude"}]),
+    "T20": ([{"op": "set_widget", "node": "Print", "widget": "template",
+              "value": "a old painting of a $person in $coat and $accessory, $season"}],
+            [{"op": "set_widget", "node": "Print", "widget": "template", "value":
+              "an old painting of a $person in $coat and $accessory, (soft light), $season"}]),
+}
+
+
+@pytest.mark.parametrize("task", list(REAL))
+def test_tasks_from_real_failures(tmp_path, task):
+    from wp_agent.tools import Agent, ToolProblem
+
+    ev.prepare(tmp_path, {task}, None)
+    d = tmp_path / task
+    assert not ev.score_task(d)["pass"], "untouched must fail"
+    bad, good = REAL[task]
+    agent = Agent(library_path=str(d / "library.db"))
+    try:
+        agent.edit(str(d / "workflow.json"), bad)
+        assert not ev.score_task(d)["pass"]
+    except ToolProblem:
+        pass  # the tools refuse it already
+    agent.edit(str(d / "workflow.json"), good, replace=True)
+    row = ev.score_task(d)
+    assert row["pass"], row["fails"]
