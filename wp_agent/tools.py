@@ -17,7 +17,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from wp_agent import compare, explain, guide, library_edit, limits, skill
+from wp_agent import (
+    compare,
+    explain,
+    guide,
+    library_edit,
+    limits,
+    picture,
+    prompt_check,
+    skill,
+)
 from wp_agent import edit as edit_mod
 from wp_agent import library as library_mod
 from wp_agent.icons import ROW_WIDGETS
@@ -99,10 +108,15 @@ class Agent:
 
     def _load(self, workflow: str) -> tuple[dict[str, Any], Path]:
         path = self._inside(Path(workflow).expanduser())
-        if path.suffix.lower() != ".json":
-            raise ToolProblem("workflow must be a .json file saved from ComfyUI (Workflow › Save).")
+        if path.suffix.lower() not in (".json", ".png"):
+            raise ToolProblem("workflow must be a .json file saved from ComfyUI (Workflow › Save) "
+                              "or a .png picture it made.")
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
+            data = json.loads(picture.workflow_text(path.read_bytes())
+                              if path.suffix.lower() == ".png" else
+                              path.read_text(encoding="utf-8"))
+        except picture.PictureError as exc:
+            raise ToolProblem(f"{path.name}: {exc}") from exc
         except FileNotFoundError as exc:
             raise ToolProblem(f"No file at {path}.") from exc
         except ValueError as exc:
@@ -125,16 +139,19 @@ class Agent:
 
     # ── tools ──
     def guide(
-        self, topic: str | None = None, page: str | None = None, search: str | None = None
+        self, topic: str | None = None, page: str | None = None, search: str | None = None,
+        section: str | None = None,
     ) -> dict[str, Any]:
         try:
-            if page:
-                return guide.page(page)
             if search:
-                return {"results": guide.search(search)}
+                return guide.search(search, page.strip().lower() if page else None)
+            if page:
+                return guide.page(page, section)
+            if section:
+                raise ToolProblem("section= goes with page=, the page it is on.")
             old = skill.notice() if (topic or "start") == "start" else ""
             return ({"skill": old} if old else {}) | guide.card(topic or "start") | {
-                "topics": list(guide.CARDS),
+                "topics": [*guide.CARDS, "docs"],
                 "next": (
                     "Read a card with topic=<one of topics>. Payload shapes for new modules: "
                     "topic=payloads. Built-in docs: search=<words>."
@@ -164,6 +181,9 @@ class Agent:
         lib = self.lib(required=True)
         assert lib is not None
         try:
+            if kind is not None and kind not in (*library_mod.KINDS, "bundle", "module"):
+                raise ToolProblem(f"kind is {', '.join(library_mod.KINDS)} or bundle, not "
+                                  f"{kind!r}.")
             if action == "search":
                 return self._fit(
                     lib.search(query, kind, max(1, min(limit, 200))),
@@ -181,11 +201,13 @@ class Agent:
                     ) from exc
             if action == "vars":
                 return self._fit({"vars": lib.vars(var)}, "Pass var=<one variable>.")
+            if action == "health":
+                return self._fit(lib.health(), "Fix these first, then ask again.")
         except LibraryError as exc:
             raise ToolProblem(str(exc)) from exc
         finally:
             lib.close()
-        raise ToolProblem("action must be search, read or vars.")
+        raise ToolProblem("action must be search, read, vars or health.")
 
     def inspect(
         self,
@@ -228,7 +250,7 @@ class Agent:
         if against:
             base, base_path = self._load(against)
         elif path.stem.endswith(".edited"):
-            beside = path.with_name(f"{path.stem.removesuffix('.edited')}.json")
+            beside = self._original(path)
             if beside.is_file():
                 try:
                     base, base_path = self._load(str(beside))
@@ -276,7 +298,15 @@ class Agent:
         if not path.stem.endswith(".edited"):
             raise ToolProblem('against="original" is for a <name>.edited.json; for another file '
                               "pass the path of the earlier version.")
-        return self._load(str(path.with_name(f"{path.stem.removesuffix('.edited')}.json")))
+        return self._load(str(self._original(path)))
+
+    @staticmethod
+    def _original(path: Path) -> Path:
+        """What ``<name>.edited.json`` was made from: a .json, or a picture."""
+        name = path.stem.removesuffix(".edited")
+        beside = path.with_name(f"{name}.json")
+        pic = path.with_name(f"{name}.png")
+        return pic if pic.is_file() and not beside.is_file() else beside
 
     def run(
         self,
@@ -312,6 +342,8 @@ class Agent:
             return lambda i: run_workflow(
                 g, overrides=over, quiet=told, model=model or {}, run=i, modes=on)
 
+        if detail not in ("concise", "full"):
+            raise ToolProblem(f"detail is concise or full, not {detail!r}.")
         one = runner(graph, overrides)
         other = None
         base_path, left_out = None, []
@@ -336,6 +368,8 @@ class Agent:
             "asked_runs": runs,
             "errors": sum(len(r.errors) for r in results),
         }
+        if runs > MAX_RUNS:
+            out["note"] = f"{MAX_RUNS} runs is the most one call does."
         if len(results) < n:
             out["stopped"] = f"Stopped after {MAX_SECONDS:.0f} seconds with the runs done so far."
         if said:
@@ -358,9 +392,16 @@ class Agent:
                 out["gone_problems"] = len(old - new)
             out["examples"] = [
                 {"run": i + 1, **compare.example(texts[0][i], texts[1][i])} for i in diff[:3]]
+        family = prompt_check.family_of(graph, results, model)
+        look = prompt_check.hints(results, family)
+        if before:
+            had = {(h["node"], h["problem"]) for h in prompt_check.hints(before, family)}
+            look = [h for h in look if (h["node"], h["problem"]) not in had]
+        if look:
+            out["look_at"] = prompt_check.shown(look)
         if detail == "full":
             out["results"] = report.full(results, show)
-            out["note"] = ("Each node lists only the variables it set or changed; the rest came "
+            out["reading"] = ("Each node lists only the variables it set or changed; the rest came "
                            "down the chain as they were.")
         elif not before:
             out["text"] = report.run_text(results)
@@ -387,7 +428,8 @@ class Agent:
         data, path = self._load(workflow)
         if preview:
             return self._preview(data, ops)
-        source = path.read_bytes().decode("utf-8")
+        source = json.dumps(data, ensure_ascii=False, indent=1) \
+            if path.suffix.lower() == ".png" else path.read_bytes().decode("utf-8")
         chained = not out and path.stem.endswith(".edited")
         if out:
             target = Path(out).expanduser()
@@ -488,7 +530,7 @@ class Agent:
         if action not in ("undo", "redo"):
             raise ToolProblem("action is undo, redo or list.")
         try:
-            done = kept.go(int(steps), redo=action == "redo", force=force)
+            done = kept.go(max(1, int(steps)), redo=action == "redo", force=force)
         except StepError as exc:
             raise ToolProblem(str(exc)) from exc
         except OSError as exc:

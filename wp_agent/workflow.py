@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from wp_agent.copies import value_list
+from wp_agent.picture import workflow_text
 
 MUTE, BYPASS = 2, 4
 SUBGRAPH_IN, SUBGRAPH_OUT = -10, -20
@@ -174,10 +175,12 @@ def _promote_widgets(instance: Node, inner: dict[str, Node], prefix: str) -> Non
 
 
 def load_workflow_file(path: str | Path) -> Graph:
-    """The workflow saved at ``path``. For the command line only: a route must
-    never open a path a request names."""
+    """The workflow saved at ``path`` (a .json, or a .png ComfyUI made). For the
+    command line only: a route must never open a path a request names."""
     try:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        file = Path(path)
+        data = json.loads(workflow_text(file.read_bytes()) if file.suffix.lower() == ".png"
+                          else file.read_text(encoding="utf-8"))
     except OSError as exc:
         raise WorkflowError(f"can't read {path}: {exc}") from exc
     return load_workflow(data)
