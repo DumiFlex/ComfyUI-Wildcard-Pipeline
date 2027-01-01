@@ -41,7 +41,7 @@ const SETUP_PROMPT = computed(
   () => `Set up the Wildcard Pipeline MCP server for yourself.
 1. Install the mcp package into ComfyUI's Python: "${paths.value.python}" -m pip install "mcp>=2.3"
 2. Add an MCP server named "wildcard-pipeline" to your own MCP config, with command "${paths.value.python}" and args ["${paths.value.agent}", "mcp"]. Keep any servers already there.
-3. Install its skill into your skills folder: "${paths.value.python}" "${paths.value.agent}" skill --to <your skills folder>
+3. Install its two skills into your skills folder: "${paths.value.python}" "${paths.value.agent}" skill --to <your skills folder>
 4. Tell me what you changed and whether I need to restart you to load the server.
 `,
 );
@@ -107,11 +107,14 @@ python wp_agent skill --update
       </p>
       <CodeBlock :code="SETUP_PROMPT" title="Prompt for your agent" size="sm" />
       <Banner tone="info" note>
-        Give the agent the skill too: <code>python wp_agent skill --to &lt;skills folder&gt;</code>
-        writes <code>wildcard-pipeline/SKILL.md</code> there (Claude Code reads
-        <code>~/.claude/skills</code>). It tells the agent to use the tools instead of editing JSON, the
-        order to work in, and the five rules that break workflows. It is a copy, so an update of the
-        extension leaves it behind: the agent is told when it is out of date, and
+        Give the agent the two skills too: <code>python wp_agent skill --to &lt;skills folder&gt;</code>
+        writes them there (Claude Code reads <code>~/.claude/skills</code>).
+        <code>wildcard-pipeline</code> tells the agent to use the tools instead of editing JSON, the
+        order to work in, how to repair a broken file, and the five rules that break workflows.
+        <code>wildcard-pipeline-packs</code> is about writing a good pack: what becomes a wildcard,
+        tags and weights, a rule or a constraint, the prompt style for the model, and a checklist before
+        sharing. They are copies, so an update of the
+        extension leaves them behind: the agent is told when they are out of date, and
         <code>python wp_agent skill --update</code> renews every copy it finds.
       </Banner>
     </DocSection>

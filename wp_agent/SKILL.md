@@ -131,6 +131,14 @@ cause. Don't fix them one at a time.
 Several ops in one call are judged once all are done, so steps that only make
 sense together (a tag's new name on options and in a rule) go in one call.
 
+## What these tools don't do
+
+Steps, sampler, checkpoint, image size and other packs' nodes: ComfyUI's own
+MCP server changes those, when the user has it. Here `set_widget` can set a
+widget of any node, but nothing is run or checked beyond the WP nodes.
+For what makes a pack good (options, tags, which rule to use, the prompt's
+style), read the `wildcard-pipeline-packs` skill.
+
 ## When an edit was wrong
 
 `wp_workflow_undo` on the edited file takes back the last `wp_workflow_edit`

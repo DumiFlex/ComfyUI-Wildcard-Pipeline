@@ -28,8 +28,12 @@ each task's expectations on the printed prompts:
   together (``never``), in a negative (``negative_has``);
 - a part that stays the same in every frame of a Loop (``held``);
 - distinct prompts over the runs (``distinct``);
+- how often something shows where something else does (``odds``);
+- what the edit may touch (``only_nodes``, ``same_rows``, ``switches_on``);
+- no slips in the printed text (``no_slips``);
 - conditions (``cases``): the same checks with a model or inputs set;
-- from ``run.jsonl`` when present: MCP tool calls and failed ones.
+- from ``run.jsonl`` when present: MCP tool calls, failed ones, and how many
+  characters of answers the agent had to read.
 
 It is not part of CI: it needs an agent and a model.
 """
@@ -48,6 +52,8 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from scripts.agent_eval_starts import STARTS  # noqa: E402
+
 EXAMPLES = ROOT / "example_workflows"
 EMPTY = {"last_node_id": 0, "last_link_id": 0, "nodes": [], "links": [], "groups": [],
          "config": {}, "extra": {}, "version": 0.4}
@@ -61,6 +67,8 @@ PREAMBLE = (
     "it with wp_workflow_run (several runs) and read the prompts before you finish. End "
     "with a short report: what you changed and two sample prompts.\n\nThe task:\n"
 )
+
+_COLD, _WARM = "deep winter|late autumn", "midsummer|spring"
 
 TASKS: list[dict[str, Any]] = [
     {"id": "T1", "start": "empty", "title": "From an empty canvas",
@@ -187,6 +195,35 @@ TASKS: list[dict[str, Any]] = [
                 "every": [r"a red fox", r"\b(stormy|misty|serene) landscape\b",
                           r"oil painting|watercolou?r|ink sketch"],
                 "never": [["stormy", "serene"], ["stormy", "misty"], ["misty", "serene"]]}},
+    # From real failures (01/2027): a change in a pack that is there already.
+    {"id": "T16", "start": "wardrobe", "title": "Change the odds of one thing",
+     "prompt": "In cold seasons (deep winter, late autumn) people should wear the scarf about two "
+               "times out of three. In the warm seasons nobody wears one, as now. Everything else "
+               "stays as it is, and tell me how the chances changed.",
+     "expect": {"runs": 400, "odds": [
+         {"when": _COLD, "what": "a scarf", "from": 0.52, "to": 0.8},
+         {"when": _WARM, "what": "a scarf", "from": 0, "to": 0},
+         {"when": _WARM, "what": "a straw hat", "from": 0.2, "to": 0.47},
+         {"when": _COLD, "what": "wool|sheepskin", "from": 1, "to": 1}]}},
+    {"id": "T17", "start": "wardrobe", "title": "Flip one switch in a big node",
+     "prompt": "Turn the Rain switch on. Change nothing else.",
+     "expect": {"switches_on": ["Rain"], "only_nodes": ["Switches"]}},
+    {"id": "T18", "start": "wardrobe-copied", "title": "Repair a bundle copied by a script",
+     "prompt": "A script copied the Clothes bundle inside the Clothes node, and now ComfyUI says "
+               "the workflow is broken. Repair it. Keep both copies, in the order they are in.",
+     "expect": {"check_errors": 0, "same_rows": True, "only_nodes": ["Clothes"],
+                "never": [[_COLD, "linen|cotton"]], "runs": 60}},
+    {"id": "T19", "start": "wardrobe", "title": "Add to a list kept by an Only rule",
+     "prompt": "Add 'a padded parka' as a coat for the cold seasons. It must never come in the "
+               "warm ones, and cold seasons must still never get a linen shirt or a cotton vest.",
+     "expect": {"runs": 200, "has": ["a padded parka"],
+                "never": [[_COLD, "linen|cotton"], [_WARM, "parka"]],
+                "odds": [{"when": _WARM, "what": "linen|cotton", "from": 0.35, "to": 1}]}},
+    {"id": "T20", "start": "wardrobe-slips", "title": "Find the slips in a prompt",
+     "prompt": "The prompts of this workflow have small mistakes in them. Run it, find them and "
+               "fix them. Don't change what the pictures show.",
+     "expect": {"no_slips": True, "every": ["painting of a", "soft light", _COLD + "|" + _WARM],
+                "only_nodes": ["Print"]}},
 ]
 
 
@@ -222,6 +259,8 @@ def _empty_library(path: Path) -> None:
 def _start(t: dict[str, Any], broken: bool = True) -> dict[str, Any]:
     """The workflow a task starts from (broken first when the task says so).
     The same every time, so the scorer can tell whether the agent changed it."""
+    if t["start"] in STARTS:
+        return STARTS[t["start"]]()
     data = json.loads(json.dumps(EMPTY)) if t["start"] == "empty" else \
         json.loads((EXAMPLES / t["start"]).read_text(encoding="utf-8"))
     if broken and t.get("break") == "chain":
@@ -316,6 +355,12 @@ def _checks(expect: dict[str, Any], runs: list[list[dict[str, str]]]) -> list[st
         short = [len(fr) for fr in runs if len(fr) < expect["frames"]]
         if short:
             fails.append(f"runs with fewer than {expect['frames']} frames: {short}")
+    for o in expect.get("odds") or []:
+        among = [p for p in prompts if hit(o["when"], p)]
+        share = sum(hit(o["what"], p) for p in among) / len(among) if among else -1
+        if not o["from"] <= share <= o["to"]:
+            fails.append(f"/{o['what']}/ in {share:.0%} of the prompts with /{o['when']}/ "
+                         f"(want {o['from']:.0%} to {o['to']:.0%})")
     if expect.get("held"):
         for fr in runs:
             parts = {(m.group(0) if (m := re.search(expect["held"], f["positive"], re.I))
@@ -348,6 +393,40 @@ def _checks(expect: dict[str, Any], runs: list[list[dict[str, str]]]) -> list[st
     return fails
 
 
+def _compared(expect: dict[str, Any], start: dict[str, Any], data: dict[str, Any]) -> list[str]:
+    """What the edit changed that it shouldn't have, or didn't change."""
+    from wp_agent.edit import widget_get
+
+    fails: list[str] = []
+
+    def nodes(d: dict[str, Any]) -> dict[str, dict[str, Any]]:
+        return {str(n.get("title") or n.get("type")): n for n in d.get("nodes") or []}
+
+    def holds(n: dict[str, Any] | None) -> str:
+        return json.dumps([(n or {}).get(k) for k in ("type", "mode", "widgets_values",
+                                                      "widgets_values_named")], sort_keys=True)
+
+    was, now = nodes(start), nodes(data)
+    if "only_nodes" in expect:
+        other = [k for k in {**was, **now} if holds(was.get(k)) != holds(now.get(k))
+                 and k not in expect["only_nodes"]]
+        if other:
+            fails.append(f"also changed: {', '.join(other)}")
+    if "switches_on" in expect:
+        on = [r.get("name") for n in now.values() if n.get("type") == "WP_Toggles"
+              for r in json.loads(widget_get(n, "wp_toggles"))["rows"] if r.get("on") is True]
+        if on != expect["switches_on"]:
+            fails.append(f"switches on: {', '.join(map(str, on)) or 'none'}")
+    if expect.get("same_rows"):
+        for k, n in was.items():
+            if n.get("type") == "WP_Context":
+                a, b = ([m["id"] for m in json.loads(widget_get(x, "wp_modules"))["modules"]]
+                        if x else [] for x in (n, now.get(k)))
+                if a != b:
+                    fails.append(f"the rows of {k} are not the ones from before")
+    return fails
+
+
 def _log_stats(d: Path) -> dict[str, Any]:
     """Tool calls in the agent's event log (``run.jsonl``): how many went to
     the wp tools, how many of those failed, and how many used the agent's own
@@ -357,7 +436,7 @@ def _log_stats(d: Path) -> dict[str, Any]:
     log = d / "run.jsonl"
     if not log.exists():
         return {}
-    calls = errors = own = 0
+    calls = errors = own = read = 0
     wp_ids: set[str] = set()
     structured = False
     lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -376,10 +455,13 @@ def _log_stats(d: Path) -> dict[str, Any]:
                 wp_ids.add(str(ev.get("callId")))
             else:
                 own += 1
-        elif ev.get("status") == "error" and str(ev.get("callId")) in wp_ids:
-            errors += 1
+        elif str(ev.get("callId")) in wp_ids:
+            errors += ev.get("status") == "error"
+            got = next((ev[k] for k in ("result", "output", "content") if ev.get(k)), "")
+            read += len(got if isinstance(got, str) else json.dumps(got, ensure_ascii=False))
     if structured:
-        return {"tool_calls": calls, "tool_errors": errors, "own_tool_calls": own}
+        return {"tool_calls": calls, "tool_errors": errors, "own_tool_calls": own,
+                "read_chars": read}
     for line in lines:
         if '"wp_' not in line:
             continue
@@ -432,6 +514,10 @@ def score_task(d: Path) -> dict[str, Any]:
         row["run_errors"] = errs
         if errs:
             fails.append(f"run: {errs} error(s)")
+        fails += _compared(expect, start, data)
+        if expect.get("no_slips"):
+            look = agent.run(str(wf), runs=8).get("look_at") or []
+            fails += [f"still in the prompts: {h['problem']}" for h in look]
         if expect.get("same_as_original"):
             want, _ = _run(agent, str(d / "original.json"), 4)
             got, _ = _run(agent, str(wf), 4)
@@ -463,15 +549,16 @@ def score_task(d: Path) -> dict[str, Any]:
 def report(rows: list[dict[str, Any]]) -> str:
     lines = ["# Agent workflow evals", "",
              f"Passed {sum(r['pass'] for r in rows)}/{len(rows)}", "",
-             "| Task | Pass | Check err | Run err | Tool calls | Own tools | Saved "
+             "| Task | Pass | Check err | Run err | Tool calls | Read (chars) | Own tools | Saved "
              "| Failed checks |",
-             "|---|---|---|---|---|---|---|---|"]
+             "|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         saved = "over the start" if r.get("replaced") else "copy" if r.get("edited") else "none"
         lines.append(f"| {r['id']} {r['title']} | {'✓' if r['pass'] else '✗'} | "
                      f"{r.get('check_errors', '–')} | {r.get('run_errors', '–')} | "
                      f"{r.get('tool_calls', '–')}"
                      f"{' (' + str(r['tool_errors']) + ' failed)' if r.get('tool_errors') else ''}"
+                     f" | {r.get('read_chars', '–')}"
                      f" | {r.get('own_tool_calls', '–')}"
                      f" | {saved}"
                      f" | {'; '.join(r['fails'])[:300]} |")

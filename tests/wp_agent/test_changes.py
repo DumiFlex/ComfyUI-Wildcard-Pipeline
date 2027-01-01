@@ -468,14 +468,14 @@ def test_an_old_skill_is_noticed_and_updated(home, lib_path, capsys):  # noqa: F
     main(["skill", "--to", os.fspath(home / "elsewhere")])
     for folder in (".claude/skills", ".config/opencode/skills"):
         skill.install(os.fspath(home / folder))
-    assert len(skill.installed()) == 3 and not skill.outdated()
+    assert len(skill.installed()) == 6 and not skill.outdated()  # two skills in each
     for p in skill.installed():
         p.write_text("old words", encoding="utf-8")
     told = a.guide()["skill"]
-    assert "not the one of this version" in told and "skill --update" in told
+    assert "not the ones of this version" in told and "skill --update" in told
     assert "skill" not in a.guide("order")
     main(["skill", "--update"])
-    assert capsys.readouterr().out.count("updated ") == 3 and not skill.outdated()
+    assert capsys.readouterr().out.count("updated ") == 6 and not skill.outdated()
     assert all(p.with_name("SKILL.md.bak").read_text() == "old words" for p in skill.installed())
     # Line ends don't make a copy old.
     p = skill.installed()[0]
@@ -483,6 +483,35 @@ def test_an_old_skill_is_noticed_and_updated(home, lib_path, capsys):  # noqa: F
     assert not skill.outdated()
     main(["skill", "--update"])
     assert "up to date" in capsys.readouterr().out
+
+
+def test_an_older_install_gets_the_second_skill(home):  # noqa: F811
+    folder = home / ".claude" / "skills"
+    skill.install(os.fspath(folder))
+    second = folder / skill.PACKS / "SKILL.md"
+    second.unlink()
+    second.parent.rmdir()
+    assert skill.outdated() == [second] and skill.PACKS in skill.notice()
+    assert skill.update() == [second] and second.is_file() and not skill.outdated()
+
+
+def test_the_skills_name_only_what_is_there():
+    import re
+
+    from wp_agent.edit import OPS
+    from wp_agent.guide import CARDS, _docs
+
+    for name, source in skill.SOURCES.items():
+        text = source.read_text(encoding="utf-8")
+        head = text.split("---")[1]
+        assert f"name: {name}\n" in head and len(head) < 1100
+        assert len(text.splitlines()) < 300
+        for topic in re.findall(r"topic=(\w+)", text):
+            assert topic in CARDS, topic
+        for page in re.findall(r"page=([\w-]+)", text):
+            assert page in _docs(), page
+        for op in re.findall(r'"op": "(\w+)"', text):
+            assert op in OPS, op
 
 
 def test_a_rule_added_with_its_wildcards_names_them(lib_path, wf):  # noqa: F811

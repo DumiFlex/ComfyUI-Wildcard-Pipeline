@@ -84,9 +84,10 @@ def main(argv: list[str] | None = None) -> int:
     srv.add_argument("--root", action="append", default=[], metavar="DIR",
                      help="only read and write workflows under DIR (repeatable; "
                           "default: anywhere)")
-    sk = sub.add_parser("skill", help="print the agent skill, or install it with --to")
+    sk = sub.add_parser("skill", help="print the agent skill, or install both with --to")
     sk.add_argument("--to", metavar="DIR",
-                    help="a skills folder: writes DIR/wildcard-pipeline/SKILL.md")
+                    help="a skills folder: writes wildcard-pipeline/SKILL.md and "
+                         "wildcard-pipeline-packs/SKILL.md there")
     sk.add_argument("--update", action="store_true",
                     help="update every installed copy (the old one stays as SKILL.md.bak)")
     args = ap.parse_args(argv)
@@ -103,7 +104,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"up to date: {', '.join(map(str, found))}" if found else
                       "no installed copy found; install one with --to <skills folder>")
         if args.to:
-            print(f"wrote {skill.install(args.to)}")
+            for p in skill.install(args.to):
+                print(f"wrote {p}")
         elif not args.update:
             sys.stdout.write(skill.text())
         return 0
